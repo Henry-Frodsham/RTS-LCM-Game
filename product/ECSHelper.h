@@ -34,8 +34,9 @@ class ECSHelper {
   ECSHelper() = default;
 
   // entt::registry::try_get is only defined for a handle the registry still
-  // knows about, so anything holding entity handles across frames (a unit
-  // selection, say) has to be able to ask before it reaches for a component
+  // knows about. world thread only, like everything else that reads the
+  // registry: a player's selection hears of deaths from the simulation
+  // instead (see DestroyEntity)
   bool IsValidEntity(entt::entity Entity) const {
     return RegistryToUse != nullptr && RegistryToUse->valid(Entity);
   }
@@ -51,6 +52,13 @@ class ECSHelper {
   // directly
   entt::entity SpawnCity(const SpawnCityCommand& Command);
   entt::entity SpawnUnit(const SpawnUnitCommand& Command);
+
+  // the one way an entity leaves the simulation, whether it was killed in
+  // combat or destroyed on its owner's order: its render objects go, then the
+  // entity. if it was in a player's selection, that player is posted their
+  // selection without it, so nothing outside the world thread has to ask the
+  // registry which of its handles are still alive. world thread only
+  void DestroyEntity(entt::entity Entity);
 
   // the selection results (WorldEvent.h) posted for PlayerId since this was
   // last called, oldest first. the only way a player hears back from the
@@ -77,7 +85,7 @@ class ECSHelper {
   // the select commands (WorldEvent.h). each changes SelectedComponent
   // and posts the player a SelectionResult
   void SelectAtCursor(const SelectAtCursorCommand& Command);
-  void SelectUnits(const SelectUnitsCommand& Command);
+  void SelectInBox(const SelectInBoxCommand& Command);
   void ClearSelection(const ClearSelectionCommand& Command);
 
   // results waiting for each player to take them. written on the world

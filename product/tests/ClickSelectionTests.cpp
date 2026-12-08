@@ -13,8 +13,10 @@
 #include "Player.h"
 #include "SimMath.h"
 #include "SimulationLinks.h"
+#include "TestCamera.h"
 #include "TestGlobe.h"
 #include "TraversalComponents.h"
+#include "UnitPicking.h"
 #include "WorldEvent.h"
 
 // a click is a ray the simulation picks with (SelectAtCursorCommand): the
@@ -302,61 +304,166 @@ TEST_CASE("Click - with no globe yet a unit can still be picked, and a click "
 
 // --------------------------------------------------- box drag and BACK
 
-TEST_CASE("Box select - keeps only the player's own units, in entity order") {
-  ClickWorld World;
-  const entt::entity Mine = World.UnitOn(0, kMe);
-  const entt::entity Theirs = World.UnitOn(World.Beside(0, 0), kRival);
-  const entt::entity AlsoMine = World.UnitOn(World.Beside(0, 1), kMe);
+namespace {
+// a simulation with no globe and units standing on a flat floor (y = 0) along
+// the x axis, under a camera one unit up looking straight down. on screen,
+// x runs the same way as the world's x, and the floor from x = -0.42 to 0.42
+// fills the viewport's width
+struct BoxWorld {
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
+  Player Me{kMe};
+  Player Rival{kRival};
+  const CameraSnapshot Camera = CameraLookingAt(
+      Vec3(0.f, 1.f, 0.f), Vec3::Zero(), Vec3(0.f, 0.f, -1.f));
 
-  World.Factory.FactoryQueue->Enqueue(
-      SelectUnitsCommand(kMe, {AlsoMine, Theirs, Mine}, false));
-  World.Factory.FactoryQueue->Dispatch();
+  entt::entity UnitAt(float X, int Owner = kMe) {
+    return Factory.SpawnUnit(SpawnUnitCommand(
+        "unit", "unit.mesh", "unit_ent", Vec3(X, 0.f, 0.f), Vec3::UnitY(),
+        Owner == kMe ? &Me : &Rival, kEveryBiome, 100.f, 0.1f, 25.f, Owner,
+        0.3f));
+  }
+
+  std::vector<SelectionResult> Box(float X0, float Y0, float X1, float Y1,
+                                   bool Additive = false) {
+    Factory.FactoryQueue->Enqueue(
+        SelectInBoxCommand(kMe, Camera, X0, Y0, X1, Y1, Additive));
+    Factory.FactoryQueue->Dispatch();
+    return Factory.TakeSelectionResults(kMe);
+  }
+
+  // thirds of the screen, each around one of the units placed at -0.3, 0
+  // and 0.3
+  std::vector<SelectionResult> LeftBox(bool Additive = false) {
+    return Box(0.f, 0.f, 0.3f, 1.f, Additive);
+  }
+  std::vector<SelectionResult> MiddleBox(bool Additive = false) {
+    return Box(0.4f, 0.f, 0.6f, 1.f, Additive);
+  }
+  std::vector<SelectionResult> RightBox(bool Additive = false) {
+    return Box(0.7f, 0.f, 1.f, 1.f, Additive);
+  }
+
+  std::vector<entt::entity> Selection() const {
+    return Factory.SelectionOf(kMe);
+  }
+};
+}  // namespace
+
+TEST_CASE("Box select - keeps only the player's own units, in entity order") {
+  BoxWorld World;
+  const entt::entity Mine = World.UnitAt(0.f);
+  const entt::entity Theirs = World.UnitAt(0.3f, kRival);
+  const entt::entity AlsoMine = World.UnitAt(-0.3f);
+
+  const std::vector<SelectionResult> Results =
+      World.Box(0.f, 0.f, 1.f, 1.f);
 
   CHECK(World.Selection() == Entities{Mine, AlsoMine});
   CHECK_FALSE(World.Registry.all_of<SelectedComponent>(Theirs));
-  const std::vector<SelectionResult> Results =
-      World.Factory.TakeSelectionResults(kMe);
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection == Entities{Mine, AlsoMine});
+  CHECK_FALSE(Results[0].Ground.DidHit);
+}
+
+TEST_CASE("Box select - takes only what is inside the rectangle") {
+  BoxWorld World;
+  const entt::entity Left = World.UnitAt(-0.3f);
+  const entt::entity Middle = World.UnitAt(0.f);
+  const entt::entity Right = World.UnitAt(0.3f);
+
+  World.LeftBox();
+  CHECK(World.Selection() == Entities{Left});
+  World.MiddleBox();
+  CHECK(World.Selection() == Entities{Middle});
+  World.RightBox();
+  CHECK(World.Selection() == Entities{Right});
+}
+
+TEST_CASE("Box select - the corners can be given in any order") {
+  BoxWorld World;
+  const entt::entity Left = World.UnitAt(-0.3f);
+  World.UnitAt(0.3f);
+
+  World.Box(0.3f, 1.f, 0.f, 0.f);
+
+  CHECK(World.Selection() == Entities{Left});
 }
 
 TEST_CASE("Box select - replaces the selection, or with the add modifier "
          "adds to it without reordering what was there") {
-  ClickWorld World;
-  const entt::entity A = World.UnitOn(0, kMe);
-  const entt::entity B = World.UnitOn(World.Beside(0, 0), kMe);
-  const entt::entity C = World.UnitOn(World.Beside(0, 1), kMe);
-  World.Click(World.Beside(0, 0));  // B
+  BoxWorld World;
+  const entt::entity A = World.UnitAt(-0.3f);
+  const entt::entity B = World.UnitAt(0.f);
+  const entt::entity C = World.UnitAt(0.3f);
 
-  World.Factory.FactoryQueue->Enqueue(SelectUnitsCommand(kMe, {A, B}, true));
-  World.Factory.FactoryQueue->Dispatch();
+  World.MiddleBox();
+  World.Box(0.f, 0.f, 0.6f, 1.f, true);  // A and B, B already in
   CHECK(World.Selection() == Entities{B, A});
 
-  World.Factory.FactoryQueue->Enqueue(SelectUnitsCommand(kMe, {C}, false));
-  World.Factory.FactoryQueue->Dispatch();
+  World.RightBox();
   CHECK(World.Selection() == Entities{C});
 }
 
-TEST_CASE("Box select - an empty box without the add modifier selects "
-         "nothing") {
-  ClickWorld World;
-  World.UnitOn(0, kMe);
-  World.Click(0);
+TEST_CASE("Box select - a box around none of the player's units, without the "
+         "add modifier, selects nothing") {
+  BoxWorld World;
+  World.UnitAt(0.f);
+  World.UnitAt(0.3f);
+  World.MiddleBox();
+  REQUIRE_FALSE(World.Selection().empty());
 
-  World.Factory.FactoryQueue->Enqueue(SelectUnitsCommand(kMe, {}, false));
-  World.Factory.FactoryQueue->Dispatch();
+  // between the units at 0 and 0.3
+  const std::vector<SelectionResult> Results =
+      World.Box(0.6f, 0.f, 0.65f, 1.f);
 
+  CHECK(World.Selection().empty());
+  REQUIRE(Results.size() == 1);
+  CHECK(Results[0].Selection.empty());
+}
+
+TEST_CASE("Box select - a unit the edge of the box passes through is in it, "
+         "one just clear of the edge is not") {
+  BoxWorld World;
+  // 0.0125 wide either side of x = 0, so the edge at 0.51 cuts through it
+  // (x = 0.008 on the floor) and the edge at 0.52 misses it (x = 0.017)
+  const entt::entity Unit = World.UnitAt(0.f);
+
+  World.Box(0.51f, 0.4f, 0.6f, 0.6f);
+  CHECK(World.Selection() == Entities{Unit});
+
+  World.Box(0.52f, 0.4f, 0.6f, 0.6f);
   CHECK(World.Selection().empty());
 }
 
-TEST_CASE("Box select - a destroyed unit in the box is skipped") {
+TEST_CASE("Box select - a unit on the far side of the globe is not picked "
+         "through it") {
   ClickWorld World;
-  const entt::entity Unit = World.UnitOn(0, kMe);
-  World.Registry.destroy(Unit);
+  const Vec3 NearSide = World.G.GetTileSurfacePosition(0);
+  const uint32_t FarTile = World.G.FindTileAt(-NearSide);
+  const entt::entity Near = World.UnitOn(0, kMe);
+  const entt::entity Far = World.UnitOn(FarTile, kMe);
 
-  World.Factory.FactoryQueue->Enqueue(SelectUnitsCommand(kMe, {Unit}, false));
-  CHECK_NOTHROW(World.Factory.FactoryQueue->Dispatch());
-  CHECK(World.Selection().empty());
+  // far enough out that the whole globe is on screen
+  const Vec3 Up = World.G.GetTileSurfaceNormal(0);
+  const CameraSnapshot Camera =
+      CameraLookingAt(Up * (World.G.GetRadius() * 4.f), Vec3::Zero(),
+                      Up.Perpendicular());
+  const ScreenBoxVolume Everything = Camera.BoxVolume(0.f, 0.f, 1.f, 1.f);
+
+  // the box itself carries on through the planet and takes the far unit in
+  const TransformComponent& FarTransform =
+      World.Registry.get<TransformComponent>(Far);
+  REQUIRE(UprightCylinderTouchesVolume(Everything, FarTransform.Position,
+                                       FarTransform.Up, 0.0125f, 0.1f));
+
+  World.Factory.FactoryQueue->Enqueue(
+      SelectInBoxCommand(kMe, Camera, 0.f, 0.f, 1.f, 1.f, false));
+  World.Factory.FactoryQueue->Dispatch();
+
+  CHECK(World.Selection() == Entities{Near});
 }
 
 TEST_CASE("BACK - empties the selection and says so") {
@@ -377,4 +484,82 @@ TEST_CASE("BACK - empties the selection and says so") {
       World.Factory.TakeSelectionResults(kMe);
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection.empty());
+}
+
+// ------------------------------------------------------------- deaths
+
+// a unit that dies while selected is reported, so the player's copy of the
+// selection never has to check its handles against the registry from its own
+// thread (see ECSHelper::DestroyEntity). combat deaths come the same way; see
+// WorldManagerCombatTests.cpp
+
+TEST_CASE("Deaths - destroying a selected unit tells its player the "
+         "selection without it") {
+  BoxWorld World;
+  const entt::entity Doomed = World.UnitAt(-0.3f);
+  const entt::entity Survivor = World.UnitAt(0.f);
+  World.Box(0.f, 0.f, 0.6f, 1.f);
+  REQUIRE(World.Selection() == Entities{Doomed, Survivor});
+
+  World.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed));
+  World.Factory.FactoryQueue->Dispatch();
+
+  CHECK_FALSE(World.Registry.valid(Doomed));
+  CHECK(World.Selection() == Entities{Survivor});
+  const std::vector<SelectionResult> Results =
+      World.Factory.TakeSelectionResults(kMe);
+  REQUIRE(Results.size() == 1);
+  CHECK(Results[0].Selection == Entities{Survivor});
+  CHECK_FALSE(Results[0].Ground.DidHit);
+}
+
+TEST_CASE("Deaths - the last selected unit dying leaves an empty "
+         "selection") {
+  BoxWorld World;
+  const entt::entity Unit = World.UnitAt(0.f);
+  World.MiddleBox();
+
+  World.Factory.DestroyEntity(Unit);
+
+  const std::vector<SelectionResult> Results =
+      World.Factory.TakeSelectionResults(kMe);
+  REQUIRE(Results.size() == 1);
+  CHECK(Results[0].Selection.empty());
+}
+
+TEST_CASE("Deaths - a unit nobody had selected dies without a word to "
+         "anyone") {
+  BoxWorld World;
+  const entt::entity Selected = World.UnitAt(-0.3f);
+  const entt::entity Unselected = World.UnitAt(0.3f);
+  World.LeftBox();
+  World.Factory.TakeSelectionResults(kMe);
+
+  World.Factory.DestroyEntity(Unselected);
+
+  CHECK(World.Factory.TakeSelectionResults(kMe).empty());
+  CHECK(World.Factory.TakeSelectionResults(kRival).empty());
+  CHECK(World.Selection() == Entities{Selected});
+}
+
+TEST_CASE("Deaths - only the player who had the unit selected hears of "
+         "it") {
+  BoxWorld World;
+  const entt::entity Mine = World.UnitAt(-0.3f);
+  const entt::entity Theirs = World.UnitAt(0.3f, kRival);
+  World.LeftBox();
+  World.Factory.FactoryQueue->Enqueue(SelectInBoxCommand(
+      kRival, World.Camera, 0.7f, 0.f, 1.f, 1.f, false));
+  World.Factory.FactoryQueue->Dispatch();
+  World.Factory.TakeSelectionResults(kMe);
+  World.Factory.TakeSelectionResults(kRival);
+
+  World.Factory.DestroyEntity(Theirs);
+
+  CHECK(World.Factory.TakeSelectionResults(kMe).empty());
+  const std::vector<SelectionResult> RivalResults =
+      World.Factory.TakeSelectionResults(kRival);
+  REQUIRE(RivalResults.size() == 1);
+  CHECK(RivalResults[0].Selection.empty());
+  CHECK(World.Selection() == Entities{Mine});
 }

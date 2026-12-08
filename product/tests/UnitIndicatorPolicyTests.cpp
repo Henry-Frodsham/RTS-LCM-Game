@@ -9,6 +9,8 @@
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "Player.h"
+#include "SimMath.h"
+#include "TransformComponent.h"
 #include "UnitComponents.h"
 
 // a unit shows its health bar and facing arrow while it is selected or has
@@ -24,19 +26,22 @@
 
 namespace {
 // what the select commands insist on before they will select something: an
-// owner to check, and a pick shape (only a selectable entity is one). a
-// selection also queues a material change for the render side, which nothing
-// here dispatches
+// owner to check, and a pick shape standing somewhere (only a selectable
+// entity is one). a selection also queues a material change for the render
+// side, which nothing here dispatches
 entt::entity MakeSelectableEntity(entt::registry* Registry, Player* Owner,
                                   int PlayerID) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<OwnershipComponent>(Entity, PlayerID, Owner);
   Registry->emplace<SelectableComponent>(Entity, 0.01f, 0.1f);
+  Registry->emplace<TransformComponent>(Entity, Vec3::Zero(), Vec3::UnitY());
   return Entity;
 }
 
-void Run(ECSHelper* Factory, const SelectUnitsCommand& Command) {
-  Factory->FactoryQueue->Enqueue(Command);
+// PlayerId clicks straight down onto the entity MakeSelectableEntity made
+void ClickOnIt(ECSHelper* Factory, int PlayerId, bool Additive) {
+  Factory->FactoryQueue->Enqueue(SelectAtCursorCommand(
+      PlayerId, SimRay(Vec3(0.f, 1.f, 0.f), -Vec3::UnitY()), Additive));
   Factory->FactoryQueue->Dispatch();
 }
 }  // namespace
@@ -50,7 +55,7 @@ TEST_CASE("Indicator policy - selecting a unit records who selected it") {
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 4);
 
-  Run(&Factory, SelectUnitsCommand(4, {Entity}, false));
+  ClickOnIt(&Factory, 4, false);
 
   SelectedComponent* Selected =
       Factory.TryGetComponent<SelectedComponent>(Entity);
@@ -70,7 +75,7 @@ TEST_CASE("Indicator policy - deselecting a unit takes the record away "
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);
 
-  Run(&Factory, SelectUnitsCommand(1, {Entity}, false));
+  ClickOnIt(&Factory, 1, false);
   REQUIRE(Factory.TryGetComponent<SelectedComponent>(Entity) != nullptr);
 
   Factory.FactoryQueue->Enqueue(ClearSelectionCommand(1));
@@ -89,7 +94,7 @@ TEST_CASE("Indicator policy - a rejected selection records nothing, so an "
 
   const entt::entity Enemy = MakeSelectableEntity(&Registry, &Rival, 2);
 
-  Run(&Factory, SelectUnitsCommand(1, {Enemy}, false));
+  ClickOnIt(&Factory, 1, false);
 
   CHECK(Factory.TryGetComponent<SelectedComponent>(Enemy) == nullptr);
 }
@@ -104,8 +109,10 @@ TEST_CASE("Indicator policy - selecting an already selected unit leaves one "
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 3);
 
+  // without the add modifier: with it, a second click would take the unit
+  // back out
   for (int Attempt = 0; Attempt < 3; ++Attempt) {
-    Run(&Factory, SelectUnitsCommand(3, {Entity}, true));
+    ClickOnIt(&Factory, 3, false);
   }
 
   SelectedComponent* Selected =

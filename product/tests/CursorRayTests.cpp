@@ -61,6 +61,46 @@ TEST_CASE("CameraSnapshot - a ray through the viewport is the one the Ogre "
   }
 }
 
+TEST_CASE("CameraSnapshot - records where the camera is") {
+  ViewPortController* Viewport = OrbitingViewport(5.f);
+  const CameraSnapshot Snapshot = Viewport->TakeCameraSnapshot();
+
+  CHECK(Snapshot.Position == ToSim(Viewport->GetCameraPosition()));
+}
+
+TEST_CASE("CameraSnapshot - a box's volume has the planes the Ogre camera "
+         "gives it") {
+  ViewPortController* Viewport = OrbitingViewport(5.f);
+  const CameraSnapshot Snapshot = Viewport->TakeCameraSnapshot();
+
+  // corners in each order a drag can sweep them
+  const float Boxes[][4] = {{0.2f, 0.3f, 0.7f, 0.9f},
+                            {0.7f, 0.9f, 0.2f, 0.3f},
+                            {0.f, 0.f, 1.f, 1.f},
+                            {0.45f, 0.1f, 0.5f, 0.15f}};
+  for (const auto& Box : Boxes) {
+    const ScreenBoxVolume Ours =
+        Snapshot.BoxVolume(Box[0], Box[1], Box[2], Box[3]);
+    const Ogre::PlaneBoundedVolume Ogres =
+        Viewport->GetWorldVolumeForRect(Box[0], Box[1], Box[2], Box[3]);
+    REQUIRE(Ogres.planes.size() == 5);
+    for (size_t Index = 0; Index < 5; ++Index) {
+      CAPTURE(Box[0]);
+      CAPTURE(Box[1]);
+      CAPTURE(Index);
+      // not to the bit: Ogre's side planes go through the camera's position
+      // as it holds it, ours through the snapshot's copy, and the near plane
+      // comes from a different route to the same place
+      const Ogre::Plane& Theirs = Ogres.planes[Index];
+      const SimPlane& Plane = Ours.Planes[Index];
+      CHECK(Plane.Normal.x == doctest::Approx(Theirs.normal.x).epsilon(1e-4));
+      CHECK(Plane.Normal.y == doctest::Approx(Theirs.normal.y).epsilon(1e-4));
+      CHECK(Plane.Normal.z == doctest::Approx(Theirs.normal.z).epsilon(1e-4));
+      CHECK(Plane.D == doctest::Approx(Theirs.d).epsilon(1e-4));
+    }
+  }
+}
+
 TEST_CASE("RenderSystem - a published camera is found by the device that "
          "controls its viewport, and builds that camera's rays") {
   ViewPortController* Viewport = OrbitingViewport(6.f);

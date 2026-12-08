@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "OgreConversions.h"
+#include "WorldEvent.h"
 
 // general player control, class controlling input translator events and
 // transforming them into camera control and interactions
@@ -18,9 +19,6 @@ PlayerGeneralControl::PlayerGeneralControl(InputTranslator* Translator,
 
   PlayerTranslator->ActionBus->Subscribe<DragSelectCommand>(std::bind(
       &PlayerGeneralControl::OnSelectDrag, this, std::placeholders::_1));
-  TriggerBus->Subscribe<BoxPickResult>(std::bind(
-      &PlayerGeneralControl::OnCompletedBoxSelect, this,
-      std::placeholders::_1));
 
   SelectionRectangle = new SelectionBox(
       "selection_box", PlayerTranslator->ManagedDevice, "GREEN",
@@ -97,14 +95,18 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
   }
 }
 
+bool PlayerGeneralControl::Camera(CameraSnapshot* Out) const {
+  return RenderSystem::GetInstance().TryGetCameraSnapshot(
+      PlayerTranslator->ManagedDevice, Out);
+}
+
 bool PlayerGeneralControl::CursorRay(float ScreenX, float ScreenY,
                                      SimRay* Out) const {
-  CameraSnapshot Camera;
-  if (!RenderSystem::GetInstance().TryGetCameraSnapshot(
-          PlayerTranslator->ManagedDevice, &Camera)) {
+  CameraSnapshot Snapshot;
+  if (!Camera(&Snapshot)) {
     return false;  // no viewport answers to this device yet
   }
-  *Out = Camera.RayThrough(ScreenX, ScreenY);
+  *Out = Snapshot.RayThrough(ScreenX, ScreenY);
   return true;
 }
 
@@ -125,14 +127,18 @@ void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
                             Additive));
 }
 
+// the box goes to the simulation the same way as the click, with the camera
+// rather than a ray (see SelectInBoxCommand). it used to go to the render
+// thread for an Ogre volume query, come back here through a callback, go on
+// to the wheel and only then to the simulation
 void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(StartBoxSelectEvent(
-      std::vector<float>{Cmd.OriginX, Cmd.OriginY},
-      std::vector<float>{Cmd.Context.MouseX, Cmd.Context.MouseY},
-      PlayerTranslator->ManagedDevice, Cmd.Additive,
-      [](EventQueue* queue, BoxPickResult Event) { queue->Enqueue(Event); },
-      TriggerQueue));
+  CameraSnapshot Snapshot;
+  if (!Camera(&Snapshot)) {
+    return;
+  }
+  InteractionWheelToNotify->Factory->FactoryQueue->Enqueue(SelectInBoxCommand(
+      InteractionWheelToNotify->PlayerId(), Snapshot, Cmd.OriginX, Cmd.OriginY,
+      Cmd.Context.MouseX, Cmd.Context.MouseY, Cmd.Additive));
 }
 
 // the preview only wants the ground under the cursor, which this thread can
@@ -164,13 +170,4 @@ void PlayerGeneralControl::TriggerPreviewRayTrace() {
         NotifyRayResult(ToOgre(Hit.HitPoint), ToOgre(Hit.SurfaceNormal),
                         Hit.HitBiome, Hit.TileID));
   }
-}
-
-// callback function from a completed box select in render system. an empty
-// box is still forwarded - a drag over open ground that selects nothing is
-// how a player clears their selection, so it has to reach the wheel rather
-// than being dropped here
-void PlayerGeneralControl::OnCompletedBoxSelect(BoxPickResult Event) {
-  InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-      NotifyBoxSelectResult(Event.Entities, Event.Additive));
 }

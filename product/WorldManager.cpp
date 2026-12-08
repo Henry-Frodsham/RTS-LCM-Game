@@ -353,10 +353,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   // each unit is in Killed at most once: it is skipped as soon as its health
   // runs out, so nothing can push it a second time
   for (entt::entity Dead : Killed) {
-    // objects the render side hasn't made yet are made and then destroyed in
-    // turn - see DestroyUnitRenderObjectsEvent
-    Links.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(Dead));
-    Registry.destroy(Dead);
+    // the same way an ordered destroy goes, which also tells whoever had it
+    // selected
+    CompFactory->DestroyEntity(Dead);
   }
 }
 

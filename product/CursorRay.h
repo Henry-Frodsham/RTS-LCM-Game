@@ -1,7 +1,18 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <algorithm>
+
 #include "Globe.h"
 #include "SimMath.h"
+
+// the part of the world behind a rectangle on screen: what a box drag
+// selects (see CameraSnapshot::BoxVolume). a point is inside when it is on
+// the positive side of every plane
+struct ScreenBoxVolume {
+  // top, right, bottom, left, then the camera's near plane. open at the far
+  // end, so distance never drops a unit out of a box drawn around it
+  SimPlane Planes[5];
+};
 
 // a viewport's camera as plain data, so the thread an instance runs on can
 // turn its cursor into a ray itself. the camera is an Ogre object owned by
@@ -18,6 +29,10 @@ struct CameraSnapshot {
   // coordinates back into the world
   float InverseViewProjection[4][4] = {};
 
+  // where the camera is, in world space. a box drag leaves out what is
+  // beyond the globe's horizon from here
+  Vec3 Position;
+
   // the ray from the camera through a point on the viewport, in the same
   // normalised 0-1 space (origin top left) as ActionContext::MouseX/Y.
   // the same arithmetic as Ogre::Camera::getCameraToViewportRay, so the
@@ -30,6 +45,36 @@ struct CameraSnapshot {
     const Vec3 Origin = Unproject(Vec3(Nx, Ny, -1.f));
     const Vec3 Target = Unproject(Vec3(Nx, Ny, 0.f));
     return SimRay(Origin, (Target - Origin).Normalised());
+  }
+
+  // the volume behind a rectangle on the viewport, in the same 0-1 space as
+  // RayThrough, corners in any order. built the way Ogre's
+  // Camera::getCameraToViewportBoxVolume builds it: each side is the plane
+  // through the camera holding the rays through two neighbouring corners,
+  // and the near plane closes it off at the front
+  ScreenBoxVolume BoxVolume(float X0, float Y0, float X1, float Y1) const {
+    const float Left = std::min(X0, X1);
+    const float Right = std::max(X0, X1);
+    const float Top = std::min(Y0, Y1);
+    const float Bottom = std::max(Y0, Y1);
+    const Vec3 TopLeft = RayThrough(Left, Top).Direction;
+    const Vec3 TopRight = RayThrough(Right, Top).Direction;
+    const Vec3 BottomLeft = RayThrough(Left, Bottom).Direction;
+    const Vec3 BottomRight = RayThrough(Right, Bottom).Direction;
+    const SimRay Centre = RayThrough(0.5f, 0.5f);
+
+    // each cross product points into the box
+    const auto Side = [this](const Vec3& A, const Vec3& B) {
+      return SimPlane::Through(Position, A.Cross(B).Normalised());
+    };
+    ScreenBoxVolume Volume;
+    Volume.Planes[0] = Side(TopLeft, TopRight);
+    Volume.Planes[1] = Side(TopRight, BottomRight);
+    Volume.Planes[2] = Side(BottomRight, BottomLeft);
+    Volume.Planes[3] = Side(BottomLeft, TopLeft);
+    // the centre ray starts on the near plane and runs straight out of it
+    Volume.Planes[4] = SimPlane::Through(Centre.Origin, Centre.Direction);
+    return Volume;
   }
 
  private:

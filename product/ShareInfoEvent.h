@@ -10,8 +10,9 @@
 #include "Tile.h"
 
 // the ground under the cursor while the hold-to-preview gesture is held,
-// found on the instance thread from its camera snapshot. a click no longer
-// comes this way: it goes to the simulation as a SelectAtCursorCommand
+// found on the instance thread from its camera snapshot. a click or a box
+// drag no longer comes this way: each goes to the simulation as a command
+// (SelectAtCursorCommand, SelectInBoxCommand)
 struct NotifyRayResult {
   Ogre::Vector3f Pos;
   Ogre::Vector3f SurfaceNormal;
@@ -26,15 +27,4 @@ struct NotifyRayResult {
   NotifyRayResult(Ogre::Vector3f Position, Ogre::Vector3f SN, BiomeType BT,
                   uint32_t Tile = InvalidTileID)
       : Pos(Position), SurfaceNormal(SN), Biome(BT), TileID(Tile) {}
-};
-
-// everything a finished rubber band drag enclosed. ownership hasnt been
-// checked yet - these are simply the entities that were inside the box, and
-// the simulation keeps the player's own (see SelectUnitsCommand)
-struct NotifyBoxSelectResult {
-  std::vector<entt::entity> Entities;
-  bool Additive;
-
-  NotifyBoxSelectResult(std::vector<entt::entity> Ents, bool Add)
-      : Entities(std::move(Ents)), Additive(Add) {}
 };

@@ -74,10 +74,9 @@ class ViewPortController {
   // thread and tests: anywhere else builds it from a snapshot
   Ogre::Ray CameraRay(float ScreenX, float ScreenY) const;
 
-  // the world space frustum wedge behind an on-screen rectangle, for a rubber
-  // band select. the counterpart to CameraSnapshot::RayThrough - same
-  // normalised 0-1 viewport space, an area instead of a point. this builds
-  // the geometry and RenderSystem runs the query
+  // the Ogre camera's own volume behind a rectangle on the viewport, which
+  // CameraSnapshot::BoxVolume builds the same way. for tests: a box drag is
+  // answered by the simulation from a snapshot
   Ogre::PlaneBoundedVolume GetWorldVolumeForRect(float Left, float Top,
                                                  float Right, float Bottom);
 

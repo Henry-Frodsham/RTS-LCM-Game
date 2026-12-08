@@ -2,6 +2,8 @@
 #include <doctest/doctest.h>
 
 #include <entt/entt.hpp>
+#include <cmath>   // NOLINT(build/include_order)
+#include <vector>  // NOLINT(build/include_order)
 
 #include "CommonGameObjectComponents.h"
 #include "SimMath.h"
@@ -156,4 +158,100 @@ TEST_CASE("PickSelectable - two entities in the same place go to the lower "
   const SelectablePick Pick = PickSelectable(Registry, kAlongX, kFarAway);
   REQUIRE(Pick.HasEntity());
   CHECK(Pick.Entity == (First < Second ? First : Second));
+}
+
+// ------------------------------------------------- the box drag's test
+
+namespace {
+// a volume nothing is outside of, with one plane swapped in to test against
+ScreenBoxVolume OnlyPlane(const SimPlane& Plane) {
+  ScreenBoxVolume Volume;
+  for (SimPlane& Each : Volume.Planes) {
+    Each = SimPlane(Vec3::UnitY(), 1000.f);
+  }
+  Volume.Planes[2] = Plane;
+  return Volume;
+}
+
+// the same cylinder as above: on the origin, up +Y, radius 1, height 2
+bool Touches(const SimPlane& Plane) {
+  return UprightCylinderTouchesVolume(OnlyPlane(Plane), Vec3::Zero(),
+                                      Vec3::UnitY(), kRadius, kHeight);
+}
+}  // namespace
+
+TEST_CASE("Box cylinder - wholly in front of a plane is inside, wholly "
+         "behind it is out") {
+  CHECK(Touches(SimPlane::Through(Vec3(-3.f, 0.f, 0.f), Vec3::UnitX())));
+  CHECK_FALSE(Touches(SimPlane::Through(Vec3(3.f, 0.f, 0.f), Vec3::UnitX())));
+}
+
+TEST_CASE("Box cylinder - a plane through the cylinder's side keeps it, "
+         "one just past its rim doesn't") {
+  // the centre is behind both, but the rim reaches x = 1
+  CHECK(Touches(SimPlane::Through(Vec3(0.99f, 0.f, 0.f), Vec3::UnitX())));
+  CHECK_FALSE(
+      Touches(SimPlane::Through(Vec3(1.01f, 0.f, 0.f), Vec3::UnitX())));
+}
+
+TEST_CASE("Box cylinder - its height counts, not just where it stands") {
+  // the base is below these planes, the top (y = 2) above the first only
+  CHECK(Touches(SimPlane::Through(Vec3(0.f, 1.9f, 0.f), Vec3::UnitY())));
+  CHECK_FALSE(
+      Touches(SimPlane::Through(Vec3(0.f, 2.1f, 0.f), Vec3::UnitY())));
+  // and facing down, the base is what reaches
+  CHECK(Touches(SimPlane::Through(Vec3(0.f, 0.1f, 0.f), -Vec3::UnitY())));
+  CHECK_FALSE(
+      Touches(SimPlane::Through(Vec3(0.f, -0.1f, 0.f), -Vec3::UnitY())));
+}
+
+TEST_CASE("Box cylinder - at a slant, the corner of the rim nearest the "
+         "plane is what counts") {
+  // facing (1, 1, 0) / sqrt 2: the furthest point is the top rim at
+  // (1, 2, 0), sqrt(2) * 1.5 along the normal from the origin
+  const Vec3 Normal = Vec3(1.f, 1.f, 0.f).Normalised();
+  const float Reach = 3.f / std::sqrt(2.f);
+  CHECK(Touches(SimPlane(Normal, -(Reach - 0.01f))));
+  CHECK_FALSE(Touches(SimPlane(Normal, -(Reach + 0.01f))));
+}
+
+TEST_CASE("Box cylinder - out of any one plane is out of the volume") {
+  ScreenBoxVolume Volume =
+      OnlyPlane(SimPlane::Through(Vec3(-3.f, 0.f, 0.f), Vec3::UnitX()));
+  REQUIRE(UprightCylinderTouchesVolume(Volume, Vec3::Zero(), Vec3::UnitY(),
+                                       kRadius, kHeight));
+  Volume.Planes[4] = SimPlane::Through(Vec3(0.f, 0.f, 5.f), Vec3::UnitZ());
+  CHECK_FALSE(UprightCylinderTouchesVolume(Volume, Vec3::Zero(),
+                                           Vec3::UnitY(), kRadius, kHeight));
+}
+
+TEST_CASE("Box select - every selectable inside, in entity order whatever "
+         "order the registry stores them in") {
+  entt::registry Registry;
+  const auto Place = [&Registry](float X) {
+    const entt::entity Entity = Registry.create();
+    Registry.emplace<SelectableComponent>(Entity, 0.1f, 0.1f);
+    Registry.emplace<TransformComponent>(Entity, Vec3(X, 0.f, 0.f),
+                                         Vec3::UnitY());
+    return Entity;
+  };
+  Place(-5.f);  // left of the plane
+  const entt::entity First = Place(1.f);
+  const entt::entity Second = Place(2.f);
+  // not selectable, so never a candidate
+  Registry.emplace<TransformComponent>(Registry.create(),
+                                       Vec3(1.5f, 0.f, 0.f), Vec3::UnitY());
+
+  const ScreenBoxVolume RightOfZero =
+      OnlyPlane(SimPlane::Through(Vec3::Zero(), Vec3::UnitX()));
+  const Vec3 Viewer(0.f, 10.f, 0.f);
+  CHECK(SelectablesInBox(Registry, RightOfZero, Viewer, nullptr) ==
+        std::vector<entt::entity>{First, Second});
+
+  // First's pick shape taken off and put back moves it behind Second in the
+  // pool the view walks, so one of the two orders has to be sorted
+  Registry.remove<SelectableComponent>(First);
+  Registry.emplace<SelectableComponent>(First, 0.1f, 0.1f);
+  CHECK(SelectablesInBox(Registry, RightOfZero, Viewer, nullptr) ==
+        std::vector<entt::entity>{First, Second});
 }

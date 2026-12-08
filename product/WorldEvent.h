@@ -8,6 +8,7 @@
 #include <utility>        // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
+#include "CursorRay.h"
 #include "Globe.h"
 #include "Player.h"
 #include "SimMath.h"
@@ -98,15 +99,27 @@ struct SelectAtCursorCommand {
       : PlayerId(Id), Ray(CursorRay), Additive(Add) {}
 };
 
-// a finished box drag: whatever it enclosed. the player's own among them
-// join the selection, which without Additive is emptied first. an empty box
-// is how a player selects nothing
-struct SelectUnitsCommand {
+// a finished box drag: the rectangle it swept on the player's viewport, in
+// the same 0-1 space as a cursor position, corners in any order, and the
+// camera it was swept with (CameraSnapshot::BoxVolume). the simulation finds
+// the selectable entities inside it that are not over the globe's horizon
+// (ECSHelper::SelectInBox), and the player's own among them join the
+// selection, which without Additive is emptied first. a box around none of
+// the player's units is how they select nothing
+struct SelectInBoxCommand {
   int PlayerId;
-  std::vector<entt::entity> Units;
+  CameraSnapshot Camera;
+  float X0, Y0, X1, Y1;
   bool Additive;
-  SelectUnitsCommand(int Id, std::vector<entt::entity> Enclosed, bool Add)
-      : PlayerId(Id), Units(std::move(Enclosed)), Additive(Add) {}
+  SelectInBoxCommand(int Id, const CameraSnapshot& Snapshot, float StartX,
+                     float StartY, float EndX, float EndY, bool Add)
+      : PlayerId(Id),
+        Camera(Snapshot),
+        X0(StartX),
+        Y0(StartY),
+        X1(EndX),
+        Y1(EndY),
+        Additive(Add) {}
 };
 
 // BACK: the player is done with their selection
@@ -115,7 +128,8 @@ struct ClearSelectionCommand {
   explicit ClearSelectionCommand(int Id) : PlayerId(Id) {}
 };
 
-// what the simulation tells a player after one of the commands above, as
+// what the simulation tells a player after one of the commands above, or
+// when a unit in their selection is destroyed (ECSHelper::DestroyEntity), as
 // data rather than through a callback. collected with
 // ECSHelper::TakeSelectionResults on the player's own thread
 struct SelectionResult {
@@ -124,6 +138,7 @@ struct SelectionResult {
 
   // a click that met no selectable entity at all: where it met the ground,
   // in the same world space as the ray. DidHit is false otherwise, and for a
-  // box or BACK. the interaction wheel places new cities and units here
+  // box, BACK or a death. the interaction wheel places new cities and units
+  // here
   GlobeRayHit Ground;
 };

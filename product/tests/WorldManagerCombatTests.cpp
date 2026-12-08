@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <vector>  // NOLINT(build/include_order)
+
 #include "DetachedRenderQueue.h"
 #include "Player.h"
 #include "SimMath.h"
@@ -356,4 +358,41 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
   Producer.Update();
 
   CHECK(Producer.UnitProdProg == 50.f);
+}
+
+// a unit killed in combat leaves the simulation the same way as one destroyed
+// on order (ECSHelper::DestroyEntity), so a player who had it selected is
+// told, rather than finding out by checking the registry themselves
+TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
+         "the player who selected it") {
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
+  Player AttackerOwner(1);
+  Player DefenderOwner(2);
+
+  const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_selected_victim", "Sphere.mesh", "wm_selected_victim_ent",
+      kSharedPosition, kSurfaceNormal, &DefenderOwner, {BiomeType::Plains},
+      10.f, 10.f, 0.f, 2, 3.f));
+  WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_selected_killer", "Sphere.mesh", "wm_selected_killer_ent",
+      kSharedPosition, kSurfaceNormal, &AttackerOwner, {BiomeType::Plains},
+      100.f, 10.f, 50.f, 1, 3.f));
+
+  // the defender's owner clicks straight down onto the two of them, and gets
+  // the victim: on a tie the lower entity is picked
+  WM.CompFactory->FactoryQueue->Enqueue(SelectAtCursorCommand(
+      2, SimRay(kSharedPosition + kSurfaceNormal, -kSurfaceNormal), false));
+  WM.update(0.f);
+  REQUIRE(WM.CompFactory->SelectionOf(2) == std::vector<entt::entity>{Victim});
+  WM.CompFactory->TakeSelectionResults(2);
+
+  WM.update(1.f);  // one swing of 50 against 10 health
+
+  REQUIRE_FALSE(WM.CompFactory->IsValidEntity(Victim));
+  const std::vector<SelectionResult> Results =
+      WM.CompFactory->TakeSelectionResults(2);
+  REQUIRE(Results.size() == 1);
+  CHECK(Results[0].Selection.empty());
+  CHECK(WM.CompFactory->TakeSelectionResults(1).empty());
 }

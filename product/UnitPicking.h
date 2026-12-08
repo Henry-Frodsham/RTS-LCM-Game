@@ -2,9 +2,13 @@
 #pragma once
 #include <cmath>
 #include <entt/entt.hpp>
-#include <limits>  // NOLINT(build/include_order)
+#include <algorithm>  // NOLINT(build/include_order)
+#include <limits>     // NOLINT(build/include_order)
+#include <vector>     // NOLINT(build/include_order)
 
 #include "CommonGameObjectComponents.h"
+#include "CursorRay.h"
+#include "Globe.h"
 #include "SimMath.h"
 #include "TransformComponent.h"
 
@@ -110,4 +114,54 @@ inline SelectablePick PickSelectable(const entt::registry& Registry,
     }
   }
   return Pick;
+}
+
+// whether any part of an upright cylinder (the same shape as
+// IntersectRayUprightCylinder's) is inside Volume. it is left out only when
+// the whole of it is behind one of the planes: for each, the point of the
+// cylinder furthest in front is found and checked. a unit the edge of a box
+// passes through is in it, as it was when the render side tested the mesh's
+// bounding box. the planes' normals must be unit length
+inline bool UprightCylinderTouchesVolume(const ScreenBoxVolume& Volume,
+                                         const Vec3& Base, const Vec3& Up,
+                                         float Radius, float Height) {
+  for (const SimPlane& Plane : Volume.Planes) {
+    const float Along = Plane.Normal.Dot(Up);
+    // the furthest point is on the rim of whichever cap is further in front,
+    // on the side of the rim the normal leans towards
+    const float Across = (Plane.Normal - Up * Along).Length();
+    const float Furthest = Plane.SignedDistance(Base) +
+                           std::max(0.f, Along * Height) + Radius * Across;
+    if (Furthest < 0.f) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// every selectable entity (SelectableComponent) a box drag encloses, in
+// entity order: those whose pick shape touches Volume and that stand on the
+// side of WorldGlobe a viewer at Viewer can see. the volume carries on
+// straight through the planet, so without the horizon a box dragged over the
+// edge of the globe would pick up whatever stands on the far side.
+// WorldGlobe may be null, with no globe to hide anything
+inline std::vector<entt::entity> SelectablesInBox(
+    const entt::registry& Registry, const ScreenBoxVolume& Volume,
+    const Vec3& Viewer, const Globe* WorldGlobe) {
+  std::vector<entt::entity> Enclosed;
+  auto Selectables = Registry.view<SelectableComponent, TransformComponent>();
+  for (auto [Entity, Shape, Transform] : Selectables.each()) {
+    if (WorldGlobe &&
+        IsBeyondHorizon(Viewer, Transform.Position, WorldGlobe->GetCenter(),
+                        WorldGlobe->GetRadius())) {
+      continue;
+    }
+    if (UprightCylinderTouchesVolume(Volume, Transform.Position, Transform.Up,
+                                     Shape.Radius, Shape.Height)) {
+      Enclosed.push_back(Entity);
+    }
+  }
+  // the registry's storage order changes as entities come and go
+  std::sort(Enclosed.begin(), Enclosed.end());
+  return Enclosed;
 }

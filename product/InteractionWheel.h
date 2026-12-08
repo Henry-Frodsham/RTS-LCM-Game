@@ -66,9 +66,6 @@ class InteractionWheel {
   bool PreviewActive = false;
   uint32_t LastPreviewedTile = InvalidTileID;
 
-  // a finished box drag, passed on to the simulation as a SelectUnitsCommand
-  void ReceiveBoxSelectResult(NotifyBoxSelectResult Event);
-
   // the ground under the cursor while hold-to-preview is held
   void ReceiveRayResult(NotifyRayResult Event);
 

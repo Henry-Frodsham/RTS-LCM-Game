@@ -25,7 +25,6 @@
 #include "UnitIndicatorController.h"
 #include "OverlayController.h"
 #include "OverlayEvent.h"
-#include "RayTraceEvent.h"
 #include "RenderEvent.h"
 #include "RenderQueryFlags.h"
 #include "SimulationLinks.h"
@@ -60,10 +59,6 @@ class RenderSystem {
   Ogre::Root* OgreRoot;
 
   Ogre::SceneManager* SceneManager;
-
-  // rubber band select. made once rather than per drag - a scene query is
-  // not free to build, and only ever one is in flight
-  Ogre::PlaneBoundedVolumeListSceneQuery* BoxSceneQuery;
 
   SDL_Window* SDLWindow;
 
@@ -139,8 +134,6 @@ class RenderSystem {
   void CreateEntityFromEvent(CreateOgreEntityEvent Event);
 
   void SetEntPosFromEvent(SetEntPositionEvent Event);
-
-  void AssembleBoxSelectEvent(StartBoxSelectEvent Event);
 
   void ScaleEntityFromEvent(ScaleEntityEvent Event);
 

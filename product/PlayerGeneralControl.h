@@ -6,7 +6,6 @@
 #include "InputTranslator.h"
 #include "InteractionWheel.h"
 #include "PlayerControlEvent.h"
-#include "RayTraceEvent.h"
 #include "RenderSystem.h"
 #include "SelectionBox.h"
 #include "ShareInfoEvent.h"
@@ -28,7 +27,6 @@ class PlayerGeneralControl {
   // the only place that decides which - see DragSelectCommand
   void OnSelectDrag(DragSelectCommand Cmd);
 
-  void OnCompletedBoxSelect(BoxPickResult Event);
   EventBus* TriggerBus;
 
  private:
@@ -39,9 +37,12 @@ class PlayerGeneralControl {
   // gesture is this class's business - the wheel only ever hears the result
   SelectionBox* SelectionRectangle;
 
+  // this player's camera as RenderSystem last published it. false before a
+  // viewport answers to this player's device
+  bool Camera(CameraSnapshot* Out) const;
+
   // the ray from this player's camera through a point on their viewport,
-  // built on this thread from the camera RenderSystem last published. false
-  // before a viewport answers to this player's device
+  // built on this thread from that snapshot
   bool CursorRay(float ScreenX, float ScreenY, SimRay* Out) const;
 
   // finds the ground under the current cursor position, used every frame
@@ -54,8 +55,8 @@ class PlayerGeneralControl {
   // came back up, sent to the simulation to pick with
   void TriggerSelectRayTrace(const ActionContext& Context, bool Additive);
 
-  // the box half - the rectangle the gesture swept, handed to the render side
-  // to be turned into the list of entities inside it
+  // the box half - the rectangle the gesture swept, sent to the simulation
+  // with the camera it was swept with, to pick with
   void TriggerBoxSelect(const DragSelectCommand& Cmd);
 
   bool WasPreviewing = false;

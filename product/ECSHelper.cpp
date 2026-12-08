@@ -31,8 +31,8 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       [this](const SpawnUnitCommand& Command) { SpawnUnit(Command); });
   FactoryBus->Subscribe<SelectAtCursorCommand>(
       [this](const SelectAtCursorCommand& Command) { SelectAtCursor(Command); });
-  FactoryBus->Subscribe<SelectUnitsCommand>(
-      [this](const SelectUnitsCommand& Command) { SelectUnits(Command); });
+  FactoryBus->Subscribe<SelectInBoxCommand>(
+      [this](const SelectInBoxCommand& Command) { SelectInBox(Command); });
   FactoryBus->Subscribe<ClearSelectionCommand>(
       [this](const ClearSelectionCommand& Command) {
         ClearSelection(Command);
@@ -105,21 +105,18 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
   PostSelectionResult(Command.PlayerId, std::move(Result));
 }
 
-void ECSHelper::SelectUnits(const SelectUnitsCommand& Command) {
+void ECSHelper::SelectInBox(const SelectInBoxCommand& Command) {
   if (!Command.Additive) {
     UnselectAllOf(Command.PlayerId);
   }
 
-  // the box comes back from the render side in no particular order, so it
-  // is sorted here: units selected together are ordered by entity, the same
-  // way every run
-  std::vector<entt::entity> Enclosed = Command.Units;
-  std::sort(Enclosed.begin(), Enclosed.end());
-  for (const entt::entity Entity : Enclosed) {
-    if (!RegistryToUse->valid(Entity) ||
-        !RegistryToUse->all_of<SelectableComponent>(Entity)) {
-      continue;
-    }
+  // in entity order, so units selected together are ordered the same way
+  // every run
+  const ScreenBoxVolume Volume = Command.Camera.BoxVolume(
+      Command.X0, Command.Y0, Command.X1, Command.Y1);
+  for (const entt::entity Entity :
+       SelectablesInBox(*RegistryToUse, Volume, Command.Camera.Position,
+                        Links.CurrentGlobe())) {
     const OwnershipComponent* Owner =
         RegistryToUse->try_get<OwnershipComponent>(Entity);
     if (!Owner || Owner->PlayerID != Command.PlayerId) {
@@ -332,18 +329,34 @@ void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
   if (!RegistryToUse->valid(Event.Entity)) {
     return;
   }
-  // the same as a death in combat (see WorldManager::EvaluateTickerComponents):
-  // the unit's render objects go, and so does the entity. destroying only the
+  DestroyEntity(Event.Entity);
+}
+
+void ECSHelper::DestroyEntity(entt::entity Entity) {
+  // the render objects and the entity go together. destroying only the
   // render side used to leave the entity behind with
   // OgreComponent/MeshComponent pointing at freed Ogre objects, which combat
   // then read the next tick.
   //
   // objects the render side hasn't made yet are made and then destroyed in
   // turn - see DestroyUnitRenderObjectsEvent
-  Links.RenderQueue->Enqueue(
-      DestroyUnitRenderObjectsEvent(Event.Entity));
+  Links.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(Entity));
 
-  // anything still holding this handle (range caches, InCombatComponent's
-  // Attacker, the selection) checks registry.valid() before using it
-  RegistryToUse->destroy(Event.Entity);
+  const SelectedComponent* Selected =
+      RegistryToUse->try_get<SelectedComponent>(Entity);
+  const std::optional<int> SelectedBy =
+      Selected ? std::optional<int>(Selected->PlayerID) : std::nullopt;
+
+  // anything else still holding this handle (range caches,
+  // AttackedByComponent's Attacker) checks registry.valid() before using it
+  RegistryToUse->destroy(Entity);
+
+  // the player's copy of their selection still has it. this is how they hear
+  // it has gone: it used to check every handle against the registry from
+  // its own thread, while this thread was destroying them
+  if (SelectedBy) {
+    SelectionResult Result;
+    Result.Selection = SelectionOf(*SelectedBy);
+    PostSelectionResult(*SelectedBy, std::move(Result));
+  }
 }

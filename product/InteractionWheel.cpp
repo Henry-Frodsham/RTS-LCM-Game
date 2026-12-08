@@ -7,10 +7,7 @@
 
 #include "OgreConversions.h"
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
-                                   ECSHelper* Interactor, Player* Play)
-    // the selection needs the factory to check its handles against, so it is
-    // built here rather than assigned below
-    : Selection(Interactor) {
+                                   ECSHelper* Interactor, Player* Play) {
   DeviceState = Device;
   ThreadID = ThreadNum;
   Factory = Interactor;
@@ -28,9 +25,6 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
       &InteractionWheel::ReceiveRayResult, this, std::placeholders::_1));
   ForeignNotifBus->Subscribe<CommitPathPreviewEvent>(std::bind(
       &InteractionWheel::CommitPathPreview, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<NotifyBoxSelectResult>(
-      std::bind(&InteractionWheel::ReceiveBoxSelectResult, this,
-                std::placeholders::_1));
 
   ForeignNotifBus->Subscribe<CallBackACommand>(std::bind(
       &InteractionWheel::CallBackButtonA, this, std::placeholders::_1));
@@ -136,13 +130,6 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
   }
 }
 
-// a finished rubber band, sent on to the simulation, which keeps the
-// player's own units among what it enclosed
-void InteractionWheel::ReceiveBoxSelectResult(NotifyBoxSelectResult Event) {
-  Factory->FactoryQueue->Enqueue(
-      SelectUnitsCommand(ThreadID, std::move(Event.Entities), Event.Additive));
-}
-
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
@@ -160,8 +147,6 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
   if (!PreviewActive) {
     return;
   }
-
-  Selection.PruneDestroyed();
 
   // one line is drawn for the group, from whichever unit leads it. every
   // selected unit is going to the same tile, and the render side has a single
@@ -198,10 +183,9 @@ void InteractionWheel::SetPreviewActive(bool Active) {
 // to the whole group, so every selected unit is sent. each is validated and
 // pathed on its own by ECSHelper::ValidateEntityMovement, so anything in the
 // set that cant make the trip - a city, a land unit sent to sea - simply
-// doesnt move rather than spoiling the order for the rest
+// doesnt move rather than spoiling the order for the rest. so does a unit
+// that died since the simulation last reported the selection
 void InteractionWheel::CommitPathPreview(CommitPathPreviewEvent Event) {
-  Selection.PruneDestroyed();
-
   for (entt::entity Selected : Selection.Entities()) {
     Factory->FactoryQueue->Enqueue(
         TryMoveEntityEvent(Selected, ToSim(Position), ToSim(SurfaceNormal),
@@ -313,16 +297,13 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
   }
 }
 void InteractionWheel::CallBackButtonB(CallBackBCommand Cmd) {
-  // destroy
-  Selection.PruneDestroyed();
-
+  // destroy. one that has already died is skipped by the simulation
   for (entt::entity Selected : Selection.Entities()) {
     Factory->FactoryQueue->Enqueue(TryDestroyEntityEvent(Selected));
   }
 
-  // the handles are about to stop being valid, and an unselect on a destroyed
-  // entity has nothing left to put a material back on, so the set is emptied
-  // here rather than left to PruneDestroyed to notice later
+  // emptied now rather than when the simulation reports each death, so the
+  // wheel stops treating them as selected from this frame on
   Selection.Reset();
 }
 void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {

@@ -131,3 +131,40 @@ inline RaySphereResult IntersectRaySphere(const SimRay& Ray,
   }
   return {true, T};
 }
+
+// a plane, as the points P where Normal.Dot(P) + D == 0. the side Normal
+// points into is the positive one: SignedDistance is positive there, and is
+// a distance when Normal is unit length. the same convention as Ogre::Plane
+struct SimPlane {
+  Vec3 Normal;
+  float D = 0.f;
+
+  constexpr SimPlane() = default;
+  constexpr SimPlane(const Vec3& N, float InD) : Normal(N), D(InD) {}
+
+  // the plane through Point facing Normal
+  static constexpr SimPlane Through(const Vec3& Point, const Vec3& N) {
+    return SimPlane(N, -N.Dot(Point));
+  }
+
+  constexpr float SignedDistance(const Vec3& Point) const {
+    return Normal.Dot(Point) + D;
+  }
+};
+
+// whether a viewer at Viewer can't see Point over the curve of a sphere,
+// Centre and Radius: true once Point is past the horizon, where the line of
+// sight is tangent to the sphere. a viewer inside the sphere has no horizon,
+// and sees everything
+inline bool IsBeyondHorizon(const Vec3& Viewer, const Vec3& Point,
+                            const Vec3& Centre, float Radius) {
+  if (Radius <= 0.f) {
+    return false;
+  }
+  const Vec3 ToViewer = Viewer - Centre;
+  const Vec3 ToPoint = Point - Centre;
+  if (ToViewer.SquaredLength() <= Radius * Radius) {
+    return false;
+  }
+  return ToViewer.Dot(ToPoint) < Radius * Radius;
+}

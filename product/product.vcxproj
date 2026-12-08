@@ -321,7 +321,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="PlayerGeneralControl.h" />
     <ClInclude Include="PlayerUI.h" />
     <ClInclude Include="Pathfinder.h" />
-    <ClInclude Include="RayTraceEvent.h" />
     <ClInclude Include="RenderEvent.h" />
     <ClInclude Include="UnitRenderEvent.h" />
     <ClInclude Include="RenderQueryFlags.h" />

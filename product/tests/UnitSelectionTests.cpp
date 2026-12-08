@@ -4,23 +4,18 @@
 #include <entt/entt.hpp>
 #include <vector>  // NOLINT(build/include_order)
 
-#include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
 #include "UnitSelection.h"
 
 // UnitSelection is the instance's copy of the selection the simulation holds
-// (see ClickSelectionTests.cpp for how the simulation changes it). all it has
-// to do is take what it is told, answer questions about it, and drop units
-// that have since died
+// (see ClickSelectionTests.cpp for how the simulation changes it, and
+// reports units in it that die). all it has to do is take what it is told
+// and answer questions about it
 
 namespace {
+// the registry only hands out entity handles: nothing here reads it
 struct SelectionFixture {
   entt::registry Registry;
-  ErrorReporter Reporter;
-  DetachedRenderQueue NoRenderer;
-  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
-  UnitSelection Selection{&Factory};
+  UnitSelection Selection;
 };
 }  // namespace
 
@@ -77,19 +72,4 @@ TEST_CASE("UnitSelection - Reset empties the set") {
   Fixture.Selection.Reset();
 
   CHECK(Fixture.Selection.IsEmpty());
-}
-
-TEST_CASE("UnitSelection - PruneDestroyed drops handles the registry has "
-         "thrown away and keeps the rest") {
-  SelectionFixture Fixture;
-  const entt::entity Casualty = Fixture.Registry.create();
-  const entt::entity Survivor = Fixture.Registry.create();
-  Fixture.Selection.ReplaceWith({Casualty, Survivor});
-
-  Fixture.Registry.destroy(Casualty);
-  Fixture.Selection.PruneDestroyed();
-
-  CHECK(Fixture.Selection.Size() == 1);
-  CHECK(Fixture.Selection.Contains(Survivor));
-  CHECK(Fixture.Selection.Lead() == Survivor);
 }

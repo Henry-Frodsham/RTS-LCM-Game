@@ -320,9 +320,6 @@
     <ClInclude Include="SharedInputEvent.h">
       <Filter>Event Templates</Filter>
     </ClInclude>
-    <ClInclude Include="RayTraceEvent.h">
-      <Filter>Event Templates</Filter>
-    </ClInclude>
     <ClInclude Include="PlayerGeneralControl.h">
       <Filter>Headers\Player</Filter>
     </ClInclude>

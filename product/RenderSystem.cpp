@@ -161,7 +161,6 @@ RenderSystem::RenderSystem()
       ViewPortListener(nullptr),
       GlobeInt(nullptr),
       PathPreviewLine(nullptr),
-      BoxSceneQuery(nullptr),
       ViewPorts(NULL),
       RenderErrorReporter(ErrorReporter()) {
   RenderBus = new EventBus();
@@ -336,9 +335,6 @@ void RenderSystem::Init() {
 
   DefaultViewPort->setOverlaysEnabled(true);
 
-  BoxSceneQuery = SceneManager->createPlaneBoundedVolumeQuery(
-      Ogre::PlaneBoundedVolumeList());
-
   InitRenderResponsibility();
   IsInit = true;
 }
@@ -466,8 +462,6 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::CreateSceneNodeFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<CreateOgreEntityEvent>(std::bind(
       &RenderSystem::CreateEntityFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<StartBoxSelectEvent>(std::bind(
-      &RenderSystem::AssembleBoxSelectEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<ScaleEntityEvent>(std::bind(
       &RenderSystem::ScaleEntityFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<SetEntPositionEvent>(std::bind(
@@ -851,58 +845,6 @@ void RenderSystem::ChangeFacingArrowVisibility(
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
   if (!Objects || !Objects->ArrowNode) return;
   Objects->ArrowNode->setVisible(Event.Visible);
-}
-
-// the rubber band half of picking, the half still done here (a click is
-// picked by the simulation, see SelectAtCursorCommand). a box asks "what is
-// inside this shape", so there is no sorting and no single winner - every
-// entity the volume touches is reported and the simulation decides what to do
-// with them. a player who drew a rectangle around a unit means that unit
-// whether or not the rectangle also crossed its mesh
-void RenderSystem::AssembleBoxSelectEvent(StartBoxSelectEvent Event) {
-  BoxPickResult Pick;
-  Pick.Additive = Event.Additive;
-
-  ViewPortController* BoxVPC = FindViewPortFromDevice(Event.Device);
-  if (!BoxVPC || Event.Origin.size() < 2 || Event.Corner.size() < 2) {
-    Event.Callback(Event.CallQueue, BoxPickResult(Pick));
-    return;
-  }
-
-  Ogre::PlaneBoundedVolumeList Volumes;
-  Volumes.push_back(BoxVPC->GetWorldVolumeForRect(
-      Event.Origin[0], Event.Origin[1], Event.Corner[0], Event.Corner[1]));
-
-  BoxSceneQuery->setVolumes(Volumes);
-  BoxSceneQuery->setQueryMask(RenderQueryFlags::kSelectableUnit);
-  Ogre::SceneQueryResult& Results = BoxSceneQuery->execute();
-
-  const Ogre::Vector3 CameraPos = BoxVPC->GetCameraPosition();
-
-  for (Ogre::MovableObject* Movable : Results.movables) {
-    Ogre::Entity* Candidate = dynamic_cast<Ogre::Entity*>(Movable);
-    if (!Candidate) continue;
-
-    Ogre::SceneNode* Node = Candidate->getParentSceneNode();
-    if (!Node || !Node->isInSceneGraph()) continue;
-
-    // a volume drawn on screen carries on straight through the planet, so
-    // without this a box dragged over the limb would quietly pick up
-    // everything standing on the far side of the world
-    const Ogre::Vector3 NodePos = Node->_getDerivedPosition();
-    if (GlobeInt && GlobeInt->IsPointBeyondHorizon(CameraPos, NodePos)) {
-      continue;
-    }
-
-    const Ogre::Any& Stored =
-        Candidate->getUserObjectBindings().getUserAny("EnttHandle");
-    if (!Stored.has_value()) continue;
-
-    Pick.Entities.push_back(
-        static_cast<entt::entity>(Ogre::any_cast<uint32_t>(Stored)));
-  }
-
-  Event.Callback(Event.CallQueue, BoxPickResult(Pick));
 }
 
 ViewPortController* RenderSystem::FindViewPortFromDevice(InputDevice* Device) {

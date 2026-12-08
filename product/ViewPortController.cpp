@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "OgreConversions.h"
+
 // constructor
 ViewPortController::ViewPortController(Ogre::Viewport* NewVP) {
   ViewPort = NewVP;
@@ -77,6 +79,7 @@ CameraSnapshot ViewPortController::TakeCameraSnapshot() const {
       Snapshot.InverseViewProjection[Row][Column] = Inverse[Row][Column];
     }
   }
+  Snapshot.Position = ToSim(Camera->getDerivedPosition());
   return Snapshot;
 }
 

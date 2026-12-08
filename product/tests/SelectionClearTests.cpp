@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "InteractionWheel.h"
@@ -34,8 +35,10 @@ struct WheelFixture {
   InputDevice Device{nullptr, InputDeviceType::KBM};
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory{&Registry, &Reporter,
-                    RenderSystem::GetInstance().LinksForSimulation()};
+  // no globe for a click to meet the ground on first, whatever another test
+  // has left in RenderSystem: the clicks below are aimed at units alone
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
 
   // the wheel's thread number is also its player's id in the simulation
   int PlayerId;
@@ -67,19 +70,31 @@ struct WheelFixture {
     Wheel->UpdateAndWarmupContext();
   }
 
+  // each unit a little further along x than the last, so a click can tell
+  // them apart
   entt::entity MakeUnit(int OwnerId) {
     const entt::entity Unit = Registry.create();
     Registry.emplace<OwnershipComponent>(Unit, OwnerId, Owner);
     Registry.emplace<SelectableComponent>(Unit, 0.01f, 0.1f);
-    Registry.emplace<TransformComponent>(Unit, Vec3::Zero(), Vec3::UnitY());
+    Registry.emplace<TransformComponent>(
+        Unit, Vec3(0.1f * static_cast<float>(UnitsMade++), 0.f, 0.f),
+        Vec3::UnitY());
     return Unit;
   }
+  int UnitsMade = 0;
 
-  // puts one owned unit into the selection the way a box drag around it
-  // would: the drag's result goes to the wheel, which passes it on
+  // what PlayerGeneralControl sends for a click straight down onto Unit
+  void Click(entt::entity Unit, bool Additive) {
+    const Vec3 Above =
+        Registry.get<TransformComponent>(Unit).Position + Vec3::UnitY();
+    Factory.FactoryQueue->Enqueue(SelectAtCursorCommand(
+        PlayerId, SimRay(Above, -Vec3::UnitY()), Additive));
+  }
+
+  // puts one more owned unit into the selection with an add-modifier click
   entt::entity SelectAUnit() {
     const entt::entity Unit = MakeUnit(PlayerId);
-    Wheel->ForeignNotifQueue->Enqueue(NotifyBoxSelectResult({Unit}, true));
+    Click(Unit, true);
     RoundTrip();
     return Unit;
   }
@@ -101,13 +116,12 @@ TEST_CASE("Selection - the wheel's selection is what the simulation "
         std::vector<entt::entity>{Unit});
 }
 
-TEST_CASE("Selection - a box drag only changes the selection once the "
+TEST_CASE("Selection - a click only changes the wheel's selection once the "
          "simulation has answered") {
   WheelFixture Fixture;
   const entt::entity Unit = Fixture.MakeUnit(Fixture.PlayerId);
 
-  Fixture.Wheel->ForeignNotifQueue->Enqueue(
-      NotifyBoxSelectResult({Unit}, false));
+  Fixture.Click(Unit, false);
   Fixture.Wheel->UpdateAndWarmupContext();
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 
@@ -116,13 +130,23 @@ TEST_CASE("Selection - a box drag only changes the selection once the "
   CHECK(Fixture.Wheel->HasSelection());
 }
 
-TEST_CASE("Selection - a box around only somebody else's unit selects "
-         "nothing") {
+TEST_CASE("Selection - a click on somebody else's unit selects nothing") {
   WheelFixture Fixture;
   const entt::entity Enemy = Fixture.MakeUnit(Fixture.PlayerId + 1000);
 
-  Fixture.Wheel->ForeignNotifQueue->Enqueue(
-      NotifyBoxSelectResult({Enemy}, false));
+  Fixture.Click(Enemy, false);
+  Fixture.RoundTrip();
+
+  CHECK_FALSE(Fixture.Wheel->HasSelection());
+}
+
+TEST_CASE("Selection - a selected unit that dies leaves the wheel's "
+         "selection once the simulation reports it") {
+  WheelFixture Fixture;
+  const entt::entity Doomed = Fixture.SelectAUnit();
+  REQUIRE(Fixture.Wheel->HasSelection());
+
+  Fixture.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed));
   Fixture.RoundTrip();
 
   CHECK_FALSE(Fixture.Wheel->HasSelection());
