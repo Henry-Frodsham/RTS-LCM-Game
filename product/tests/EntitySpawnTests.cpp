@@ -81,8 +81,8 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(4);
 
-  Factory.FactoryQueue->Enqueue(MakeUnitCommand(&Owner, 4));
-  Factory.FactoryQueue->Dispatch();
+  Factory.CommandQueue->Enqueue(MakeUnitCommand(&Owner, 4));
+  Factory.CommandQueue->Dispatch();
 
   const entt::entity Unit = OnlyEntity(&Registry);
   REQUIRE(Registry.all_of<MeshComponent, TransformComponent,
@@ -157,8 +157,8 @@ TEST_CASE("Spawn - a unit's render objects are asked for scene node first "
   RenderLog Log(&NoRenderer.Bus);
   Player Owner(1);
 
-  Factory.FactoryQueue->Enqueue(MakeUnitCommand(&Owner, 1));
-  Factory.FactoryQueue->Dispatch();
+  Factory.CommandQueue->Enqueue(MakeUnitCommand(&Owner, 1));
+  Factory.CommandQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 
   CHECK(Log.Names ==
@@ -175,8 +175,8 @@ TEST_CASE("Spawn - a unit destroyed in the same pass it was made in has its "
   Player Owner(1);
 
   const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(&Owner, 1));
-  Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
-  Factory.FactoryQueue->Dispatch();
+  Factory.CommandQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
+  Factory.CommandQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 
   CHECK_FALSE(Registry.valid(Unit));
@@ -195,8 +195,8 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(2);
 
-  Factory.FactoryQueue->Enqueue(MakeCityCommand(&Owner, 2));
-  Factory.FactoryQueue->Dispatch();
+  Factory.CommandQueue->Enqueue(MakeCityCommand(&Owner, 2));
+  Factory.CommandQueue->Dispatch();
 
   const entt::entity City = OnlyEntity(&Registry);
   REQUIRE(Registry.all_of<MeshComponent, TransformComponent,
@@ -230,8 +230,8 @@ TEST_CASE("Spawn - a city's render objects are asked for in order, with no "
   RenderLog Log(&NoRenderer.Bus);
   Player Owner(1);
 
-  Factory.FactoryQueue->Enqueue(MakeCityCommand(&Owner, 1));
-  Factory.FactoryQueue->Dispatch();
+  Factory.CommandQueue->Enqueue(MakeCityCommand(&Owner, 1));
+  Factory.CommandQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 
   CHECK(Log.Names ==

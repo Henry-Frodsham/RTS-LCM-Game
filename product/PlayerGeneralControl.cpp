@@ -122,7 +122,7 @@ void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
   if (!CursorRay(Context.MouseX, Context.MouseY, &Ray)) {
     return;
   }
-  InteractionWheelToNotify->Factory->FactoryQueue->Enqueue(
+  InteractionWheelToNotify->Factory->CommandQueue->Enqueue(
       SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Ray,
                             Additive));
 }
@@ -136,7 +136,7 @@ void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
   if (!Camera(&Snapshot)) {
     return;
   }
-  InteractionWheelToNotify->Factory->FactoryQueue->Enqueue(SelectInBoxCommand(
+  InteractionWheelToNotify->Factory->CommandQueue->Enqueue(SelectInBoxCommand(
       InteractionWheelToNotify->PlayerId(), Snapshot, Cmd.OriginX, Cmd.OriginY,
       Cmd.Context.MouseX, Cmd.Context.MouseY, Cmd.Additive));
 }

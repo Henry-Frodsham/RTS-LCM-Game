@@ -65,8 +65,8 @@ struct RenderFixture {
 
   // a death the way the game does it, telling the render side as well
   void Destroy(entt::entity Unit) {
-    Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
-    Factory.FactoryQueue->Dispatch();
+    Factory.CommandQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
+    Factory.CommandQueue->Dispatch();
   }
 
   // one render frame

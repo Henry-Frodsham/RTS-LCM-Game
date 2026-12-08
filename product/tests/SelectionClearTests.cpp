@@ -69,7 +69,7 @@ struct WheelFixture {
   // simulation answers, and the wheel takes the answer
   void RoundTrip() {
     Wheel->UpdateAndWarmupContext();
-    Factory.FactoryQueue->Dispatch();
+    Factory.CommandQueue->Dispatch();
     Wheel->UpdateAndWarmupContext();
   }
 
@@ -90,7 +90,7 @@ struct WheelFixture {
   void Click(entt::entity Unit, bool Additive) {
     const Vec3 Above =
         Registry.get<TransformComponent>(Unit).Position + Vec3::UnitY();
-    Factory.FactoryQueue->Enqueue(SelectAtCursorCommand(
+    Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
         PlayerId, SimRay(Above, -Vec3::UnitY()), Additive));
   }
 
@@ -128,7 +128,7 @@ TEST_CASE("Selection - a click only changes the wheel's selection once the "
   Fixture.Wheel->UpdateAndWarmupContext();
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 
-  Fixture.Factory.FactoryQueue->Dispatch();
+  Fixture.Factory.CommandQueue->Dispatch();
   Fixture.Wheel->UpdateAndWarmupContext();
   CHECK(Fixture.Wheel->HasSelection());
 }
@@ -149,7 +149,7 @@ TEST_CASE("Selection - a selected unit that dies leaves the wheel's "
   const entt::entity Doomed = Fixture.SelectAUnit();
   REQUIRE(Fixture.Wheel->HasSelection());
 
-  Fixture.Factory.FactoryQueue->Enqueue(
+  Fixture.Factory.CommandQueue->Enqueue(
       TryDestroyEntityEvent(Doomed, Fixture.PlayerId));
   Fixture.RoundTrip();
 
@@ -228,7 +228,7 @@ struct PreviewFixture {
          BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain},
         100.f, 0.1f, 25.f, PlayerId, 0.3f));
     const Vec3 Normal = G.GetTileSurfaceNormal(0);
-    Factory.FactoryQueue->Enqueue(SelectAtCursorCommand(
+    Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
         PlayerId, SimRay(G.GetTileSurfacePosition(0) + Normal, -Normal),
         false));
     RoundTrip();
@@ -242,7 +242,7 @@ struct PreviewFixture {
 
   void RoundTrip() {
     Wheel->UpdateAndWarmupContext();
-    Factory.FactoryQueue->Dispatch();
+    Factory.CommandQueue->Dispatch();
     Wheel->UpdateAndWarmupContext();
   }
 
@@ -312,11 +312,11 @@ TEST_CASE("Preview - letting go drops a route search still running") {
   PreviewFixture Fixture;
   Fixture.Wheel->SetPreviewActive(true);
   Fixture.HoverOver(Fixture.G.GetTile(0).GetNeighbor(0));
-  Fixture.Factory.FactoryQueue->Dispatch();
+  Fixture.Factory.CommandQueue->Dispatch();
   REQUIRE(Fixture.Registry.all_of<PathPreviewRequestComponent>(Fixture.Unit));
 
   Fixture.Wheel->SetPreviewActive(false);
-  Fixture.Factory.FactoryQueue->Dispatch();
+  Fixture.Factory.CommandQueue->Dispatch();
 
   CHECK_FALSE(
       Fixture.Registry.all_of<PathPreviewRequestComponent>(Fixture.Unit));

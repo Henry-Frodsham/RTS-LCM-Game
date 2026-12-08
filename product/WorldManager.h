@@ -8,8 +8,6 @@
 #include "ECSHelper.h"
 #include "EntityInteractionEvaluator.h"
 #include "ErrorReporter.h"
-#include "EventBus.h"
-#include "EventQueue.h"
 #include "PlayerEvent.h"
 #include "SimulationLinks.h"
 #include "SpatialIndex.h"
@@ -26,8 +24,8 @@ class WorldManager {
 
   void update(float DT);
 
-  // any thread can queue events but cant directly publish to bus
-  EventQueue* WorldQueue;
+  // the simulation's one inbox is CompFactory->CommandQueue: every command
+  // from another thread goes there, and Tick dispatches it first
   ECSHelper* CompFactory;
 
 
@@ -36,8 +34,6 @@ class WorldManager {
   void Tick(float DT);
 
   SimulationLinks Links;
-
-  EventBus* WorldBus;
 
   ErrorReporter* ECSReporter;
 

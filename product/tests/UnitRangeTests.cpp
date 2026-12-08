@@ -159,7 +159,7 @@ TEST_CASE("UnitRange - a destroyed unit drops out of the ranges it was in") {
   WM.update(0.f);
   REQUIRE(InRangeOf(&WM, A) == std::set<entt::entity>{B});
 
-  WM.CompFactory->FactoryQueue->Enqueue(TryDestroyEntityEvent(B, 2));
+  WM.CompFactory->CommandQueue->Enqueue(TryDestroyEntityEvent(B, 2));
   WM.update(0.f);
 
   CHECK(InRangeOf(&WM, A).empty());
@@ -177,10 +177,10 @@ TEST_CASE("UnitRange - a unit placed by a spawn command fights in the tick "
   WM.update(0.f);
 
   // the way the game places one: a command from the instance thread, built
-  // when the world thread next dispatches its factory queue. the old range
+  // when the world thread next dispatches its command queue. the old range
   // check was answered by the render side, so a new unit couldn't hit
   // anything until a frame or more after it appeared
-  WM.CompFactory->FactoryQueue->Enqueue(SpawnUnitCommand(
+  WM.CompFactory->CommandQueue->Enqueue(SpawnUnitCommand(
       "range_first_attacker", "Sphere.mesh", "range_first_attacker_ent",
       kOrigin, kSurfaceNormal, &Red, {BiomeType::Plains}, 100.f, 1.f, 8.f, 1,
       1.f));

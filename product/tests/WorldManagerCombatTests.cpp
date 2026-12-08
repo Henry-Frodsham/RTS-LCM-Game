@@ -381,7 +381,7 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
 
   // the defender's owner clicks straight down onto the two of them, and gets
   // the victim: on a tie the lower entity is picked
-  WM.CompFactory->FactoryQueue->Enqueue(SelectAtCursorCommand(
+  WM.CompFactory->CommandQueue->Enqueue(SelectAtCursorCommand(
       2, SimRay(kSharedPosition + kSurfaceNormal, -kSurfaceNormal), false));
   WM.update(0.f);
   REQUIRE(WM.CompFactory->SelectionOf(2) == std::vector<entt::entity>{Victim});

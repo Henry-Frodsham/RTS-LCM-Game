@@ -132,7 +132,7 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
-  Factory->FactoryQueue->Enqueue(ClearSelectionCommand(ThreadID));
+  Factory->CommandQueue->Enqueue(ClearSelectionCommand(ThreadID));
 }
 
 void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
@@ -164,7 +164,7 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
   }
   LastPreviewedTile = HoveredTile;
 
-  Factory->FactoryQueue->Enqueue(RequestPathPreviewEvent(
+  Factory->CommandQueue->Enqueue(RequestPathPreviewEvent(
       PreviewFor, ToSim(Position), SelectedBiome, GamePlayer));
 }
 
@@ -183,7 +183,7 @@ void InteractionWheel::SetPreviewActive(bool Active) {
     // and put the line back
     RenderSystem::GetInstance().RenderQueue->Enqueue(
         UpdatePathPreviewEvent({}, false, ThreadID));
-    Factory->FactoryQueue->Enqueue(CancelPathPreviewCommand(ThreadID));
+    Factory->CommandQueue->Enqueue(CancelPathPreviewCommand(ThreadID));
   }
 }
 
@@ -201,7 +201,7 @@ void InteractionWheel::CommitPathPreview(CommitPathPreviewEvent Event) {
   PreviewHasTarget = false;
 
   for (entt::entity Selected : Selection.Entities()) {
-    Factory->FactoryQueue->Enqueue(
+    Factory->CommandQueue->Enqueue(
         TryMoveEntityEvent(Selected, ToSim(Position), ToSim(SurfaceNormal),
                            SelectedBiome, GamePlayer));
   }
@@ -300,7 +300,7 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
     if (GamePlayer->AvailableCities >= 1) {
       CityConstructionInfo Info = GamePlayer->PreCityPlace();
 
-      Factory->FactoryQueue->Enqueue(SpawnCityCommand(
+      Factory->CommandQueue->Enqueue(SpawnCityCommand(
           Info.NodeName, "city.mesh", Info.EntName,
           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
           {BiomeType::Desert, BiomeType::Forest,
@@ -313,7 +313,7 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
 void InteractionWheel::CallBackButtonB(CallBackBCommand Cmd) {
   // destroy. one that has already died is skipped by the simulation
   for (entt::entity Selected : Selection.Entities()) {
-    Factory->FactoryQueue->Enqueue(TryDestroyEntityEvent(Selected, ThreadID));
+    Factory->CommandQueue->Enqueue(TryDestroyEntityEvent(Selected, ThreadID));
   }
 
   // emptied now rather than when the simulation reports each death, so the
@@ -328,7 +328,7 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
     }
     if (GamePlayer->AvailableUnits >= 1) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      Factory->FactoryQueue->Enqueue(SpawnUnitCommand(
+      Factory->CommandQueue->Enqueue(SpawnUnitCommand(
           Info.NodeName, "unit.mesh", Info.EntName,
           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
           {BiomeType::Ocean},
@@ -346,7 +346,7 @@ void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
     }
     if (GamePlayer->AvailableUnits >= 1) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      Factory->FactoryQueue->Enqueue(SpawnUnitCommand(
+      Factory->CommandQueue->Enqueue(SpawnUnitCommand(
           Info.NodeName, "unit.mesh", Info.EntName,
           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
           {BiomeType::Desert, BiomeType::Forest,

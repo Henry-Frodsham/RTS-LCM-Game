@@ -29,8 +29,6 @@ constexpr float kAttackerFacingHoldSeconds = 1.5f;
 
 WorldManager::WorldManager(SimulationLinks WorldLinks)
     : Links(std::move(WorldLinks)) {
-  WorldBus = new EventBus();
-  WorldQueue = new EventQueue(WorldBus);
   ECSReporter = new ErrorReporter();
 
   CompFactory = new ECSHelper(&Registry, ECSReporter, Links);
@@ -57,8 +55,7 @@ void WorldManager::update(float DT) {
 }
 
 void WorldManager::Tick(float DT) {
-  WorldQueue->Dispatch();
-  CompFactory->FactoryQueue->Dispatch();
+  CompFactory->CommandQueue->Dispatch();
   // after spawns, so a unit placed this tick can fight in it, and before
   // combat, which only reads the ranges
   RefreshUnitRanges();

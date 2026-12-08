@@ -20,32 +20,32 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
     : RegistryToUse(Registry),
       ParentReporter(Reporter),
       Links(std::move(WorldLinks)) {
-  FactoryBus = new EventBus();
-  FactoryQueue = new EventQueue(FactoryBus);
+  CommandBus = new EventBus();
+  CommandQueue = new EventQueue(CommandBus);
 
   // each spawn command is one handler, so an entity is never seen with only
   // some of its components - see EntityConstructionTemplates.h
-  FactoryBus->Subscribe<SpawnCityCommand>(
+  CommandBus->Subscribe<SpawnCityCommand>(
       [this](const SpawnCityCommand& Command) { SpawnCity(Command); });
-  FactoryBus->Subscribe<SpawnUnitCommand>(
+  CommandBus->Subscribe<SpawnUnitCommand>(
       [this](const SpawnUnitCommand& Command) { SpawnUnit(Command); });
-  FactoryBus->Subscribe<SelectAtCursorCommand>(
+  CommandBus->Subscribe<SelectAtCursorCommand>(
       [this](const SelectAtCursorCommand& Command) { SelectAtCursor(Command); });
-  FactoryBus->Subscribe<SelectInBoxCommand>(
+  CommandBus->Subscribe<SelectInBoxCommand>(
       [this](const SelectInBoxCommand& Command) { SelectInBox(Command); });
-  FactoryBus->Subscribe<ClearSelectionCommand>(
+  CommandBus->Subscribe<ClearSelectionCommand>(
       [this](const ClearSelectionCommand& Command) {
         ClearSelection(Command);
       });
-  FactoryBus->Subscribe<CancelPathPreviewCommand>(
+  CommandBus->Subscribe<CancelPathPreviewCommand>(
       [this](const CancelPathPreviewCommand& Command) {
         CancelPathPreview(Command);
       });
-  FactoryBus->Subscribe<TryMoveEntityEvent>(std::bind(
+  CommandBus->Subscribe<TryMoveEntityEvent>(std::bind(
       &ECSHelper::ValidateEntityMovement, this, std::placeholders::_1));
-  FactoryBus->Subscribe<RequestPathPreviewEvent>(
+  CommandBus->Subscribe<RequestPathPreviewEvent>(
       std::bind(&ECSHelper::RequestPathPreview, this, std::placeholders::_1));
-  FactoryBus->Subscribe<TryDestroyEntityEvent>(
+  CommandBus->Subscribe<TryDestroyEntityEvent>(
       std::bind(&ECSHelper::TryDestroyEntity, this, std::placeholders::_1));
 }
 

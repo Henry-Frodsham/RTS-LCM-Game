@@ -76,7 +76,7 @@ TEST_CASE("Simulation with no globe - a move order starts no path search and "
       WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position;
 
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
-  WM.CompFactory->FactoryQueue->Enqueue(TryMoveEntityEvent(
+  WM.CompFactory->CommandQueue->Enqueue(TryMoveEntityEvent(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTileSurfaceNormal(Goal),
       G.GetTile(Goal).GetBiome(), &Owner));
   RunTicks(&WM, 5);
@@ -95,7 +95,7 @@ TEST_CASE("Simulation with no globe - a path preview starts no search") {
 
   const entt::entity Unit = PlaceWalker(&WM, &Owner, 1, G, 0);
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
-  WM.CompFactory->FactoryQueue->Enqueue(RequestPathPreviewEvent(
+  WM.CompFactory->CommandQueue->Enqueue(RequestPathPreviewEvent(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
       &Owner));
   RunTicks(&WM, 1);
@@ -143,7 +143,7 @@ TEST_CASE("Simulation with a globe - a move order walks the unit to the goal "
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
   REQUIRE(Goal != InvalidTileID);
 
-  WM.CompFactory->FactoryQueue->Enqueue(TryMoveEntityEvent(
+  WM.CompFactory->CommandQueue->Enqueue(TryMoveEntityEvent(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTileSurfaceNormal(Goal),
       G.GetTile(Goal).GetBiome(), &Owner));
   RunTicks(&WM, 100);
@@ -180,7 +180,7 @@ TEST_CASE("Simulation with a globe - a path preview sends the route from the "
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
   REQUIRE(Goal != InvalidTileID);
 
-  WM.CompFactory->FactoryQueue->Enqueue(RequestPathPreviewEvent(
+  WM.CompFactory->CommandQueue->Enqueue(RequestPathPreviewEvent(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
       &Owner));
   RunTicks(&WM, 10);
@@ -214,10 +214,10 @@ TEST_CASE("Simulation with a globe - a cancelled preview draws nothing, even "
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
   REQUIRE(Goal != InvalidTileID);
 
-  WM.CompFactory->FactoryQueue->Enqueue(RequestPathPreviewEvent(
+  WM.CompFactory->CommandQueue->Enqueue(RequestPathPreviewEvent(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
       &Owner));
-  WM.CompFactory->FactoryQueue->Enqueue(CancelPathPreviewCommand(3));
+  WM.CompFactory->CommandQueue->Enqueue(CancelPathPreviewCommand(3));
   RunTicks(&WM, 10);
   NoRenderer.Queue.Dispatch();
 

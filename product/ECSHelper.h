@@ -46,7 +46,7 @@ class ECSHelper {
   }
 
   // build a whole city or unit at once and return it (see
-  // EntityConstructionTemplates.h). the spawn commands on FactoryQueue come
+  // EntityConstructionTemplates.h). the spawn commands on CommandQueue come
   // here; code already on the world thread, tests included, can call them
   // directly
   entt::entity SpawnCity(const SpawnCityCommand& Command);
@@ -69,13 +69,17 @@ class ECSHelper {
   // first. world thread only, like everything else that reads the registry
   std::vector<entt::entity> SelectionOf(int PlayerId) const;
 
-  EventQueue* FactoryQueue;
+  // the simulation's one inbox. any thread may queue a command here; the
+  // world thread dispatches it at the start of every tick
+  // (WorldManager::Tick). code already on the world thread calls the
+  // handlers' public counterparts directly instead
+  EventQueue* CommandQueue;
 
  private:
   // the render queue and globe this factory was handed (SimulationLinks.h)
   SimulationLinks Links;
 
-  EventBus* FactoryBus;
+  EventBus* CommandBus;
 
   ErrorReporter* ParentReporter;
 
