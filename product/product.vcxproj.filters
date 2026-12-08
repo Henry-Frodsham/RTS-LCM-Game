@@ -395,6 +395,9 @@
     <ClInclude Include="SpatialIndex.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
+    <ClInclude Include="UnitPicking.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
     <ClInclude Include="SimulationLinks.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

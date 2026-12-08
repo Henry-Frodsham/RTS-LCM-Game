@@ -125,6 +125,12 @@
     <ClCompile Include="CursorRayTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="UnitPickingTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ClickSelectionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="SpatialIndexTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

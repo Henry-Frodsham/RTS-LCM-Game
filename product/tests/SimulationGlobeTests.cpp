@@ -7,6 +7,7 @@
 #include "Globe.h"
 #include "Player.h"
 #include "SimMath.h"
+#include "TestGlobe.h"
 #include "TransformComponent.h"
 #include "TraversalComponents.h"
 #include "UnitRenderEvent.h"
@@ -21,17 +22,6 @@ namespace {
 const std::vector<BiomeType> kEveryBiome = {
     BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
     BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain};
-
-// one globe for every test here. building it is the slow part, and nothing
-// below changes it
-const Globe& TestGlobe() {
-  static const Globe* Built = [] {
-    Globe* G = new Globe();
-    G->Generate(3, 1234);
-    return G;
-  }();
-  return *Built;
-}
 
 // a tile two steps from Start, so a walk to it passes through another tile
 uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {

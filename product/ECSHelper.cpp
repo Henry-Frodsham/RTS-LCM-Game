@@ -1,10 +1,15 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "ECSHelper.h"
 
+#include <algorithm>
+#include <limits>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "CursorRay.h"
 #include "EntityConstructionTemplates.h"
+#include "UnitPicking.h"
 #include "UnitRenderEvent.h"
 
 // helper class responsible for creating components
@@ -24,16 +29,18 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       [this](const SpawnCityCommand& Command) { SpawnCity(Command); });
   FactoryBus->Subscribe<SpawnUnitCommand>(
       [this](const SpawnUnitCommand& Command) { SpawnUnit(Command); });
-  FactoryBus->Subscribe<TrySelectEntityEvent>(std::bind(
-      &ECSHelper::ValidateEntitySelection, this, std::placeholders::_1));
+  FactoryBus->Subscribe<SelectAtCursorCommand>(
+      [this](const SelectAtCursorCommand& Command) { SelectAtCursor(Command); });
+  FactoryBus->Subscribe<SelectUnitsCommand>(
+      [this](const SelectUnitsCommand& Command) { SelectUnits(Command); });
+  FactoryBus->Subscribe<ClearSelectionCommand>(
+      [this](const ClearSelectionCommand& Command) {
+        ClearSelection(Command);
+      });
   FactoryBus->Subscribe<TryMoveEntityEvent>(std::bind(
       &ECSHelper::ValidateEntityMovement, this, std::placeholders::_1));
-  FactoryBus->Subscribe<TryFaceEntityEvent>(std::bind(
-      &ECSHelper::ValidateEntityFacing, this, std::placeholders::_1));
   FactoryBus->Subscribe<RequestPathPreviewEvent>(
       std::bind(&ECSHelper::RequestPathPreview, this, std::placeholders::_1));
-  FactoryBus->Subscribe<TryUnselectEntityEvent>(
-      std::bind(&ECSHelper::TryUnselectEntity, this, std::placeholders::_1));
   FactoryBus->Subscribe<TryDestroyEntityEvent>(
       std::bind(&ECSHelper::TryDestroyEntity, this, std::placeholders::_1));
 }
@@ -48,65 +55,179 @@ entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
   return EntityTemplates::BuildUnit(RegistryToUse, Links.RenderQueue, Command);
 }
 
-void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {
-  if (!RegistryToUse->valid(Event.Entity) || !Event.TryingPlayer) {
-    return;
+// ------------------------------------------------------------- selection
+
+void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
+  // the ground first, since it limits how far the ray can reach a unit: one
+  // on the far side of the globe is behind it
+  GlobeRayHit Ground;
+  if (const Globe* WorldGlobe = Links.CurrentGlobe()) {
+    Ground = CastWorldRayAtGlobe(*WorldGlobe, Command.Ray);
   }
-  OwnershipComponent* OComp =
-      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
-  MeshComponent* MeshComp = RegistryToUse->try_get<MeshComponent>(Event.Entity);
-  if (!OComp || !MeshComp) {
-    return;
+  const float Reach =
+      Ground.DidHit ? Ground.Distance : std::numeric_limits<float>::max();
+  const SelectablePick Pick =
+      PickSelectable(*RegistryToUse, Command.Ray, Reach);
+
+  SelectionResult Result;
+  const OwnershipComponent* Owner =
+      Pick.HasEntity()
+          ? RegistryToUse->try_get<OwnershipComponent>(Pick.Entity)
+          : nullptr;
+
+  if (Owner && Owner->PlayerID == Command.PlayerId) {
+    // one of the player's own. shift-clicking one that's already selected
+    // takes it back out, which is the only way to drop one unit from a group
+    // without rebuilding the group
+    const SelectedComponent* Already =
+        RegistryToUse->try_get<SelectedComponent>(Pick.Entity);
+    if (Command.Additive && Already &&
+        Already->PlayerID == Command.PlayerId) {
+      Unselect(Pick.Entity);
+    } else {
+      if (!Command.Additive) {
+        UnselectAllOf(Command.PlayerId);
+      }
+      Select(Pick.Entity, Command.PlayerId);
+    }
+  } else if (Ground.DidHit) {
+    // open ground, or a unit the player can't select. either way the click
+    // landed somewhere on the map, and that is an order to face that way.
+    // it never empties the selection: that is BACK's job
+    FaceSelectionTowards(Command.PlayerId, Ground.HitPoint);
+    if (!Pick.HasEntity()) {
+      // the wheel places new cities and units where the ground was clicked
+      Result.Ground = Ground;
+    }
   }
 
-  if (OComp->GamePlayer == Event.TryingPlayer) {
-    // success
-    Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "RED_UNIT"));
+  Result.Selection = SelectionOf(Command.PlayerId);
+  PostSelectionResult(Command.PlayerId, std::move(Result));
+}
 
-    // the indicators are deliberately not touched here. being selected is one
-    // of two reasons a unit shows a health bar and an arrow, and the other
-    // (having recently been damaged) is not visible from this function - so
-    // the answer is left to the one pass that can see both, and all this does
-    // is record who did the selecting
-    RegistryToUse->emplace_or_replace<SelectedComponent>(Event.Entity,
-                                                        OComp->PlayerID);
-    Event.Respond();
+void ECSHelper::SelectUnits(const SelectUnitsCommand& Command) {
+  if (!Command.Additive) {
+    UnselectAllOf(Command.PlayerId);
+  }
+
+  // the box comes back from the render side in no particular order, so it
+  // is sorted here: units selected together are ordered by entity, the same
+  // way every run
+  std::vector<entt::entity> Enclosed = Command.Units;
+  std::sort(Enclosed.begin(), Enclosed.end());
+  for (const entt::entity Entity : Enclosed) {
+    if (!RegistryToUse->valid(Entity) ||
+        !RegistryToUse->all_of<SelectableComponent>(Entity)) {
+      continue;
+    }
+    const OwnershipComponent* Owner =
+        RegistryToUse->try_get<OwnershipComponent>(Entity);
+    if (!Owner || Owner->PlayerID != Command.PlayerId) {
+      continue;  // somebody else's army is not a box drag away
+    }
+    const SelectedComponent* Already =
+        RegistryToUse->try_get<SelectedComponent>(Entity);
+    if (Already && Already->PlayerID == Command.PlayerId) {
+      continue;  // a box only ever adds, and keeps the lead where it was
+    }
+    Select(Entity, Command.PlayerId);
+  }
+
+  SelectionResult Result;
+  Result.Selection = SelectionOf(Command.PlayerId);
+  PostSelectionResult(Command.PlayerId, std::move(Result));
+}
+
+void ECSHelper::ClearSelection(const ClearSelectionCommand& Command) {
+  UnselectAllOf(Command.PlayerId);
+  PostSelectionResult(Command.PlayerId, SelectionResult());
+}
+
+std::vector<SelectionResult> ECSHelper::TakeSelectionResults(int PlayerId) {
+  std::lock_guard<std::mutex> Lock(ResultsMutex);
+  std::vector<SelectionResult> Taken;
+  const auto Found = PendingResults.find(PlayerId);
+  if (Found != PendingResults.end()) {
+    Taken = std::move(Found->second);
+    PendingResults.erase(Found);
+  }
+  return Taken;
+}
+
+void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
+  std::lock_guard<std::mutex> Lock(ResultsMutex);
+  PendingResults[PlayerId].push_back(std::move(Result));
+}
+
+void ECSHelper::Select(entt::entity Entity, int PlayerId) {
+  Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Entity, "RED_UNIT"));
+
+  // the indicators are deliberately not touched here. being selected is one
+  // of two reasons a unit shows a health bar and an arrow, and the other
+  // (having recently been damaged) is not visible from this function - so
+  // the answer is left to the one pass that can see both
+  // (WorldManager::RefreshUnitIndicators), and all this does is record who
+  // did the selecting
+  RegistryToUse->emplace_or_replace<SelectedComponent>(Entity, PlayerId,
+                                                      NextSelectionOrder++);
+}
+
+void ECSHelper::Unselect(entt::entity Entity) {
+  Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Entity, "WHITE"));
+
+  // a unit deselected mid fight keeps its indicators until the damage window
+  // runs out - see Select
+  RegistryToUse->remove<SelectedComponent>(Entity);
+}
+
+void ECSHelper::UnselectAllOf(int PlayerId) {
+  // collected first: removing a component from the view being walked would
+  // move the one after it into its place
+  for (const entt::entity Entity : SelectionOf(PlayerId)) {
+    Unselect(Entity);
   }
 }
 
-// a click on the map is an order to face that way. nothing about the unit's
+std::vector<entt::entity> ECSHelper::SelectionOf(int PlayerId) const {
+  std::vector<std::pair<uint64_t, entt::entity>> Ordered;
+  auto Selected = RegistryToUse->view<const SelectedComponent>();
+  for (auto [Entity, Selection] : Selected.each()) {
+    if (Selection.PlayerID == PlayerId) {
+      Ordered.emplace_back(Selection.Order, Entity);
+    }
+  }
+  std::sort(Ordered.begin(), Ordered.end());
+
+  std::vector<entt::entity> Entities;
+  Entities.reserve(Ordered.size());
+  for (const auto& [Order, Entity] : Ordered) {
+    Entities.push_back(Entity);
+  }
+  return Entities;
+}
+
+// a click on the map is an order to face that way. nothing about a unit's
 // position or its path changes - only which way it is pointing, which is what
-// decides whether IsTargetWithinFrontArc will let its attacks land
-void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
-  if (!RegistryToUse->valid(Event.Entity) || !Event.TryingPlayer) {
-    return;
-  }
+// decides whether IsTargetWithinFrontArc will let its attacks land. anything
+// selected with nothing to turn (a city) is left alone
+void ECSHelper::FaceSelectionTowards(int PlayerId, const Vec3& Point) {
+  for (const entt::entity Entity : SelectionOf(PlayerId)) {
+    TransformComponent* Transform =
+        RegistryToUse->try_get<TransformComponent>(Entity);
+    FacingComponent* Facing = RegistryToUse->try_get<FacingComponent>(Entity);
+    if (!Transform || !Facing) {
+      continue;
+    }
 
-  OwnershipComponent* OComp =
-      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
-  TransformComponent* Transform =
-      RegistryToUse->try_get<TransformComponent>(Event.Entity);
-  FacingComponent* Facing =
-      RegistryToUse->try_get<FacingComponent>(Event.Entity);
-  if (!OComp || !Transform || !Facing) {
-    return;
-  }
+    if (!ComputeSurfaceFacing(Transform->Position, Point, Transform->Up,
+                              &Facing->Forward)) {
+      continue;
+    }
 
-  if (OComp->GamePlayer != Event.TryingPlayer) {
-    return;
-  }
-
-  if (!ComputeSurfaceFacing(Transform->Position, Event.TargetPoint,
-                            Transform->Up, &Facing->Forward)) {
-    return;
-  }
-
-  FacingArrowComponent* Arrow =
-      RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
-  if (Arrow) {
-    Links.RenderQueue->Enqueue(
-        UpdateFacingArrowOrientationEvent(Event.Entity, Facing->Forward,
-                                          Transform->Up));
+    if (RegistryToUse->all_of<FacingArrowComponent>(Entity)) {
+      Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+          Entity, Facing->Forward, Transform->Up));
+    }
   }
 }
 
@@ -205,23 +326,6 @@ std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
     return std::nullopt;
   }
   return std::make_pair(StartTile, GoalTile);
-}
-
-void ECSHelper::TryUnselectEntity(TryUnselectEntityEvent Event) {
-  if (!RegistryToUse->valid(Event.Entity)) {
-    return;
-  }
-  MeshComponent* MeshComp = RegistryToUse->try_get<MeshComponent>(Event.Entity);
-  if (!MeshComp) {
-    return;
-  }
-  Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "WHITE"));
-
-  // dropping the component is all that happens here - see
-  // ValidateEntitySelection. a unit deselected mid fight keeps its indicators
-  // until the damage window runs out, which is the behaviour you want and not
-  // something this function is in a position to decide
-  RegistryToUse->remove<SelectedComponent>(Event.Entity);
 }
 
 void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {

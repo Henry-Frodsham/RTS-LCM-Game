@@ -10,31 +10,7 @@
 
 #include "OgreConversions.h"
 
-// anonymous namespace for entity selection
 namespace {
-bool RefineHit(const Ogre::Ray& WorldRay, Ogre::Entity* Ent,
-               float* OutWorldDistance) {
-  Ogre::SceneNode* Node = Ent->getParentSceneNode();
-  if (!Node || !Node->isInSceneGraph()) return false;
-
-  const auto World = Node->_getFullTransform();
-  const auto Inverse = World.inverse();
-
-  const Ogre::Vector3 LocalOrigin = Inverse * WorldRay.getOrigin();
-  const Ogre::Vector3 LocalAhead =
-      Inverse * (WorldRay.getOrigin() + WorldRay.getDirection());
-  const Ogre::Ray LocalRay(LocalOrigin,
-                           (LocalAhead - LocalOrigin).normalisedCopy());
-
-  const std::pair<bool, Ogre::Real> Test =
-      Ogre::Math::intersects(LocalRay, Ent->getBoundingBox());
-  if (!Test.first) return false;
-
-  const Ogre::Vector3 WorldHit = World * LocalRay.getPoint(Test.second);
-  *OutWorldDistance = (WorldHit - WorldRay.getOrigin()).length();
-  return true;
-}
-
 // destroys every MovableObject attached anywhere in Node's subtree before
 // the node itself is torn down. SceneManager::destroySceneNode only frees
 // the SceneNode objects, not whatever's attached to them or to their
@@ -185,7 +161,6 @@ RenderSystem::RenderSystem()
       ViewPortListener(nullptr),
       GlobeInt(nullptr),
       PathPreviewLine(nullptr),
-      RaySceneQuery(nullptr),
       BoxSceneQuery(nullptr),
       ViewPorts(NULL),
       RenderErrorReporter(ErrorReporter()) {
@@ -361,9 +336,6 @@ void RenderSystem::Init() {
 
   DefaultViewPort->setOverlaysEnabled(true);
 
-  RaySceneQuery = SceneManager->createRayQuery(Ogre::Ray());
-  RaySceneQuery->setSortByDistance(true);
-
   BoxSceneQuery = SceneManager->createPlaneBoundedVolumeQuery(
       Ogre::PlaneBoundedVolumeList());
 
@@ -494,8 +466,6 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::CreateSceneNodeFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<CreateOgreEntityEvent>(std::bind(
       &RenderSystem::CreateEntityFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<StartRayTraceEvent>(std::bind(
-      &RenderSystem::AssembleRayTraceEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<StartBoxSelectEvent>(std::bind(
       &RenderSystem::AssembleBoxSelectEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<ScaleEntityEvent>(std::bind(
@@ -883,59 +853,12 @@ void RenderSystem::ChangeFacingArrowVisibility(
   Objects->ArrowNode->setVisible(Event.Visible);
 }
 
-// the click's unit pick. the instance built the ray from its own camera
-// snapshot, so all that is left here is the scene query, which needs Ogre
-void RenderSystem::AssembleRayTraceEvent(StartRayTraceEvent Event) {
-  const Ogre::Ray WorldRay = ToOgre(Event.Ray);
-
-  GlobeRayHit Hit = GlobeInt->CastRayFromWorld(WorldRay);
-
-  RayPickResult Pick;
-  Pick.Terrain = Hit;
-  Pick.Additive = Event.Additive;
-
-  RaySceneQuery->setRay(WorldRay);
-  RaySceneQuery->setQueryMask(RenderQueryFlags::kSelectableUnit);
-  Ogre::RaySceneQueryResult& Results = RaySceneQuery->execute();
-
-  float BestDistance = std::numeric_limits<float>::max();
-  for (const Ogre::RaySceneQueryResultEntry& Entry : Results) {
-    Ogre::Entity* Candidate = dynamic_cast<Ogre::Entity*>(Entry.movable);
-    if (!Candidate) continue;
-
-    float Distance = 0.f;
-    if (!RefineHit(WorldRay, Candidate, &Distance)) continue;
-    if (Distance >= BestDistance) continue;
-
-    const Ogre::Any& Stored =
-        Candidate->getUserObjectBindings().getUserAny("EnttHandle");
-    if (!Stored.has_value()) continue;
-
-    BestDistance = Distance;
-    Pick.HitEntity =
-        static_cast<entt::entity>(Ogre::any_cast<uint32_t>(Stored));
-    Pick.EntityDistance = Distance;
-  }
-
-  // a unit only wins if it is in front of the terrain it stands on
-  if (Pick.HitEntity != entt::null && Hit.DidHit &&
-      Pick.EntityDistance > Hit.Distance) {
-    Pick.HitEntity = entt::null;
-  }
-
-  Event.Callback(Event.CallQueue, RayPickResult(Pick));
-}
-
-// the rubber band half of picking. a ray asks "what is under this point and
-// which of them is nearest"; a box asks "what is inside this shape", so there
-// is no sorting and no single winner - every entity the volume touches is
-// reported and the caller decides what to do with them
-//
-// no per-entity RefineHit pass here, deliberately. RefineHit exists to stop a
-// ray winning against an entity it only clipped the bounding box of, which
-// matters when one click has to choose between overlapping units. a box has
-// no such choice to make, and a player who drew a rectangle around a unit
-// means that unit whether or not the rectangle also crossed its mesh
+// the rubber band half of picking, the half still done here (a click is
+// picked by the simulation, see SelectAtCursorCommand). a box asks "what is
+// inside this shape", so there is no sorting and no single winner - every
+// entity the volume touches is reported and the simulation decides what to do
+// with them. a player who drew a rectangle around a unit means that unit
+// whether or not the rectangle also crossed its mesh
 void RenderSystem::AssembleBoxSelectEvent(StartBoxSelectEvent Event) {
   BoxPickResult Pick;
   Pick.Additive = Event.Additive;

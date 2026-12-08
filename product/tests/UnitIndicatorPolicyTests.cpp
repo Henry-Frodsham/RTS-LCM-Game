@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <entt/entt.hpp>
+#include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
 #include "CommonGameObjectComponents.h"
@@ -22,15 +23,21 @@
 // WorldManager - the component's own behaviour is covered below instead
 
 namespace {
-// the components ECSHelper::ValidateEntitySelection insists on before it will
-// approve a selection. approval also queues a material change for the render
-// side, which nothing here dispatches
+// what the select commands insist on before they will select something: an
+// owner to check, and a pick shape (only a selectable entity is one). a
+// selection also queues a material change for the render side, which nothing
+// here dispatches
 entt::entity MakeSelectableEntity(entt::registry* Registry, Player* Owner,
                                   int PlayerID) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<OwnershipComponent>(Entity, PlayerID, Owner);
-  Registry->emplace<MeshComponent>(Entity, "mesh");
+  Registry->emplace<SelectableComponent>(Entity, 0.01f, 0.1f);
   return Entity;
+}
+
+void Run(ECSHelper* Factory, const SelectUnitsCommand& Command) {
+  Factory->FactoryQueue->Enqueue(Command);
+  Factory->FactoryQueue->Dispatch();
 }
 }  // namespace
 
@@ -43,9 +50,7 @@ TEST_CASE("Indicator policy - selecting a unit records who selected it") {
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 4);
 
-  Factory.FactoryQueue->Enqueue(
-      TrySelectEntityEvent(Entity, &Owner, [](entt::entity) {}));
-  Factory.FactoryQueue->Dispatch();
+  Run(&Factory, SelectUnitsCommand(4, {Entity}, false));
 
   SelectedComponent* Selected =
       Factory.TryGetComponent<SelectedComponent>(Entity);
@@ -65,12 +70,10 @@ TEST_CASE("Indicator policy - deselecting a unit takes the record away "
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);
 
-  Factory.FactoryQueue->Enqueue(
-      TrySelectEntityEvent(Entity, &Owner, [](entt::entity) {}));
-  Factory.FactoryQueue->Dispatch();
+  Run(&Factory, SelectUnitsCommand(1, {Entity}, false));
   REQUIRE(Factory.TryGetComponent<SelectedComponent>(Entity) != nullptr);
 
-  Factory.FactoryQueue->Enqueue(TryUnselectEntityEvent(Entity));
+  Factory.FactoryQueue->Enqueue(ClearSelectionCommand(1));
   Factory.FactoryQueue->Dispatch();
 
   CHECK(Factory.TryGetComponent<SelectedComponent>(Entity) == nullptr);
@@ -82,14 +85,11 @@ TEST_CASE("Indicator policy - a rejected selection records nothing, so an "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
   Player Rival(2);
 
   const entt::entity Enemy = MakeSelectableEntity(&Registry, &Rival, 2);
 
-  Factory.FactoryQueue->Enqueue(
-      TrySelectEntityEvent(Enemy, &Owner, [](entt::entity) {}));
-  Factory.FactoryQueue->Dispatch();
+  Run(&Factory, SelectUnitsCommand(1, {Enemy}, false));
 
   CHECK(Factory.TryGetComponent<SelectedComponent>(Enemy) == nullptr);
 }
@@ -105,18 +105,17 @@ TEST_CASE("Indicator policy - selecting an already selected unit leaves one "
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 3);
 
   for (int Attempt = 0; Attempt < 3; ++Attempt) {
-    Factory.FactoryQueue->Enqueue(
-        TrySelectEntityEvent(Entity, &Owner, [](entt::entity) {}));
+    Run(&Factory, SelectUnitsCommand(3, {Entity}, true));
   }
-  Factory.FactoryQueue->Dispatch();
 
   SelectedComponent* Selected =
       Factory.TryGetComponent<SelectedComponent>(Entity);
   REQUIRE(Selected != nullptr);
   CHECK(Selected->PlayerID == 3);
+  CHECK(Factory.SelectionOf(3) == std::vector<entt::entity>{Entity});
 }
 
-TEST_CASE("Indicator policy - deselecting a unit that was never selected is "
+TEST_CASE("Indicator policy - clearing a selection that was never made is "
          "harmless") {
   entt::registry Registry;
   ErrorReporter Reporter;
@@ -126,7 +125,7 @@ TEST_CASE("Indicator policy - deselecting a unit that was never selected is "
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);
 
-  Factory.FactoryQueue->Enqueue(TryUnselectEntityEvent(Entity));
+  Factory.FactoryQueue->Enqueue(ClearSelectionCommand(1));
   CHECK_NOTHROW(Factory.FactoryQueue->Dispatch());
   CHECK(Factory.TryGetComponent<SelectedComponent>(Entity) == nullptr);
 }

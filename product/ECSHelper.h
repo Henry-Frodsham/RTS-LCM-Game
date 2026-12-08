@@ -1,9 +1,12 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
-#include <optional>  // NOLINT(build/include_order)
-#include <string>  // NOLINT(build/include_order)
-#include <utility>  // NOLINT(build/include_order)
+#include <mutex>          // NOLINT
+#include <optional>       // NOLINT(build/include_order)
+#include <string>         // NOLINT(build/include_order)
+#include <unordered_map>  // NOLINT(build/include_order)
+#include <utility>        // NOLINT(build/include_order)
+#include <vector>         // NOLINT(build/include_order)
 
 #include "BaseComponents.h"
 #include "CityComponents.h"
@@ -49,6 +52,16 @@ class ECSHelper {
   entt::entity SpawnCity(const SpawnCityCommand& Command);
   entt::entity SpawnUnit(const SpawnUnitCommand& Command);
 
+  // the selection results (WorldEvent.h) posted for PlayerId since this was
+  // last called, oldest first. the only way a player hears back from the
+  // select commands, and safe to call from any thread: each instance calls
+  // it for its own player every frame
+  std::vector<SelectionResult> TakeSelectionResults(int PlayerId);
+
+  // PlayerId's selection as the simulation holds it, the longest selected
+  // first. world thread only, like everything else that reads the registry
+  std::vector<entt::entity> SelectionOf(int PlayerId) const;
+
   EventQueue* FactoryQueue;
 
  private:
@@ -61,14 +74,32 @@ class ECSHelper {
 
   entt::registry* RegistryToUse = nullptr;
 
-  void ValidateEntitySelection(TrySelectEntityEvent Event);
+  // the select commands (WorldEvent.h). each changes SelectedComponent
+  // and posts the player a SelectionResult
+  void SelectAtCursor(const SelectAtCursorCommand& Command);
+  void SelectUnits(const SelectUnitsCommand& Command);
+  void ClearSelection(const ClearSelectionCommand& Command);
+
+  // results waiting for each player to take them. written on the world
+  // thread, taken on the players' own, hence the lock
+  std::mutex ResultsMutex;
+  std::unordered_map<int, std::vector<SelectionResult>> PendingResults;
+  void PostSelectionResult(int PlayerId, SelectionResult Result);
+
+  // hands out SelectedComponent::Order
+  uint64_t NextSelectionOrder = 0;
+
+  // add Entity to PlayerId's selection / take it out, along with the
+  // selected tint on the render side
+  void Select(entt::entity Entity, int PlayerId);
+  void Unselect(entt::entity Entity);
+  void UnselectAllOf(int PlayerId);
+
+  // turns each of PlayerId's selected units to look at a world point: what a
+  // click that didn't land on one of their own means
+  void FaceSelectionTowards(int PlayerId, const Vec3& Point);
 
   void ValidateEntityMovement(TryMoveEntityEvent Event);
-
-  // turns one owned unit to look at a world point. the counterpart to
-  // ValidateEntityMovement for a click that is an order to face rather than
-  // an order to walk, and ownership-checked the same way
-  void ValidateEntityFacing(TryFaceEntityEvent Event);
 
   void RequestPathPreview(RequestPathPreviewEvent Event);
 
@@ -78,8 +109,6 @@ class ECSHelper {
   // identical lookup. empty when there is no globe yet
   std::optional<std::pair<uint32_t, uint32_t>> ResolveMoveTiles(
       const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
-
-  void TryUnselectEntity(TryUnselectEntityEvent Event);
 
   void TryDestroyEntity(TryDestroyEntityEvent Event);
 };

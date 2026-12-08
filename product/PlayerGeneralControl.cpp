@@ -18,8 +18,6 @@ PlayerGeneralControl::PlayerGeneralControl(InputTranslator* Translator,
 
   PlayerTranslator->ActionBus->Subscribe<DragSelectCommand>(std::bind(
       &PlayerGeneralControl::OnSelectDrag, this, std::placeholders::_1));
-  TriggerBus->Subscribe<RayPickResult>(std::bind(
-      &PlayerGeneralControl::OnCompletedTrace, this, std::placeholders::_1));
   TriggerBus->Subscribe<BoxPickResult>(std::bind(
       &PlayerGeneralControl::OnCompletedBoxSelect, this,
       std::placeholders::_1));
@@ -110,16 +108,21 @@ bool PlayerGeneralControl::CursorRay(float ScreenX, float ScreenY,
   return true;
 }
 
+// the click goes straight to the simulation as its ray, and the simulation
+// works out what it hit and what that means for the selection (see
+// SelectAtCursorCommand). it used to go to the render thread for an Ogre
+// scene query, come back here, go on to the wheel, which read the registry to
+// see whose unit it was, and then to the simulation for approval, which came
+// back through a callback: a frame or more for each step
 void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
                                                  bool Additive) {
   SimRay Ray;
   if (!CursorRay(Context.MouseX, Context.MouseY, &Ray)) {
     return;
   }
-  RenderSystem::GetInstance().RenderQueue->Enqueue(StartRayTraceEvent(
-      Ray,
-      [](EventQueue* queue, RayPickResult Event) { queue->Enqueue(Event); },
-      TriggerQueue, Additive));
+  InteractionWheelToNotify->Factory->FactoryQueue->Enqueue(
+      SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Ray,
+                            Additive));
 }
 
 void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
@@ -160,24 +163,6 @@ void PlayerGeneralControl::TriggerPreviewRayTrace() {
     InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
         NotifyRayResult(ToOgre(Hit.HitPoint), ToOgre(Hit.SurfaceNormal),
                         Hit.HitBiome, Hit.TileID));
-  }
-}
-
-// callback function from a click's completed raytrace in render system
-void PlayerGeneralControl::OnCompletedTrace(RayPickResult Event) {
-  if (Event.HasEntity()) {
-    // the ground behind the entity travels with it. if the entity turns out
-    // to be one this player cannot select, the click still has somewhere on
-    // the map to turn towards - see InteractionWheel::FaceSelectionTowards
-    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-        NotifyEntityResult(Event.HitEntity, Event.Additive,
-                           ToOgre(Event.Terrain.HitPoint),
-                           Event.Terrain.DidHit));
-  } else if (Event.Terrain.DidHit) {
-    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-        NotifyRayResult(ToOgre(Event.Terrain.HitPoint),
-                        ToOgre(Event.Terrain.SurfaceNormal),
-                        Event.Terrain.HitBiome, Event.Terrain.TileID));
   }
 }
 

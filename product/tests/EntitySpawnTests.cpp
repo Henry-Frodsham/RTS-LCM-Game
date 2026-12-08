@@ -7,6 +7,7 @@
 
 #include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
+#include "EntityConstructionTemplates.h"
 #include "ErrorReporter.h"
 #include "Player.h"
 #include "UnitRenderEvent.h"
@@ -88,9 +89,15 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
                           OwnershipComponent, HealthComponent,
                           FacingComponent, FacingArrowComponent,
                           MeleeAttackComponent, RangeCacheComponent,
-                          ExistableComponent, MovableComponent>(Unit));
+                          ExistableComponent, MovableComponent,
+                          SelectableComponent>(Unit));
 
   CHECK(Registry.get<MeshComponent>(Unit).MeshName == "unit.mesh");
+  // what a click picks: as wide and tall as unit.mesh
+  CHECK(Registry.get<SelectableComponent>(Unit).Radius ==
+        EntityTemplates::kUnitPickRadius);
+  CHECK(Registry.get<SelectableComponent>(Unit).Height ==
+        EntityTemplates::kUnitPickHeight);
 
   const auto& Transform = Registry.get<TransformComponent>(Unit);
   CHECK(Transform.Position == kPosition);
@@ -194,8 +201,12 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
   const entt::entity City = OnlyEntity(&Registry);
   REQUIRE(Registry.all_of<MeshComponent, TransformComponent,
                           OwnershipComponent, ProducesUnitsComponent,
-                          ExistableComponent>(City));
+                          ExistableComponent, SelectableComponent>(City));
   CHECK(Registry.get<MeshComponent>(City).MeshName == "city.mesh");
+  CHECK(Registry.get<SelectableComponent>(City).Radius ==
+        EntityTemplates::kCityPickRadius);
+  CHECK(Registry.get<SelectableComponent>(City).Height ==
+        EntityTemplates::kCityPickHeight);
   CHECK(Registry.get<TransformComponent>(City).Position == kPosition);
   CHECK(Registry.get<OwnershipComponent>(City).PlayerID == 2);
   CHECK(Registry.get<OwnershipComponent>(City).GamePlayer == &Owner);

@@ -3,10 +3,6 @@
 
 #include <entt/entt.hpp>
 
-#include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "Player.h"
 #include "SimMath.h"
 #include "TransformComponent.h"
 #include "TraversalComponents.h"
@@ -138,93 +134,5 @@ TEST_CASE("ShouldFaceNewAttacker - a defender is freed once the attacker "
   CHECK(ShouldFaceNewAttacker(&Engaged, /*ExistingIsAlive=*/false));
 }
 
-// ------------------------------------------------------ the click to face
-
-namespace {
-// a unit complete enough for ECSHelper::ValidateEntityFacing to act on: an
-// owner to check, a position to measure from, and a direction to overwrite.
-// no scene node - turning is decided entirely on the simulation side
-entt::entity MakeFacingUnit(entt::registry* Registry, Player* Owner,
-                            const Vec3& WorldPos) {
-  const entt::entity Entity = Registry->create();
-  Registry->emplace<OwnershipComponent>(Entity, 1, Owner);
-  Registry->emplace<TransformComponent>(Entity, WorldPos, Vec3::UnitY());
-  Registry->emplace<FacingComponent>(Entity, Vec3(0.f, 0.f, 1.f));
-  return Entity;
-}
-}  // namespace
-
-TEST_CASE("TryFaceEntityEvent - an owned unit turns to look at the point "
-         "that was clicked") {
-  entt::registry Registry;
-  ErrorReporter Reporter;
-  DetachedRenderQueue NoRenderer;
-  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
-
-  // standing on a surface facing +Y, so the tangent plane is XZ
-  const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
-
-  Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Unit, Vec3(5.f, 0.f, 0.f), &Owner));
-  Factory.FactoryQueue->Dispatch();
-
-  FacingComponent* Facing = Factory.TryGetComponent<FacingComponent>(Unit);
-  REQUIRE(Facing != nullptr);
-  CHECK(Facing->Forward.x == doctest::Approx(1.f));
-  CHECK(Facing->Forward.z == doctest::Approx(0.f));
-}
-
-TEST_CASE("TryFaceEntityEvent - another player cannot turn a unit that is "
-         "not theirs") {
-  entt::registry Registry;
-  ErrorReporter Reporter;
-  DetachedRenderQueue NoRenderer;
-  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
-  Player Rival(2);
-
-  const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
-
-  Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Unit, Vec3(5.f, 0.f, 0.f), &Rival));
-  Factory.FactoryQueue->Dispatch();
-
-  FacingComponent* Facing = Factory.TryGetComponent<FacingComponent>(Unit);
-  REQUIRE(Facing != nullptr);
-  // still pointing the way it started
-  CHECK(Facing->Forward.z == doctest::Approx(1.f));
-}
-
-TEST_CASE("TryFaceEntityEvent - a unit with no FacingComponent is skipped "
-         "rather than failing the order") {
-  entt::registry Registry;
-  ErrorReporter Reporter;
-  DetachedRenderQueue NoRenderer;
-  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
-
-  // a city, say - selectable and owned, but with nothing to turn
-  const entt::entity Building = Registry.create();
-  Registry.emplace<OwnershipComponent>(Building, 1, &Owner);
-  Registry.emplace<TransformComponent>(Building, Vec3::Zero(), Vec3::UnitY());
-
-  Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Building, Vec3(5.f, 0.f, 0.f), &Owner));
-  CHECK_NOTHROW(Factory.FactoryQueue->Dispatch());
-}
-
-TEST_CASE("TryFaceEntityEvent - a destroyed entity is ignored") {
-  entt::registry Registry;
-  ErrorReporter Reporter;
-  DetachedRenderQueue NoRenderer;
-  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
-
-  const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
-  Registry.destroy(Unit);
-
-  Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Unit, Vec3(5.f, 0.f, 0.f), &Owner));
-  CHECK_NOTHROW(Factory.FactoryQueue->Dispatch());
-}
+// the click to face is part of the click itself now, decided by the
+// simulation along with what the click picked: see ClickSelectionTests.cpp

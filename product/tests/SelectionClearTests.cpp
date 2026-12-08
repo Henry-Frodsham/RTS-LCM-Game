@@ -14,10 +14,11 @@
 #include "Player.h"
 #include "RenderSystem.h"
 
-// clicking away from your units used to empty the selection. it does not any
-// more - that click is an order to face - and emptying it is BACK's job
-// instead (Q on a keyboard, B on a pad). these cover the swap from both
-// sides, since getting either half wrong loses the player their group
+// BACK (Q on a keyboard, B on a pad) is what empties the selection: a click
+// away from your units is an order to face (see ClickSelectionTests.cpp).
+// these cover the interaction wheel's side of that: it passes the gesture to
+// the simulation as a command, and its selection only changes when the
+// simulation's answer comes back
 
 namespace {
 // thread numbers are baked into every overlay name an InputTranslator and an
@@ -35,120 +36,120 @@ struct WheelFixture {
   ErrorReporter Reporter;
   ECSHelper Factory{&Registry, &Reporter,
                     RenderSystem::GetInstance().LinksForSimulation()};
-  Player Owner{1};
 
+  // the wheel's thread number is also its player's id in the simulation
+  int PlayerId;
+  Player* Owner;
   InputTranslator* Translator;
   InteractionWheel* Wheel;
 
   WheelFixture() {
     RenderSystem::GetInstance().Init();
-    const int ThreadNumber = NextThreadNumber();
-    Translator = new InputTranslator(&Device, 800.f, 600.f, ThreadNumber,
+    PlayerId = NextThreadNumber();
+    Owner = new Player(PlayerId);
+    Translator = new InputTranslator(&Device, 800.f, 600.f, PlayerId,
                                      {800.f, 600.f});
-    Wheel = new InteractionWheel(Translator, ThreadNumber, &Factory, &Owner);
+    Wheel = new InteractionWheel(Translator, PlayerId, &Factory, Owner);
   }
 
   ~WheelFixture() {
     delete Wheel;
     delete Translator;
+    delete Owner;
   }
 
-  // puts one owned unit into the wheel's selection, the same round trip a
-  // click on it would take: the wheel asks, ECSHelper approves, the answer
-  // comes back over the notify queue
-  entt::entity SelectAUnit(const std::string& Name) {
-    const entt::entity Unit = Registry.create();
-    Registry.emplace<OwnershipComponent>(Unit, 1, &Owner);
-    Registry.emplace<MeshComponent>(Unit, "mesh");
-    // standing at the origin on a surface facing +Y, so turning it to look
-    // at a point is a turn in the XZ plane
-    Registry.emplace<TransformComponent>(Unit, Vec3::Zero(), Vec3::UnitY());
-    Registry.emplace<FacingComponent>(Unit, Vec3(0.f, 0.f, 1.f));
-
-    Wheel->ForeignNotifQueue->Enqueue(NotifyEntityResult(Unit, false));
+  // one frame of the instance, then one tick of the simulation, then the
+  // next frame of the instance: the wheel sends whatever it was asked, the
+  // simulation answers, and the wheel takes the answer
+  void RoundTrip() {
     Wheel->UpdateAndWarmupContext();
     Factory.FactoryQueue->Dispatch();
     Wheel->UpdateAndWarmupContext();
+  }
 
+  entt::entity MakeUnit(int OwnerId) {
+    const entt::entity Unit = Registry.create();
+    Registry.emplace<OwnershipComponent>(Unit, OwnerId, Owner);
+    Registry.emplace<SelectableComponent>(Unit, 0.01f, 0.1f);
+    Registry.emplace<TransformComponent>(Unit, Vec3::Zero(), Vec3::UnitY());
     return Unit;
+  }
+
+  // puts one owned unit into the selection the way a box drag around it
+  // would: the drag's result goes to the wheel, which passes it on
+  entt::entity SelectAUnit() {
+    const entt::entity Unit = MakeUnit(PlayerId);
+    Wheel->ForeignNotifQueue->Enqueue(NotifyBoxSelectResult({Unit}, true));
+    RoundTrip();
+    return Unit;
+  }
+
+  void PressBack() {
+    const ActionContext Context(0.5f, 0.5f, true, 0, nullptr);
+    Wheel->OnBackActionCommand(BackActionCommand(Context));
   }
 };
 }  // namespace
 
-TEST_CASE("Selection clearing - a click on open ground leaves the selection "
-         "alone") {
+TEST_CASE("Selection - the wheel's selection is what the simulation "
+         "reports") {
   WheelFixture Fixture;
-  Fixture.SelectAUnit("clear_ground_unit");
-  REQUIRE(Fixture.Wheel->HasSelection());
-
-  // exactly what PlayerGeneralControl sends after a click that hit terrain
-  // and nothing else
-  Fixture.Wheel->ForeignNotifQueue->Enqueue(
-      NotifyRayResult(Ogre::Vector3f(5.f, 0.f, 0.f),
-                      Ogre::Vector3f(0.f, 1.f, 0.f), BiomeType::Plains));
-  Fixture.Wheel->UpdateAndWarmupContext();
+  const entt::entity Unit = Fixture.SelectAUnit();
 
   CHECK(Fixture.Wheel->HasSelection());
+  CHECK(Fixture.Factory.SelectionOf(Fixture.PlayerId) ==
+        std::vector<entt::entity>{Unit});
 }
 
-TEST_CASE("Selection clearing - a click on open ground turns the selection "
-         "to face it") {
+TEST_CASE("Selection - a box drag only changes the selection once the "
+         "simulation has answered") {
   WheelFixture Fixture;
-  const entt::entity Unit = Fixture.SelectAUnit("face_ground_unit");
-  REQUIRE(Fixture.Wheel->HasSelection());
+  const entt::entity Unit = Fixture.MakeUnit(Fixture.PlayerId);
 
   Fixture.Wheel->ForeignNotifQueue->Enqueue(
-      NotifyRayResult(Ogre::Vector3f(5.f, 0.f, 0.f),
-                      Ogre::Vector3f(0.f, 1.f, 0.f), BiomeType::Plains));
+      NotifyBoxSelectResult({Unit}, false));
   Fixture.Wheel->UpdateAndWarmupContext();
+  CHECK_FALSE(Fixture.Wheel->HasSelection());
+
   Fixture.Factory.FactoryQueue->Dispatch();
-
-  FacingComponent* Facing =
-      Fixture.Factory.TryGetComponent<FacingComponent>(Unit);
-  REQUIRE(Facing != nullptr);
-  // started facing +Z, ordered to look at +X
-  CHECK(Facing->Forward.x == doctest::Approx(1.f));
+  Fixture.Wheel->UpdateAndWarmupContext();
+  CHECK(Fixture.Wheel->HasSelection());
 }
 
-TEST_CASE("Selection clearing - a click on somebody else's unit leaves the "
-         "selection alone") {
+TEST_CASE("Selection - a box around only somebody else's unit selects "
+         "nothing") {
   WheelFixture Fixture;
-  Fixture.SelectAUnit("clear_enemy_unit");
-  REQUIRE(Fixture.Wheel->HasSelection());
+  const entt::entity Enemy = Fixture.MakeUnit(Fixture.PlayerId + 1000);
 
-  Player Rival(2);
-  const entt::entity Enemy = Fixture.Registry.create();
-  Fixture.Registry.emplace<OwnershipComponent>(Enemy, 2, &Rival);
-  Fixture.Registry.emplace<MeshComponent>(Enemy, "mesh");
+  Fixture.Wheel->ForeignNotifQueue->Enqueue(
+      NotifyBoxSelectResult({Enemy}, false));
+  Fixture.RoundTrip();
 
-  Fixture.Wheel->ForeignNotifQueue->Enqueue(NotifyEntityResult(
-      Enemy, false, Ogre::Vector3f(5.f, 0.f, 0.f), true));
-  Fixture.Wheel->UpdateAndWarmupContext();
-
-  CHECK(Fixture.Wheel->HasSelection());
+  CHECK_FALSE(Fixture.Wheel->HasSelection());
 }
 
 TEST_CASE("Selection clearing - BACK empties the selection") {
   WheelFixture Fixture;
-  Fixture.SelectAUnit("back_clears_unit");
+  Fixture.SelectAUnit();
   REQUIRE(Fixture.Wheel->HasSelection());
 
-  const ActionContext Context(0.5f, 0.5f, true, 0, nullptr);
-  Fixture.Wheel->OnBackActionCommand(BackActionCommand(Context));
+  Fixture.PressBack();
+  Fixture.RoundTrip();
 
   CHECK_FALSE(Fixture.Wheel->HasSelection());
+  CHECK(Fixture.Factory.SelectionOf(Fixture.PlayerId).empty());
 }
 
 TEST_CASE("Selection clearing - BACK empties a selection holding several "
          "units at once") {
   WheelFixture Fixture;
-  Fixture.SelectAUnit("back_many_a");
-  Fixture.SelectAUnit("back_many_b");
-  Fixture.SelectAUnit("back_many_c");
-  REQUIRE(Fixture.Wheel->HasSelection());
+  Fixture.SelectAUnit();
+  Fixture.SelectAUnit();
+  Fixture.SelectAUnit();
+  REQUIRE(Fixture.Factory.SelectionOf(Fixture.PlayerId).size() == 3);
 
-  const ActionContext Context(0.5f, 0.5f, true, 0, nullptr);
-  Fixture.Wheel->OnBackActionCommand(BackActionCommand(Context));
+  Fixture.PressBack();
+  Fixture.RoundTrip();
 
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 }
@@ -157,8 +158,7 @@ TEST_CASE("Selection clearing - BACK with nothing selected is harmless") {
   WheelFixture Fixture;
   REQUIRE_FALSE(Fixture.Wheel->HasSelection());
 
-  const ActionContext Context(0.5f, 0.5f, true, 0, nullptr);
-  CHECK_NOTHROW(
-      Fixture.Wheel->OnBackActionCommand(BackActionCommand(Context)));
+  CHECK_NOTHROW(Fixture.PressBack());
+  CHECK_NOTHROW(Fixture.RoundTrip());
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 }

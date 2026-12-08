@@ -28,7 +28,6 @@ class PlayerGeneralControl {
   // the only place that decides which - see DragSelectCommand
   void OnSelectDrag(DragSelectCommand Cmd);
 
-  void OnCompletedTrace(RayPickResult Event);
   void OnCompletedBoxSelect(BoxPickResult Event);
   EventBus* TriggerBus;
 
@@ -52,7 +51,7 @@ class PlayerGeneralControl {
   void TriggerPreviewRayTrace();
 
   // the click half of a finished select gesture - one ray at where the cursor
-  // came back up, which is either a unit or a piece of ground
+  // came back up, sent to the simulation to pick with
   void TriggerSelectRayTrace(const ActionContext& Context, bool Additive);
 
   // the box half - the rectangle the gesture swept, handed to the render side

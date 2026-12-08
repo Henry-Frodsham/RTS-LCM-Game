@@ -61,10 +61,8 @@ class RenderSystem {
 
   Ogre::SceneManager* SceneManager;
 
-  Ogre::RaySceneQuery* RaySceneQuery;
-
-  // rubber band select. made once alongside RaySceneQuery for the same reason
-  // - a scene query is not free to build, and only ever one is in flight
+  // rubber band select. made once rather than per drag - a scene query is
+  // not free to build, and only ever one is in flight
   Ogre::PlaneBoundedVolumeListSceneQuery* BoxSceneQuery;
 
   SDL_Window* SDLWindow;
@@ -141,8 +139,6 @@ class RenderSystem {
   void CreateEntityFromEvent(CreateOgreEntityEvent Event);
 
   void SetEntPosFromEvent(SetEntPositionEvent Event);
-
-  void AssembleRayTraceEvent(StartRayTraceEvent Event);
 
   void AssembleBoxSelectEvent(StartBoxSelectEvent Event);
 

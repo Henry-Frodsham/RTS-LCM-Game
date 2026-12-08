@@ -17,7 +17,12 @@ class InteractionWheel {
   InteractionWheel(InputTranslator* Device, int ThreadNum,
                    ECSHelper* Interactor, Player* Play);
 
+  // runs this player's queued notifications, then mirrors any selection
+  // results the simulation has posted for them
   void UpdateAndWarmupContext();
+
+  // the id this player's units and commands carry in the simulation
+  int PlayerId() const { return ThreadID; }
 
   void OnContextActionCommand(ContextActionCommand Cmd);
 
@@ -47,9 +52,10 @@ class InteractionWheel {
 
   EventBus* ForeignNotifBus;
 
-  // every unit this player currently has selected. a click picks one, a box
-  // drag picks as many as it encloses, and holding the add-to-selection
-  // modifier makes either of those extend the set rather than replace it
+  // every unit this player currently has selected, as the simulation last
+  // reported it. a click picks one, a box drag picks as many as it encloses,
+  // and holding the add-to-selection modifier makes either of those extend
+  // the set rather than replace it
   UnitSelection Selection;
 
   Ogre::Vector3f Position;
@@ -60,17 +66,15 @@ class InteractionWheel {
   bool PreviewActive = false;
   uint32_t LastPreviewedTile = InvalidTileID;
 
-  void ShareInfoSelectedEntReceive(NotifyEntityResult Event);
-  void SucessfulEntitySelection(SelectEntitySuccessEvent Event);
+  // a finished box drag, passed on to the simulation as a SelectUnitsCommand
   void ReceiveBoxSelectResult(NotifyBoxSelectResult Event);
+
+  // the ground under the cursor while hold-to-preview is held
   void ReceiveRayResult(NotifyRayResult Event);
 
-  // turns every selected unit to look at a world point. what a click that
-  // did not land on a selectable unit now means, whether it hit open ground
-  // or somebody else's unit - each unit is validated on its own by
-  // ECSHelper::ValidateEntityFacing, so anything in the set that cannot turn
-  // simply doesn't
-  void FaceSelectionTowards(Ogre::Vector3f Point);
+  // what the simulation made of one of this player's select commands: the
+  // selection to mirror, and for a click on open ground, where it landed
+  void ApplySelectionResult(SelectionResult Result);
   void CommitPathPreview(CommitPathPreviewEvent Event);
   void CallBackButtonA(CallBackACommand Cmd);
   void CallBackButtonB(CallBackBCommand Cmd);
@@ -78,5 +82,7 @@ class InteractionWheel {
   void CallBackButtonD(CallBackDCommand Cmd);
   bool Visibility;
 
+  // this player's number, which is also their id in the simulation: the
+  // PlayerId their units are spawned with and their select commands carry
   int ThreadID;
 };

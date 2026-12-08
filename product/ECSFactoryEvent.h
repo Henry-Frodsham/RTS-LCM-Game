@@ -26,37 +26,6 @@ struct TryMoveEntityEvent {
         TryingPlayer(TPlayer) {}
 };
 
-// a click on the map with units selected - turn this one to look at where the
-// click landed. ownership is checked the same way a move is, so a player
-// cannot spin somebody else's unit round
-struct TryFaceEntityEvent {
-  entt::entity Entity;
-  Vec3 TargetPoint;
-  Player* TryingPlayer;
-  TryFaceEntityEvent(entt::entity Ent, Vec3 Point, Player* TPlayer)
-      : Entity(Ent), TargetPoint(Point), TryingPlayer(TPlayer) {}
-};
-
-struct TrySelectEntityEvent {
-  using CallbackFn = std::function<void(entt::entity)>;
-
-  entt::entity Entity;
-  Player* TryingPlayer;
-  CallbackFn Callback;
-
-  TrySelectEntityEvent(entt::entity Ent, Player* Plr, CallbackFn Cb)
-      : Entity(Ent), TryingPlayer(Plr), Callback(std::move(Cb)) {}
-
-  void Respond() const {
-    if (Callback) Callback(Entity);
-  }
-};
-
-struct TryUnselectEntityEvent {
-  entt::entity Entity;
-  TryUnselectEntityEvent(entt::entity Ent) : Entity(Ent) {}
-};
-
 struct TryDestroyEntityEvent {
   entt::entity Entity;
   TryDestroyEntityEvent(entt::entity Ent) : Entity(Ent) {}

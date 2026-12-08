@@ -2,14 +2,15 @@
 #include "InteractionWheel.h"
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "OgreConversions.h"
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play)
-    // the selection needs the factory to validate through and the player to
-    // validate against, so it is built here rather than assigned below
-    : Selection(Interactor, Play) {
+    // the selection needs the factory to check its handles against, so it is
+    // built here rather than assigned below
+    : Selection(Interactor) {
   DeviceState = Device;
   ThreadID = ThreadNum;
   Factory = Interactor;
@@ -23,16 +24,10 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
       &InteractionWheel::OnContextActionCommand, this, std::placeholders::_1));
   Device->ActionBus->Subscribe<BackActionCommand>(std::bind(
       &InteractionWheel::OnBackActionCommand, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<NotifyEntityResult>(
-      std::bind(&InteractionWheel::ShareInfoSelectedEntReceive, this,
-                std::placeholders::_1));
   ForeignNotifBus->Subscribe<NotifyRayResult>(std::bind(
       &InteractionWheel::ReceiveRayResult, this, std::placeholders::_1));
   ForeignNotifBus->Subscribe<CommitPathPreviewEvent>(std::bind(
       &InteractionWheel::CommitPathPreview, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<SelectEntitySuccessEvent>(
-      std::bind(&InteractionWheel::SucessfulEntitySelection, this,
-                std::placeholders::_1));
   ForeignNotifBus->Subscribe<NotifyBoxSelectResult>(
       std::bind(&InteractionWheel::ReceiveBoxSelectResult, this,
                 std::placeholders::_1));
@@ -122,88 +117,36 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
 
 void InteractionWheel::UpdateAndWarmupContext() {
   ForeignNotifQueue->Dispatch();
+
+  // whatever the simulation made of this player's select commands since the
+  // last frame, in the order it handled them
+  for (SelectionResult& Result : Factory->TakeSelectionResults(ThreadID)) {
+    ApplySelectionResult(std::move(Result));
+  }
 }
 
-// a click landed on an entity. what happens to the selection depends on whose
-// entity it is and whether the add-to-selection modifier was held: somebody
-// else's clears the set, one of yours joins it or replaces it, and one thats
-// already in it is taken back out
-void InteractionWheel::ShareInfoSelectedEntReceive(NotifyEntityResult Event) {
-  Selection.PruneDestroyed();
+void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
+  Selection.ReplaceWith(std::move(Result.Selection));
 
-  // the friendly check ECSHelper::ValidateEntitySelection would otherwise do
-  // is done here first, synchronously, so a click on an enemy (or ownerless)
-  // entity can fall through to a deselect - ValidateEntitySelection has no
-  // failure path back to us, only a success one
-  if (!Factory->IsValidEntity(Event.Entity)) {
-    if (Event.HasGroundPoint) {
-      FaceSelectionTowards(Event.GroundPoint);
-    }
-    return;
+  // a click on open ground is also where the wheel puts a new city or unit
+  if (Result.Ground.DidHit) {
+    Position = ToOgre(Result.Ground.HitPoint);
+    SurfaceNormal = ToOgre(Result.Ground.SurfaceNormal);
+    SelectedBiome = Result.Ground.HitBiome;
   }
-
-  OwnershipComponent* OComp =
-      Factory->TryGetComponent<OwnershipComponent>(Event.Entity);
-  if (!OComp || OComp->GamePlayer != GamePlayer) {
-    // somebody else's unit, or something ownerless. it cannot be selected,
-    // but the click still landed somewhere on the map, so the selection is
-    // turned to look at it rather than being thrown away
-    if (Event.HasGroundPoint) {
-      FaceSelectionTowards(Event.GroundPoint);
-    }
-    return;
-  }
-
-  // shift-clicking something already selected takes it back out, which is the
-  // only way to drop one unit out of a group without rebuilding the group
-  if (Event.Additive && Selection.Contains(Event.Entity)) {
-    Selection.Remove(Event.Entity);
-    return;
-  }
-
-  if (!Event.Additive) {
-    Selection.Clear();
-  }
-  Selection.Request(Event.Entity, ForeignNotifQueue);
 }
 
-// a finished rubber band. the entities inside it havent been checked for
-// ownership yet - each goes through the same validation a clicked one does,
-// and anything belonging to somebody else simply never answers
+// a finished rubber band, sent on to the simulation, which keeps the
+// player's own units among what it enclosed
 void InteractionWheel::ReceiveBoxSelectResult(NotifyBoxSelectResult Event) {
-  Selection.PruneDestroyed();
-
-  // an empty box over open ground is a deliberate "select nothing", so the
-  // clear happens on the modifier alone and not on whether anything was found
-  if (!Event.Additive) {
-    Selection.Clear();
-  }
-
-  Selection.RequestMany(Event.Entities, ForeignNotifQueue);
-}
-
-void InteractionWheel::SucessfulEntitySelection(
-    SelectEntitySuccessEvent Event) {
-  Selection.Confirm(Event.Entity);
-}
-
-// the click-to-face order. every selected unit is sent, and each is
-// ownership-checked and turned on its own by ECSHelper::ValidateEntityFacing,
-// so a city or anything else in the set without a FacingComponent is simply
-// left alone rather than spoiling the order for the rest
-void InteractionWheel::FaceSelectionTowards(Ogre::Vector3f Point) {
-  Selection.PruneDestroyed();
-
-  for (entt::entity Selected : Selection.Entities()) {
-    Factory->FactoryQueue->Enqueue(
-        TryFaceEntityEvent(Selected, ToSim(Point), GamePlayer));
-  }
+  Factory->FactoryQueue->Enqueue(
+      SelectUnitsCommand(ThreadID, std::move(Event.Entities), Event.Additive));
 }
 
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
-  Selection.Clear();
+  Factory->FactoryQueue->Enqueue(ClearSelectionCommand(ThreadID));
 }
 
 void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
@@ -211,12 +154,10 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
   SurfaceNormal = Event.SurfaceNormal;
   SelectedBiome = Event.Biome;
 
+  // only the hold-to-preview gesture sends these now: a click goes to the
+  // simulation as a SelectAtCursorCommand. one that arrives after the
+  // gesture ended has nothing left to preview
   if (!PreviewActive) {
-    // not mid hold-to-preview drag, so this is a genuine click (LMB / right
-    // trigger) landing on open ground rather than a drag-hover tick. that is
-    // an order to face that way - it used to be what emptied the selection,
-    // which is BACK's job now
-    FaceSelectionTowards(Event.Pos);
     return;
   }
 

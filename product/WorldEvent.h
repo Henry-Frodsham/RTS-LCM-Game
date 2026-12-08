@@ -8,6 +8,7 @@
 #include <utility>        // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
+#include "Globe.h"
 #include "Player.h"
 #include "SimMath.h"
 
@@ -73,4 +74,56 @@ struct SpawnUnitCommand {
         Power(Pwr),
         PlayerId(Id),
         MoveSpeed(MoveS) {}
+};
+
+// commands that change a player's selection. the selection is the
+// simulation's (SelectedComponent), so each is applied on the world thread
+// by ECSHelper, which then posts the player a SelectionResult. none carries
+// anything that only means something in one process: the player is named by
+// id, the units by entity
+
+// a click: the ray from the player's camera through the cursor
+// (CameraSnapshot::RayThrough), in the render side's world space. the
+// simulation finds what it meets first, a selectable entity or the ground
+// (ECSHelper::SelectAtCursor), and acts on it:
+// - one of the player's own: it becomes the selection, or with Additive it
+//   joins the selection, or leaves it if it was already in it
+// - anything else, somebody else's unit or open ground: the player's
+//   selection turns to face where the ray met the ground
+struct SelectAtCursorCommand {
+  int PlayerId;
+  SimRay Ray;
+  bool Additive;
+  SelectAtCursorCommand(int Id, SimRay CursorRay, bool Add)
+      : PlayerId(Id), Ray(CursorRay), Additive(Add) {}
+};
+
+// a finished box drag: whatever it enclosed. the player's own among them
+// join the selection, which without Additive is emptied first. an empty box
+// is how a player selects nothing
+struct SelectUnitsCommand {
+  int PlayerId;
+  std::vector<entt::entity> Units;
+  bool Additive;
+  SelectUnitsCommand(int Id, std::vector<entt::entity> Enclosed, bool Add)
+      : PlayerId(Id), Units(std::move(Enclosed)), Additive(Add) {}
+};
+
+// BACK: the player is done with their selection
+struct ClearSelectionCommand {
+  int PlayerId;
+  explicit ClearSelectionCommand(int Id) : PlayerId(Id) {}
+};
+
+// what the simulation tells a player after one of the commands above, as
+// data rather than through a callback. collected with
+// ECSHelper::TakeSelectionResults on the player's own thread
+struct SelectionResult {
+  // the player's whole selection afterwards, the longest selected first
+  std::vector<entt::entity> Selection;
+
+  // a click that met no selectable entity at all: where it met the ground,
+  // in the same world space as the ray. DidHit is false otherwise, and for a
+  // box or BACK. the interaction wheel places new cities and units here
+  GlobeRayHit Ground;
 };
