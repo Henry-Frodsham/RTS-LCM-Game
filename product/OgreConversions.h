@@ -12,3 +12,11 @@ inline Ogre::Vector3 ToOgre(const Vec3& V) {
 }
 
 inline Vec3 ToSim(const Ogre::Vector3& V) { return Vec3(V.x, V.y, V.z); }
+
+inline Ogre::Ray ToOgre(const SimRay& R) {
+  return Ogre::Ray(ToOgre(R.Origin), ToOgre(R.Direction));
+}
+
+inline SimRay ToSim(const Ogre::Ray& R) {
+  return SimRay(ToSim(R.getOrigin()), ToSim(R.getDirection()));
+}

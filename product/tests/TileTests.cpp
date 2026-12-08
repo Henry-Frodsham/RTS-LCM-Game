@@ -5,7 +5,7 @@
 
 TEST_CASE("Tile - default state") {
   Tile T;
-  CHECK(T.GetCenter() == Ogre::Vector3::ZERO);
+  CHECK(T.GetCenter() == Vec3::Zero());
   CHECK(T.GetNeighborCount() == 0);
   CHECK(T.GetElevation() == 0.f);
   CHECK(T.GetBiome() == BiomeType::Ocean);
@@ -16,7 +16,7 @@ TEST_CASE("Tile - default state") {
 
 TEST_CASE("Tile - SetCenter and GetCenter round trip") {
   Tile T;
-  Ogre::Vector3 Center(1.f, 2.f, 3.f);
+  Vec3 Center(1.f, 2.f, 3.f);
   T.SetCenter(Center);
   CHECK(T.GetCenter() == Center);
 }

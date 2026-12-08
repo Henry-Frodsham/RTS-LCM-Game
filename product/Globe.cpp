@@ -1,11 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "Globe.h"
 
-#include <OgreHardwareBufferManager.h>
-#include <OgreMeshManager.h>
-#include <OgreResourceGroupManager.h>
-#include <OgreSubMesh.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -20,7 +15,7 @@ namespace {
 constexpr float kPhi = 1.6180339887498948482f;
 
 struct Vec3Hasher {
-  size_t operator()(const Ogre::Vector3& v) const {
+  size_t operator()(const Vec3& v) const {
     constexpr float kScale = 100000.f;
     auto qx = static_cast<int64_t>(std::llround(v.x * kScale));
     auto qy = static_cast<int64_t>(std::llround(v.y * kScale));
@@ -33,18 +28,18 @@ struct Vec3Hasher {
 };
 
 struct Vec3Equal {
-  bool operator()(const Ogre::Vector3& a, const Ogre::Vector3& b) const {
+  bool operator()(const Vec3& a, const Vec3& b) const {
     constexpr float kEpsilonSq = 1e-8f;
-    return a.squaredDistance(b) < kEpsilonSq;
+    return (a - b).SquaredLength() < kEpsilonSq;
   }
 };
 
 using VertexCache =
-    std::unordered_map<Ogre::Vector3, uint32_t, Vec3Hasher, Vec3Equal>;
+    std::unordered_map<Vec3, uint32_t, Vec3Hasher, Vec3Equal>;
 
 uint32_t GetOrAddVertex(GeodesicMesh& mesh, VertexCache& cache,
-                        Ogre::Vector3 direction) {
-  direction.normalise();
+                        Vec3 direction) {
+  direction = direction.Normalised();
   auto it = cache.find(direction);
   if (it != cache.end()) return it->second;
   const uint32_t id = static_cast<uint32_t>(mesh.Vertices.size());
@@ -53,22 +48,28 @@ uint32_t GetOrAddVertex(GeodesicMesh& mesh, VertexCache& cache,
   return id;
 }
 
-Ogre::ColourValue BiomeToColour(BiomeType biome) {
+struct Colour {
+  float r;
+  float g;
+  float b;
+};
+
+Colour BiomeToColour(BiomeType biome) {
   switch (biome) {
     case BiomeType::Ocean:
-      return Ogre::ColourValue{0.10f, 0.30f, 0.55f};
+      return Colour{0.10f, 0.30f, 0.55f};
     case BiomeType::Plains:
-      return Ogre::ColourValue{0.45f, 0.65f, 0.25f};
+      return Colour{0.45f, 0.65f, 0.25f};
     case BiomeType::Forest:
-      return Ogre::ColourValue{0.15f, 0.45f, 0.15f};
+      return Colour{0.15f, 0.45f, 0.15f};
     case BiomeType::Desert:
-      return Ogre::ColourValue{0.80f, 0.70f, 0.40f};
+      return Colour{0.80f, 0.70f, 0.40f};
     case BiomeType::Tundra:
-      return Ogre::ColourValue{0.75f, 0.75f, 0.80f};
+      return Colour{0.75f, 0.75f, 0.80f};
     case BiomeType::Mountain:
-      return Ogre::ColourValue{0.45f, 0.40f, 0.38f};
+      return Colour{0.45f, 0.40f, 0.38f};
     default:
-      return Ogre::ColourValue::White;
+      return Colour{1.f, 1.f, 1.f};
   }
 }
 
@@ -93,7 +94,7 @@ constexpr float kSpatialIndexShare = 0.05f;
 
 }  // namespace
 
-Globe::Globe() : Center(Ogre::Vector3::ZERO), Radius(1.f) {}
+Globe::Globe() : Center(Vec3::Zero()), Radius(1.f) {}
 
 void Globe::Generate(unsigned int subdivisionFreq, unsigned int seed,
                      const ProgressCallback& OnProgress) {
@@ -118,7 +119,7 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
   const unsigned int freq = std::max(1u, subdivisionFreq);
 
   // 12 base icosahedron vertices.
-  std::array<Ogre::Vector3, 12> baseVerts = {{
+  std::array<Vec3, 12> baseVerts = {{
       {-1, kPhi, 0},
       {1, kPhi, 0},
       {-1, -kPhi, 0},
@@ -132,7 +133,7 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
       {-kPhi, 0, -1},
       {-kPhi, 0, 1},
   }};
-  for (auto& v : baseVerts) v.normalise();
+  for (auto& v : baseVerts) v = v.Normalised();
 
   // 20 base icosahedron faces (standard indexing).
   static const std::array<std::array<uint32_t, 3>, 20> baseFaces = {{
@@ -145,9 +146,9 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
   VertexCache cache;
   unsigned int FacesWalked = 0;
   for (const auto& face : baseFaces) {
-    const Ogre::Vector3& v0 = baseVerts[face[0]];
-    const Ogre::Vector3& v1 = baseVerts[face[1]];
-    const Ogre::Vector3& v2 = baseVerts[face[2]];
+    const Vec3& v0 = baseVerts[face[0]];
+    const Vec3& v1 = baseVerts[face[1]];
+    const Vec3& v2 = baseVerts[face[2]];
 
     // Barycentric grid over the face: point(i, j) has weights (i, j, k)
     // with i + j + k == freq.
@@ -156,7 +157,7 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
       grid[i].resize(freq - i + 1);
       for (unsigned int j = 0; j <= freq - i; ++j) {
         const unsigned int k = freq - i - j;
-        const Ogre::Vector3 point =
+        const Vec3 point =
             (v0 * static_cast<float>(i) + v1 * static_cast<float>(j) +
              v2 * static_cast<float>(k)) /
             static_cast<float>(freq);
@@ -184,12 +185,12 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
   // force every face to wind outward (normal pointing away from the globe
   // centre) - otherwise you'll get inside-out lighting/culling.
   for (auto& face : mesh.Faces) {
-    const Ogre::Vector3& a = mesh.Vertices[face[0]];
-    const Ogre::Vector3& b = mesh.Vertices[face[1]];
-    const Ogre::Vector3& c = mesh.Vertices[face[2]];
-    const Ogre::Vector3 centroid = (a + b + c) / 3.f;
-    const Ogre::Vector3 normal = (b - a).crossProduct(c - a);
-    if (normal.dotProduct(centroid) < 0.f) {
+    const Vec3& a = mesh.Vertices[face[0]];
+    const Vec3& b = mesh.Vertices[face[1]];
+    const Vec3& c = mesh.Vertices[face[2]];
+    const Vec3 centroid = (a + b + c) / 3.f;
+    const Vec3 normal = (b - a).Cross(c - a);
+    if (normal.Dot(centroid) < 0.f) {
       std::swap(face[1], face[2]);
     }
   }
@@ -243,7 +244,7 @@ void Globe::AssignElevationAndBiome(unsigned int seed) {
   noise.SetFrequency(kNoiseFrequency);
 
   for (Tile& tile : Tiles) {
-    const Ogre::Vector3& dir = tile.GetCenter();
+    const Vec3& dir = tile.GetCenter();
     const float elevation = noise.GetNoise(dir.x, dir.y, dir.z);  // ~[-1, 1]
     tile.SetElevation(elevation);
 
@@ -266,10 +267,8 @@ void Globe::AssignElevationAndBiome(unsigned int seed) {
   }
 }
 
-uint32_t Globe::FindTileAt(const Ogre::Vector3& directionFromCenter) const {
-  Ogre::Vector3 dir = directionFromCenter;
-  dir.normalise();
-  return FindNearestTileFast(dir);
+uint32_t Globe::FindTileAt(const Vec3& directionFromCenter) const {
+  return FindNearestTileFast(directionFromCenter.Normalised());
 }
 
 VisualMeshBufferData Globe::BuildVisualMeshData(
@@ -282,12 +281,12 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
 
   Result.VertexData.resize(vertexCount * 9);  // pos3 + normal3 + colour3
   for (size_t i = 0; i < vertexCount; ++i) {
-    const Ogre::Vector3& dir = VisualMesh.Vertices[i];
+    const Vec3& dir = VisualMesh.Vertices[i];
     const float elevation = Tiles[i].GetElevation();
-    const Ogre::Vector3 pos =
+    const Vec3 pos =
         Center +
         dir * (Radius * (1.f + std::max(0.f, elevation) * kHeightScale));
-    const Ogre::ColourValue colour = BiomeToColour(Tiles[i].GetBiome());
+    const Colour colour = BiomeToColour(Tiles[i].GetBiome());
 
     float* v = &Result.VertexData[i * 9];
     v[0] = pos.x;
@@ -315,95 +314,41 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
   return Result;
 }
 
-Ogre::MeshPtr Globe::BuildVisualMesh(const VisualMeshBufferData& BufferData) {
-  const Ogre::String meshName = "GlobeMesh";
-  auto& meshMgr = Ogre::MeshManager::getSingleton();
-  if (meshMgr.resourceExists(meshName)) {
-    meshMgr.remove(meshName);
-  }
-  Ogre::MeshPtr mesh = meshMgr.createManual(
-      meshName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-
-  Ogre::SubMesh* sub = mesh->createSubMesh();
-  sub->useSharedVertices = false;
-
-  const size_t vertexCount = BufferData.VertexCount;
-  const size_t indexCount = BufferData.IndexData.size();
-
-  Ogre::VertexData* vertexData = new Ogre::VertexData();
-  sub->vertexData = vertexData;
-  vertexData->vertexCount = vertexCount;
-
-  Ogre::VertexDeclaration* decl = vertexData->vertexDeclaration;
-  size_t offset = 0;
-  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_POSITION);
-  offset += Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3);
-  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_NORMAL);
-  offset += Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3);
-  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_DIFFUSE);
-
-  Ogre::HardwareVertexBufferSharedPtr vBuf =
-      Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(
-          offset + Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3),
-          vertexCount, Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
-  vBuf->writeData(0, vBuf->getSizeInBytes(), BufferData.VertexData.data(),
-                  true);
-  vertexData->vertexBufferBinding->setBinding(0, vBuf);
-
-  sub->indexData->indexCount = indexCount;
-  Ogre::HardwareIndexBufferSharedPtr iBuf =
-      Ogre::HardwareBufferManager::getSingleton().createIndexBuffer(
-          Ogre::HardwareIndexBuffer::IT_32BIT, indexCount,
-          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
-  iBuf->writeData(0, iBuf->getSizeInBytes(), BufferData.IndexData.data(),
-                  true);
-  sub->indexData->indexBuffer = iBuf;
-
-  mesh->_setBounds(Ogre::AxisAlignedBox(Center - Ogre::Vector3(Radius * 1.2f),
-                                        Center + Ogre::Vector3(Radius * 1.2f)));
-  mesh->_setBoundingSphereRadius(Radius * 1.2f);
-  mesh->load();
-
-  return mesh;
-}
-
-Ogre::Vector3 Globe::GetDisplacedVertexPosition(uint32_t VertexIndex) const {
-  const Ogre::Vector3& Dir = VisualMesh.Vertices[VertexIndex];
+Vec3 Globe::GetDisplacedVertexPosition(uint32_t VertexIndex) const {
+  const Vec3& Dir = VisualMesh.Vertices[VertexIndex];
   const float Elevation = Tiles[VertexIndex].GetElevation();
   return Center +
          Dir * (Radius * (1.f + std::max(0.f, Elevation) * kHeightScale));
 }
 
-GlobeRayHit Globe::CastRay(const Ogre::Ray& LocalRay) const {
+GlobeRayHit Globe::CastRay(const SimRay& LocalRay) const {
   GlobeRayHit Result;
   const float ElevatedRadius = Radius * (1.f + kHeightScale);
 
-  // Ogre's ray-sphere test also reports spheres behind the ray origin, with a
+  // the ray-sphere test also reports spheres behind the ray origin, with a
   // negative distance. Only hits at or ahead of the origin count.
   const auto HitAhead = [&LocalRay, this](float SphereRadius) {
-    const std::pair<bool, Ogre::Real> Hit =
-        Ogre::Math::intersects(LocalRay, Ogre::Sphere(Center, SphereRadius));
-    return std::pair<bool, Ogre::Real>(Hit.first && Hit.second >= 0.f,
-                                       Hit.second);
+    const RaySphereResult Hit =
+        IntersectRaySphere(LocalRay, Center, SphereRadius);
+    return std::pair<bool, float>(Hit.Hit && Hit.Distance >= 0.f,
+                                  Hit.Distance);
   };
 
-  const std::pair<bool, Ogre::Real> BoundsTest = HitAhead(ElevatedRadius);
+  const std::pair<bool, float> BoundsTest = HitAhead(ElevatedRadius);
   if (!BoundsTest.first) {
     return Result;  // DidHit stays false
   }
 
-  const std::pair<bool, Ogre::Real> NominalHit = HitAhead(Radius);
+  const std::pair<bool, float> NominalHit = HitAhead(Radius);
 
-  Ogre::Vector3 ApproxDir;
+  Vec3 ApproxDir;
   if (NominalHit.first) {
-    ApproxDir =
-        (LocalRay.getPoint(NominalHit.second) - Center).normalisedCopy();
+    ApproxDir = (LocalRay.PointAt(NominalHit.second) - Center).Normalised();
   } else {
-    const Ogre::Vector3 ToOrigin = LocalRay.getOrigin() - Center;
-    const float ClosestT = -ToOrigin.dotProduct(LocalRay.getDirection());
-    const Ogre::Vector3 ClosestPoint =
-        LocalRay.getPoint(std::max(0.f, ClosestT));
-    ApproxDir = (ClosestPoint - Center).normalisedCopy();
+    const Vec3 ToOrigin = LocalRay.Origin - Center;
+    const float ClosestT = -ToOrigin.Dot(LocalRay.Direction);
+    const Vec3 ClosestPoint = LocalRay.PointAt(std::max(0.f, ClosestT));
+    ApproxDir = (ClosestPoint - Center).Normalised();
   }
 
   const uint32_t TileID = FindNearestTileFast(ApproxDir);
@@ -414,7 +359,7 @@ GlobeRayHit Globe::CastRay(const Ogre::Ray& LocalRay) const {
   const float TileElevation = Tiles[TileID].GetElevation();
   const float TileRadius =
       Radius * (1.f + std::max(0.f, TileElevation) * kHeightScale);
-  const std::pair<bool, Ogre::Real> PreciseHit = HitAhead(TileRadius);
+  const std::pair<bool, float> PreciseHit = HitAhead(TileRadius);
 
   if (!PreciseHit.first) {
     return Result;
@@ -422,7 +367,7 @@ GlobeRayHit Globe::CastRay(const Ogre::Ray& LocalRay) const {
 
   Result.DidHit = true;
   Result.Distance = PreciseHit.second;
-  Result.HitPoint = LocalRay.getPoint(PreciseHit.second);
+  Result.HitPoint = LocalRay.PointAt(PreciseHit.second);
   Result.TileID = TileID;
   Result.SurfaceNormal = ComputeApproximateNormal(TileID);
   Result.HitBiome = Tiles.at(TileID).GetBiome();
@@ -430,16 +375,14 @@ GlobeRayHit Globe::CastRay(const Ogre::Ray& LocalRay) const {
   return Result;
 }
 
-std::pair<int, int> Globe::DirectionToBin(const Ogre::Vector3& UnitDir,
+std::pair<int, int> Globe::DirectionToBin(const Vec3& UnitDir,
                                           int LonBins, int LatBins) {
   const float Lat =
       std::asin(std::clamp(UnitDir.y, -1.f, 1.f));     // [-pi/2, pi/2]
   const float Lon = std::atan2(UnitDir.z, UnitDir.x);  // [-pi, pi]
 
-  int LonIdx = static_cast<int>((Lon + Ogre::Math::PI) /
-                                (2.f * Ogre::Math::PI) * LonBins);
-  int LatIdx = static_cast<int>((Lat + Ogre::Math::PI * 0.5f) / Ogre::Math::PI *
-                                LatBins);
+  int LonIdx = static_cast<int>((Lon + kPi) / (2.f * kPi) * LonBins);
+  int LatIdx = static_cast<int>((Lat + kPi * 0.5f) / kPi * LatBins);
   LonIdx = std::clamp(LonIdx, 0, LonBins - 1);
   LatIdx = std::clamp(LatIdx, 0, LatBins - 1);
   return {LonIdx, LatIdx};
@@ -462,7 +405,7 @@ void Globe::BuildTileSpatialIndex() {
     SpatialIndex.Buckets[LatIdx * SpatialIndex.LonBins + LonIdx].push_back(i);
   }
 }
-uint32_t Globe::FindNearestTileFast(const Ogre::Vector3& UnitDir) const {
+uint32_t Globe::FindNearestTileFast(const Vec3& UnitDir) const {
   const int LonBins = SpatialIndex.LonBins;
   const int LatBins = SpatialIndex.LatBins;
   if (LonBins == 0 || LatBins == 0) return InvalidTileID;  // index not built
@@ -488,7 +431,7 @@ uint32_t Globe::FindNearestTileFast(const Ogre::Vector3& UnitDir) const {
 
         for (uint32_t TileIdx :
              SpatialIndex.Buckets[LatIdx * LonBins + LonIdx]) {
-          const float d = UnitDir.dotProduct(Tiles[TileIdx].GetCenter());
+          const float d = UnitDir.Dot(Tiles[TileIdx].GetCenter());
           if (d > BestDot) {
             BestDot = d;
             Best = TileIdx;
@@ -501,28 +444,28 @@ uint32_t Globe::FindNearestTileFast(const Ogre::Vector3& UnitDir) const {
 
   return Best;
 }
-Ogre::Vector3 Globe::ComputeApproximateNormal(uint32_t TileID) const {
+Vec3 Globe::ComputeApproximateNormal(uint32_t TileID) const {
   const Tile& T = Tiles[TileID];
   const uint8_t NeighborCount = T.GetNeighborCount();
   if (NeighborCount < 2) {
     return T.GetCenter();  // fall back to the radial direction
   }
 
-  const Ogre::Vector3 P0 = GetDisplacedVertexPosition(TileID);
+  const Vec3 P0 = GetDisplacedVertexPosition(TileID);
 
   // Standard vertex-normal estimate: average the cross products of
   // consecutive neighbour edges. This picks up the terrain's local slope
   // from elevation without touching the global triangle list.
-  Ogre::Vector3 Accum = Ogre::Vector3::ZERO;
+  Vec3 Accum = Vec3::Zero();
   for (uint8_t i = 0; i < NeighborCount; ++i) {
     const uint32_t NA = T.GetNeighbor(i);
     const uint32_t NB = T.GetNeighbor((i + 1) % NeighborCount);
-    const Ogre::Vector3 EdgeA = GetDisplacedVertexPosition(NA) - P0;
-    const Ogre::Vector3 EdgeB = GetDisplacedVertexPosition(NB) - P0;
-    Accum += EdgeA.crossProduct(EdgeB);
+    const Vec3 EdgeA = GetDisplacedVertexPosition(NA) - P0;
+    const Vec3 EdgeB = GetDisplacedVertexPosition(NB) - P0;
+    Accum += EdgeA.Cross(EdgeB);
   }
-  Accum.normalise();
+  Accum = Accum.Normalised();
 
-  if (Accum.dotProduct(T.GetCenter()) < 0.f) Accum = -Accum;  // guard winding
+  if (Accum.Dot(T.GetCenter()) < 0.f) Accum = -Accum;  // guard winding
   return Accum;
 }

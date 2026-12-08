@@ -1,10 +1,16 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "GlobeInterface.h"
 
+#include <OgreHardwareBufferManager.h>
+#include <OgreMeshManager.h>
+#include <OgreResourceGroupManager.h>
+#include <OgreSubMesh.h>
+
 #include <chrono>  // NOLINT(build/c++11)
 #include <future>  // NOLINT(build/c++11)
 #include <utility>
 
+#include "OgreConversions.h"
 #include "RenderSystem.h"
 
 namespace {
@@ -12,6 +18,62 @@ namespace {
 // and index buffers. the two run back to back on the worker, so the bar has
 // to be told which part of its travel each of them covers
 constexpr float kTileGenerationShare = 0.9f;
+
+// hand Globe::BuildVisualMeshData's buffers to Ogre as a mesh. this touches
+// Ogre's resource managers, so it has to run on the render thread. it lives
+// here rather than on Globe so the globe's data does not depend on Ogre
+Ogre::MeshPtr UploadGlobeMesh(const VisualMeshBufferData& BufferData,
+                              const Ogre::Vector3& Center, float Radius) {
+  const Ogre::String meshName = "GlobeMesh";
+  auto& meshMgr = Ogre::MeshManager::getSingleton();
+  if (meshMgr.resourceExists(meshName)) {
+    meshMgr.remove(meshName);
+  }
+  Ogre::MeshPtr mesh = meshMgr.createManual(
+      meshName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
+
+  Ogre::SubMesh* sub = mesh->createSubMesh();
+  sub->useSharedVertices = false;
+
+  const size_t vertexCount = BufferData.VertexCount;
+  const size_t indexCount = BufferData.IndexData.size();
+
+  Ogre::VertexData* vertexData = new Ogre::VertexData();
+  sub->vertexData = vertexData;
+  vertexData->vertexCount = vertexCount;
+
+  Ogre::VertexDeclaration* decl = vertexData->vertexDeclaration;
+  size_t offset = 0;
+  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_POSITION);
+  offset += Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3);
+  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_NORMAL);
+  offset += Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3);
+  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_DIFFUSE);
+
+  Ogre::HardwareVertexBufferSharedPtr vBuf =
+      Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(
+          offset + Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3),
+          vertexCount, Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
+  vBuf->writeData(0, vBuf->getSizeInBytes(), BufferData.VertexData.data(),
+                  true);
+  vertexData->vertexBufferBinding->setBinding(0, vBuf);
+
+  sub->indexData->indexCount = indexCount;
+  Ogre::HardwareIndexBufferSharedPtr iBuf =
+      Ogre::HardwareBufferManager::getSingleton().createIndexBuffer(
+          Ogre::HardwareIndexBuffer::IT_32BIT, indexCount,
+          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
+  iBuf->writeData(0, iBuf->getSizeInBytes(), BufferData.IndexData.data(),
+                  true);
+  sub->indexData->indexBuffer = iBuf;
+
+  mesh->_setBounds(Ogre::AxisAlignedBox(Center - Ogre::Vector3(Radius * 1.2f),
+                                        Center + Ogre::Vector3(Radius * 1.2f)));
+  mesh->_setBoundingSphereRadius(Radius * 1.2f);
+  mesh->load();
+
+  return mesh;
+}
 }  // namespace
 
 GlobeInterface::GlobeInterface()
@@ -72,7 +134,7 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
       GlobeConfig->GetValueOrDefault<float>("PlanetRadius");
 
   PendingGlobe = new Globe();
-  PendingGlobe->SetTransform(Ogre::Vector3::ZERO, PlanetRadius);
+  PendingGlobe->SetTransform(Vec3::Zero(), PlanetRadius);
 
   GenerationProgress.store(0.f, std::memory_order_relaxed);
   GenerationState.store(GlobeGenerationState::Building);
@@ -123,7 +185,8 @@ void GlobeInterface::FinaliseGeneration() {
   CGlobe = PendingGlobe;
   PendingGlobe = nullptr;
 
-  Ogre::MeshPtr GlobeMesh = CGlobe->BuildVisualMesh(PendingMeshData);
+  Ogre::MeshPtr GlobeMesh = UploadGlobeMesh(
+      PendingMeshData, ToOgre(CGlobe->GetCenter()), CGlobe->GetRadius());
   PendingMeshData = VisualMeshBufferData();
 
   RenderSystem& RS = RenderSystem::GetInstance();
@@ -134,7 +197,7 @@ void GlobeInterface::FinaliseGeneration() {
   InitialiseGlobeMaterials();
 
   GlobeSceneNode->attachObject(GlobeEntity);
-  GlobeSceneNode->setPosition(CGlobe->GetCenter());
+  GlobeSceneNode->setPosition(ToOgre(CGlobe->GetCenter()));
 
   // the world is not on screen until the state that asked for it says so, and
   // it may already have said so while there was nothing to tell
@@ -160,7 +223,7 @@ void GlobeInterface::ChangeGlobeVisibility(ChangeGlobeVisibilityEvent Event) {
 }
 
 Ogre::Vector3f GlobeInterface::GetGlobeCentre() const {
-  return CGlobe ? CGlobe->GetCenter() : Ogre::Vector3::ZERO;
+  return CGlobe ? ToOgre(CGlobe->GetCenter()) : Ogre::Vector3::ZERO;
 }
 
 float GlobeInterface::GetGlobeRadius() const {
@@ -193,18 +256,18 @@ GlobeRayHit GlobeInterface::CastRayFromWorld(const Ogre::Ray& WorldRay) const {
 
   // GlobeSceneNode is translated to CGlobe->GetCenter() in world space, and
   // Globe's own vertex positions are already generated in that same
-  // Center-relative space (see Globe::BuildVisualMesh) - so we only need to
+  // Center-relative space (see Globe::BuildVisualMeshData) - so we only need to
   // undo the node's world translation to get into the globe's local space.
   // Using _getDerivedPosition() rather than getPosition() so this still
   // works if the node is ever parented under something else later.
   const Ogre::Vector3 NodeWorldPos = GlobeSceneNode->_getDerivedPosition();
 
-  const Ogre::Ray LocalRay(WorldRay.getOrigin() - NodeWorldPos,
-                           WorldRay.getDirection());
+  const SimRay LocalRay(ToSim(WorldRay.getOrigin() - NodeWorldPos),
+                        ToSim(WorldRay.getDirection()));
 
   GlobeRayHit Hit = CGlobe->CastRay(LocalRay);
   if (Hit.DidHit) {
-    Hit.HitPoint += NodeWorldPos;  // back to world space for the caller
+    Hit.HitPoint += ToSim(NodeWorldPos);  // back to world space for the caller
   }
   return Hit;
 }
@@ -214,15 +277,16 @@ uint32_t GlobeInterface::FindTileAtWorldPosition(
   // same NodeWorldPos undo as CastRayFromWorld, so a world position resolves
   // to the same tile a ray-cast hit at that point would
   const Ogre::Vector3 NodeWorldPos = GlobeSceneNode->_getDerivedPosition();
-  const Ogre::Vector3 LocalDir = WorldPos - NodeWorldPos - CGlobe->GetCenter();
-  return CGlobe->FindTileAt(LocalDir);
+  const Ogre::Vector3 LocalDir =
+      WorldPos - NodeWorldPos - ToOgre(CGlobe->GetCenter());
+  return CGlobe->FindTileAt(ToSim(LocalDir));
 }
 
 Ogre::Vector3f GlobeInterface::GetWorldPositionForTile(uint32_t TileID) const {
   const Ogre::Vector3 NodeWorldPos = GlobeSceneNode->_getDerivedPosition();
-  return CGlobe->GetTileSurfacePosition(TileID) + NodeWorldPos;
+  return ToOgre(CGlobe->GetTileSurfacePosition(TileID)) + NodeWorldPos;
 }
 
 Ogre::Vector3f GlobeInterface::GetWorldNormalForTile(uint32_t TileID) const {
-  return CGlobe->GetTileSurfaceNormal(TileID);
+  return ToOgre(CGlobe->GetTileSurfaceNormal(TileID));
 }

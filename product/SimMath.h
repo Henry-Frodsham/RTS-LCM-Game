@@ -23,7 +23,9 @@ struct Vec3 {
   }
   constexpr Vec3 operator-() const { return {-x, -y, -z}; }
   constexpr Vec3 operator*(float S) const { return {x * S, y * S, z * S}; }
-  constexpr Vec3 operator/(float S) const { return {x / S, y / S, z / S}; }
+  // multiplies by the inverse rather than dividing each component, as Ogre
+  // does, so results carried over from Ogre's math come out bit for bit
+  constexpr Vec3 operator/(float S) const { return *this * (1.f / S); }
 
   Vec3& operator+=(const Vec3& O) {
     x += O.x;
@@ -61,7 +63,7 @@ struct Vec3 {
   // a zero-length vector is returned unchanged rather than divided by zero
   Vec3 Normalised() const {
     const float Len = Length();
-    return Len > 0.f ? *this / Len : *this;
+    return Len > 0.f ? *this * (1.f / Len) : *this;
   }
 
   // some unit vector at right angles to this one. which one is arbitrary,
@@ -81,3 +83,51 @@ struct Vec3 {
 };
 
 constexpr Vec3 operator*(float S, const Vec3& V) { return V * S; }
+
+constexpr float kPi = 3.14159265358979323846f;
+
+// a half line from Origin along Direction. Direction need not be unit length,
+// but distances along the ray are then in multiples of its length
+struct SimRay {
+  Vec3 Origin;
+  Vec3 Direction;
+
+  constexpr SimRay() = default;
+  constexpr SimRay(const Vec3& O, const Vec3& D) : Origin(O), Direction(D) {}
+
+  constexpr Vec3 PointAt(float T) const { return Origin + Direction * T; }
+};
+
+struct RaySphereResult {
+  bool Hit = false;
+  float Distance = 0.f;
+};
+
+// where a ray first meets a sphere. the same test as Ogre's Ray::intersects,
+// kept identical so ray casts against the globe pick the same tiles they did:
+//  - an origin inside the sphere hits at distance 0
+//  - otherwise the nearer crossing is reported, or the farther one if the
+//    nearer is behind the origin. a sphere wholly behind the origin still
+//    reports a hit, at a negative distance, so a caller that only wants hits
+//    ahead has to check the sign
+inline RaySphereResult IntersectRaySphere(const SimRay& Ray,
+                                          const Vec3& Centre, float Radius) {
+  const Vec3 ToOrigin = Ray.Origin - Centre;
+  if (ToOrigin.SquaredLength() <= Radius * Radius) {
+    return {true, 0.f};
+  }
+
+  const float A = Ray.Direction.Dot(Ray.Direction);
+  const float B = 2 * ToOrigin.Dot(Ray.Direction);
+  const float C = ToOrigin.Dot(ToOrigin) - Radius * Radius;
+  const float Discriminant = (B * B) - (4 * A * C);
+  if (Discriminant < 0) {
+    return {false, 0.f};
+  }
+
+  float T = (-B - std::sqrt(Discriminant)) / (2 * A);
+  if (T < 0) {
+    T = (-B + std::sqrt(Discriminant)) / (2 * A);
+  }
+  return {true, T};
+}

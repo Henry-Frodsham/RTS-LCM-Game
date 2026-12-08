@@ -6,7 +6,7 @@
 TEST_CASE("Globe - default center is origin and radius is one before "
          "Generate") {
   Globe G;
-  CHECK(G.GetCenter() == Ogre::Vector3::ZERO);
+  CHECK(G.GetCenter() == Vec3::Zero());
   CHECK(G.GetRadius() == 1.f);
 }
 
@@ -35,7 +35,7 @@ TEST_CASE("Globe - FindTileAt returns the tile owning that direction") {
 
 TEST_CASE("Globe - SetTransform updates center and radius") {
   Globe G;
-  Ogre::Vector3 NewCenter(1.f, 2.f, 3.f);
+  Vec3 NewCenter(1.f, 2.f, 3.f);
   G.SetTransform(NewCenter, 5.f);
   CHECK(G.GetCenter() == NewCenter);
   CHECK(G.GetRadius() == 5.f);
@@ -64,10 +64,10 @@ TEST_CASE("Globe - CastRay hits a tile aimed at directly from outside") {
   Globe G;
   G.Generate(3, 1234);
   const uint32_t TargetTile = 0;
-  const Ogre::Vector3 Dir = G.GetTile(TargetTile).GetCenter().normalisedCopy();
+  const Vec3 Dir = G.GetTile(TargetTile).GetCenter().Normalised();
 
   // fire a ray from well outside the sphere straight back towards the centre
-  Ogre::Ray Ray(Dir * 10.f, -Dir);
+  SimRay Ray(Dir * 10.f, -Dir);
   GlobeRayHit Hit = G.CastRay(Ray);
 
   CHECK(Hit.DidHit);
@@ -77,7 +77,7 @@ TEST_CASE("Globe - CastRay hits a tile aimed at directly from outside") {
 TEST_CASE("Globe - CastRay misses when the ray points away from the globe") {
   Globe G;
   G.Generate(2, 1234);
-  Ogre::Ray Ray(Ogre::Vector3(10.f, 0.f, 0.f), Ogre::Vector3(1.f, 0.f, 0.f));
+  SimRay Ray(Vec3(10.f, 0.f, 0.f), Vec3(1.f, 0.f, 0.f));
   GlobeRayHit Hit = G.CastRay(Ray);
   CHECK_FALSE(Hit.DidHit);
 }

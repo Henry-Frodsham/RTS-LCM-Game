@@ -3,6 +3,8 @@
 
 #include <vector>
 
+#include "OgreConversions.h"
+
 // general player control, class controlling input translator events and
 // transforming them into camera control and interactions
 PlayerGeneralControl::PlayerGeneralControl(InputTranslator* Translator,
@@ -135,10 +137,12 @@ void PlayerGeneralControl::OnCompletedTrace(RayPickResult Event) {
     // the map to turn towards - see InteractionWheel::FaceSelectionTowards
     InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
         NotifyEntityResult(Event.HitEntity, Event.Additive,
-                           Event.Terrain.HitPoint, Event.Terrain.DidHit));
+                           ToOgre(Event.Terrain.HitPoint),
+                           Event.Terrain.DidHit));
   } else if (Event.Terrain.DidHit) {
     InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-        NotifyRayResult(Event.Terrain.HitPoint, Event.Terrain.SurfaceNormal,
+        NotifyRayResult(ToOgre(Event.Terrain.HitPoint),
+                        ToOgre(Event.Terrain.SurfaceNormal),
                         Event.Terrain.HitBiome));
   }
 }

@@ -1,12 +1,11 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 
-#include <OgreVector3.h>
-
 #include <array>
 #include <cstdint>
 
 #include "Biome.h"
+#include "SimMath.h"
 
 constexpr uint32_t InvalidTileID = UINT32_MAX;
 constexpr uint32_t InvalidCountryID = UINT32_MAX;
@@ -17,8 +16,8 @@ class Tile {
  public:
   Tile() = default;
 
-  void SetCenter(const Ogre::Vector3& center) { Center = center; }
-  const Ogre::Vector3& GetCenter() const { return Center; }
+  void SetCenter(const Vec3& center) { Center = center; }
+  const Vec3& GetCenter() const { return Center; }
 
   void AddNeighbor(uint32_t tileID) {
     if (NeighborCount < Neighbors.size()) {
@@ -43,7 +42,7 @@ class Tile {
   uint32_t GetLocalDetailID() const { return LocalDetailID; }
 
  private:
-  Ogre::Vector3 Center = Ogre::Vector3::ZERO;  // unit-sphere direction
+  Vec3 Center = Vec3::Zero();  // unit-sphere direction
 
   std::array<uint32_t, 6> Neighbors{InvalidTileID, InvalidTileID,
                                     InvalidTileID, InvalidTileID,

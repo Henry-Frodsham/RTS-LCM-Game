@@ -3,6 +3,8 @@
 
 #include <OGRE/Ogre.h>
 
+#include <cmath>
+
 #include "OgreConversions.h"
 #include "SimMath.h"
 
@@ -44,4 +46,63 @@ TEST_CASE("Vec3 - Perpendicular picks the same direction Ogre does") {
 TEST_CASE("Vec3 - converts to and from Ogre without loss") {
   const Vec3 V(1.5f, -2.f, 3.25f);
   CHECK(ToSim(ToOgre(V)) == V);
+}
+
+TEST_CASE("Vec3 - Normalised and division round the way Ogre does") {
+  // the globe's tiles are built from normalised and divided vectors, so a
+  // last-bit difference from Ogre would move tiles and change the world a
+  // seed generates
+  const Vec3 Samples[] = {Vec3(1.f, 2.f, 3.f), Vec3(-0.3f, 0.7f, 11.f),
+                          Vec3(1e-3f, -5.f, 0.25f)};
+  for (const Vec3& V : Samples) {
+    CHECK(V.Normalised() == ToSim(ToOgre(V).normalisedCopy()));
+    CHECK(V / 3.f == ToSim(ToOgre(V) / 3.f));
+  }
+}
+
+TEST_CASE("IntersectRaySphere - hits from outside at the near crossing") {
+  const RaySphereResult Hit = IntersectRaySphere(
+      SimRay(Vec3(10.f, 0.f, 0.f), -Vec3::UnitX()), Vec3::Zero(), 2.f);
+  CHECK(Hit.Hit);
+  CHECK(Hit.Distance == doctest::Approx(8.f));
+}
+
+TEST_CASE("IntersectRaySphere - an origin inside the sphere hits at zero") {
+  const RaySphereResult Hit = IntersectRaySphere(
+      SimRay(Vec3(0.5f, 0.f, 0.f), Vec3::UnitY()), Vec3::Zero(), 2.f);
+  CHECK(Hit.Hit);
+  CHECK(Hit.Distance == 0.f);
+}
+
+TEST_CASE("IntersectRaySphere - a ray passing beside the sphere misses") {
+  const RaySphereResult Hit = IntersectRaySphere(
+      SimRay(Vec3(10.f, 5.f, 0.f), -Vec3::UnitX()), Vec3::Zero(), 2.f);
+  CHECK_FALSE(Hit.Hit);
+}
+
+TEST_CASE("IntersectRaySphere - a sphere behind the origin reports a "
+          "negative distance") {
+  const RaySphereResult Hit = IntersectRaySphere(
+      SimRay(Vec3(10.f, 0.f, 0.f), Vec3::UnitX()), Vec3::Zero(), 2.f);
+  CHECK(Hit.Hit);
+  CHECK(Hit.Distance < 0.f);
+}
+
+TEST_CASE("IntersectRaySphere - agrees with Ogre's ray-sphere test") {
+  const Vec3 Centre(1.f, -2.f, 0.5f);
+  const float Radius = 3.f;
+  for (int i = 0; i < 64; ++i) {
+    const float A = i * 0.61f;
+    const float B = i * 0.23f;
+    const Vec3 Origin(8.f * std::cos(A), 6.f * std::sin(B), 7.f * std::sin(A));
+    const Vec3 Direction =
+        Centre - Origin + Vec3((i % 5) - 2.f, (i % 3) - 1.f, (i % 7) - 3.f);
+    const SimRay Ray(Origin, Direction);
+
+    const RaySphereResult Ours = IntersectRaySphere(Ray, Centre, Radius);
+    const Ogre::RayTestResult Theirs = Ogre::Math::intersects(
+        ToOgre(Ray), Ogre::Sphere(ToOgre(Centre), Radius));
+    CHECK(Ours.Hit == Theirs.first);
+    CHECK(Ours.Distance == Theirs.second);
+  }
 }

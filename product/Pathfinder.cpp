@@ -12,9 +12,9 @@ AStarState Pathfinder::BeginSearch(const Globe& G, uint32_t Start,
   }
 
   State.GScore[Start] = 0.f;
-  const Ogre::Vector3 StartPos = G.GetTileSurfacePosition(Start);
-  const Ogre::Vector3 GoalPos = G.GetTileSurfacePosition(Goal);
-  State.OpenSet.push(AStarNode{Start, (GoalPos - StartPos).length()});
+  const Vec3 StartPos = G.GetTileSurfacePosition(Start);
+  const Vec3 GoalPos = G.GetTileSurfacePosition(Goal);
+  State.OpenSet.push(AStarNode{Start, (GoalPos - StartPos).Length()});
   return State;
 }
 
@@ -29,7 +29,7 @@ PathStatus Pathfinder::Step(
     return PathStatus::Found;
   }
 
-  const Ogre::Vector3 GoalPos = G.GetTileSurfacePosition(State.Goal);
+  const Vec3 GoalPos = G.GetTileSurfacePosition(State.Goal);
 
   int Expansions = 0;
   while (Expansions < MaxExpansions) {
@@ -54,7 +54,7 @@ PathStatus Pathfinder::Step(
     }
 
     const Tile& CurrentTile = G.GetTile(Current.TileID);
-    const Ogre::Vector3 CurrentPos = G.GetTileSurfacePosition(Current.TileID);
+    const Vec3 CurrentPos = G.GetTileSurfacePosition(Current.TileID);
     const float CurrentG = State.GScore.at(Current.TileID);
 
     for (uint8_t i = 0; i < CurrentTile.GetNeighborCount(); ++i) {
@@ -67,8 +67,8 @@ PathStatus Pathfinder::Step(
         continue;  // impassable biome for this mover
       }
 
-      const Ogre::Vector3 NeighborPos = G.GetTileSurfacePosition(NeighborID);
-      const float TentativeG = CurrentG + (NeighborPos - CurrentPos).length();
+      const Vec3 NeighborPos = G.GetTileSurfacePosition(NeighborID);
+      const float TentativeG = CurrentG + (NeighborPos - CurrentPos).Length();
 
       const auto ExistingIt = State.GScore.find(NeighborID);
       if (ExistingIt != State.GScore.end() &&
@@ -79,7 +79,7 @@ PathStatus Pathfinder::Step(
       State.GScore[NeighborID] = TentativeG;
       State.CameFrom[NeighborID] = Current.TileID;
 
-      const float Heuristic = (GoalPos - NeighborPos).length();
+      const float Heuristic = (GoalPos - NeighborPos).Length();
       State.OpenSet.push(AStarNode{NeighborID, TentativeG + Heuristic});
     }
   }
