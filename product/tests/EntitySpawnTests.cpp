@@ -175,7 +175,7 @@ TEST_CASE("Spawn - a unit destroyed in the same pass it was made in has its "
   Player Owner(1);
 
   const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(&Owner, 1));
-  Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Unit));
+  Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
   Factory.FactoryQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 

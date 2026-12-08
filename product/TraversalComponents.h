@@ -36,6 +36,13 @@ struct MovableComponent {
   }
 
   bool IsMoving() const { return !Path.empty(); }
+
+  // whether this can walk on Biome. false for a value outside the enum,
+  // rather than throwing the way MovableBiomes.at() would
+  bool CanMoveOn(BiomeType Biome) const {
+    const auto Found = MovableBiomes.find(Biome);
+    return Found != MovableBiomes.end() && Found->second;
+  }
 };
 
 // current facing direction, a unit-length vector tangent to the globe

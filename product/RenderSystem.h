@@ -78,12 +78,13 @@ class RenderSystem {
 
   GlobeInterface* GlobeInt;
 
-  // hold-to-preview path line, lazily created on first use. single shared
-  // object rather than one per player - PATH_PREVIEW.material discards the
-  // fragment per-viewport based on ownerID vs viewingPlayerID, the same
-  // mechanism RED_UNIT/WHITE use for the selection highlight (see
-  // AddOwnerShipToEnt), so one ManualObject is enough
-  Ogre::ManualObject* PathPreviewLine;
+  // each player's hold-to-preview path line, by player id, made on first
+  // use. one each so that two players previewing at once don't redraw one
+  // line between them, and one player's hide leaves the others' alone.
+  // PATH_PREVIEW.material still discards the fragment per-viewport based on
+  // ownerID vs viewingPlayerID, the same mechanism RED_UNIT/WHITE use for the
+  // selection highlight (see AddOwnerShipToEnt)
+  std::unordered_map<int, Ogre::ManualObject*> PathPreviewLines;
 
   Ogre::RenderWindowDescription RenderWindowSettings;
 

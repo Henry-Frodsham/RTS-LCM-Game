@@ -37,6 +37,10 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       [this](const ClearSelectionCommand& Command) {
         ClearSelection(Command);
       });
+  FactoryBus->Subscribe<CancelPathPreviewCommand>(
+      [this](const CancelPathPreviewCommand& Command) {
+        CancelPathPreview(Command);
+      });
   FactoryBus->Subscribe<TryMoveEntityEvent>(std::bind(
       &ECSHelper::ValidateEntityMovement, this, std::placeholders::_1));
   FactoryBus->Subscribe<RequestPathPreviewEvent>(
@@ -90,15 +94,19 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
       }
       Select(Pick.Entity, Command.PlayerId);
     }
+  } else if (Pick.HasEntity()) {
+    // a unit the player can't select: an order to face it. towards the unit
+    // itself rather than the ground the ray meets behind it, which at a low
+    // camera angle can be well off to one side. it never empties the
+    // selection: that is BACK's job
+    FaceSelectionTowards(
+        Command.PlayerId,
+        RegistryToUse->get<TransformComponent>(Pick.Entity).Position);
   } else if (Ground.DidHit) {
-    // open ground, or a unit the player can't select. either way the click
-    // landed somewhere on the map, and that is an order to face that way.
-    // it never empties the selection: that is BACK's job
+    // open ground: an order to face that way, and where the wheel places
+    // new cities and units
     FaceSelectionTowards(Command.PlayerId, Ground.HitPoint);
-    if (!Pick.HasEntity()) {
-      // the wheel places new cities and units where the ground was clicked
-      Result.Ground = Ground;
-    }
+    Result.Ground = Ground;
   }
 
   Result.Selection = SelectionOf(Command.PlayerId);
@@ -140,6 +148,33 @@ void ECSHelper::ClearSelection(const ClearSelectionCommand& Command) {
   PostSelectionResult(Command.PlayerId, SelectionResult());
 }
 
+void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
+  // collected first, for the same reason as UnselectAllOf
+  std::vector<entt::entity> Searching;
+  auto Requests =
+      RegistryToUse->view<PathPreviewRequestComponent, OwnershipComponent>();
+  for (auto [Entity, Request, Ownership] : Requests.each()) {
+    if (Ownership.PlayerID == Command.PlayerId) {
+      Searching.push_back(Entity);
+    }
+  }
+  for (const entt::entity Entity : Searching) {
+    RegistryToUse->remove<PathPreviewRequestComponent>(Entity);
+  }
+
+  auto Movers = RegistryToUse->view<MovableComponent, OwnershipComponent>();
+  for (auto [Entity, Mover, Ownership] : Movers.each()) {
+    if (Ownership.PlayerID == Command.PlayerId) {
+      Mover.PreviewPath.clear();
+    }
+  }
+
+  // sent from this thread, so it lands behind any line a search finished
+  // earlier this tick
+  Links.RenderQueue->Enqueue(UpdatePathPreviewEvent({}, false,
+                                                    Command.PlayerId));
+}
+
 std::vector<SelectionResult> ECSHelper::TakeSelectionResults(int PlayerId) {
   std::lock_guard<std::mutex> Lock(ResultsMutex);
   std::vector<SelectionResult> Taken;
@@ -153,7 +188,11 @@ std::vector<SelectionResult> ECSHelper::TakeSelectionResults(int PlayerId) {
 
 void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
   std::lock_guard<std::mutex> Lock(ResultsMutex);
-  PendingResults[PlayerId].push_back(std::move(Result));
+  std::vector<SelectionResult>& Pending = PendingResults[PlayerId];
+  if (Pending.size() >= kMaxPendingResults) {
+    Pending.erase(Pending.begin());
+  }
+  Pending.push_back(std::move(Result));
 }
 
 void ECSHelper::Select(entt::entity Entity, int PlayerId) {
@@ -241,7 +280,7 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
   if (!OComp || !Transform || !MovComp) {
     return;
   }
-  if (!MovComp->MovableBiomes.at(Event.SelectedBiome)) {
+  if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
     return;
   }
   if (OComp->GamePlayer == Event.TryingPlayer) {
@@ -265,7 +304,7 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
     MovComp->PreviewPath.clear();
     RegistryToUse->remove<PathPreviewRequestComponent>(Event.Entity);
     Links.RenderQueue->Enqueue(
-        UpdatePathPreviewEvent({}, false));
+        UpdatePathPreviewEvent({}, false, OComp->PlayerID));
 
     RegistryToUse->emplace_or_replace<PathRequestComponent>(
         Event.Entity, GoalTile,
@@ -286,7 +325,7 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
   if (!OComp || !Transform || !MovComp) {
     return;
   }
-  if (!MovComp->MovableBiomes.at(Event.SelectedBiome)) {
+  if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
     return;
   }
   if (OComp->GamePlayer != Event.TryingPlayer) {
@@ -328,6 +367,11 @@ std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
 void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
   if (!RegistryToUse->valid(Event.Entity)) {
     return;
+  }
+  const OwnershipComponent* Owner =
+      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
+  if (!Owner || Owner->PlayerID != Event.PlayerId) {
+    return;  // only an entity's owner can order it destroyed
   }
   DestroyEntity(Event.Entity);
 }

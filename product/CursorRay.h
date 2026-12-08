@@ -52,11 +52,19 @@ struct CameraSnapshot {
   // Camera::getCameraToViewportBoxVolume builds it: each side is the plane
   // through the camera holding the rays through two neighbouring corners,
   // and the near plane closes it off at the front
+  //
+  // a box narrower or shorter than kMinBoxExtent is widened about its centre
+  // to that size. two corners on the same row or column give two identical
+  // rays, whose cross product is zero: the side plane between them would have
+  // no normal, never leave anything out, and a box dragged straight across
+  // the screen would take every unit on that row from edge to edge
   ScreenBoxVolume BoxVolume(float X0, float Y0, float X1, float Y1) const {
-    const float Left = std::min(X0, X1);
-    const float Right = std::max(X0, X1);
-    const float Top = std::min(Y0, Y1);
-    const float Bottom = std::max(Y0, Y1);
+    float Left = std::min(X0, X1);
+    float Right = std::max(X0, X1);
+    float Top = std::min(Y0, Y1);
+    float Bottom = std::max(Y0, Y1);
+    WidenToMinimum(&Left, &Right);
+    WidenToMinimum(&Top, &Bottom);
     const Vec3 TopLeft = RayThrough(Left, Top).Direction;
     const Vec3 TopRight = RayThrough(Right, Top).Direction;
     const Vec3 BottomLeft = RayThrough(Left, Bottom).Direction;
@@ -77,7 +85,19 @@ struct CameraSnapshot {
     return Volume;
   }
 
+  // the narrowest a box's side can be, in the same 0-1 space as its corners:
+  // about a pixel on a 1000 pixel viewport
+  static constexpr float kMinBoxExtent = 1e-3f;
+
  private:
+  static void WidenToMinimum(float* Low, float* High) {
+    if (*High - *Low < kMinBoxExtent) {
+      const float Middle = (*Low + *High) * 0.5f;
+      *Low = Middle - kMinBoxExtent * 0.5f;
+      *High = Middle + kMinBoxExtent * 0.5f;
+    }
+  }
+
   // a point through the matrix, then divided by w, as Ogre's
   // Matrix4 * Vector3 does it
   Vec3 Unproject(const Vec3& V) const {

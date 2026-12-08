@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <set>     // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
 // float health for units

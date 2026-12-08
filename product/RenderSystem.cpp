@@ -160,7 +160,6 @@ RenderSystem::RenderSystem()
       SDLWindow(nullptr),
       ViewPortListener(nullptr),
       GlobeInt(nullptr),
-      PathPreviewLine(nullptr),
       ViewPorts(NULL),
       RenderErrorReporter(ErrorReporter()) {
   RenderBus = new EventBus();
@@ -886,8 +885,10 @@ void RenderSystem::AddOwnerShipToEnt(AddOwnerShipToEntEvent Event) {
 }
 
 void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
+  Ogre::ManualObject*& PathPreviewLine = PathPreviewLines[Event.OwnerID];
   if (!PathPreviewLine) {
-    PathPreviewLine = SceneManager->createManualObject("PathPreviewLine");
+    PathPreviewLine = SceneManager->createManualObject(
+        "PathPreviewLine_" + std::to_string(Event.OwnerID));
     SceneManager->getRootSceneNode()->attachObject(PathPreviewLine);
   }
 

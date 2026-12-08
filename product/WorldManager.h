@@ -32,6 +32,9 @@ class WorldManager {
 
 
  private:
+  // one tick of the simulation. update runs it and reports anything it throws
+  void Tick(float DT);
+
   SimulationLinks Links;
 
   EventBus* WorldBus;

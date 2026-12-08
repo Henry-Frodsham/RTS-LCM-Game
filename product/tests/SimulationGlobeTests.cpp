@@ -196,3 +196,36 @@ TEST_CASE("Simulation with a globe - a path preview sends the route from the "
   CHECK(WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position ==
         Start);
 }
+
+TEST_CASE("Simulation with a globe - a cancelled preview draws nothing, even "
+         "when its search had been asked for in the same tick") {
+  DetachedRenderQueue NoRenderer;
+  SimulationLinks Links = NoRenderer.Links();
+  Links.GlobeSource = [] { return &TestGlobe(); };
+  WorldManager WM(Links);
+  Player Owner(3);
+  const Globe& G = TestGlobe();
+
+  std::vector<UpdatePathPreviewEvent> Sent;
+  NoRenderer.Bus.Subscribe<UpdatePathPreviewEvent>(
+      [&Sent](const UpdatePathPreviewEvent& Event) { Sent.push_back(Event); });
+
+  const entt::entity Unit = PlaceWalker(&WM, &Owner, 3, G, 0);
+  const uint32_t Goal = TileTwoStepsFrom(G, 0);
+  REQUIRE(Goal != InvalidTileID);
+
+  WM.CompFactory->FactoryQueue->Enqueue(RequestPathPreviewEvent(
+      Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
+      &Owner));
+  WM.CompFactory->FactoryQueue->Enqueue(CancelPathPreviewCommand(3));
+  RunTicks(&WM, 10);
+  NoRenderer.Queue.Dispatch();
+
+  CHECK(WM.CompFactory->TryGetComponent<PathPreviewRequestComponent>(Unit) ==
+        nullptr);
+  REQUIRE_FALSE(Sent.empty());
+  for (const UpdatePathPreviewEvent& Event : Sent) {
+    CHECK_FALSE(Event.Visible);
+    CHECK(Event.OwnerID == 3);
+  }
+}

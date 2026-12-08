@@ -159,7 +159,7 @@ TEST_CASE("UnitRange - a destroyed unit drops out of the ranges it was in") {
   WM.update(0.f);
   REQUIRE(InRangeOf(&WM, A) == std::set<entt::entity>{B});
 
-  WM.CompFactory->FactoryQueue->Enqueue(TryDestroyEntityEvent(B));
+  WM.CompFactory->FactoryQueue->Enqueue(TryDestroyEntityEvent(B, 2));
   WM.update(0.f);
 
   CHECK(InRangeOf(&WM, A).empty());

@@ -128,6 +128,16 @@ struct ClearSelectionCommand {
   explicit ClearSelectionCommand(int Id) : PlayerId(Id) {}
 };
 
+// the hold-to-preview gesture has ended. any route still being searched for
+// one of the player's units is dropped, and their preview line is taken off
+// screen (ECSHelper::CancelPathPreview). without this a search still running
+// when the button came up would finish a tick later and put the line back,
+// where it stayed until the next preview
+struct CancelPathPreviewCommand {
+  int PlayerId;
+  explicit CancelPathPreviewCommand(int Id) : PlayerId(Id) {}
+};
+
 // what the simulation tells a player after one of the commands above, or
 // when a unit in their selection is destroyed (ECSHelper::DestroyEntity), as
 // data rather than through a callback. collected with

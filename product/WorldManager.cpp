@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -39,6 +40,23 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
 
 void WorldManager::update(float DT) {
   ECSReporter->Dispatch();
+
+  // the tick runs on a pool thread whose future is only waited on, never
+  // read, so anything thrown here would vanish without a word. it is
+  // reported instead, and the next tick starts afresh. whatever was left of
+  // the command queue being dispatched when it threw is lost
+  try {
+    Tick(DT);
+  } catch (const std::exception& e) {
+    ECSReporter->EnqueueError(ErrorDetail::CreateError(
+        ErrorCode::WORLD_TICK_FAILED,
+        fmt::format("a simulation tick threw, and the rest of it was "
+                    "skipped \n original error: {}",
+                    e.what())));
+  }
+}
+
+void WorldManager::Tick(float DT) {
   WorldQueue->Dispatch();
   CompFactory->FactoryQueue->Dispatch();
   // after spawns, so a unit placed this tick can fight in it, and before
@@ -121,7 +139,7 @@ void WorldManager::AdvancePathPreviewRequests() {
       Mover.PreviewPath.clear();
       Resolved.push_back(Entity);
       Links.RenderQueue->Enqueue(
-          UpdatePathPreviewEvent({}, false));
+          UpdatePathPreviewEvent({}, false, Ownership.PlayerID));
     }
     // PathStatus::InProgress - leave the component for next tick's budget
   }

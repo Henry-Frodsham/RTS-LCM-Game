@@ -12,8 +12,11 @@
 #include "ErrorReporter.h"
 #include "InteractionWheel.h"
 #include "InputTranslator.h"
+#include "OgreConversions.h"
 #include "Player.h"
 #include "RenderSystem.h"
+#include "TestGlobe.h"
+#include "TraversalComponents.h"
 
 // BACK (Q on a keyboard, B on a pad) is what empties the selection: a click
 // away from your units is an order to face (see ClickSelectionTests.cpp).
@@ -146,7 +149,8 @@ TEST_CASE("Selection - a selected unit that dies leaves the wheel's "
   const entt::entity Doomed = Fixture.SelectAUnit();
   REQUIRE(Fixture.Wheel->HasSelection());
 
-  Fixture.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed));
+  Fixture.Factory.FactoryQueue->Enqueue(
+      TryDestroyEntityEvent(Doomed, Fixture.PlayerId));
   Fixture.RoundTrip();
 
   CHECK_FALSE(Fixture.Wheel->HasSelection());
@@ -185,4 +189,135 @@ TEST_CASE("Selection clearing - BACK with nothing selected is harmless") {
   CHECK_NOTHROW(Fixture.PressBack());
   CHECK_NOTHROW(Fixture.RoundTrip());
   CHECK_FALSE(Fixture.Wheel->HasSelection());
+}
+
+// ------------------------------------------------ hold-to-preview release
+
+namespace {
+// a wheel over a real globe, with one unit of its player's selected on tile 0
+struct PreviewFixture {
+  InputDevice Device{nullptr, InputDeviceType::KBM};
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, [this] {
+                      SimulationLinks Links = NoRenderer.Links();
+                      Links.GlobeSource = [] { return &TestGlobe(); };
+                      return Links;
+                    }()};
+  const Globe& G = TestGlobe();
+
+  int PlayerId;
+  Player* Owner;
+  InputTranslator* Translator;
+  InteractionWheel* Wheel;
+  entt::entity Unit;
+
+  PreviewFixture() {
+    RenderSystem::GetInstance().Init();
+    PlayerId = NextThreadNumber();
+    Owner = new Player(PlayerId);
+    Translator = new InputTranslator(&Device, 800.f, 600.f, PlayerId,
+                                     {800.f, 600.f});
+    Wheel = new InteractionWheel(Translator, PlayerId, &Factory, Owner);
+
+    Unit = Factory.SpawnUnit(SpawnUnitCommand(
+        "walker", "unit.mesh", "walker_ent", G.GetTileSurfacePosition(0),
+        G.GetTileSurfaceNormal(0), Owner,
+        {BiomeType::Ocean, BiomeType::Plains, BiomeType::Forest,
+         BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain},
+        100.f, 0.1f, 25.f, PlayerId, 0.3f));
+    const Vec3 Normal = G.GetTileSurfaceNormal(0);
+    Factory.FactoryQueue->Enqueue(SelectAtCursorCommand(
+        PlayerId, SimRay(G.GetTileSurfacePosition(0) + Normal, -Normal),
+        false));
+    RoundTrip();
+  }
+
+  ~PreviewFixture() {
+    delete Wheel;
+    delete Translator;
+    delete Owner;
+  }
+
+  void RoundTrip() {
+    Wheel->UpdateAndWarmupContext();
+    Factory.FactoryQueue->Dispatch();
+    Wheel->UpdateAndWarmupContext();
+  }
+
+  // what PlayerGeneralControl sends while the cursor is over Tile
+  void HoverOver(uint32_t Tile) {
+    Wheel->ForeignNotifQueue->Enqueue(NotifyRayResult(
+        ToOgre(G.GetTileSurfacePosition(Tile)),
+        ToOgre(G.GetTileSurfaceNormal(Tile)), G.GetTile(Tile).GetBiome(),
+        Tile));
+    Wheel->UpdateAndWarmupContext();
+  }
+
+  // the button coming back up, as PlayerGeneralControl::Update reports it
+  void Release() {
+    Wheel->SetPreviewActive(false);
+    Wheel->ForeignNotifQueue->Enqueue(CommitPathPreviewEvent());
+    RoundTrip();
+  }
+
+  bool IsOrderedToMove() const {
+    return Registry.all_of<PathRequestComponent>(Unit) ||
+           !Registry.get<MovableComponent>(Unit).Path.empty();
+  }
+};
+}  // namespace
+
+TEST_CASE("Preview - a release after the cursor found ground sends the "
+         "selection there") {
+  PreviewFixture Fixture;
+  REQUIRE(Fixture.Wheel->HasSelection());
+
+  Fixture.Wheel->SetPreviewActive(true);
+  Fixture.HoverOver(Fixture.G.GetTile(0).GetNeighbor(0));
+  Fixture.Release();
+
+  CHECK(Fixture.IsOrderedToMove());
+}
+
+TEST_CASE("Preview - a release that never found ground sends nobody "
+         "anywhere") {
+  PreviewFixture Fixture;
+  REQUIRE(Fixture.Wheel->HasSelection());
+
+  // held entirely over space: nothing under the cursor, ever
+  Fixture.Wheel->SetPreviewActive(true);
+  Fixture.Release();
+
+  CHECK_FALSE(Fixture.IsOrderedToMove());
+}
+
+TEST_CASE("Preview - ground found by an earlier gesture doesn't carry into "
+         "the next one") {
+  PreviewFixture Fixture;
+  Fixture.Wheel->SetPreviewActive(true);
+  Fixture.HoverOver(Fixture.G.GetTile(0).GetNeighbor(0));
+  Fixture.Release();
+  Fixture.Registry.remove<PathRequestComponent>(Fixture.Unit);
+  Fixture.Registry.get<MovableComponent>(Fixture.Unit).Path.clear();
+
+  Fixture.Wheel->SetPreviewActive(true);
+  Fixture.Release();
+
+  CHECK_FALSE(Fixture.IsOrderedToMove());
+}
+
+TEST_CASE("Preview - letting go drops a route search still running") {
+  PreviewFixture Fixture;
+  Fixture.Wheel->SetPreviewActive(true);
+  Fixture.HoverOver(Fixture.G.GetTile(0).GetNeighbor(0));
+  Fixture.Factory.FactoryQueue->Dispatch();
+  REQUIRE(Fixture.Registry.all_of<PathPreviewRequestComponent>(Fixture.Unit));
+
+  Fixture.Wheel->SetPreviewActive(false);
+  Fixture.Factory.FactoryQueue->Dispatch();
+
+  CHECK_FALSE(
+      Fixture.Registry.all_of<PathPreviewRequestComponent>(Fixture.Unit));
 }

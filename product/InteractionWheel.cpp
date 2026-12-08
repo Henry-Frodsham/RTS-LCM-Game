@@ -15,8 +15,6 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
   ForeignNotifBus = new EventBus();
   ForeignNotifQueue = new EventQueue(ForeignNotifBus);
   GamePlayer = Play;
-  Position = Ogre::Vector3f();
-  SurfaceNormal = Ogre::Vector3f();
   Device->ActionBus->Subscribe<ContextActionCommand>(std::bind(
       &InteractionWheel::OnContextActionCommand, this, std::placeholders::_1));
   Device->ActionBus->Subscribe<BackActionCommand>(std::bind(
@@ -127,6 +125,7 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
     Position = ToOgre(Result.Ground.HitPoint);
     SurfaceNormal = ToOgre(Result.Ground.SurfaceNormal);
     SelectedBiome = Result.Ground.HitBiome;
+    HasGround = true;
   }
 }
 
@@ -140,6 +139,7 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
   Position = Event.Pos;
   SurfaceNormal = Event.SurfaceNormal;
   SelectedBiome = Event.Biome;
+  HasGround = true;
 
   // only the hold-to-preview gesture sends these now: a click goes to the
   // simulation as a SelectAtCursorCommand. one that arrives after the
@@ -147,10 +147,11 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
   if (!PreviewActive) {
     return;
   }
+  PreviewHasTarget = true;
 
   // one line is drawn for the group, from whichever unit leads it. every
-  // selected unit is going to the same tile, and the render side has a single
-  // shared preview object (RenderSystem::PathPreviewLine), so drawing a
+  // selected unit is going to the same tile, and the render side has one
+  // preview object per player (RenderSystem::PathPreviewLines), so drawing a
   // second would only overwrite the first
   const entt::entity PreviewFor = Selection.Lead();
   if (PreviewFor == entt::null) {
@@ -172,10 +173,17 @@ void InteractionWheel::SetPreviewActive(bool Active) {
     return;
   }
   PreviewActive = Active;
-  if (!Active) {
+  if (Active) {
+    // a new gesture has found nothing yet, whatever the last one did
+    PreviewHasTarget = false;
+  } else {
     LastPreviewedTile = InvalidTileID;
+    // hidden straight away, then again by the simulation once it has
+    // dropped any search still running, which would otherwise finish later
+    // and put the line back
     RenderSystem::GetInstance().RenderQueue->Enqueue(
-        UpdatePathPreviewEvent({}, false));
+        UpdatePathPreviewEvent({}, false, ThreadID));
+    Factory->FactoryQueue->Enqueue(CancelPathPreviewCommand(ThreadID));
   }
 }
 
@@ -186,6 +194,12 @@ void InteractionWheel::SetPreviewActive(bool Active) {
 // doesnt move rather than spoiling the order for the rest. so does a unit
 // that died since the simulation last reported the selection
 void InteractionWheel::CommitPathPreview(CommitPathPreviewEvent Event) {
+  // a gesture that never found ground has nowhere to send anybody
+  if (!PreviewHasTarget) {
+    return;
+  }
+  PreviewHasTarget = false;
+
   for (entt::entity Selected : Selection.Entities()) {
     Factory->FactoryQueue->Enqueue(
         TryMoveEntityEvent(Selected, ToSim(Position), ToSim(SurfaceNormal),
@@ -278,7 +292,7 @@ void InteractionWheel::OnPressActionCommand(PressActionCommand Cmd) {
 
 void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
   // place
-  if (!Position.isNaN()) {
+  if (HasGround) {
     if (SelectedBiome == BiomeType::Ocean ||
         SelectedBiome == BiomeType::Mountain) {
       return;
@@ -299,7 +313,7 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
 void InteractionWheel::CallBackButtonB(CallBackBCommand Cmd) {
   // destroy. one that has already died is skipped by the simulation
   for (entt::entity Selected : Selection.Entities()) {
-    Factory->FactoryQueue->Enqueue(TryDestroyEntityEvent(Selected));
+    Factory->FactoryQueue->Enqueue(TryDestroyEntityEvent(Selected, ThreadID));
   }
 
   // emptied now rather than when the simulation reports each death, so the
@@ -308,7 +322,7 @@ void InteractionWheel::CallBackButtonB(CallBackBCommand Cmd) {
 }
 void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
   // boat
-  if (!Position.isNaN()) {
+  if (HasGround) {
     if (SelectedBiome != BiomeType::Ocean) {
       return;
     }
@@ -325,7 +339,7 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
 }
 void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
   // unit
-  if (!Position.isNaN()) {
+  if (HasGround) {
     if (SelectedBiome == BiomeType::Ocean ||
         SelectedBiome == BiomeType::Mountain) {
       return;

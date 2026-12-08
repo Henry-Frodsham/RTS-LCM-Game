@@ -184,15 +184,15 @@ struct DestroyUnitRenderObjectsEvent {
 
 // draws (or hides) the hold-to-preview path line. Points are world-space,
 // in walk order starting from the previewing unit's current position.
-// OwnerID is the previewing player's id - PATH_PREVIEW.material reads it
-// against viewingPlayerID to discard the line on every other viewport, same
-// mechanism as RED_UNIT/WHITE (see RenderSystem::AddOwnerShipToEnt).
-// unused when Visible is false, so hide calls can omit it
+// OwnerID is the previewing player's id: each player has a line of their
+// own (RenderSystem::PathPreviewLines), and a hide only hides theirs.
+// PATH_PREVIEW.material also reads it against viewingPlayerID to discard the
+// line on every other viewport, same mechanism as RED_UNIT/WHITE (see
+// RenderSystem::AddOwnerShipToEnt)
 struct UpdatePathPreviewEvent {
   std::vector<Vec3> Points;
   bool Visible;
   int OwnerID;
-  UpdatePathPreviewEvent(std::vector<Vec3> Pts, bool Vis,
-                         int Owner = -1)
+  UpdatePathPreviewEvent(std::vector<Vec3> Pts, bool Vis, int Owner)
       : Points(std::move(Pts)), Visible(Vis), OwnerID(Owner) {}
 };

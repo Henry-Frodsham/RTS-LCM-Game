@@ -31,7 +31,6 @@ class ECSHelper {
  public:
   ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
             SimulationLinks WorldLinks);
-  ECSHelper() = default;
 
   // entt::registry::try_get is only defined for a handle the registry still
   // knows about. world thread only, like everything else that reads the
@@ -88,10 +87,17 @@ class ECSHelper {
   void SelectInBox(const SelectInBoxCommand& Command);
   void ClearSelection(const ClearSelectionCommand& Command);
 
+  // drops PlayerId's preview searches and hides their preview line
+  void CancelPathPreview(const CancelPathPreviewCommand& Command);
+
   // results waiting for each player to take them. written on the world
   // thread, taken on the players' own, hence the lock
   std::mutex ResultsMutex;
   std::unordered_map<int, std::vector<SelectionResult>> PendingResults;
+  // the most results kept for a player who isn't taking them. each carries
+  // the whole selection, so only the oldest click's ground is lost when one
+  // is dropped
+  static constexpr std::size_t kMaxPendingResults = 32;
   void PostSelectionResult(int PlayerId, SelectionResult Result);
 
   // hands out SelectedComponent::Order

@@ -181,7 +181,7 @@ TEST_CASE("Click - a click on open ground keeps the selection, turns it to "
 }
 
 TEST_CASE("Click - a click on somebody else's unit keeps the selection and "
-         "turns it to face the ground behind that unit") {
+         "turns it to face that unit") {
   ClickWorld World;
   const uint32_t EnemyTile = World.Beside(0);
   const entt::entity Unit = World.UnitOn(0, kMe);
@@ -438,6 +438,34 @@ TEST_CASE("Box select - a unit the edge of the box passes through is in it, "
   CHECK(World.Selection().empty());
 }
 
+TEST_CASE("Box select - a box dragged straight across the screen takes only "
+         "what it passes over, not the whole row") {
+  BoxWorld World;
+  World.UnitAt(-0.3f);
+  const entt::entity Middle = World.UnitAt(0.f);
+  World.UnitAt(0.3f);
+
+  // no height at all: the corners share a row. its top and bottom are the
+  // same plane, and its sides used to be no planes at all
+  World.Box(0.4f, 0.5f, 0.6f, 0.5f);
+
+  CHECK(World.Selection() == Entities{Middle});
+}
+
+TEST_CASE("Box select - a box dragged out and back to where it started takes "
+         "only what is under that point") {
+  BoxWorld World;
+  World.UnitAt(-0.3f);
+  const entt::entity Middle = World.UnitAt(0.f);
+  World.UnitAt(0.3f);
+
+  // no area at all, which used to leave only the near plane and take every
+  // unit in front of the camera
+  World.Box(0.5f, 0.5f, 0.5f, 0.5f);
+
+  CHECK(World.Selection() == Entities{Middle});
+}
+
 TEST_CASE("Box select - a unit on the far side of the globe is not picked "
          "through it") {
   ClickWorld World;
@@ -501,7 +529,7 @@ TEST_CASE("Deaths - destroying a selected unit tells its player the "
   World.Box(0.f, 0.f, 0.6f, 1.f);
   REQUIRE(World.Selection() == Entities{Doomed, Survivor});
 
-  World.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed));
+  World.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed, kMe));
   World.Factory.FactoryQueue->Dispatch();
 
   CHECK_FALSE(World.Registry.valid(Doomed));
@@ -511,6 +539,16 @@ TEST_CASE("Deaths - destroying a selected unit tells its player the "
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection == Entities{Survivor});
   CHECK_FALSE(Results[0].Ground.DidHit);
+}
+
+TEST_CASE("Deaths - a player can't order somebody else's unit destroyed") {
+  BoxWorld World;
+  const entt::entity Mine = World.UnitAt(0.f);
+
+  World.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Mine, kRival));
+  World.Factory.FactoryQueue->Dispatch();
+
+  CHECK(World.Registry.valid(Mine));
 }
 
 TEST_CASE("Deaths - the last selected unit dying leaves an empty "
@@ -562,4 +600,42 @@ TEST_CASE("Deaths - only the player who had the unit selected hears of "
   REQUIRE(RivalResults.size() == 1);
   CHECK(RivalResults[0].Selection.empty());
   CHECK(World.Selection() == Entities{Mine});
+}
+
+// ---------------------------------------------------- facing an enemy
+
+TEST_CASE("Click - a click on somebody else's unit turns the selection to "
+         "face it even where the ray meets no ground") {
+  BoxWorld World;  // no globe, so no ground to meet
+  const entt::entity Mine = World.UnitAt(-0.3f);
+  const entt::entity Theirs = World.UnitAt(0.3f, kRival);
+  World.LeftBox();
+  REQUIRE(World.Selection() == Entities{Mine});
+
+  World.Factory.FactoryQueue->Enqueue(SelectAtCursorCommand(
+      kMe, SimRay(Vec3(0.3f, 1.f, 0.f), -Vec3::UnitY()), false));
+  World.Factory.FactoryQueue->Dispatch();
+
+  CHECK(World.Selection() == Entities{Mine});
+  CHECK_FALSE(World.Registry.all_of<SelectedComponent>(Theirs));
+  const Vec3 Forward = World.Registry.get<FacingComponent>(Mine).Forward;
+  CHECK(Forward.Dot(Vec3::UnitX()) == doctest::Approx(1.f));
+}
+
+// ---------------------------------------------------- pending results
+
+TEST_CASE("Results - a player who never takes their results doesn't make "
+         "them pile up without end") {
+  BoxWorld World;
+  World.UnitAt(0.f);
+  for (int i = 0; i < 100; ++i) {
+    World.Factory.FactoryQueue->Enqueue(
+        SelectInBoxCommand(kMe, World.Camera, 0.4f, 0.f, 0.6f, 1.f, false));
+  }
+  World.Factory.FactoryQueue->Dispatch();
+
+  const std::vector<SelectionResult> Results =
+      World.Factory.TakeSelectionResults(kMe);
+  CHECK(Results.size() == 32);
+  CHECK_FALSE(Results.back().Selection.empty());
 }

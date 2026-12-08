@@ -26,9 +26,14 @@ struct TryMoveEntityEvent {
         TryingPlayer(TPlayer) {}
 };
 
+// a player's order to destroy one of their own entities. the simulation
+// checks the entity belongs to PlayerId before acting, since the order comes
+// from outside it like any other command
 struct TryDestroyEntityEvent {
   entt::entity Entity;
-  TryDestroyEntityEvent(entt::entity Ent) : Entity(Ent) {}
+  int PlayerId;
+  TryDestroyEntityEvent(entt::entity Ent, int Id)
+      : Entity(Ent), PlayerId(Id) {}
 };
 
 // issued every time a hold-to-preview drag's hovered tile changes

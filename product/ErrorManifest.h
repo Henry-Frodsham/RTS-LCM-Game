@@ -59,6 +59,7 @@ enum ErrorCode : uint32_t {
   PATH_DESTINATION_UNREACHABLE = 4026,
   CONFIG_VALUE_OUT_OF_RANGE = 4027,
   GLOBE_GENERATION_FAILED = 4028,
+  WORLD_TICK_FAILED = 4029,
   // fatal
   OGRE_NO_AVAILABLE_RENDER_SYSTEM = 5001,
   SDL_FAILED_INIT = 5002,
@@ -237,6 +238,11 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
       "the worker building the globe did not finish, so there is no world to "
       "enter",
       "GlobeInterface"}},
+
+    {ErrorCode::WORLD_TICK_FAILED,
+     {ErrorCode::WORLD_TICK_FAILED, ErrorLevel::ERR,
+      "a simulation tick threw, and the rest of it was skipped",
+      "WorldManager"}},
 
     // fatal
     {ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM,

@@ -58,10 +58,19 @@ class InteractionWheel {
   // the set rather than replace it
   UnitSelection Selection;
 
-  Ogre::Vector3f Position;
-  Ogre::Vector3f SurfaceNormal;
+  // the ground last found under the cursor: by a click on open ground, or
+  // by the hold-to-preview gesture. only meaningful once HasGround is set -
+  // Ogre's vectors start out holding whatever was in memory, so they are
+  // given values here rather than tested for NaN
+  Ogre::Vector3f Position = Ogre::Vector3f::ZERO;
+  Ogre::Vector3f SurfaceNormal = Ogre::Vector3f::UNIT_Y;
+  BiomeType SelectedBiome = BiomeType::Ocean;
+  bool HasGround = false;
 
-  BiomeType SelectedBiome;
+  // whether the current preview gesture has found any ground. a release
+  // only commits a move if it has: one held entirely over space would
+  // otherwise send the selection to wherever the ground was last clicked
+  bool PreviewHasTarget = false;
 
   bool PreviewActive = false;
   uint32_t LastPreviewedTile = InvalidTileID;
