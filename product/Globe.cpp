@@ -378,14 +378,21 @@ GlobeRayHit Globe::CastRay(const Ogre::Ray& LocalRay) const {
   GlobeRayHit Result;
   const float ElevatedRadius = Radius * (1.f + kHeightScale);
 
-  const std::pair<bool, Ogre::Real> BoundsTest =
-      Ogre::Math::intersects(LocalRay, Ogre::Sphere(Center, ElevatedRadius));
+  // Ogre's ray-sphere test also reports spheres behind the ray origin, with a
+  // negative distance. Only hits at or ahead of the origin count.
+  const auto HitAhead = [&LocalRay, this](float SphereRadius) {
+    const std::pair<bool, Ogre::Real> Hit =
+        Ogre::Math::intersects(LocalRay, Ogre::Sphere(Center, SphereRadius));
+    return std::pair<bool, Ogre::Real>(Hit.first && Hit.second >= 0.f,
+                                       Hit.second);
+  };
+
+  const std::pair<bool, Ogre::Real> BoundsTest = HitAhead(ElevatedRadius);
   if (!BoundsTest.first) {
     return Result;  // DidHit stays false
   }
 
-  const std::pair<bool, Ogre::Real> NominalHit =
-      Ogre::Math::intersects(LocalRay, Ogre::Sphere(Center, Radius));
+  const std::pair<bool, Ogre::Real> NominalHit = HitAhead(Radius);
 
   Ogre::Vector3 ApproxDir;
   if (NominalHit.first) {
@@ -407,8 +414,7 @@ GlobeRayHit Globe::CastRay(const Ogre::Ray& LocalRay) const {
   const float TileElevation = Tiles[TileID].GetElevation();
   const float TileRadius =
       Radius * (1.f + std::max(0.f, TileElevation) * kHeightScale);
-  const std::pair<bool, Ogre::Real> PreciseHit =
-      Ogre::Math::intersects(LocalRay, Ogre::Sphere(Center, TileRadius));
+  const std::pair<bool, Ogre::Real> PreciseHit = HitAhead(TileRadius);
 
   if (!PreciseHit.first) {
     return Result;
