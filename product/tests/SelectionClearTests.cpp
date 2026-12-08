@@ -56,14 +56,13 @@ struct WheelFixture {
   // click on it would take: the wheel asks, ECSHelper approves, the answer
   // comes back over the notify queue
   entt::entity SelectAUnit(const std::string& Name) {
-    RenderSystem& RS = RenderSystem::GetInstance();
-    Ogre::SceneNode* Node = RS.CreateSceneNode(Name);
-
     const entt::entity Unit = Registry.create();
     Registry.emplace<OwnershipComponent>(Unit, 1, &Owner);
-    Registry.emplace<OgreComponent>(Unit, Node, Name);
     Registry.emplace<MeshComponent>(Unit, nullptr, "mesh", Name);
-    Registry.emplace<FacingComponent>(Unit, Ogre::Vector3f(0.f, 0.f, 1.f));
+    // standing at the origin on a surface facing +Y, so turning it to look
+    // at a point is a turn in the XZ plane
+    Registry.emplace<TransformComponent>(Unit, Vec3::Zero(), Vec3::UnitY());
+    Registry.emplace<FacingComponent>(Unit, Vec3(0.f, 0.f, 1.f));
 
     Wheel->ForeignNotifQueue->Enqueue(NotifyEntityResult(Unit, false));
     Wheel->UpdateAndWarmupContext();

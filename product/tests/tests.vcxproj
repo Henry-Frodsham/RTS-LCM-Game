@@ -238,6 +238,7 @@ xcopy "$(SolutionDir)config\*.*" "$(OutDir)config\" /E /Y /I</Command>
     <ClCompile Include="FacingArrowTests.cpp" />
     <ClCompile Include="FacingOrderTests.cpp" />
     <ClCompile Include="SelectionClearTests.cpp" />
+    <ClCompile Include="SimMathTests.cpp" />
     <ClCompile Include="RenderReplyTests.cpp" />
   </ItemGroup>
   <ItemGroup>

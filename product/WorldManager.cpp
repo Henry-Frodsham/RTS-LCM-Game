@@ -5,17 +5,12 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Player.h"
+#include "OgreConversions.h"
 #include "Pathfinder.h"
+#include "Player.h"
+#include "TransformComponent.h"
 
 namespace {
-// cosine of the half-angle of the frontal arc an attacker must face a
-// target within for an attack to land. 0.f = a 90 degree half-angle either
-// side of Forward, i.e. the whole front hemisphere counts - tune (or turn
-// into a damage curve instead of an all-or-nothing gate) once "units attack
-// most effectively at the front" gets real balancing
-constexpr float kFrontArcCosHalfAngle = 0.f;
-
 // how long a unit keeps showing its health bar and facing arrow after it
 // was last in a fight. long enough to read a bar that is being chipped away
 // and to see which way an attacker is pointing, short enough that a quiet map
@@ -27,20 +22,6 @@ constexpr float kCombatIndicatorSeconds = 3.f;
 // between two ticks of a continuing assault - once an attacker really has
 // disengaged the defender should be free for whoever is still on it
 constexpr float kAttackerFacingHoldSeconds = 1.5f;
-
-// secondary check performed only at attack time, alongside (not instead of)
-// RangeCacheComponent's sphere-based membership check - a target can be a
-// valid, in-range enemy without being in front of the attacker
-bool IsTargetWithinFrontArc(const Ogre::Vector3f& Forward,
-                            const Ogre::Vector3& AttackerPos,
-                            const Ogre::Vector3& TargetPos) {
-  Ogre::Vector3 ToTarget = TargetPos - AttackerPos;
-  if (ToTarget.squaredLength() < 1e-8f) {
-    return true;
-  }
-  ToTarget.normalise();
-  return Forward.dotProduct(ToTarget) >= kFrontArcCosHalfAngle;
-}
 }  // namespace
 
 WorldManager::WorldManager() {
@@ -69,9 +50,6 @@ WorldManager::WorldManager() {
       [this](const ChangeEntityVisibilityEvent& Event) {
         CompFactory->ChangeEntityVisibility(Event);
       });
-  WorldBus->Subscribe<MoveEntityAlongSphericalEvent>(
-      std::bind(&ECSHelper::MoveEntityAlongSpherical, CompFactory,
-                std::placeholders::_1));
 }
 
 void WorldManager::update(float DT) {
@@ -122,10 +100,10 @@ void WorldManager::AdvancePathPreviewRequests() {
   const Globe* WorldGlobe = GInt->GetGlobe();
 
   auto View = Registry.view<PathPreviewRequestComponent, MovableComponent,
-                            MeshComponent, OwnershipComponent>();
+                            TransformComponent, OwnershipComponent>();
   std::vector<entt::entity> Resolved;
 
-  for (auto [Entity, Request, Mover, MeshComp, Ownership] : View.each()) {
+  for (auto [Entity, Request, Mover, Transform, Ownership] : View.each()) {
     const PathStatus Status =
         Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
                          Pathfinder::kMaxExpansionsPerTick);
@@ -136,7 +114,7 @@ void WorldManager::AdvancePathPreviewRequests() {
 
       std::vector<Ogre::Vector3f> Points;
       Points.reserve(Mover.PreviewPath.size() + 1);
-      Points.push_back(MeshComp.Entity->getParentSceneNode()->getPosition());
+      Points.push_back(ToOgre(Transform.Position));
       for (uint32_t TileID : Mover.PreviewPath) {
         Points.push_back(GInt->GetWorldPositionForTile(TileID));
       }
@@ -165,60 +143,64 @@ void WorldManager::AdvanceMovingEntities(float DT) {
 
   constexpr float kArrivalEpsilonSq = 1e-6f;
 
-  auto View = Registry.view<MovableComponent, MeshComponent>();
-  for (auto [Entity, Mover, MeshComp] : View.each()) {
-    if (!Mover.IsMoving() || !MeshComp.Entity) {
-      continue;
-    }
-
-    Ogre::SceneNode* SN = MeshComp.Entity->getParentSceneNode();
-    if (!SN) {
+  auto View = Registry.view<MovableComponent, TransformComponent>();
+  for (auto [Entity, Mover, Transform] : View.each()) {
+    if (!Mover.IsMoving()) {
       continue;
     }
 
     FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
     FacingArrowComponent* Arrow = Registry.try_get<FacingArrowComponent>(Entity);
 
-    Ogre::Vector3 CurrentPos = SN->getPosition();
+    // the render side is only told the result. the walk itself happens on
+    // the transform whether or not the scene node and mesh exist yet
+    MeshComponent* MeshComp = Registry.try_get<MeshComponent>(Entity);
+    Ogre::Entity* Mesh = MeshComp ? MeshComp->Entity : nullptr;
+
     float Budget = Mover.Speed * DT;
 
     while (Budget > 0.f && !Mover.Path.empty()) {
       const uint32_t NextTile = Mover.Path.front();
-      const Ogre::Vector3 TargetPos = GInt->GetWorldPositionForTile(NextTile);
-      const Ogre::Vector3 Delta = TargetPos - CurrentPos;
-      const float DistSq = Delta.squaredLength();
+      const Vec3 TargetPos = ToSim(GInt->GetWorldPositionForTile(NextTile));
+      const Vec3 Delta = TargetPos - Transform.Position;
+      const float DistSq = Delta.SquaredLength();
 
       if (Facing && DistSq > kArrivalEpsilonSq) {
-        // local +Y post-RotateEntityToSurfaceNormal is the surface normal.
-        // ComputeSurfaceFacing projects onto its tangent plane so Forward
-        // stays a unit-length tangent vector usable for the front-arc attack
-        // check, rather than a raw chord direction
-        const Ogre::Vector3 CurrentNormal =
-            SN->getOrientation() * Ogre::Vector3::UNIT_Y;
-        if (ComputeSurfaceFacing(CurrentPos, TargetPos, CurrentNormal,
+        // ComputeSurfaceFacing projects onto the tangent plane of the surface
+        // the unit is standing on, so Forward stays a unit-length tangent
+        // vector usable for the front-arc attack check, rather than a raw
+        // chord direction
+        if (ComputeSurfaceFacing(Transform.Position, TargetPos, Transform.Up,
                                  &Facing->Forward) &&
             Arrow) {
           Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-              Arrow->ArrowNode, Facing->Forward, CurrentNormal));
+              Arrow->ArrowNode, ToOgre(Facing->Forward),
+              ToOgre(Transform.Up)));
         }
       }
 
       if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) <= Budget) {
-        CurrentPos = TargetPos;
+        Transform.Position = TargetPos;
+        Transform.Up = ToSim(GInt->GetWorldNormalForTile(NextTile));
         Budget -= std::sqrt(DistSq);
         Mover.Path.pop_front();
-        Rs.RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(
-            MeshComp.Entity, GInt->GetWorldNormalForTile(NextTile)));
+        if (Mesh) {
+          Rs.RenderQueue->Enqueue(
+              RotateEntToSurfaceNormalEvent(Mesh, ToOgre(Transform.Up)));
+        }
       } else {
-        CurrentPos += Delta * (Budget / std::sqrt(DistSq));
+        Transform.Position += Delta * (Budget / std::sqrt(DistSq));
         Budget = 0.f;
       }
     }
 
-    Rs.RenderQueue->Enqueue(SetEntPositionEvent(MeshComp.Entity, CurrentPos));
+    if (Mesh) {
+      Rs.RenderQueue->Enqueue(
+          SetEntPositionEvent(Mesh, ToOgre(Transform.Position)));
 
-    CompFactory->FactoryQueue->Enqueue(
-        NotifyConsequentialEntityStateChange(MeshComp.Entity));
+      CompFactory->FactoryQueue->Enqueue(
+          NotifyConsequentialEntityStateChange(Mesh));
+    }
   }
 }
 
@@ -247,13 +229,13 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   RenderSystem& Rs = RenderSystem::GetInstance();
 
   auto AttackView = Registry.view<HealthComponent, MeleeAttackComponent,
-                                  RangeCacheComponent, OgreComponent>();
+                                  RangeCacheComponent, TransformComponent>();
 
   // units killed this tick. they are destroyed only once the loop below has
   // finished: destroying one mid-loop removes its components by moving the
   // last component of each type into the freed slot, which can be the current
   // attacker's - leaving Range (and the set being walked), Attack, Health and
-  // Ogre below pointing at freed storage. it also shuffles the view under the
+  // Transform below pointing at freed storage. it also shuffles the view under the
   // loop, so an attacker could be visited twice. until then a unit with no
   // health left counts as dead: it neither attacks nor is attacked again
   std::vector<entt::entity> Killed;
@@ -262,16 +244,11 @@ void WorldManager::EvaluateTickerComponents(float DT) {
     auto& Range = AttackView.get<RangeCacheComponent>(Entity);
     auto& Attack = AttackView.get<MeleeAttackComponent>(Entity);
     auto& Health = AttackView.get<HealthComponent>(Entity);
-    auto& Ogre = AttackView.get<OgreComponent>(Entity);
+    auto& Transform = AttackView.get<TransformComponent>(Entity);
     FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
 
     if (Health.Health <= 0) {
       continue;  // killed earlier this tick
-    }
-
-    if (!Ogre.EntityNode) {
-      ECSReporter->EnqueueError(
-          ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_EARLY));
     }
 
     std::erase_if(Range.EntitiesInRange,
@@ -282,26 +259,22 @@ void WorldManager::EvaluateTickerComponents(float DT) {
         continue;
       }
       auto& EntHealth = Registry.get<HealthComponent>(EntInRange);
-      auto& EntOgre = Registry.get<OgreComponent>(EntInRange);
+      const TransformComponent* EntTransform =
+          Registry.try_get<TransformComponent>(EntInRange);
       if (EntHealth.Health <= 0) {
         continue;  // already killed this tick, see Killed above
-      }
-
-      if (!EntOgre.EntityNode) {
-        ECSReporter->EnqueueError(
-            ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_EARLY));
       }
 
       // secondary front-arc check - RangeCacheComponent above still governs
       // what counts as "in range" for targeting; this additionally requires
       // the attacker to be facing roughly towards the target before any
-      // damage lands. falls back to always-allow if either node is missing
-      // or the attacker has no FacingComponent, so this can never newly
-      // block an attack that would previously have landed unconditionally
-      if (Facing && Ogre.EntityNode && EntOgre.EntityNode &&
-          !IsTargetWithinFrontArc(Facing->Forward,
-                                  Ogre.EntityNode->_getDerivedPosition(),
-                                  EntOgre.EntityNode->_getDerivedPosition())) {
+      // damage lands. falls back to always-allow if the target has no
+      // position or the attacker has no FacingComponent, so this can never
+      // newly block an attack that would previously have landed
+      // unconditionally
+      if (Facing && EntTransform &&
+          !IsTargetWithinFrontArc(Facing->Forward, Transform.Position,
+                                  EntTransform->Position)) {
         continue;
       }
 
@@ -364,8 +337,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
     // EntityNode is still null if the render side hasn't answered for this
     // unit yet. that's fine: the answer arrives for an owner that no longer
     // exists, and ECSHelper::ApplySceneNodeCreated destroys the node then
-    Rs.RenderQueue->Enqueue(
-        DestroyNodeEvent(Registry.get<OgreComponent>(Dead).EntityNode));
+    if (const OgreComponent* DeadOgre = Registry.try_get<OgreComponent>(Dead)) {
+      Rs.RenderQueue->Enqueue(DestroyNodeEvent(DeadOgre->EntityNode));
+    }
     Registry.destroy(Dead);
   }
 }
@@ -392,9 +366,10 @@ void WorldManager::RefreshUnitIndicators(float DT) {
   // screen - measuring the mesh rather than guessing an offset is the one
   // thing the old billboard bar got right and is worth keeping
   std::vector<UnitIndicatorEntry> Snapshot;
-  auto BarView = Registry.view<HealthComponent, OgreComponent, MeshComponent>();
-  for (auto [Entity, Health, OgreComp, MeshComp] : BarView.each()) {
-    if (!OgreComp.EntityNode || !MeshComp.Entity || Health.MaxHealth <= 0.f) {
+  auto BarView =
+      Registry.view<HealthComponent, TransformComponent, MeshComponent>();
+  for (auto [Entity, Health, Transform, MeshComp] : BarView.each()) {
+    if (!MeshComp.Entity || Health.MaxHealth <= 0.f) {
       continue;
     }
 
@@ -405,16 +380,12 @@ void WorldManager::RefreshUnitIndicators(float DT) {
       continue;
     }
 
-    // local rather than derived transforms: a unit's node is a direct child
-    // of the root, so the two are the same thing, and the local pair is a
-    // plain read where _getDerivedPosition can walk up the tree recomputing
-    // cached state - not something to do from this thread while the render
-    // thread is drawing. same reads AdvanceMovingEntities already makes
+    // the unit's node turns its local +Y onto the surface normal, so the top
+    // of the mesh is UnitTop along Up from where the unit stands. the mesh's
+    // height is the one thing still read off Ogre here
     const float UnitTop = MeshComp.Entity->getBoundingBox().getMaximum().y;
     const Ogre::Vector3 Anchor =
-        OgreComp.EntityNode->getPosition() +
-        (OgreComp.EntityNode->getOrientation() *
-         Ogre::Vector3(0.f, UnitTop, 0.f));
+        ToOgre(Transform.Position + Transform.Up * UnitTop);
 
     // a unit that is both selected and in a fight is public - a fight is not
     // a secret, and it would be odd for the same bar to be private to one
@@ -461,8 +432,8 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
   std::vector<entt::entity> Released;
 
   auto View = Registry.view<AttackedByComponent, FacingComponent,
-                            OgreComponent>();
-  for (auto [Entity, Engaged, Facing, OgreComp] : View.each()) {
+                            TransformComponent>();
+  for (auto [Entity, Engaged, Facing, Transform] : View.each()) {
     Engaged.Remaining -= DT;
     if (Engaged.Remaining <= 0.f || !Registry.valid(Engaged.Attacker)) {
       Released.push_back(Entity);
@@ -476,23 +447,19 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
       continue;
     }
 
-    const OgreComponent* AttackerOgre =
-        Registry.try_get<OgreComponent>(Engaged.Attacker);
-    if (!OgreComp.EntityNode || !AttackerOgre || !AttackerOgre->EntityNode) {
+    const TransformComponent* AttackerTransform =
+        Registry.try_get<TransformComponent>(Engaged.Attacker);
+    if (!AttackerTransform) {
       continue;
     }
 
-    const Ogre::Vector3 Normal =
-        OgreComp.EntityNode->getOrientation() * Ogre::Vector3::UNIT_Y;
-
-    const Ogre::Vector3f Previous = Facing.Forward;
-    if (!ComputeSurfaceFacing(OgreComp.EntityNode->getPosition(),
-                              AttackerOgre->EntityNode->getPosition(), Normal,
-                              &Facing.Forward)) {
+    const Vec3 Previous = Facing.Forward;
+    if (!ComputeSurfaceFacing(Transform.Position, AttackerTransform->Position,
+                              Transform.Up, &Facing.Forward)) {
       continue;
     }
 
-    if (Facing.Forward.dotProduct(Previous) > kAlreadyFacingDot) {
+    if (Facing.Forward.Dot(Previous) > kAlreadyFacingDot) {
       continue;
     }
 
@@ -500,7 +467,7 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
         Registry.try_get<FacingArrowComponent>(Entity);
     if (Arrow && Arrow->ArrowNode) {
       Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-          Arrow->ArrowNode, Facing.Forward, Normal));
+          Arrow->ArrowNode, ToOgre(Facing.Forward), ToOgre(Transform.Up)));
     }
   }
 

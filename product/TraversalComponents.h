@@ -1,13 +1,12 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
-
 #include <cstdint>
 #include <deque>
 #include <unordered_map>
 
 #include "Biome.h"
 #include "Pathfinder.h"
+#include "SimMath.h"
 
 // store existable/movable biomes as a map, for fast checks on movement or
 // placement queries
@@ -46,9 +45,8 @@ struct MovableComponent {
 // WorldManager::AdvanceMovingEntities - stays fixed while stationary so a
 // unit keeps facing the way it last walked
 struct FacingComponent {
-  Ogre::Vector3f Forward;
-  explicit FacingComponent(Ogre::Vector3f InitialForward)
-      : Forward(InitialForward) {}
+  Vec3 Forward;
+  explicit FacingComponent(Vec3 InitialForward) : Forward(InitialForward) {}
 };
 
 // the direction a unit standing at FromPos, on a surface whose normal is Up,
@@ -65,24 +63,42 @@ struct FacingComponent {
 // returns false when the target is directly above or below and there is no
 // tangent direction to be had, leaving OutForward untouched: the direction
 // the unit is already facing is a better answer than an arbitrary new one
-inline bool ComputeSurfaceFacing(const Ogre::Vector3& FromPos,
-                                 const Ogre::Vector3& TargetPos,
-                                 const Ogre::Vector3& Up,
-                                 Ogre::Vector3f* OutForward) {
+inline bool ComputeSurfaceFacing(const Vec3& FromPos, const Vec3& TargetPos,
+                                 const Vec3& Up, Vec3* OutForward) {
   constexpr float kFacingEpsilonSq = 1e-8f;
 
   if (!OutForward) {
     return false;
   }
 
-  const Ogre::Vector3 Delta = TargetPos - FromPos;
-  const Ogre::Vector3 Tangential = Delta - Up * Delta.dotProduct(Up);
-  if (Tangential.squaredLength() <= kFacingEpsilonSq) {
+  const Vec3 Delta = TargetPos - FromPos;
+  const Vec3 Tangential = Delta - Up * Delta.Dot(Up);
+  if (Tangential.SquaredLength() <= kFacingEpsilonSq) {
     return false;
   }
 
-  *OutForward = Tangential.normalisedCopy();
+  *OutForward = Tangential.Normalised();
   return true;
+}
+
+// cosine of the half-angle of the frontal arc an attacker must face a
+// target within for an attack to land. 0.f = a 90 degree half-angle either
+// side of Forward, i.e. the whole front hemisphere counts - tune (or turn
+// into a damage curve instead of an all-or-nothing gate) once "units attack
+// most effectively at the front" gets real balancing
+constexpr float kFrontArcCosHalfAngle = 0.f;
+
+// secondary check performed only at attack time, alongside (not instead of)
+// RangeCacheComponent's membership check - a target can be a valid, in-range
+// enemy without being in front of the attacker. a target on top of the
+// attacker has no direction to be in front of, so it always passes
+inline bool IsTargetWithinFrontArc(const Vec3& Forward, const Vec3& AttackerPos,
+                                   const Vec3& TargetPos) {
+  const Vec3 ToTarget = TargetPos - AttackerPos;
+  if (ToTarget.SquaredLength() < 1e-8f) {
+    return true;
+  }
+  return Forward.Dot(ToTarget.Normalised()) >= kFrontArcCosHalfAngle;
 }
 
 // transient - attached only while a path is being solved, removed once the

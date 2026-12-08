@@ -79,6 +79,18 @@ struct AddHealthEvent {
   AddHealthEvent(std::shared_ptr<entt::entity> Ent, float H)
       : Entity(Ent), Health(H) {}
 };
+// event to add a transform comp to entity: where it stands and the surface
+// normal it stands on. applied straight away on the world side, so a unit
+// has a position from its first tick rather than once the render side has
+// made its scene node
+struct AddTransformComponentEvent {
+  std::shared_ptr<entt::entity> Entity;
+  Ogre::Vector3 Position;
+  Ogre::Vector3f SurfaceNormal;
+  AddTransformComponentEvent(std::shared_ptr<entt::entity> Ent,
+                             Ogre::Vector3 Pos, Ogre::Vector3f Sn)
+      : Entity(Ent), Position(Pos), SurfaceNormal(Sn) {}
+};
 // event to add a facing comp to entity. Forward starts as an arbitrary
 // tangent of SurfaceNormal, since a freshly placed unit has no movement
 // history yet to derive a real direction from
@@ -112,15 +124,6 @@ struct ChangeEntityVisibilityEvent {
       : NodeName(ent), Visible(Vis) {}
 };
 
-// event to move an entity around a spherical origin
-struct MoveEntityAlongSphericalEvent {
-  Ogre::Entity* Unit;
-  Ogre::Real Radius;
-  Ogre::Vector3f TargetPos;
-  MoveEntityAlongSphericalEvent(Ogre::Entity* U, Ogre::Real R,
-                                Ogre::Vector3f TP)
-      : Unit(U), Radius(R), TargetPos(TP) {}
-};
 
 // orientate an entity to surface normal event, so it sits flat
 struct OrientateEntityEvent {

@@ -4,6 +4,8 @@
 #include "EntityConstructionTemplates.h"
 #include "Player.h"
 #include "RenderSystem.h"
+#include "SimMath.h"
+#include "TraversalComponents.h"
 #include "WorldManager.h"
 
 namespace {
@@ -43,6 +45,28 @@ TEST_CASE("WorldManager - CreateAttackingGameObject provides combat "
   CHECK(RC->EntitiesInRange.empty());
 }
 
+TEST_CASE("WorldManager - a new unit knows where it stands from its first "
+         "tick, without waiting for its scene node") {
+  WorldManager WM;
+  Player Owner(1);
+
+  auto Entity = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_transform_setup", "Sphere.mesh",
+                                 "wm_transform_setup_ent", kSharedPosition,
+                                 kSurfaceNormal, &Owner, {BiomeType::Plains},
+                                 100.f, 10.f, 5.f, 1, 3.f));
+  WM.update(0.f);
+
+  TransformComponent* Transform =
+      WM.CompFactory->TryGetComponent<TransformComponent>(*Entity);
+  REQUIRE(Transform != nullptr);
+  CHECK(Transform->Position == Vec3(kSharedPosition.x, kSharedPosition.y,
+                                    kSharedPosition.z));
+  CHECK(Transform->Up == Vec3(kSurfaceNormal.x, kSurfaceNormal.y,
+                              kSurfaceNormal.z));
+}
+
 TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
          "defender placed in its range cache") {
   WorldManager WM;
@@ -76,6 +100,64 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
       WM.CompFactory->TryGetComponent<HealthComponent>(*Defender);
   REQUIRE(DefenderHealth != nullptr);
   CHECK(DefenderHealth->Health == 36.f);
+}
+
+namespace {
+// one attacker facing +Z at kSharedPosition, one defender a unit away at
+// Offset. returns the defender's health after a single half second tick. the
+// front-arc check reads the simulation's own transforms, so this needs no
+// scene nodes - before units had a TransformComponent the check was skipped
+// whenever a node was missing, which in these tests was always
+float DefenderHealthAfterOneTick(const std::string& Name,
+                                 const Ogre::Vector3& Offset) {
+  WorldManager WM;
+  Player AttackerOwner(1);
+  Player DefenderOwner(2);
+
+  auto Attacker = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent(Name + "_attacker", "Sphere.mesh",
+                                 Name + "_attacker_ent", kSharedPosition,
+                                 kSurfaceNormal, &AttackerOwner,
+                                 {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
+                                 3.f));
+  auto Defender = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent(Name + "_defender", "Sphere.mesh",
+                                 Name + "_defender_ent",
+                                 kSharedPosition + Offset, kSurfaceNormal,
+                                 &DefenderOwner, {BiomeType::Plains}, 40.f,
+                                 10.f, 0.f, 2, 3.f));
+  WM.update(0.f);
+
+  FacingComponent* Facing =
+      WM.CompFactory->TryGetComponent<FacingComponent>(*Attacker);
+  RangeCacheComponent* AttackerRange =
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+  REQUIRE(Facing != nullptr);
+  REQUIRE(AttackerRange != nullptr);
+  Facing->Forward = Vec3(0.f, 0.f, 1.f);
+  AttackerRange->EntitiesInRange.insert(*Defender);
+
+  WM.update(0.5f);  // Damage(8) * DT(0.5) == 4, if it lands
+
+  HealthComponent* DefenderHealth =
+      WM.CompFactory->TryGetComponent<HealthComponent>(*Defender);
+  REQUIRE(DefenderHealth != nullptr);
+  return DefenderHealth->Health;
+}
+}  // namespace
+
+TEST_CASE("WorldManager - an attacker damages a defender standing in front "
+         "of it") {
+  CHECK(DefenderHealthAfterOneTick("wm_arc_front",
+                                   Ogre::Vector3(0.f, 0.f, 1.f)) == 36.f);
+}
+
+TEST_CASE("WorldManager - an attacker does not damage a defender standing "
+         "behind it, even one in its range cache") {
+  CHECK(DefenderHealthAfterOneTick("wm_arc_behind",
+                                   Ogre::Vector3(0.f, 0.f, -1.f)) == 40.f);
 }
 
 TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "

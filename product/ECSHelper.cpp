@@ -3,6 +3,7 @@
 
 #include <string>
 
+#include "OgreConversions.h"
 #include "RenderEvent.h"
 
 // helper class responsible for creating components
@@ -21,8 +22,8 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter)
       &ECSHelper::CreateAndAddMeshComponent, this, std::placeholders::_1));
   FactoryBus->Subscribe<AddOwnerShipComponentEvent>(std::bind(
       &ECSHelper::CreateAndAddOwnerShipComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<MoveEntityAlongSphericalEvent>(std::bind(
-      &ECSHelper::MoveEntityAlongSpherical, this, std::placeholders::_1));
+  FactoryBus->Subscribe<AddTransformComponentEvent>(std::bind(
+      &ECSHelper::CreateAndAddTransformComponent, this, std::placeholders::_1));
   FactoryBus->Subscribe<OrientateEntityEvent>(std::bind(
       &ECSHelper::OrientateAndAdditionalSetup, this, std::placeholders::_1));
   FactoryBus->Subscribe<AddUnitProductionEvent>(
@@ -172,9 +173,15 @@ void ECSHelper::CreateandAddHealthComponent(AddHealthEvent Event) {
   auto& Component = RegistryToUse->emplace<HealthComponent>(
       *Event.Entity, Event.Health, Event.Health);
 }
+void ECSHelper::CreateAndAddTransformComponent(
+    AddTransformComponentEvent Event) {
+  RegistryToUse->emplace<TransformComponent>(*Event.Entity,
+                                             ToSim(Event.Position),
+                                             ToSim(Event.SurfaceNormal));
+}
 void ECSHelper::CreateAndAddFacingComponent(AddFacingComponentEvent Event) {
   RegistryToUse->emplace<FacingComponent>(
-      *Event.Entity, Event.SurfaceNormal.perpendicular().normalisedCopy());
+      *Event.Entity, ToSim(Event.SurfaceNormal).Perpendicular());
 }
 void ECSHelper::CreateAndAddFacingArrowComponent(
     AddFacingArrowComponentEvent Event) {
@@ -198,17 +205,17 @@ void ECSHelper::CreateAndAddFacingArrowComponent(
           RegistryToUse->get<OwnershipComponent>(*Event.Entity);
       FacingComponent& Facing =
           RegistryToUse->get<FacingComponent>(*Event.Entity);
+      TransformComponent& Transform =
+          RegistryToUse->get<TransformComponent>(*Event.Entity);
 
       auto& Component = RegistryToUse->emplace<FacingArrowComponent>(
           *Event.Entity, nullptr, nullptr);
 
-      const Ogre::Vector3f WorldUp =
-          EntOgreComp.EntityNode->getOrientation() * Ogre::Vector3::UNIT_Y;
-
       // ArrowNode/ArrowObject stay null until ApplyFacingArrowCreated
       Rs.RenderQueue->Enqueue(CreateFacingArrowEvent(
-          *Event.Entity, FactoryQueue, EntOgreComp.EntityNode, EntMeshComp.Entity, EntOwnership.PlayerID,
-          Facing.Forward, WorldUp));
+          *Event.Entity, FactoryQueue, EntOgreComp.EntityNode,
+          EntMeshComp.Entity, EntOwnership.PlayerID, ToOgre(Facing.Forward),
+          ToOgre(Transform.Up)));
     } else {
       FactoryQueue->Enqueue(Event);
     }
@@ -236,18 +243,6 @@ void ECSHelper::ChangeEntityVisibility(ChangeEntityVisibilityEvent Event) {
   }
 }
 
-void ECSHelper::MoveEntityAlongSpherical(MoveEntityAlongSphericalEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  Ogre::Vector3 Pos = Event.Unit->getParentSceneNode()->getPosition();
-
-  Ogre::Vector3 globeCenter = Ogre::Vector3(0.5f, 0.f, -5.f);
-  float radius = (Pos - globeCenter).length();
-
-  Ogre::Vector3 newDir = (Event.TargetPos - globeCenter).normalisedCopy();
-  Ogre::Vector3 newPos = globeCenter + newDir * radius;
-
-  Rs.RenderQueue->Enqueue(SetEntPositionEvent(Event.Unit, newPos));
-}
 
 void ECSHelper::CreateAndAddOwnerShipComponent(
     AddOwnerShipComponentEvent Event) {
@@ -356,11 +351,11 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
 
   OwnershipComponent* OComp =
       RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
-  OgreComponent* OgreComp =
-      RegistryToUse->try_get<OgreComponent>(Event.Entity);
+  TransformComponent* Transform =
+      RegistryToUse->try_get<TransformComponent>(Event.Entity);
   FacingComponent* Facing =
       RegistryToUse->try_get<FacingComponent>(Event.Entity);
-  if (!OComp || !OgreComp || !Facing || !OgreComp->EntityNode) {
+  if (!OComp || !Transform || !Facing) {
     return;
   }
 
@@ -368,13 +363,8 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
     return;
   }
 
-  // local +Y is the surface normal once RotateEntityToSurfaceNormal has run,
-  // the same way AdvanceMovingEntities reads it
-  const Ogre::Vector3 Normal =
-      OgreComp->EntityNode->getOrientation() * Ogre::Vector3::UNIT_Y;
-
-  if (!ComputeSurfaceFacing(OgreComp->EntityNode->getPosition(),
-                            Event.TargetPoint, Normal, &Facing->Forward)) {
+  if (!ComputeSurfaceFacing(Transform->Position, ToSim(Event.TargetPoint),
+                            Transform->Up, &Facing->Forward)) {
     return;
   }
 
@@ -382,8 +372,9 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
       RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
   if (Arrow && Arrow->ArrowNode) {
     RenderSystem::GetInstance().RenderQueue->Enqueue(
-        UpdateFacingArrowOrientationEvent(Arrow->ArrowNode, Facing->Forward,
-                                          Normal));
+        UpdateFacingArrowOrientationEvent(Arrow->ArrowNode,
+                                          ToOgre(Facing->Forward),
+                                          ToOgre(Transform->Up)));
   }
 }
 
@@ -393,10 +384,11 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
   }
   OwnershipComponent* OComp =
       RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
-  MeshComponent* MeshComp = RegistryToUse->try_get<MeshComponent>(Event.Entity);
+  TransformComponent* Transform =
+      RegistryToUse->try_get<TransformComponent>(Event.Entity);
   MovableComponent* MovComp =
       RegistryToUse->try_get<MovableComponent>(Event.Entity);
-  if (!OComp || !MeshComp || !MovComp) {
+  if (!OComp || !Transform || !MovComp) {
     return;
   }
   if (!MovComp->MovableBiomes.at(Event.SelectedBiome)) {
@@ -407,7 +399,7 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
     // incremental pathfinder rather than teleporting directly. The actual
     // walk happens in WorldManager::AdvanceMovingEntities once a path is
     // found (WorldManager::AdvancePathRequests)
-    const auto Tiles = ResolveMoveTiles(MeshComp, Event.Position);
+    const auto Tiles = ResolveMoveTiles(Transform->Position, Event.Position);
     if (!Tiles) {
       ParentReporter->EnqueueError(
           ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
@@ -439,10 +431,11 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
   }
   OwnershipComponent* OComp =
       RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
-  MeshComponent* MeshComp = RegistryToUse->try_get<MeshComponent>(Event.Entity);
+  TransformComponent* Transform =
+      RegistryToUse->try_get<TransformComponent>(Event.Entity);
   MovableComponent* MovComp =
       RegistryToUse->try_get<MovableComponent>(Event.Entity);
-  if (!OComp || !MeshComp || !MovComp) {
+  if (!OComp || !Transform || !MovComp) {
     return;
   }
   if (!MovComp->MovableBiomes.at(Event.SelectedBiome)) {
@@ -454,7 +447,7 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
 
   // unlike a real move order, a preview missing its tiles is a constant,
   // expected occurrence while dragging over water/mountains - not an error
-  const auto Tiles = ResolveMoveTiles(MeshComp, Event.Position);
+  const auto Tiles = ResolveMoveTiles(Transform->Position, Event.Position);
   if (!Tiles) {
     return;
   }
@@ -468,11 +461,11 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
 }
 
 std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
-    MeshComponent* MeshComp, Ogre::Vector3f DestinationWorldPos) {
+    const Vec3& StartWorldPos, Ogre::Vector3f DestinationWorldPos) {
   GlobeInterface* GInt = RenderSystem::GetInstance().GetGlobeInterface();
   const uint32_t GoalTile = GInt->FindTileAtWorldPosition(DestinationWorldPos);
-  const uint32_t StartTile = GInt->FindTileAtWorldPosition(
-      MeshComp->Entity->getParentSceneNode()->getPosition());
+  const uint32_t StartTile =
+      GInt->FindTileAtWorldPosition(ToOgre(StartWorldPos));
 
   if (GoalTile == InvalidTileID || StartTile == InvalidTileID) {
     return std::nullopt;

@@ -1,15 +1,13 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
 #include <entt/entt.hpp>
-#include <string>
 
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "Player.h"
-#include "RenderSystem.h"
+#include "SimMath.h"
+#include "TransformComponent.h"
 #include "TraversalComponents.h"
 #include "UnitComponents.h"
 
@@ -24,11 +22,11 @@
 TEST_CASE("ComputeSurfaceFacing - points at the target along the surface") {
   // a unit at the north pole of a unit sphere, so the surface normal is +Y
   // and the tangent plane is the XZ plane
-  const Ogre::Vector3 From(0.f, 1.f, 0.f);
-  const Ogre::Vector3 Up(0.f, 1.f, 0.f);
+  const Vec3 From(0.f, 1.f, 0.f);
+  const Vec3 Up(0.f, 1.f, 0.f);
 
-  Ogre::Vector3f Forward(0.f, 0.f, 0.f);
-  REQUIRE(ComputeSurfaceFacing(From, From + Ogre::Vector3(2.f, 0.f, 0.f), Up,
+  Vec3 Forward;
+  REQUIRE(ComputeSurfaceFacing(From, From + Vec3(2.f, 0.f, 0.f), Up,
                                &Forward));
 
   CHECK(Forward.x == doctest::Approx(1.f));
@@ -38,25 +36,25 @@ TEST_CASE("ComputeSurfaceFacing - points at the target along the surface") {
 
 TEST_CASE("ComputeSurfaceFacing - the result is always unit length, so it can "
          "be fed straight to the front arc check") {
-  const Ogre::Vector3 From(0.f, 1.f, 0.f);
-  const Ogre::Vector3 Up(0.f, 1.f, 0.f);
+  const Vec3 From(0.f, 1.f, 0.f);
+  const Vec3 Up(0.f, 1.f, 0.f);
 
-  Ogre::Vector3f Forward(0.f, 0.f, 0.f);
-  REQUIRE(ComputeSurfaceFacing(From, From + Ogre::Vector3(90.f, 0.f, -30.f),
-                               Up, &Forward));
+  Vec3 Forward;
+  REQUIRE(ComputeSurfaceFacing(From, From + Vec3(90.f, 0.f, -30.f), Up,
+                               &Forward));
 
-  CHECK(Forward.length() == doctest::Approx(1.f));
+  CHECK(Forward.Length() == doctest::Approx(1.f));
 }
 
 TEST_CASE("ComputeSurfaceFacing - the component along the surface normal is "
          "projected away rather than tilting the unit") {
-  const Ogre::Vector3 From(0.f, 1.f, 0.f);
-  const Ogre::Vector3 Up(0.f, 1.f, 0.f);
+  const Vec3 From(0.f, 1.f, 0.f);
+  const Vec3 Up(0.f, 1.f, 0.f);
 
   // a target well above the tangent plane, which is what a unit looking at
   // something further up a slope hands over
-  Ogre::Vector3f Forward(0.f, 0.f, 0.f);
-  REQUIRE(ComputeSurfaceFacing(From, From + Ogre::Vector3(0.f, 8.f, 3.f), Up,
+  Vec3 Forward;
+  REQUIRE(ComputeSurfaceFacing(From, From + Vec3(0.f, 8.f, 3.f), Up,
                                &Forward));
 
   CHECK(Forward.y == doctest::Approx(0.f));
@@ -65,12 +63,12 @@ TEST_CASE("ComputeSurfaceFacing - the component along the surface normal is "
 
 TEST_CASE("ComputeSurfaceFacing - a target directly overhead leaves the "
          "existing direction alone rather than inventing one") {
-  const Ogre::Vector3 From(0.f, 1.f, 0.f);
-  const Ogre::Vector3 Up(0.f, 1.f, 0.f);
+  const Vec3 From(0.f, 1.f, 0.f);
+  const Vec3 Up(0.f, 1.f, 0.f);
 
-  Ogre::Vector3f Forward(0.f, 0.f, 1.f);
-  CHECK_FALSE(ComputeSurfaceFacing(From, From + Ogre::Vector3(0.f, 5.f, 0.f),
-                                   Up, &Forward));
+  Vec3 Forward(0.f, 0.f, 1.f);
+  CHECK_FALSE(ComputeSurfaceFacing(From, From + Vec3(0.f, 5.f, 0.f), Up,
+                                   &Forward));
 
   // untouched, not zeroed - the way it was already facing beats an arbitrary
   // new direction
@@ -79,19 +77,45 @@ TEST_CASE("ComputeSurfaceFacing - a target directly overhead leaves the "
 
 TEST_CASE("ComputeSurfaceFacing - a target on top of the unit leaves the "
          "existing direction alone") {
-  const Ogre::Vector3 From(0.f, 1.f, 0.f);
-  const Ogre::Vector3 Up(0.f, 1.f, 0.f);
+  const Vec3 From(0.f, 1.f, 0.f);
+  const Vec3 Up(0.f, 1.f, 0.f);
 
-  Ogre::Vector3f Forward(1.f, 0.f, 0.f);
+  Vec3 Forward(1.f, 0.f, 0.f);
   CHECK_FALSE(ComputeSurfaceFacing(From, From, Up, &Forward));
   CHECK(Forward.x == doctest::Approx(1.f));
 }
 
 TEST_CASE("ComputeSurfaceFacing - a null output is refused rather than "
          "crashing") {
-  CHECK_FALSE(ComputeSurfaceFacing(Ogre::Vector3::ZERO,
-                                   Ogre::Vector3(1.f, 0.f, 0.f),
-                                   Ogre::Vector3::UNIT_Y, nullptr));
+  CHECK_FALSE(ComputeSurfaceFacing(Vec3::Zero(), Vec3(1.f, 0.f, 0.f),
+                                   Vec3::UnitY(), nullptr));
+}
+
+// ------------------------------------------------------ the front arc
+
+TEST_CASE("IsTargetWithinFrontArc - a target ahead of the attacker is in "
+         "front") {
+  CHECK(IsTargetWithinFrontArc(Vec3(0.f, 0.f, 1.f), Vec3::Zero(),
+                               Vec3(0.f, 0.f, 3.f)));
+}
+
+TEST_CASE("IsTargetWithinFrontArc - a target behind the attacker is not") {
+  CHECK_FALSE(IsTargetWithinFrontArc(Vec3(0.f, 0.f, 1.f), Vec3::Zero(),
+                                     Vec3(0.f, 0.f, -3.f)));
+}
+
+TEST_CASE("IsTargetWithinFrontArc - the whole front hemisphere counts, so a "
+         "target off to one side but slightly ahead is in front") {
+  CHECK(IsTargetWithinFrontArc(Vec3(0.f, 0.f, 1.f), Vec3::Zero(),
+                               Vec3(5.f, 0.f, 0.1f)));
+  CHECK_FALSE(IsTargetWithinFrontArc(Vec3(0.f, 0.f, 1.f), Vec3::Zero(),
+                                     Vec3(5.f, 0.f, -0.1f)));
+}
+
+TEST_CASE("IsTargetWithinFrontArc - a target on top of the attacker always "
+         "counts, since it has no direction to be behind in") {
+  CHECK(IsTargetWithinFrontArc(Vec3(0.f, 0.f, 1.f), Vec3(1.f, 2.f, 3.f),
+                               Vec3(1.f, 2.f, 3.f)));
 }
 
 // ------------------------------------------------- who a defender turns on
@@ -117,21 +141,14 @@ TEST_CASE("ShouldFaceNewAttacker - a defender is freed once the attacker "
 
 namespace {
 // a unit complete enough for ECSHelper::ValidateEntityFacing to act on: an
-// owner to check, a real scene node to measure from, and a direction to
-// overwrite
+// owner to check, a position to measure from, and a direction to overwrite.
+// no scene node - turning is decided entirely on the simulation side
 entt::entity MakeFacingUnit(entt::registry* Registry, Player* Owner,
-                            const std::string& Name,
-                            const Ogre::Vector3& WorldPos) {
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.Init();
-
-  Ogre::SceneNode* Node = RS.CreateSceneNode(Name);
-  Node->setPosition(WorldPos);
-
+                            const Vec3& WorldPos) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<OwnershipComponent>(Entity, 1, Owner);
-  Registry->emplace<OgreComponent>(Entity, Node, Name);
-  Registry->emplace<FacingComponent>(Entity, Ogre::Vector3f(0.f, 0.f, 1.f));
+  Registry->emplace<TransformComponent>(Entity, WorldPos, Vec3::UnitY());
+  Registry->emplace<FacingComponent>(Entity, Vec3(0.f, 0.f, 1.f));
   return Entity;
 }
 }  // namespace
@@ -143,9 +160,8 @@ TEST_CASE("TryFaceEntityEvent - an owned unit turns to look at the point "
   ECSHelper Factory(&Registry, &Reporter);
   Player Owner(1);
 
-  // sitting at the north pole with local +Y up, so the tangent plane is XZ
-  const entt::entity Unit =
-      MakeFacingUnit(&Registry, &Owner, "face_owned", Ogre::Vector3::ZERO);
+  // standing on a surface facing +Y, so the tangent plane is XZ
+  const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
 
   Factory.FactoryQueue->Enqueue(
       TryFaceEntityEvent(Unit, Ogre::Vector3f(5.f, 0.f, 0.f), &Owner));
@@ -165,8 +181,7 @@ TEST_CASE("TryFaceEntityEvent - another player cannot turn a unit that is "
   Player Owner(1);
   Player Rival(2);
 
-  const entt::entity Unit =
-      MakeFacingUnit(&Registry, &Owner, "face_enemy", Ogre::Vector3::ZERO);
+  const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
 
   Factory.FactoryQueue->Enqueue(
       TryFaceEntityEvent(Unit, Ogre::Vector3f(5.f, 0.f, 0.f), &Rival));
@@ -185,14 +200,10 @@ TEST_CASE("TryFaceEntityEvent - a unit with no FacingComponent is skipped "
   ECSHelper Factory(&Registry, &Reporter);
   Player Owner(1);
 
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.Init();
-
   // a city, say - selectable and owned, but with nothing to turn
   const entt::entity Building = Registry.create();
   Registry.emplace<OwnershipComponent>(Building, 1, &Owner);
-  Registry.emplace<OgreComponent>(Building, RS.CreateSceneNode("face_city"),
-                                  "face_city");
+  Registry.emplace<TransformComponent>(Building, Vec3::Zero(), Vec3::UnitY());
 
   Factory.FactoryQueue->Enqueue(
       TryFaceEntityEvent(Building, Ogre::Vector3f(5.f, 0.f, 0.f), &Owner));
@@ -205,8 +216,7 @@ TEST_CASE("TryFaceEntityEvent - a destroyed entity is ignored") {
   ECSHelper Factory(&Registry, &Reporter);
   Player Owner(1);
 
-  const entt::entity Unit =
-      MakeFacingUnit(&Registry, &Owner, "face_dead", Ogre::Vector3::ZERO);
+  const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
   Registry.destroy(Unit);
 
   Factory.FactoryQueue->Enqueue(

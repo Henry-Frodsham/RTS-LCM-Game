@@ -331,6 +331,9 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="Tile.h" />
     <ClInclude Include="TransformationMatrix.h" />
     <ClInclude Include="TraversalComponents.h" />
+    <ClInclude Include="TransformComponent.h" />
+    <ClInclude Include="SimMath.h" />
+    <ClInclude Include="OgreConversions.h" />
     <ClInclude Include="UIEvent.h" />
     <ClInclude Include="UnitComponents.h" />
     <ClInclude Include="UnitSelection.h" />

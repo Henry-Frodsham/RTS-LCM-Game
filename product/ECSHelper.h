@@ -13,6 +13,8 @@
 #include "EventQueue.h"
 #include "RenderQueryFlags.h"
 #include "RenderSystem.h"
+#include "SimMath.h"
+#include "TransformComponent.h"
 #include "TraversalComponents.h"
 #include "UnitComponents.h"
 
@@ -40,8 +42,6 @@ class ECSHelper {
   EventQueue* FactoryQueue;
   void ChangeEntityVisibility(ChangeEntityVisibilityEvent Event);
 
-  void MoveEntityAlongSpherical(MoveEntityAlongSphericalEvent Event);
-
   void UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event);
 
  private:
@@ -64,6 +64,8 @@ class ECSHelper {
   void CreateandAddAttackComponent(AddMeleeAttackEvent Event);
 
   void CreateandAddHealthComponent(AddHealthEvent Event);
+
+  void CreateAndAddTransformComponent(AddTransformComponentEvent Event);
 
   void CreateAndAddFacingComponent(AddFacingComponentEvent Event);
 
@@ -90,12 +92,12 @@ class ECSHelper {
 
   void RequestPathPreview(RequestPathPreviewEvent Event);
 
-  // resolves the tile-graph start/goal for a move (real or preview) given a
-  // destination world position and the entity's current MeshComponent
-  // position - shared by ValidateEntityMovement and RequestPathPreview since
-  // both need the identical GlobeInterface round-trip
+  // resolves the tile-graph start/goal for a move (real or preview) given
+  // the unit's current position and a destination world position - shared
+  // by ValidateEntityMovement and RequestPathPreview since both need the
+  // identical GlobeInterface round-trip
   std::optional<std::pair<uint32_t, uint32_t>> ResolveMoveTiles(
-      MeshComponent* MeshComp, Ogre::Vector3f DestinationWorldPos);
+      const Vec3& StartWorldPos, Ogre::Vector3f DestinationWorldPos);
 
   void TryUnselectEntity(TryUnselectEntityEvent Event);
 

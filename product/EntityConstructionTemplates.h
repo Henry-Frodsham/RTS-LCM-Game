@@ -50,6 +50,10 @@ inline std::shared_ptr<entt::entity> CreateGameObject(
       CreateMeshWorldEntityEvent(Event.NodeName, Event.MeshName,
                                  Event.EntityName, Event.InitialPosition));
 
+  Factory->FactoryQueue->Enqueue<AddTransformComponentEvent>(
+      AddTransformComponentEvent(Entity, Event.InitialPosition,
+                                 Event.SurfaceNormal));
+
   Factory->FactoryQueue->Enqueue<AddOwnerShipComponentEvent>(
       AddOwnerShipComponentEvent(Entity, Event.PlayerId, Event.GamePlayer));
 

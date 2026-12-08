@@ -65,7 +65,7 @@ TEST_CASE("RangeCacheComponent - stores range and starts with the given "
 }
 
 TEST_CASE("FacingComponent - stores the initial forward vector") {
-  Ogre::Vector3f Forward(0.f, 0.f, 1.f);
+  const Vec3 Forward(0.f, 0.f, 1.f);
   FacingComponent Comp(Forward);
   CHECK(Comp.Forward == Forward);
 }

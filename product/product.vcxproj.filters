@@ -377,6 +377,15 @@
     <ClInclude Include="TraversalComponents.h">
       <Filter>Entity Components</Filter>
     </ClInclude>
+    <ClInclude Include="TransformComponent.h">
+      <Filter>Entity Components</Filter>
+    </ClInclude>
+    <ClInclude Include="SimMath.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="OgreConversions.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
     <ClInclude Include="Biome.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
