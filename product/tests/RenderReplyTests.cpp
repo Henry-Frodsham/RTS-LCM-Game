@@ -187,3 +187,50 @@ TEST_CASE("RenderReply - a unit that lives gets its facing arrow once its "
   CHECK(Arrow->ArrowObject != nullptr);
   CHECK(Arrow->ArrowNode->getParentSceneNode() == Ogre->EntityNode);
 }
+
+// the destroy button. it used to destroy only the render side, leaving the
+// entity in the registry with its OgreComponent/MeshComponent pointing at the
+// freed node and mesh - combat read them again the very next tick
+TEST_CASE("RenderReply - destroying a unit removes it from the registry as "
+          "well as its scene node from the scene") {
+  ReplyFixture F;
+
+  const entt::entity Doomed = F.Request("reply_destroyed");
+  const entt::entity Witness = F.Request("reply_destroyed_witness");
+  F.RoundTrip();
+  REQUIRE(F.Registry.get<OgreComponent>(Doomed).EntityNode != nullptr);
+
+  F.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed));
+  F.RoundTrip();
+
+  CHECK_FALSE(F.Registry.valid(Doomed));
+
+  RenderSystem::GetInstance().RenderQueue->Dispatch();
+  Ogre::SceneNode* WitnessNode =
+      F.Registry.get<OgreComponent>(Witness).EntityNode;
+  REQUIRE(WitnessNode != nullptr);
+  CHECK_FALSE(SceneNodeExists(WitnessNode, "reply_destroyed_node"));
+  CHECK(SceneNodeExists(WitnessNode, "reply_destroyed_witness_node"));
+}
+
+TEST_CASE("RenderReply - destroying a unit before its scene node has come "
+          "back still removes both") {
+  ReplyFixture F;
+
+  const entt::entity Doomed = F.Request("reply_destroyed_early");
+  const entt::entity Witness = F.Request("reply_destroyed_early_witness");
+
+  // destroyed while the render side still owes it a scene node
+  F.Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Doomed));
+  F.Factory.FactoryQueue->Dispatch();
+  CHECK_FALSE(F.Registry.valid(Doomed));
+
+  // answered, handed back as an orphan, then destroyed
+  F.RoundTrip();
+  RenderSystem::GetInstance().RenderQueue->Dispatch();
+
+  Ogre::SceneNode* WitnessNode =
+      F.Registry.get<OgreComponent>(Witness).EntityNode;
+  REQUIRE(WitnessNode != nullptr);
+  CHECK_FALSE(SceneNodeExists(WitnessNode, "reply_destroyed_early_node"));
+}

@@ -502,12 +502,24 @@ void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
   if (!RegistryToUse->valid(Event.Entity)) {
     return;
   }
-  MeshComponent* MeshComp = RegistryToUse->try_get<MeshComponent>(Event.Entity);
-  if (!MeshComp) {
-    return;
+  // the same as a death in combat (see WorldManager::EvaluateTickerComponents):
+  // the scene node goes, taking the mesh and facing arrow attached to it, and
+  // so does the entity. destroying only the render side used to leave the
+  // entity behind with OgreComponent/MeshComponent pointing at freed Ogre
+  // objects, which combat then read the next tick.
+  //
+  // a node that hasn't come back from the render side yet is null here. that
+  // is fine: its answer arrives for an owner that no longer exists, and
+  // ApplySceneNodeCreated destroys it then
+  if (OgreComponent* OgreComp =
+          RegistryToUse->try_get<OgreComponent>(Event.Entity)) {
+    RenderSystem::GetInstance().RenderQueue->Enqueue(
+        DestroyNodeEvent(OgreComp->EntityNode));
   }
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  Rs.RenderQueue->Enqueue(DestroyEntityEvent(MeshComp->Entity));
+
+  // anything still holding this handle (range caches, InCombatComponent's
+  // Attacker, the selection) checks registry.valid() before using it
+  RegistryToUse->destroy(Event.Entity);
 }
 
 void ECSHelper::UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event) {

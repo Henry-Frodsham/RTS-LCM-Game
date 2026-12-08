@@ -219,11 +219,6 @@ struct DestroyNodeEvent {
   explicit DestroyNodeEvent(Ogre::SceneNode* Node) : NodeToDestroy(Node) {}
 };
 
-struct DestroyEntityEvent {
-  Ogre::Entity* EntityToDestroy;
-  explicit DestroyEntityEvent(Ogre::Entity* Node) : EntityToDestroy(Node) {}
-};
-
 struct RevalEntityRangeEvent {
   Ogre::Entity* EntToCheck;
   EventQueue* CallBackQueue;

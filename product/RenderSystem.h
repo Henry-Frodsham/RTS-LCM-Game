@@ -140,7 +140,6 @@ class RenderSystem {
   void ChangeCameraDepth(ChangeCameraOrbitDepthEvent Event);
 
   void DestroyNode(DestroyNodeEvent Event);
-  void DestroyEntity(DestroyEntityEvent Event);
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
 

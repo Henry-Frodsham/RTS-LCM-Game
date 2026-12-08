@@ -471,8 +471,6 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::AddOwnerShipToEnt, this, std::placeholders::_1));
   RenderBus->Subscribe<DestroyNodeEvent>(
       std::bind(&RenderSystem::DestroyNode, this, std::placeholders::_1));
-  RenderBus->Subscribe<DestroyEntityEvent>(
-      std::bind(&RenderSystem::DestroyEntity, this, std::placeholders::_1));
   RenderBus->Subscribe<RevalEntityRangeEvent>(
       std::bind(&RenderSystem::EntityRangeCheck, this, std::placeholders::_1));
   RenderBus->Subscribe<CreateFacingArrowEvent>(std::bind(
@@ -678,18 +676,6 @@ void RenderSystem::DestroyNode(DestroyNodeEvent Event) {
   Event.NodeToDestroy->removeAndDestroyAllChildren();
 
   SceneManager->destroySceneNode(Event.NodeToDestroy);
-}
-void RenderSystem::DestroyEntity(DestroyEntityEvent Event) {
-  if (!Event.EntityToDestroy) return;
-
-  Ogre::SceneNode* NodeToDestroy = Event.EntityToDestroy->getParentSceneNode();
-  if (!NodeToDestroy) return;
-
-  DestroyAttachedMovablesRecursive(SceneManager, NodeToDestroy);
-
-  NodeToDestroy->removeAndDestroyAllChildren();
-
-  SceneManager->destroySceneNode(NodeToDestroy);
 }
 
 void RenderSystem::EntityRangeCheck(RevalEntityRangeEvent Event) {
