@@ -177,7 +177,6 @@ RenderSystem::RenderSystem()
       PrimaryWindow(nullptr),
       OverlaySystem(nullptr),
       OverlayControl(nullptr),
-      BillboardControl(nullptr),
       IndicatorControl(nullptr),
       DefaultViewPort(nullptr),
       SDLWindow(nullptr),
@@ -315,8 +314,6 @@ void RenderSystem::Init() {
 
   OverlayControl = new OverlayController();
 
-  BillboardControl = new BillboardController(SceneManager);
-
   IndicatorControl = new UnitIndicatorController(
       Ogre::OverlayManager::getSingletonPtr(), GlobeInt);
 
@@ -447,23 +444,6 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&OverlayController::AddBoxToPanel, OverlayControl,
                 std::placeholders::_1));
 
-  // billboard controller - generic, reusable world-space billboards
-  RenderBus->Subscribe<CreateBillboardSetEvent>(
-      std::bind(&BillboardController::CreateBillboardSet, BillboardControl,
-                std::placeholders::_1));
-  RenderBus->Subscribe<AddBillboardEvent>(std::bind(
-      &BillboardController::AddBillboard, BillboardControl,
-      std::placeholders::_1));
-  RenderBus->Subscribe<EditBillboardDimensionsEvent>(
-      std::bind(&BillboardController::EditBillboardDimensions,
-                BillboardControl, std::placeholders::_1));
-  RenderBus->Subscribe<EditBillboardColourEvent>(
-      std::bind(&BillboardController::EditBillboardColour, BillboardControl,
-                std::placeholders::_1));
-  RenderBus->Subscribe<ChangeBillboardSetVisibilityEvent>(
-      std::bind(&BillboardController::ChangeBillboardSetVisibility,
-                BillboardControl, std::placeholders::_1));
-
   // screen space unit indicators. one snapshot event per world tick rather
   // than one event per unit, see SyncUnitIndicatorsEvent
   RenderBus->Subscribe<SyncUnitIndicatorsEvent>(
@@ -475,10 +455,6 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::CreateSceneNodeFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<CreateOgreEntityEvent>(std::bind(
       &RenderSystem::CreateEntityFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<SetNodePositionEvent>(std::bind(
-      &RenderSystem::SetNodePositionFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<AttachEntityToScenNodeEvent>(std::bind(
-      &RenderSystem::AttachEntityToNodeFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<StartRayTraceEvent>(std::bind(
       &RenderSystem::AssembleRayTraceEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<StartBoxSelectEvent>(std::bind(
@@ -637,11 +613,17 @@ Ogre::Entity* RenderSystem::CreateEntity(std::string Name,
 }
 
 void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
+  Ogre::SceneNode* Node = nullptr;
   try {
-    Event.Node.get() =
+    Node =
         SceneManager->getRootSceneNode()->createChildSceneNode(Event.NodeName);
   } catch (Ogre::ItemIdentityException) {
-    Event.Node.get() = SceneManager->getSceneNode(Event.NodeName);
+    Node = SceneManager->getSceneNode(Event.NodeName);
+  }
+  Node->setPosition(Event.Position);
+
+  if (Event.ReplyQueue) {
+    Event.ReplyQueue->Enqueue(SceneNodeCreatedEvent(Event.Owner, Node));
   }
 }
 void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
@@ -652,12 +634,20 @@ void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
 
   Ent->getUserObjectBindings().setUserAny(
       "EnttHandle",
-      Ogre::Any(static_cast<uint32_t>(entt::to_integral(Event.OwningEntity))));
+      Ogre::Any(static_cast<uint32_t>(entt::to_integral(Event.Owner))));
 
-  Event.Entity.get() = Ent;
-}
-void RenderSystem::SetNodePositionFromEvent(SetNodePositionEvent Event) {
-  Event.NodeToChange.get()->setPosition(Event.NewPosition);
+  if (SceneManager->hasSceneNode(Event.ParentNodeName)) {
+    SceneManager->getSceneNode(Event.ParentNodeName)->attachObject(Ent);
+  } else {
+    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
+        ErrorCode::SCENE_NODE_DOESNT_EXIST,
+        fmt::format("entity {} had no scene node {} to attach to",
+                    Event.EntityName, Event.ParentNodeName)));
+  }
+
+  if (Event.ReplyQueue) {
+    Event.ReplyQueue->Enqueue(OgreEntityCreatedEvent(Event.Owner, Ent));
+  }
 }
 void RenderSystem::RotateEntityToSurfaceNormal(
     RotateEntToSurfaceNormalEvent Event) {
@@ -673,10 +663,6 @@ void RenderSystem::RotateEntityToSurfaceNormal(
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
   Ogre::SceneNode* SN = Event.Ent->getParentSceneNode();
   SN->setPosition(Event.Vec);
-}
-void RenderSystem::AttachEntityToNodeFromEvent(
-    AttachEntityToScenNodeEvent Event) {
-  Event.SceneNode.get()->attachObject(Event.Entity.get());
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   Ogre::Entity* Ent = SceneManager->getEntity(Event.EntName);
@@ -828,8 +814,10 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   ArrowNode->attachObject(Arrow);
   ArrowNode->setVisible(false);
 
-  Event.OutNode.get() = ArrowNode;
-  Event.OutObject.get() = Arrow;
+  if (Event.ReplyQueue) {
+    Event.ReplyQueue->Enqueue(
+        FacingArrowCreatedEvent(Event.Owner, ArrowNode, Arrow));
+  }
 }
 
 void RenderSystem::UpdateFacingArrowOrientation(

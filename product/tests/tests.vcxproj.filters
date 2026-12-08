@@ -116,6 +116,9 @@
     <ClCompile Include="SelectionClearTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="RenderReplyTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Headers">

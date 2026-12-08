@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 
-#include "BillboardController.h"
 #include "ConfigEvent.h"
 #include "ConfigManager.h"
 #include "ErrorReporter.h"
@@ -60,8 +59,6 @@ class RenderSystem {
   Ogre::OverlaySystem* OverlaySystem;
 
   OverlayController* OverlayControl;
-
-  BillboardController* BillboardControl;
 
   UnitIndicatorController* IndicatorControl;
 
@@ -116,10 +113,7 @@ class RenderSystem {
 
   void CreateEntityFromEvent(CreateOgreEntityEvent Event);
 
-  void SetNodePositionFromEvent(SetNodePositionEvent Event);
-
   void SetEntPosFromEvent(SetEntPositionEvent Event);
-  void AttachEntityToNodeFromEvent(AttachEntityToScenNodeEvent Event);
 
   void AssembleRayTraceEvent(StartRayTraceEvent Event);
 

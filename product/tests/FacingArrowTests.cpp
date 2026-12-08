@@ -37,11 +37,21 @@ BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
   Ogre::Entity* UnitEntity = RS.CreateEntity(Name + "_ent", "unit.mesh");
   Parent->attachObject(UnitEntity);
 
+  // the render side answers on a queue rather than writing into the caller,
+  // so stand in for the world thread and collect the answer
   BuiltArrow Built;
+  EventBus ReplyBus;
+  EventQueue ReplyQueue(&ReplyBus);
+  ReplyBus.Subscribe<FacingArrowCreatedEvent>(
+      [&Built](const FacingArrowCreatedEvent& Reply) {
+        Built.Node = Reply.Node;
+        Built.Object = Reply.Object;
+      });
+
   RS.RenderQueue->Enqueue(CreateFacingArrowEvent(
-      std::ref(Built.Node), std::ref(Built.Object), Parent, UnitEntity, 1,
-      Forward, Up));
+      entt::null, &ReplyQueue, Parent, UnitEntity, 1, Forward, Up));
   RS.RenderQueue->Dispatch();
+  ReplyQueue.Dispatch();
 
   return Built;
 }

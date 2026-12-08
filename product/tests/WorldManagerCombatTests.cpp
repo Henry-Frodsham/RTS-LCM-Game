@@ -117,6 +117,10 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
   WorldManager WM;
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
+  // this test drains the shared render queue, so drop what earlier tests
+  // left on it first - some of it replies to WorldManagers that no longer
+  // exist
+  RS.RenderQueue->Reset();
 
   Player Producer(1);
 
@@ -128,7 +132,7 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
 
   // let the ownership retry-chain converge: AddOwnerShipComponentEvent
   // requeues itself onto FactoryQueue until the entity's scene node (created
-  // via RenderQueue) actually exists
+  // via RenderQueue, then applied by ECSHelper::ApplySceneNodeCreated) exists
   for (int i = 0; i < 6; ++i) {
     WM.update(0.f);
     RS.RenderQueue->Dispatch();

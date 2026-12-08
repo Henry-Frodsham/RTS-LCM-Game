@@ -237,7 +237,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="BillboardController.cpp" />
     <ClCompile Include="ConfigManager.cpp" />
     <ClCompile Include="Cursor.cpp" />
     <ClCompile Include="ECSHelper.cpp" />
@@ -275,8 +274,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
   <ItemGroup>
     <ClInclude Include="ActionCommand.h" />
     <ClInclude Include="BaseComponents.h" />
-    <ClInclude Include="BillboardController.h" />
-    <ClInclude Include="BillboardEvent.h" />
     <ClInclude Include="Biome.h" />
     <ClInclude Include="CameraEvent.h" />
     <ClInclude Include="CityComponents.h" />

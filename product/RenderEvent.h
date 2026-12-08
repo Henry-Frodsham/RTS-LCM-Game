@@ -22,36 +22,79 @@ class ViewPortController;
 // self explanatory
 // e.g ScaleEntityEvent - Scales an entity
 
+// creating render objects for an ECS entity.
+//
+// the render side never writes into a component. these used to carry a
+// std::reference_wrapper to the pointer field inside the component, which
+// points into EnTT's storage - and EnTT removes components by moving the last
+// one into the freed slot, so a unit dying between the enqueue and the render
+// dispatch left the reference aimed at some other unit's component (or at a
+// slot nobody owned any more).
+//
+// instead each request names its owner by entt::entity and says where to send
+// the answer. the world thread applies the answer itself, after checking the
+// owner is still alive, and hands back anything whose owner died while it was
+// being made (see ECSHelper::ApplySceneNodeCreated and friends)
+
+// creates a scene node under the root at Position. answered with a
+// SceneNodeCreatedEvent on ReplyQueue
 struct CreateSceneNodeEvent {
-  std::reference_wrapper<Ogre::SceneNode*> Node;
+  entt::entity Owner;
   std::string NodeName;
-  CreateSceneNodeEvent(Ogre::SceneNode*& N, std::string NodeN)
-      : Node(N), NodeName(NodeN) {}
+  Ogre::Vector3 Position;
+  EventQueue* ReplyQueue;
+  CreateSceneNodeEvent(entt::entity O, std::string NodeN, Ogre::Vector3 Pos,
+                       EventQueue* Reply)
+      : Owner(O), NodeName(NodeN), Position(Pos), ReplyQueue(Reply) {}
 };
 
+// creates an Ogre::Entity and attaches it to the scene node called
+// ParentNodeName. the node is found by name on the render side rather than
+// passed in, since the world side may not have heard back about it yet - the
+// render queue is first in first out, so the CreateSceneNodeEvent that made it
+// has always been handled by the time this is. answered with an
+// OgreEntityCreatedEvent on ReplyQueue
 struct CreateOgreEntityEvent {
-  std::reference_wrapper<Ogre::Entity*> Entity;
+  entt::entity Owner;
   std::string EntityName;
   std::string MeshName;
-  entt::entity OwningEntity;
+  std::string ParentNodeName;
   Ogre::uint32 QueryFlags;
-  CreateOgreEntityEvent(Ogre::Entity*& Ent, std::string EN, std::string MN,
-                        entt::entity Entt, Ogre::uint32 Flags)
-      : Entity(Ent), EntityName(EN), MeshName(MN), OwningEntity(Entt), QueryFlags(Flags) {}
+  EventQueue* ReplyQueue;
+  CreateOgreEntityEvent(entt::entity O, std::string EN, std::string MN,
+                        std::string ParentN, Ogre::uint32 Flags,
+                        EventQueue* Reply)
+      : Owner(O),
+        EntityName(EN),
+        MeshName(MN),
+        ParentNodeName(ParentN),
+        QueryFlags(Flags),
+        ReplyQueue(Reply) {}
 };
 
-struct SetNodePositionEvent {
-  std::reference_wrapper<Ogre::SceneNode*> NodeToChange;
-  Ogre::Vector3 NewPosition;
-  SetNodePositionEvent(Ogre::SceneNode*& N, Ogre::Vector3 Pos)
-      : NodeToChange(N), NewPosition(Pos) {}
+// the answers. sent back to the world thread, which is the only thread that
+// writes them into a component
+struct SceneNodeCreatedEvent {
+  entt::entity Owner;
+  Ogre::SceneNode* Node;
+  SceneNodeCreatedEvent(entt::entity O, Ogre::SceneNode* N)
+      : Owner(O), Node(N) {}
 };
 
-struct AttachEntityToScenNodeEvent {
-  std::reference_wrapper<Ogre::Entity*> Entity;
-  std::reference_wrapper<Ogre::SceneNode*> SceneNode;
-  AttachEntityToScenNodeEvent(Ogre::Entity*& Ent, Ogre::SceneNode*& N)
-      : Entity(Ent), SceneNode(N) {}
+struct OgreEntityCreatedEvent {
+  entt::entity Owner;
+  Ogre::Entity* Entity;
+  OgreEntityCreatedEvent(entt::entity O, Ogre::Entity* E)
+      : Owner(O), Entity(E) {}
+};
+
+struct FacingArrowCreatedEvent {
+  entt::entity Owner;
+  Ogre::SceneNode* Node;
+  Ogre::ManualObject* Object;
+  FacingArrowCreatedEvent(entt::entity O, Ogre::SceneNode* N,
+                          Ogre::ManualObject* Obj)
+      : Owner(O), Node(N), Object(Obj) {}
 };
 
 struct ScaleEntityEvent {
@@ -129,20 +172,21 @@ struct SyncUnitIndicatorsEvent {
 // a billboard. WorldForward/WorldUp give its initial world orientation - see
 // RenderSystem::ComputeFacingOrientation for why this can't just inherit the
 // parent node's orientation. Starts hidden - shown only while the unit is
-// selected or has recently been damaged (see ChangeFacingArrowVisibilityEvent)
+// selected or has recently been damaged (see ChangeFacingArrowVisibilityEvent).
+// answered with a FacingArrowCreatedEvent on ReplyQueue, keyed by Owner
 struct CreateFacingArrowEvent {
-  std::reference_wrapper<Ogre::SceneNode*> OutNode;
-  std::reference_wrapper<Ogre::ManualObject*> OutObject;
+  entt::entity Owner;
+  EventQueue* ReplyQueue;
   Ogre::SceneNode* ParentNode;
   Ogre::Entity* UnitEntity;
   int OwnerID;
   Ogre::Vector3f WorldForward;
   Ogre::Vector3f WorldUp;
-  CreateFacingArrowEvent(Ogre::SceneNode*& OutN, Ogre::ManualObject*& OutO,
+  CreateFacingArrowEvent(entt::entity OwnerEntity, EventQueue* Reply,
                          Ogre::SceneNode* Parent, Ogre::Entity* UnitEnt,
                          int Owner, Ogre::Vector3f Forward, Ogre::Vector3f Up)
-      : OutNode(OutN),
-        OutObject(OutO),
+      : Owner(OwnerEntity),
+        ReplyQueue(Reply),
         ParentNode(Parent),
         UnitEntity(UnitEnt),
         OwnerID(Owner),

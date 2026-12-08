@@ -59,6 +59,16 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter)
       std::bind(&ECSHelper::TryUnselectEntity, this, std::placeholders::_1));
   FactoryBus->Subscribe<TryDestroyEntityEvent>(
       std::bind(&ECSHelper::TryDestroyEntity, this, std::placeholders::_1));
+
+  // the render side's answers to the creation requests above. they arrive on
+  // this queue so the only thread that ever writes a render pointer into a
+  // component is the one that owns the registry
+  FactoryBus->Subscribe<SceneNodeCreatedEvent>(std::bind(
+      &ECSHelper::ApplySceneNodeCreated, this, std::placeholders::_1));
+  FactoryBus->Subscribe<OgreEntityCreatedEvent>(std::bind(
+      &ECSHelper::ApplyOgreEntityCreated, this, std::placeholders::_1));
+  FactoryBus->Subscribe<FacingArrowCreatedEvent>(std::bind(
+      &ECSHelper::ApplyFacingArrowCreated, this, std::placeholders::_1));
 }
 
 void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
@@ -68,38 +78,88 @@ void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
 void ECSHelper::CreateAndAddOgreComponent(AddOgreComponentEvent Event) {
   RenderSystem& Rs = RenderSystem::GetInstance();
 
-  auto& Component = RegistryToUse->emplace<OgreComponent>(
-      *Event.Entity, nullptr, Event.NodeName);
+  RegistryToUse->emplace<OgreComponent>(*Event.Entity, nullptr,
+                                        Event.NodeName);
 
-  Rs.RenderQueue->Enqueue(
-      CreateSceneNodeEvent(std::ref(Component.EntityNode), Event.NodeName));
-
-  Rs.RenderQueue->Enqueue(SetNodePositionEvent(std::ref(Component.EntityNode),
-                                               Event.InitialPosition));
+  // EntityNode stays null until ApplySceneNodeCreated hears back
+  Rs.RenderQueue->Enqueue(CreateSceneNodeEvent(
+      *Event.Entity, Event.NodeName, Event.InitialPosition, FactoryQueue));
 }
 
 void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
   RenderSystem& Rs = RenderSystem::GetInstance();
 
-  Ogre::SceneNode* NodeToAttach = nullptr;
-  try {
-    OgreComponent& EntOgreComp =
-        RegistryToUse->get<OgreComponent>(*Event.Entity);
-    auto& Component = RegistryToUse->emplace<MeshComponent>(
-        *Event.Entity, nullptr, Event.MeshName, Event.EntityName);
-
-    Rs.RenderQueue->Enqueue(CreateOgreEntityEvent(
-        std::ref(Component.Entity), Event.EntityName, Event.MeshName,
-        *Event.Entity, RenderQueryFlags::kSelectableUnit));
-
-    Rs.RenderQueue->Enqueue(AttachEntityToScenNodeEvent(
-        std::ref(Component.Entity), std::ref(EntOgreComp.EntityNode)));
-  } catch (std::exception& e) {
+  OgreComponent* EntOgreComp =
+      RegistryToUse->try_get<OgreComponent>(*Event.Entity);
+  if (!EntOgreComp) {
     ParentReporter->EnqueueError(ErrorDetail::CreateError(
         ErrorCode::ECS_WRONG_CREATION_ORDER,
         "failed to create MeshComponent due to this entity not having a "
         "OgreComponent to attach to"));
     return;
+  }
+
+  RegistryToUse->emplace<MeshComponent>(*Event.Entity, nullptr,
+                                        Event.MeshName, Event.EntityName);
+
+  // attached on the render side by node name, so this doesn't have to wait
+  // for the node's own reply. Entity stays null until ApplyOgreEntityCreated
+  Rs.RenderQueue->Enqueue(CreateOgreEntityEvent(
+      *Event.Entity, Event.EntityName, Event.MeshName, EntOgreComp->NodeName,
+      RenderQueryFlags::kSelectableUnit, FactoryQueue));
+}
+
+// the three Apply functions below are where a render object meets the
+// registry. each one checks the owner first: registry.valid() also compares
+// the entity's version, so an owner that died and had its id handed to a new
+// entity in the meantime is still recognised as gone.
+//
+// an orphaned scene node is handed straight back to be destroyed - the unit's
+// death could not destroy a node it had not heard about yet. that takes
+// whatever is attached to it and every child node with it, which is why the
+// mesh entity and the facing arrow are never destroyed separately here: both
+// hang off the unit's node, and destroying them as well would free them twice
+void ECSHelper::ApplySceneNodeCreated(SceneNodeCreatedEvent Event) {
+  OgreComponent* Component =
+      RegistryToUse->valid(Event.Owner)
+          ? RegistryToUse->try_get<OgreComponent>(Event.Owner)
+          : nullptr;
+
+  if (Component && Component->EntityNode == nullptr) {
+    Component->EntityNode = Event.Node;
+    return;
+  }
+
+  // the owner is gone. a node that was handed back by name because one with
+  // that name already existed (see RenderSystem::CreateSceneNodeFromEvent)
+  // belongs to whoever made it first, so only a node nobody else holds is
+  // destroyed
+  if (!Component && FindEntityFromSceneNode(Event.Node) == entt::null) {
+    RenderSystem::GetInstance().RenderQueue->Enqueue(
+        DestroyNodeEvent(Event.Node));
+  }
+}
+
+void ECSHelper::ApplyOgreEntityCreated(OgreEntityCreatedEvent Event) {
+  if (!RegistryToUse->valid(Event.Owner)) {
+    return;  // went with its scene node, see above
+  }
+  MeshComponent* Component =
+      RegistryToUse->try_get<MeshComponent>(Event.Owner);
+  if (Component && Component->Entity == nullptr) {
+    Component->Entity = Event.Entity;
+  }
+}
+
+void ECSHelper::ApplyFacingArrowCreated(FacingArrowCreatedEvent Event) {
+  if (!RegistryToUse->valid(Event.Owner)) {
+    return;  // a child of the unit's scene node, so went with it
+  }
+  FacingArrowComponent* Component =
+      RegistryToUse->try_get<FacingArrowComponent>(Event.Owner);
+  if (Component && Component->ArrowNode == nullptr) {
+    Component->ArrowNode = Event.Node;
+    Component->ArrowObject = Event.Object;
   }
 }
 
@@ -119,6 +179,11 @@ void ECSHelper::CreateAndAddFacingComponent(AddFacingComponentEvent Event) {
 void ECSHelper::CreateAndAddFacingArrowComponent(
     AddFacingArrowComponentEvent Event) {
   RenderSystem& Rs = RenderSystem::GetInstance();
+  // the retry below would otherwise go round forever for a unit that died
+  // before its scene node came back
+  if (!RegistryToUse->valid(*Event.Entity)) {
+    return;
+  }
   try {
     OgreComponent& EntOgreComp =
         RegistryToUse->get<OgreComponent>(*Event.Entity);
@@ -140,9 +205,9 @@ void ECSHelper::CreateAndAddFacingArrowComponent(
       const Ogre::Vector3f WorldUp =
           EntOgreComp.EntityNode->getOrientation() * Ogre::Vector3::UNIT_Y;
 
+      // ArrowNode/ArrowObject stay null until ApplyFacingArrowCreated
       Rs.RenderQueue->Enqueue(CreateFacingArrowEvent(
-          std::ref(Component.ArrowNode), std::ref(Component.ArrowObject),
-          EntOgreComp.EntityNode, EntMeshComp.Entity, EntOwnership.PlayerID,
+          *Event.Entity, FactoryQueue, EntOgreComp.EntityNode, EntMeshComp.Entity, EntOwnership.PlayerID,
           Facing.Forward, WorldUp));
     } else {
       FactoryQueue->Enqueue(Event);
@@ -187,6 +252,9 @@ void ECSHelper::MoveEntityAlongSpherical(MoveEntityAlongSphericalEvent Event) {
 void ECSHelper::CreateAndAddOwnerShipComponent(
     AddOwnerShipComponentEvent Event) {
   RenderSystem& Rs = RenderSystem::GetInstance();
+  if (!RegistryToUse->valid(*Event.Entity)) {
+    return;  // died before its scene node came back - stop retrying
+  }
   try {
     OgreComponent& EntOgreComp =
         RegistryToUse->get<OgreComponent>(*Event.Entity);
@@ -228,9 +296,15 @@ void ECSHelper::CreateAndAddMovableComponent(AddMovableComponentEvent Event) {
 
 void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
   RenderSystem& Rs = RenderSystem::GetInstance();
+  if (!RegistryToUse->valid(*Event.Entity)) {
+    return;  // died before its mesh came back - stop retrying
+  }
   try {
     MeshComponent* EntOgreComp =
         RegistryToUse->try_get<MeshComponent>(*Event.Entity);
+    if (!EntOgreComp) {
+      return;
+    }
 
     if (EntOgreComp->Entity != nullptr) {
       Rs.RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(

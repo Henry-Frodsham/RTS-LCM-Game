@@ -294,6 +294,10 @@ void WorldManager::EvaluateTickerComponents(float DT) {
             AttackEvent(Attack.Damage, &EntHealth.Health, DT));
 
         if (EntHealth.Health <= 0) {
+          // EntityNode is still null if the render side hasn't answered
+          // for this unit yet. that's fine: the answer arrives for an owner
+          // that no longer exists, and ECSHelper::ApplySceneNodeCreated
+          // destroys the node then
           Rs.RenderQueue->Enqueue(DestroyNodeEvent(EntOgre.EntityNode));
 
           Registry.destroy(EntInRange);

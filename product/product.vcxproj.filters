@@ -28,9 +28,6 @@
     <ClCompile Include="OverlayController.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
-    <ClCompile Include="BillboardController.cpp">
-      <Filter>Source\Render</Filter>
-    </ClCompile>
     <ClCompile Include="UnitIndicatorController.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
@@ -224,9 +221,6 @@
     <ClInclude Include="RenderEvent.h">
       <Filter>Event Templates</Filter>
     </ClInclude>
-    <ClInclude Include="BillboardEvent.h">
-      <Filter>Event Templates</Filter>
-    </ClInclude>
     <ClInclude Include="WorldManager.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
@@ -243,9 +237,6 @@
       <Filter>Headers\input</Filter>
     </ClInclude>
     <ClInclude Include="OverlayController.h">
-      <Filter>Headers\Render</Filter>
-    </ClInclude>
-    <ClInclude Include="BillboardController.h">
       <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="UnitIndicatorController.h">

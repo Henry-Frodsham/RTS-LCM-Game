@@ -79,9 +79,13 @@ Sketch of the eventual manifest (don't apply until the step that needs each one)
 - `InputTranslator` keeps three (`InputEvents`, `WaitingEvents`, `ActionBus`/`ActionQueue`)
 - `InteractionWheel::ForeignNotifQueue`, `InputAnalyser::MetricBus`, `EntityInteractionEvaluator::InteractionBus`
 
-**b) Entity creation spread over many events.** `EntityTemplates::CreateAttackingGameObject` enqueues about 12 events, each holding a `shared_ptr<entt::entity>` that doesn't exist yet. The handlers then enqueue render events, which write Ogre pointers *back into the component* through `std::reference_wrapper<Ogre::SceneNode*>` / `std::reference_wrapper<Ogre::Entity*>`. `CreateAndAddOwnerShipComponent` and `CreateAndAddFacingArrowComponent` then have to retry until the render thread has filled those pointers in.
+**b) Entity creation spread over many events.** `EntityTemplates::CreateAttackingGameObject` enqueues about 12 events, each holding a `shared_ptr<entt::entity>` that doesn't exist yet. The handlers then enqueue render events, and the render thread's answers (the scene node, mesh entity and facing arrow) come back as events too. `CreateAndAddOwnerShipComponent`, `OrientateAndAdditionalSetup` and `CreateAndAddFacingArrowComponent` then have to requeue themselves until those answers have been applied.
 
-**c) Latent memory bug in (b).** `std::ref(Component.EntityNode)` points into EnTT's component storage. EnTT removes components by swap-and-pop: the last component is moved into the freed slot. If any component of that type is removed between the enqueue and `RenderQueue->Dispatch()` (a unit dying in combat, say), the reference points at a different entity's component, or at a slot that is no longer in use. This needs fixing even if nothing else in this plan happens.
+**c) Memory bug in (b). Fixed, see below.** The render events used to carry `std::ref(Component.EntityNode)` (also `MeshComponent::Entity` and the facing arrow's node and object), which points into EnTT's component storage. EnTT removes components by swap-and-pop: the last component is moved into the freed slot. `WorldManager` destroys a unit mid-tick when combat kills it, so if that happened between the enqueue and `RenderQueue->Dispatch()`, the reference pointed at a different entity's component (the survivor got the dead unit's scene node), or at a slot no longer in use. Two related problems:
+- **Leaked nodes.** A unit that died before its node was created sent `DestroyNodeEvent(nullptr)`. The node was then created anyway, and nothing ever destroyed it.
+- **Writes from the render thread into registry storage.** This isn't a live race today, because `Application::Loop` drains the render queue in `RenderFrame` before `WM.update` is submitted. But correctness depended on that ordering, and nothing in the code said so.
+
+What changed: render creation events carry the owner's `entt::entity` and a reply queue. The render thread answers with `SceneNodeCreatedEvent` / `OgreEntityCreatedEvent` / `FacingArrowCreatedEvent`, and `ECSHelper::Apply*` writes them into the component on the world thread, but only if `registry.valid(owner)`. `valid` checks the version too, so a recycled ID isn't mistaken for the old owner. A scene node whose owner died is sent back for destruction (its mesh and arrow go with it). The retry handlers stop when their entity is gone. Mesh attachment now looks up the parent node by name on the render side, so it no longer needs two references at once. The unused `BillboardController` / `BillboardEvent.h` (the last two `reference_wrapper` out-params) were removed. Regression tests: `tests/RenderReplyTests.cpp`.
 
 **d) Cross-thread round trips for one player action.** A click currently goes:
 1. Instance thread
@@ -215,7 +219,7 @@ Moving to SDL3:
 
 Each step leaves the game runnable. Tests (doctest) should grow alongside, especially for the simulation once it stops depending on the renderer, since it then becomes straightforward to test.
 
-1. **Fix the reference_wrapper / ECS storage hazard** (2.1c). Small, and it removes a real bug.
+1. ~~**Fix the reference_wrapper / ECS storage hazard** (2.1c). Small, and it removes a real bug.~~ Done. The reply events it added are temporary: step 2 removes Ogre pointers from components, and with them the need to send anything back.
 2. **Simulation math and components without Ogre**, plus render-side objects keyed by `entt::entity` (4.1). Still on Ogre.
 3. **Single-step entity construction**, deleting the creation event chain and its retries (2.1b).
 4. **Simulation-owned spatial index and picking.** Removes the render-thread round trip (2.1d).

@@ -101,6 +101,15 @@ class ECSHelper {
 
   void TryDestroyEntity(TryDestroyEntityEvent Event);
 
+  // write the render side's answers into the owner's components, or hand
+  // the object back to be destroyed if the owner died while it was being
+  // made. see RenderEvent.h for why the render side never writes them itself
+  void ApplySceneNodeCreated(SceneNodeCreatedEvent Event);
+
+  void ApplyOgreEntityCreated(OgreEntityCreatedEvent Event);
+
+  void ApplyFacingArrowCreated(FacingArrowCreatedEvent Event);
+
 
   OgreComponent FindEntityFromSceneNodeName(std::string NodeName);
 
