@@ -4,8 +4,6 @@
 #include <vector>
 
 #include "ErrorReporter.h"
-#include "EventBus.h"
-#include "EventQueue.h"
 #include "InputDevice.h"
 #include "InputTranslator.h"
 #include "Metrics.h"
@@ -23,8 +21,6 @@ class InputAnalyser {
   std::vector<InputTranslator*> Translators;
   std::unordered_map<InputMetric, InputTranslator*> InputMetrics;
 
-  EventBus* MetricBus;
-
   ErrorReporter* MetricError;
 
  public:
@@ -33,6 +29,4 @@ class InputAnalyser {
   void RegisterNew(InputTranslator* NewTranslator);
 
   void Update(float DeltaTime);
-
-  EventQueue* MetricQueue;
 };

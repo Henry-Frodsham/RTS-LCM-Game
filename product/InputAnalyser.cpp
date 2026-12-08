@@ -3,8 +3,6 @@
 
 #include <vector>
 InputAnalyser::InputAnalyser() {
-  MetricBus = new EventBus();
-  MetricQueue = new EventQueue(MetricBus);
   MetricError = new ErrorReporter();
 }
 
@@ -41,7 +39,6 @@ void InputAnalyser::RegisterNew(InputTranslator* NewTranslator) {
 // updates the overlay in realtime
 // using events sent to render thread
 void InputAnalyser::Update(float DeltaTime) {
-  MetricQueue->Dispatch();
   MetricError->Dispatch();
   RenderSystem& Renderer = RenderSystem::GetInstance();
 

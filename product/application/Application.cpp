@@ -9,7 +9,7 @@ Application::Application()
       RenderSingleton(RenderSystem::GetInstance()),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
       WM(RenderSingleton.LinksForSimulation()),
-      Instances(InstanceOverseer(&UpdateAndReturn(), WM.CompFactory)),
+      Instances(&UpdateAndReturn(), WM.CompFactory, Appbus, AppQueue),
       StateManager(ApplicationStateManager()),
       Appbus(new EventBus()),
       AppQueue(new EventQueue(Appbus)),
@@ -62,14 +62,15 @@ void Application::RegisterState(BaseState* State) {
 // spread across the render thread and every instance thread. neither is safe
 // to call into from here, so both are handed the news through the queue they
 // already drain on their own thread - the render queue inside RenderFrame and
-// the instance queue inside ReviseAndUpdate
+// each instance's LocalQueue inside its Run. the overseer is on this thread,
+// so it is called directly and does the forwarding to its instances
 //
 // every subscriber is told about every file. a reader knows which config is
 // its own far better than this does, and filtering here would mean this
 // function had to be edited every time something new started reading a config
 void Application::BroadcastConfigChange(ConfigAppliedEvent Event) {
   RenderSystem::GetInstance().RenderQueue->Enqueue(Event);
-  Instances.InstanceQueue->Enqueue(Event);
+  Instances.ForwardConfigChange(Event);
 }
 
 // give every controller instance its own menu and options pages. the keyboard

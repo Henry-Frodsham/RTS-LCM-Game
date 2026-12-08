@@ -3,9 +3,6 @@
 
 PlayerUI::PlayerUI(Player* player, int ThreadId)
     : GamePlayer(player), Id(ThreadId) {
-  PlayerUIBus = new EventBus();
-  PlayerUIQueue = new EventQueue();
-
   SetUp();
 }
 
@@ -28,7 +25,6 @@ void PlayerUI::SetUp() {
 }
 
 void PlayerUI::Update() {
-  PlayerUIQueue->Dispatch();
   /*
   RenderSystem& RS = RenderSystem::GetInstance();
   if (GamePlayer->AvailableUnits != KnownAUnits) {

@@ -5,10 +5,6 @@
 #include "GameInstance.h"
 #include "InputDevice.h"
 
-struct RegisterInstanceEvent {
-  InputDevice* InstanceDevice;
-};
-
 // for events such as an instance needing to control a viewport or another non
 // thread safe request
 struct UpstreamOrbitViewport2DEvent {
@@ -25,4 +21,3 @@ struct ChangeOrbitDepthEvent {
   ChangeOrbitDepthEvent(float WheelY, GameInstance* Instance)
       : WheelDelta(WheelY), InstanceRequesting(Instance) {}
 };
-struct RecheckViewPortSizeCommand {};

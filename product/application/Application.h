@@ -34,6 +34,11 @@ class Application {
   void Start();
 
  private:
+  // the main thread's one inbox. the states' UI callbacks, the options pages
+  // and the instances' camera requests all arrive here, and Loop dispatches
+  // it once a frame, first. anything already on the main thread calls the
+  // class it wants directly. declared before everything handed it, so it is
+  // built first
   EventBus* Appbus;
   EventQueue* AppQueue;
   bool Init();
