@@ -231,6 +231,14 @@ Each step leaves the game runnable. Tests (doctest) should grow alongside, espec
 
 1. ~~**Fix the reference_wrapper / ECS storage hazard** (2.1c). Small, and it removes a real bug.~~ Done. The reply events it added are temporary: step 2 removes Ogre pointers from components, and with them the need to send anything back.
 2. **Simulation math and components without Ogre**, plus render-side objects keyed by `entt::entity` (4.1). Still on Ogre. Also fixes 2.1g (world thread touching Ogre), 2.1h (reply queue pointer) and 2.1i (node name clashes).
+   - **First commit: unit positions in a `TransformComponent`.** Today the simulation has no position of its own. It lives in the scene node: `AdvanceMovingEntities` reads `SN->getPosition()` / `getOrientation()` and writes the result back through `SetEntPositionEvent`, and everything else that needs a position reads Ogre too.
+     - Add `SimMath.h` (no Ogre): a small `Vec3` with dot, cross, length and normalise. No quaternion yet. Orientation is fully defined by the surface normal plus `FacingComponent::Forward`.
+     - Add `TransformComponent { Vec3 Position; Vec3 Up; }`, emplaced in `CreateAttackingGameObject` from the event's `Position` and `SurfaceNormal`. The unit then has a position from its first tick, not after the render reply.
+     - Switch every position read to it: movement (`WorldManager::AdvanceMovingEntities`), the path preview start point, the combat front-arc check (removing `_getDerivedPosition()`, 2.1g), facing towards an attacker, and in `ECSHelper` the facing order and `MoveEntityAlongSpherical`.
+     - Move `FacingComponent::Forward` and `ComputeSurfaceFacing` to `Vec3`. Conversion to Ogre types lives on the render side only.
+     - The renderer keeps receiving `SetEntPositionEvent` / `RotateEntToSurfaceNormalEvent` for now. Later step 2 commits replace them with a per-frame sync from transforms.
+     - Not in this commit: the health bar anchor (still needs the mesh bounding box, wait for mesh IDs), and removing `OgreComponent` / `MeshComponent` / the reply events.
+     - Tests: the combat tests never get scene nodes, so today they log `ATTACK_LOGIC_EARLY` and the front-arc check always allows the attack. With transforms that error goes away, a "defender behind the attacker takes no damage" test becomes possible, and `IsTargetWithinFrontArc` and the movement step can be tested on plain `Vec3`s with no Ogre setup.
 3. **Single-step entity construction**, deleting the creation event chain and its retries (2.1b).
 4. **Simulation-owned spatial index and picking.** Removes the render-thread round trip (2.1d) and the registry reads from instance threads (2.1e).
 5. **Queue consolidation:** one inbox per thread. Remove same-thread buses (2.2).
