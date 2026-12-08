@@ -249,12 +249,25 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   auto AttackView = Registry.view<HealthComponent, MeleeAttackComponent,
                                   RangeCacheComponent, OgreComponent>();
 
+  // units killed this tick. they are destroyed only once the loop below has
+  // finished: destroying one mid-loop removes its components by moving the
+  // last component of each type into the freed slot, which can be the current
+  // attacker's - leaving Range (and the set being walked), Attack, Health and
+  // Ogre below pointing at freed storage. it also shuffles the view under the
+  // loop, so an attacker could be visited twice. until then a unit with no
+  // health left counts as dead: it neither attacks nor is attacked again
+  std::vector<entt::entity> Killed;
+
   for (auto Entity : AttackView) {
     auto& Range = AttackView.get<RangeCacheComponent>(Entity);
     auto& Attack = AttackView.get<MeleeAttackComponent>(Entity);
     auto& Health = AttackView.get<HealthComponent>(Entity);
     auto& Ogre = AttackView.get<OgreComponent>(Entity);
     FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
+
+    if (Health.Health <= 0) {
+      continue;  // killed earlier this tick
+    }
 
     if (!Ogre.EntityNode) {
       ECSReporter->EnqueueError(
@@ -270,6 +283,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
       }
       auto& EntHealth = Registry.get<HealthComponent>(EntInRange);
       auto& EntOgre = Registry.get<OgreComponent>(EntInRange);
+      if (EntHealth.Health <= 0) {
+        continue;  // already killed this tick, see Killed above
+      }
 
       if (!EntOgre.EntityNode) {
         ECSReporter->EnqueueError(
@@ -294,13 +310,7 @@ void WorldManager::EvaluateTickerComponents(float DT) {
             AttackEvent(Attack.Damage, &EntHealth.Health, DT));
 
         if (EntHealth.Health <= 0) {
-          // EntityNode is still null if the render side hasn't answered
-          // for this unit yet. that's fine: the answer arrives for an owner
-          // that no longer exists, and ECSHelper::ApplySceneNodeCreated
-          // destroys the node then
-          Rs.RenderQueue->Enqueue(DestroyNodeEvent(EntOgre.EntityNode));
-
-          Registry.destroy(EntInRange);
+          Killed.push_back(EntInRange);
         } else {
           // nothing is pushed to the render side from here any more. landing
           // a hit only opens the window during which these two are worth
@@ -346,6 +356,17 @@ void WorldManager::EvaluateTickerComponents(float DT) {
             ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
       }
     }
+  }
+
+  // each unit is in Killed at most once: it is skipped as soon as its health
+  // runs out, so nothing can push it a second time
+  for (entt::entity Dead : Killed) {
+    // EntityNode is still null if the render side hasn't answered for this
+    // unit yet. that's fine: the answer arrives for an owner that no longer
+    // exists, and ECSHelper::ApplySceneNodeCreated destroys the node then
+    Rs.RenderQueue->Enqueue(
+        DestroyNodeEvent(Registry.get<OgreComponent>(Dead).EntityNode));
+    Registry.destroy(Dead);
   }
 }
 

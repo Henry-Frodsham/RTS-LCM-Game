@@ -112,6 +112,161 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
   CHECK(DefenderHealth == nullptr);
 }
 
+// the attacker is created last, so its components sit at the end of every
+// pool. killing a defender used to destroy it mid-loop, which moved the
+// attacker's components into the defender's freed slots while the loop was
+// still holding references to them - and walking the attacker's own range
+// cache. that is undefined behaviour which, under MSVC's std::set, happens to
+// keep working, so this can't reliably catch it; it guards the outcome. the
+// next test catches the same mistake through its visible symptom
+TEST_CASE("WorldManager - an attacker that kills several defenders in one "
+         "tick removes all of them and is itself unaffected") {
+  WorldManager WM;
+  Player AttackerOwner(1);
+  Player DefenderOwner(2);
+
+  auto First = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_multi_first", "Sphere.mesh",
+                                 "wm_multi_first_ent", kSharedPosition,
+                                 kSurfaceNormal, &DefenderOwner,
+                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+                                 3.f));
+  auto Second = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_multi_second", "Sphere.mesh",
+                                 "wm_multi_second_ent", kSharedPosition,
+                                 kSurfaceNormal, &DefenderOwner,
+                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+                                 3.f));
+  auto Attacker = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_multi_attacker", "Sphere.mesh",
+                                 "wm_multi_attacker_ent", kSharedPosition,
+                                 kSurfaceNormal, &AttackerOwner,
+                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+                                 3.f));
+  WM.update(0.f);
+
+  RangeCacheComponent* AttackerRange =
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+  REQUIRE(AttackerRange != nullptr);
+  AttackerRange->EntitiesInRange.insert(*First);
+  AttackerRange->EntitiesInRange.insert(*Second);
+
+  WM.update(1.f);  // 50 damage each, far past both defenders' 10 HP
+
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(*First));
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(*Second));
+
+  REQUIRE(WM.CompFactory->IsValidEntity(*Attacker));
+  HealthComponent* AttackerHealth =
+      WM.CompFactory->TryGetComponent<HealthComponent>(*Attacker);
+  MeleeAttackComponent* AttackerAttack =
+      WM.CompFactory->TryGetComponent<MeleeAttackComponent>(*Attacker);
+  AttackerRange =
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+  REQUIRE(AttackerHealth != nullptr);
+  REQUIRE(AttackerAttack != nullptr);
+  REQUIRE(AttackerRange != nullptr);
+  CHECK(AttackerHealth->Health == 100.f);
+  CHECK(AttackerAttack->Damage == 50.f);
+  CHECK(AttackerRange->Range == 10.f);
+}
+
+// the view walks its units from the last created to the first. Killer is
+// created last, so it is visited first; it kills Victim, created first. a
+// destroy at that moment moved Killer (the last unit) into Victim's slot,
+// ahead of where the loop was going next, so Killer was visited - and attacked
+// - a second time in the same tick. Bystander, created between them and in
+// range of Killer, takes the damage that shows how many times it swung
+TEST_CASE("WorldManager - an attacker that kills a unit created before it "
+         "still attacks only once that tick") {
+  WorldManager WM;
+  Player AttackerOwner(1);
+  Player DefenderOwner(2);
+
+  auto Victim = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_once_victim", "Sphere.mesh",
+                                 "wm_once_victim_ent", kSharedPosition,
+                                 kSurfaceNormal, &DefenderOwner,
+                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+                                 3.f));
+  auto Bystander = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_once_bystander", "Sphere.mesh",
+                                 "wm_once_bystander_ent", kSharedPosition,
+                                 kSurfaceNormal, &DefenderOwner,
+                                 {BiomeType::Plains}, 1000.f, 10.f, 0.f, 2,
+                                 3.f));
+  auto Killer = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_once_killer", "Sphere.mesh",
+                                 "wm_once_killer_ent", kSharedPosition,
+                                 kSurfaceNormal, &AttackerOwner,
+                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+                                 3.f));
+  WM.update(0.f);
+
+  RangeCacheComponent* KillerRange =
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Killer);
+  REQUIRE(KillerRange != nullptr);
+  KillerRange->EntitiesInRange.insert(*Victim);
+  KillerRange->EntitiesInRange.insert(*Bystander);
+
+  WM.update(1.f);  // one swing: 50 to each
+
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(*Victim));
+  HealthComponent* BystanderHealth =
+      WM.CompFactory->TryGetComponent<HealthComponent>(*Bystander);
+  REQUIRE(BystanderHealth != nullptr);
+  CHECK(BystanderHealth->Health == 950.f);
+}
+
+// two attackers on one defender: the first kills it, and the second must not
+// go on attacking (or killing again) a unit that is already dead this tick
+TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
+         "by a second attacker in the same tick") {
+  WorldManager WM;
+  Player AttackerOwner(1);
+  Player DefenderOwner(2);
+
+  auto Defender = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_shared_defender", "Sphere.mesh",
+                                 "wm_shared_defender_ent", kSharedPosition,
+                                 kSurfaceNormal, &DefenderOwner,
+                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+                                 3.f));
+  auto AttackerA = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_shared_attacker_a", "Sphere.mesh",
+                                 "wm_shared_attacker_a_ent", kSharedPosition,
+                                 kSurfaceNormal, &AttackerOwner,
+                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+                                 3.f));
+  auto AttackerB = EntityTemplates::CreateAttackingGameObject(
+      WM.CompFactory,
+      CreateAttackingEntityEvent("wm_shared_attacker_b", "Sphere.mesh",
+                                 "wm_shared_attacker_b_ent", kSharedPosition,
+                                 kSurfaceNormal, &AttackerOwner,
+                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+                                 3.f));
+  WM.update(0.f);
+
+  WM.CompFactory->TryGetComponent<RangeCacheComponent>(*AttackerA)
+      ->EntitiesInRange.insert(*Defender);
+  WM.CompFactory->TryGetComponent<RangeCacheComponent>(*AttackerB)
+      ->EntitiesInRange.insert(*Defender);
+
+  WM.update(1.f);
+
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(*Defender));
+  CHECK(WM.CompFactory->IsValidEntity(*AttackerA));
+  CHECK(WM.CompFactory->IsValidEntity(*AttackerB));
+}
+
 TEST_CASE("WorldManager - unit production ticks progress into the owning "
          "player's queue once ownership resolves") {
   WorldManager WM;
