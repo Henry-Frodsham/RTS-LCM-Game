@@ -108,11 +108,11 @@ void WorldManager::AdvancePathPreviewRequests() {
       Mover.PreviewPath = Pathfinder::ReconstructPath(Request.Search);
       Resolved.push_back(Entity);
 
-      std::vector<Ogre::Vector3f> Points;
+      std::vector<Vec3> Points;
       Points.reserve(Mover.PreviewPath.size() + 1);
-      Points.push_back(ToOgre(Transform.Position));
+      Points.push_back(Transform.Position);
       for (uint32_t TileID : Mover.PreviewPath) {
-        Points.push_back(GInt->GetWorldPositionForTile(TileID));
+        Points.push_back(ToSim(GInt->GetWorldPositionForTile(TileID)));
       }
 
       RenderSystem::GetInstance().RenderQueue->Enqueue(
@@ -167,7 +167,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
                                  &Facing->Forward) &&
             Arrow) {
           Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-              Entity, ToOgre(Facing->Forward), ToOgre(Transform.Up)));
+              Entity, Facing->Forward, Transform.Up));
         }
       }
 
@@ -177,15 +177,14 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         Budget -= std::sqrt(DistSq);
         Mover.Path.pop_front();
         Rs.RenderQueue->Enqueue(
-            RotateEntToSurfaceNormalEvent(Entity, ToOgre(Transform.Up)));
+            RotateEntToSurfaceNormalEvent(Entity, Transform.Up));
       } else {
         Transform.Position += Delta * (Budget / std::sqrt(DistSq));
         Budget = 0.f;
       }
     }
 
-    Rs.RenderQueue->Enqueue(
-        SetEntPositionEvent(Entity, ToOgre(Transform.Position)));
+    Rs.RenderQueue->Enqueue(SetEntPositionEvent(Entity, Transform.Position));
 
     CompFactory->FactoryQueue->Enqueue(
         NotifyConsequentialEntityStateChange(Entity));
@@ -369,8 +368,7 @@ void WorldManager::RefreshUnitIndicators(float DT) {
     // player only while nobody happens to be hitting it
     const int Exclusive = Fighting ? 0 : Selected->PlayerID;
 
-    Snapshot.emplace_back(Entity, ToOgre(Transform.Position),
-                          ToOgre(Transform.Up),
+    Snapshot.emplace_back(Entity, Transform.Position, Transform.Up,
                           Health.Health / Health.MaxHealth, Exclusive);
   }
 
@@ -442,7 +440,7 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
         Registry.try_get<FacingArrowComponent>(Entity);
     if (Arrow) {
       Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-          Entity, ToOgre(Facing.Forward), ToOgre(Transform.Up)));
+          Entity, Facing.Forward, Transform.Up));
     }
   }
 

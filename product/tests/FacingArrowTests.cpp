@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "OgreConversions.h"
 #include "RenderEvent.h"
 #include "RenderSystem.h"
 
@@ -46,10 +47,11 @@ BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
   // the unit's scene node and mesh, made the way the world side asks for them
   const entt::entity Unit = NextArrowUnit();
   RS.RenderQueue->Enqueue(
-      CreateSceneNodeEvent(Unit, Name + "_node", Ogre::Vector3::ZERO));
+      CreateSceneNodeEvent(Unit, Name + "_node", Vec3::Zero()));
   RS.RenderQueue->Enqueue(CreateOgreEntityEvent(
       Unit, Name + "_ent", "unit.mesh", RenderQueryFlags::kSelectableUnit));
-  RS.RenderQueue->Enqueue(CreateFacingArrowEvent(Unit, 1, Forward, Up));
+  RS.RenderQueue->Enqueue(
+      CreateFacingArrowEvent(Unit, 1, ToSim(Forward), ToSim(Up)));
   RS.RenderQueue->Dispatch();
 
   // nothing is sent back - the render side keeps the arrow under the unit

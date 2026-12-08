@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "OgreConversions.h"
+
 // anonymous namespace for entity selection
 namespace {
 bool RefineHit(const Ogre::Ray& WorldRay, Ogre::Entity* Ent,
@@ -630,7 +632,7 @@ void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
       (Event.NodeName.empty() || SceneManager->hasSceneNode(Event.NodeName))
           ? Root->createChildSceneNode()
           : Root->createChildSceneNode(Event.NodeName);
-  Node->setPosition(Event.Position);
+  Node->setPosition(ToOgre(Event.Position));
 
   // a fresh entry, replacing any left by an earlier owner of this exact
   // entity value (only possible once a registry has been thrown away)
@@ -672,13 +674,13 @@ void RenderSystem::RotateEntityToSurfaceNormal(
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
   Ogre::Quaternion Rotation =
-      Ogre::Vector3::UNIT_Y.getRotationTo(Event.SurfaceNormal);
+      Ogre::Vector3::UNIT_Y.getRotationTo(ToOgre(Event.SurfaceNormal));
   Objects->Node->setOrientation(Rotation);
 }
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
   if (!Objects || !Objects->Node) return;
-  Objects->Node->setPosition(Event.Vec);
+  Objects->Node->setPosition(ToOgre(Event.Vec));
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   Ogre::Entity* Ent = SceneManager->getEntity(Event.EntName);
@@ -796,8 +798,8 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   // fixed orientation, so it holds the same shape and the same place on the
   // unit however the viewer moves
   ArrowNode->setInheritOrientation(false);
-  ArrowNode->setOrientation(
-      ComputeFacingOrientation(Event.WorldForward, Event.WorldUp));
+  ArrowNode->setOrientation(ComputeFacingOrientation(
+      ToOgre(Event.WorldForward), ToOgre(Event.WorldUp)));
 
   Ogre::ManualObject* Arrow = SceneManager->createManualObject();
   Arrow->begin("FACING_ARROW", Ogre::RenderOperation::OT_TRIANGLE_LIST);
@@ -870,8 +872,8 @@ void RenderSystem::UpdateFacingArrowOrientation(
     UpdateFacingArrowOrientationEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
   if (!Objects || !Objects->ArrowNode) return;
-  Objects->ArrowNode->setOrientation(
-      ComputeFacingOrientation(Event.WorldForward, Event.WorldUp));
+  Objects->ArrowNode->setOrientation(ComputeFacingOrientation(
+      ToOgre(Event.WorldForward), ToOgre(Event.WorldUp)));
 }
 
 void RenderSystem::ChangeFacingArrowVisibility(
@@ -1033,8 +1035,13 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
 
   PathPreviewLine->clear();
   PathPreviewLine->begin("PATH_PREVIEW", Ogre::RenderOperation::OT_TRIANGLE_STRIP);
-  AppendPathPreviewRibbon(PathPreviewLine, Event.Points,
-                          GlobeInt->GetGlobeCentre(), HalfWidth);
+  std::vector<Ogre::Vector3f> Points;
+  Points.reserve(Event.Points.size());
+  for (const Vec3& Point : Event.Points) {
+    Points.push_back(ToOgre(Point));
+  }
+  AppendPathPreviewRibbon(PathPreviewLine, Points, GlobeInt->GetGlobeCentre(),
+                          HalfWidth);
   PathPreviewLine->end();
 
   // same per-section custom param unit materials read off SubEntity (see

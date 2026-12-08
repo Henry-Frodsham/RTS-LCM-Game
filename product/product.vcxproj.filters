@@ -221,6 +221,9 @@
     <ClInclude Include="RenderEvent.h">
       <Filter>Event Templates</Filter>
     </ClInclude>
+    <ClInclude Include="UnitRenderEvent.h">
+      <Filter>Event Templates</Filter>
+    </ClInclude>
     <ClInclude Include="WorldManager.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

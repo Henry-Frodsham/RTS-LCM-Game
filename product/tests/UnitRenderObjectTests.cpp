@@ -248,12 +248,12 @@ TEST_CASE("UnitRenderObjects - a position update addressed to a unit moves "
   const entt::entity Other = F.Request("objects_unmoved");
   F.Render();
 
-  const Ogre::Vector3 Destination(3.f, 2.f, 1.f);
+  const Vec3 Destination(3.f, 2.f, 1.f);
   RenderSystem::GetInstance().RenderQueue->Enqueue(
       SetEntPositionEvent(Unit, Destination));
   F.Render();
 
-  CHECK(F.Objects(Unit)->Node->getPosition() == Destination);
+  CHECK(F.Objects(Unit)->Node->getPosition() == ToOgre(Destination));
   CHECK(F.Objects(Other)->Node->getPosition() == ToOgre(kPosition));
 }
 
@@ -268,8 +268,7 @@ TEST_CASE("UnitRenderObjects - an event for a unit that has been destroyed "
   // still queued from before the death, as an order issued the same frame
   // would be
   RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(
-      SetEntPositionEvent(Doomed, Ogre::Vector3(1.f, 1.f, 1.f)));
+  RS.RenderQueue->Enqueue(SetEntPositionEvent(Doomed, Vec3(1.f, 1.f, 1.f)));
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(Doomed, "RED_UNIT"));
   RS.RenderQueue->Enqueue(ChangeFacingArrowVisibilityEvent(Doomed, true));
   CHECK_NOTHROW(F.Render());

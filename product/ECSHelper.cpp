@@ -72,7 +72,7 @@ void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
 // owner to tint by, a death - finds what was asked for before it
 void ECSHelper::RequestSceneNode(RequestSceneNodeEvent Event) {
   RenderSystem::GetInstance().RenderQueue->Enqueue(CreateSceneNodeEvent(
-      *Event.Entity, Event.NodeName, ToOgre(Event.InitialPosition)));
+      *Event.Entity, Event.NodeName, Event.InitialPosition));
 }
 
 void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
@@ -120,8 +120,7 @@ void ECSHelper::CreateAndAddFacingArrowComponent(
   RegistryToUse->emplace<FacingArrowComponent>(*Event.Entity);
 
   RenderSystem::GetInstance().RenderQueue->Enqueue(CreateFacingArrowEvent(
-      *Event.Entity, Ownership->PlayerID, ToOgre(Facing->Forward),
-      ToOgre(Transform->Up)));
+      *Event.Entity, Ownership->PlayerID, Facing->Forward, Transform->Up));
 }
 void ECSHelper::CreateandAddAttackComponent(AddMeleeAttackEvent Event) {
   auto& Component =
@@ -158,8 +157,8 @@ void ECSHelper::CreateAndAddMovableComponent(AddMovableComponentEvent Event) {
 }
 
 void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
-  RenderSystem::GetInstance().RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(
-      *Event.Entity, ToOgre(Event.SurfaceNormal)));
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
   // a new unit's range cache starts empty, and so do those of the units
   // already around it as far as it is concerned
   FactoryQueue->Enqueue(NotifyConsequentialEntityStateChange(*Event.Entity));
@@ -223,8 +222,8 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
       RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
   if (Arrow) {
     RenderSystem::GetInstance().RenderQueue->Enqueue(
-        UpdateFacingArrowOrientationEvent(
-            Event.Entity, ToOgre(Facing->Forward), ToOgre(Transform->Up)));
+        UpdateFacingArrowOrientationEvent(Event.Entity, Facing->Forward,
+                                          Transform->Up));
   }
 }
 
