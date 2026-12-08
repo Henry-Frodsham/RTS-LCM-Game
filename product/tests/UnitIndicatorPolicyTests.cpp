@@ -3,6 +3,7 @@
 
 #include <entt/entt.hpp>
 
+#include "DetachedRenderQueue.h"
 #include "CommonGameObjectComponents.h"
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
@@ -36,7 +37,8 @@ entt::entity MakeSelectableEntity(entt::registry* Registry, Player* Owner,
 TEST_CASE("Indicator policy - selecting a unit records who selected it") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(4);
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 4);
@@ -57,7 +59,8 @@ TEST_CASE("Indicator policy - deselecting a unit takes the record away "
          "again") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);
@@ -77,7 +80,8 @@ TEST_CASE("Indicator policy - a rejected selection records nothing, so an "
          "enemy unit never shows a bar for the wrong player") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
   Player Rival(2);
 
@@ -94,7 +98,8 @@ TEST_CASE("Indicator policy - selecting an already selected unit leaves one "
          "record, not two") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(3);
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 3);
@@ -115,7 +120,8 @@ TEST_CASE("Indicator policy - deselecting a unit that was never selected is "
          "harmless") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);

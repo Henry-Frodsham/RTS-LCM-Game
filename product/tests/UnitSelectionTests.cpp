@@ -4,6 +4,7 @@
 #include <entt/entt.hpp>
 #include <vector>
 
+#include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "EventBus.h"
@@ -43,7 +44,8 @@ struct ReplyChannel {
 TEST_CASE("UnitSelection - a fresh selection is empty and has no lead") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -60,7 +62,8 @@ TEST_CASE("UnitSelection - a fresh selection is empty and has no lead") {
 TEST_CASE("UnitSelection - Confirm adds an entity and the first one leads") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -80,7 +83,8 @@ TEST_CASE("UnitSelection - Confirming the same entity twice does not "
          "duplicate it") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -95,7 +99,8 @@ TEST_CASE("UnitSelection - Confirming the same entity twice does not "
 TEST_CASE("UnitSelection - Confirm ignores a null handle") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -107,7 +112,8 @@ TEST_CASE("UnitSelection - Confirm ignores a null handle") {
 TEST_CASE("UnitSelection - Remove drops one member and the lead moves on") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -127,7 +133,8 @@ TEST_CASE("UnitSelection - Removing something that was never selected changes "
          "nothing") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -144,7 +151,8 @@ TEST_CASE("UnitSelection - Removing something that was never selected changes "
 TEST_CASE("UnitSelection - Clear and Reset both empty the set") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -162,7 +170,8 @@ TEST_CASE("UnitSelection - PruneDestroyed drops handles the registry has "
          "thrown away and keeps the rest") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -184,7 +193,8 @@ TEST_CASE("UnitSelection - Request only adds once the factory has approved "
          "the entity") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);
@@ -206,7 +216,8 @@ TEST_CASE("UnitSelection - Request only adds once the factory has approved "
 TEST_CASE("UnitSelection - Request never adds an entity another player owns") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
   Player Rival(2);
 
@@ -226,7 +237,8 @@ TEST_CASE("UnitSelection - RequestMany selects every owned entity in the "
          "list and skips the rest") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
   Player Rival(2);
 
@@ -251,7 +263,8 @@ TEST_CASE("UnitSelection - Request ignores a null handle and a null reply "
          "queue") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   UnitSelection Selection(&Factory, &Owner);

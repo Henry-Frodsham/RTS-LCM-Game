@@ -3,12 +3,13 @@
 
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
-#include "OgreConversions.h"
 #include "Pathfinder.h"
 #include "Player.h"
 #include "TransformComponent.h"
+#include "UnitRenderEvent.h"
 
 namespace {
 // how long a unit keeps showing its health bar and facing arrow after it
@@ -24,12 +25,13 @@ constexpr float kCombatIndicatorSeconds = 3.f;
 constexpr float kAttackerFacingHoldSeconds = 1.5f;
 }  // namespace
 
-WorldManager::WorldManager() {
+WorldManager::WorldManager(SimulationLinks WorldLinks)
+    : Links(std::move(WorldLinks)) {
   WorldBus = new EventBus();
   WorldQueue = new EventQueue(WorldBus);
   ECSReporter = new ErrorReporter();
 
-  CompFactory = new ECSHelper(&Registry, ECSReporter);
+  CompFactory = new ECSHelper(&Registry, ECSReporter, Links);
 
   Evaluator = new EntityInteractionEvaluator();
   // dont subscribe to the CompFactory functions directly for initial entity
@@ -61,8 +63,12 @@ void WorldManager::update(float DT) {
 }
 
 void WorldManager::AdvancePathRequests() {
-  GlobeInterface* GInt = RenderSystem::GetInstance().GetGlobeInterface();
-  const Globe* WorldGlobe = GInt->GetGlobe();
+  // a search is only ever started against a globe (ECSHelper::ResolveMoveTiles)
+  // but there is nothing to step without one
+  const Globe* WorldGlobe = Links.CurrentGlobe();
+  if (!WorldGlobe) {
+    return;
+  }
 
   auto View = Registry.view<PathRequestComponent, MovableComponent>();
 
@@ -92,8 +98,10 @@ void WorldManager::AdvancePathRequests() {
 }
 
 void WorldManager::AdvancePathPreviewRequests() {
-  GlobeInterface* GInt = RenderSystem::GetInstance().GetGlobeInterface();
-  const Globe* WorldGlobe = GInt->GetGlobe();
+  const Globe* WorldGlobe = Links.CurrentGlobe();
+  if (!WorldGlobe) {
+    return;
+  }
 
   auto View = Registry.view<PathPreviewRequestComponent, MovableComponent,
                             TransformComponent, OwnershipComponent>();
@@ -112,17 +120,17 @@ void WorldManager::AdvancePathPreviewRequests() {
       Points.reserve(Mover.PreviewPath.size() + 1);
       Points.push_back(Transform.Position);
       for (uint32_t TileID : Mover.PreviewPath) {
-        Points.push_back(ToSim(GInt->GetWorldPositionForTile(TileID)));
+        Points.push_back(WorldGlobe->GetTileSurfacePosition(TileID));
       }
 
-      RenderSystem::GetInstance().RenderQueue->Enqueue(
+      Links.RenderQueue->Enqueue(
           UpdatePathPreviewEvent(Points, true, Ownership.PlayerID));
     } else if (Status == PathStatus::Failed) {
       // unlike a real move, a preview that can't find a route is expected
       // and constant while dragging over water/mountains - no error report
       Mover.PreviewPath.clear();
       Resolved.push_back(Entity);
-      RenderSystem::GetInstance().RenderQueue->Enqueue(
+      Links.RenderQueue->Enqueue(
           UpdatePathPreviewEvent({}, false));
     }
     // PathStatus::InProgress - leave the component for next tick's budget
@@ -134,8 +142,11 @@ void WorldManager::AdvancePathPreviewRequests() {
 }
 
 void WorldManager::AdvanceMovingEntities(float DT) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  GlobeInterface* GInt = Rs.GetGlobeInterface();
+  // a path is made of the globe's tiles, so no globe means nothing is moving
+  const Globe* WorldGlobe = Links.CurrentGlobe();
+  if (!WorldGlobe) {
+    return;
+  }
 
   constexpr float kArrivalEpsilonSq = 1e-6f;
 
@@ -154,7 +165,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
 
     while (Budget > 0.f && !Mover.Path.empty()) {
       const uint32_t NextTile = Mover.Path.front();
-      const Vec3 TargetPos = ToSim(GInt->GetWorldPositionForTile(NextTile));
+      const Vec3 TargetPos = WorldGlobe->GetTileSurfacePosition(NextTile);
       const Vec3 Delta = TargetPos - Transform.Position;
       const float DistSq = Delta.SquaredLength();
 
@@ -166,17 +177,17 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         if (ComputeSurfaceFacing(Transform.Position, TargetPos, Transform.Up,
                                  &Facing->Forward) &&
             Arrow) {
-          Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+          Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
               Entity, Facing->Forward, Transform.Up));
         }
       }
 
       if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) <= Budget) {
         Transform.Position = TargetPos;
-        Transform.Up = ToSim(GInt->GetWorldNormalForTile(NextTile));
+        Transform.Up = WorldGlobe->GetTileSurfaceNormal(NextTile);
         Budget -= std::sqrt(DistSq);
         Mover.Path.pop_front();
-        Rs.RenderQueue->Enqueue(
+        Links.RenderQueue->Enqueue(
             RotateEntToSurfaceNormalEvent(Entity, Transform.Up));
       } else {
         Transform.Position += Delta * (Budget / std::sqrt(DistSq));
@@ -184,7 +195,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       }
     }
 
-    Rs.RenderQueue->Enqueue(SetEntPositionEvent(Entity, Transform.Position));
+    Links.RenderQueue->Enqueue(SetEntPositionEvent(Entity, Transform.Position));
 
     CompFactory->FactoryQueue->Enqueue(
         NotifyConsequentialEntityStateChange(Entity));
@@ -213,7 +224,6 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   }
 
   // combat evaluation
-  RenderSystem& Rs = RenderSystem::GetInstance();
 
   auto AttackView = Registry.view<HealthComponent, MeleeAttackComponent,
                                   RangeCacheComponent, TransformComponent>();
@@ -323,13 +333,12 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   for (entt::entity Dead : Killed) {
     // objects the render side hasn't made yet are made and then destroyed in
     // turn - see DestroyUnitRenderObjectsEvent
-    Rs.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(Dead));
+    Links.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(Dead));
     Registry.destroy(Dead);
   }
 }
 
 void WorldManager::RefreshUnitIndicators(float DT) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
 
   // age out the combat windows first, so a unit whose window closed this tick
   // is already gone by the time the snapshot below is built
@@ -374,7 +383,7 @@ void WorldManager::RefreshUnitIndicators(float DT) {
 
   // sent unconditionally, empty included - an empty snapshot is how the last
   // bar left on screen gets taken off it
-  Rs.RenderQueue->Enqueue(SyncUnitIndicatorsEvent(std::move(Snapshot)));
+  Links.RenderQueue->Enqueue(SyncUnitIndicatorsEvent(std::move(Snapshot)));
 
   // facing arrows. these are real scene nodes rather than pooled screen
   // space panels, so unlike the bars they are only touched on a change -
@@ -388,13 +397,12 @@ void WorldManager::RefreshUnitIndicators(float DT) {
     }
 
     Arrow.Shown = ShouldShow;
-    Rs.RenderQueue->Enqueue(
+    Links.RenderQueue->Enqueue(
         ChangeFacingArrowVisibilityEvent(Entity, ShouldShow));
   }
 }
 
 void WorldManager::TurnUnitsToFaceAttackers(float DT) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
 
   // how nearly parallel two forward vectors have to be before the turn is
   // treated as having already happened. without it a defender under sustained
@@ -439,7 +447,7 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
     FacingArrowComponent* Arrow =
         Registry.try_get<FacingArrowComponent>(Entity);
     if (Arrow) {
-      Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+      Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
           Entity, Facing.Forward, Transform.Up));
     }
   }

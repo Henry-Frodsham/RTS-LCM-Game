@@ -8,7 +8,7 @@ Application::Application()
     : IndependantThreads(std::thread::hardware_concurrency()),
       RenderSingleton(RenderSystem::GetInstance()),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
-      WM(WorldManager()),
+      WM(RenderSingleton.LinksForSimulation()),
       Instances(InstanceOverseer(&UpdateAndReturn(), WM.CompFactory)),
       StateManager(ApplicationStateManager()),
       Appbus(new EventBus()),

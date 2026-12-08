@@ -238,6 +238,14 @@ void RenderSystem::RenderFrame() {
 }
 
 // creates Ogre3d root and creates primary render window
+SimulationLinks RenderSystem::LinksForSimulation() {
+  // GlobeInt is only made in Init, and the globe later still, so both are
+  // looked up each time rather than captured now
+  return {RenderQueue, [this]() -> const Globe* {
+            return GlobeInt ? GlobeInt->GetGlobe() : nullptr;
+          }};
+}
+
 void RenderSystem::Init() {
   if (IsInit) {
     return;

@@ -1,7 +1,5 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
-
 #include <entt/entt.hpp>
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
@@ -14,6 +12,7 @@
 #include "EventBus.h"
 #include "EventQueue.h"
 #include "PlayerEvent.h"
+#include "SimulationLinks.h"
 #include "UnitComponents.h"
 #include "WorldEvent.h"
 
@@ -21,7 +20,9 @@
 // here however game logic is delegated
 class WorldManager {
  public:
-  explicit WorldManager();
+  // the simulation reaches the renderer and the globe only through WorldLinks,
+  // which it shares with its ECSHelper
+  explicit WorldManager(SimulationLinks WorldLinks);
 
   void update(float DT);
 
@@ -31,6 +32,8 @@ class WorldManager {
 
 
  private:
+  SimulationLinks Links;
+
   EventBus* WorldBus;
 
   ErrorReporter* ECSReporter;

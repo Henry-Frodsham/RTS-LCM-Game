@@ -281,12 +281,3 @@ uint32_t GlobeInterface::FindTileAtWorldPosition(
       WorldPos - NodeWorldPos - ToOgre(CGlobe->GetCenter());
   return CGlobe->FindTileAt(ToSim(LocalDir));
 }
-
-Ogre::Vector3f GlobeInterface::GetWorldPositionForTile(uint32_t TileID) const {
-  const Ogre::Vector3 NodeWorldPos = GlobeSceneNode->_getDerivedPosition();
-  return ToOgre(CGlobe->GetTileSurfacePosition(TileID)) + NodeWorldPos;
-}
-
-Ogre::Vector3f GlobeInterface::GetWorldNormalForTile(uint32_t TileID) const {
-  return ToOgre(CGlobe->GetTileSurfaceNormal(TileID));
-}

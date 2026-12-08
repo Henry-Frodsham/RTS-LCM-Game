@@ -9,14 +9,16 @@
 #include "CityComponents.h"
 #include "CommonGameObjectComponents.h"
 #include "ECSFactoryEvent.h"
+#include "ErrorReporter.h"
 #include "EventBus.h"
 #include "EventQueue.h"
 #include "RenderQueryFlags.h"
-#include "RenderSystem.h"
+#include "SimulationLinks.h"
 #include "SimMath.h"
 #include "TransformComponent.h"
 #include "TraversalComponents.h"
 #include "UnitComponents.h"
+#include "WorldEvent.h"
 
 // creates ECS entities
 // seperated from WorldManager to consider future implementation of multiple ECS
@@ -24,7 +26,8 @@
 // behaviour, it simply contains construction templates for common components
 class ECSHelper {
  public:
-  ECSHelper(entt::registry* Registry, ErrorReporter* Reporter);
+  ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
+            SimulationLinks WorldLinks);
   ECSHelper() = default;
 
   // entt::registry::try_get is only defined for a handle the registry still
@@ -44,6 +47,9 @@ class ECSHelper {
   void UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event);
 
  private:
+  // the render queue and globe this factory was handed (SimulationLinks.h)
+  SimulationLinks Links;
+
   EventBus* FactoryBus;
 
   ErrorReporter* ParentReporter;
@@ -94,7 +100,7 @@ class ECSHelper {
   // resolves the tile-graph start/goal for a move (real or preview) given
   // the unit's current position and a destination world position - shared
   // by ValidateEntityMovement and RequestPathPreview since both need the
-  // identical GlobeInterface round-trip
+  // identical lookup. empty when there is no globe yet
   std::optional<std::pair<uint32_t, uint32_t>> ResolveMoveTiles(
       const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
 

@@ -2,15 +2,18 @@
 #include "ECSHelper.h"
 
 #include <string>
+#include <utility>
 
-#include "OgreConversions.h"
-#include "RenderEvent.h"
+#include "UnitRenderEvent.h"
 
 // helper class responsible for creating components
 // however, doesnt manage or evaluate components
 // (thats worldmanagers job)
-ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter)
-    : RegistryToUse(Registry), ParentReporter(Reporter) {
+ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
+                     SimulationLinks WorldLinks)
+    : RegistryToUse(Registry),
+      ParentReporter(Reporter),
+      Links(std::move(WorldLinks)) {
   FactoryBus = new EventBus();
   FactoryQueue = new EventQueue(FactoryBus);
 
@@ -71,14 +74,14 @@ void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
 // order, so anything sent about the unit afterwards - a mesh to attach, an
 // owner to tint by, a death - finds what was asked for before it
 void ECSHelper::RequestSceneNode(RequestSceneNodeEvent Event) {
-  RenderSystem::GetInstance().RenderQueue->Enqueue(CreateSceneNodeEvent(
+  Links.RenderQueue->Enqueue(CreateSceneNodeEvent(
       *Event.Entity, Event.NodeName, Event.InitialPosition));
 }
 
 void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
   RegistryToUse->emplace<MeshComponent>(*Event.Entity, Event.MeshName);
 
-  RenderSystem::GetInstance().RenderQueue->Enqueue(CreateOgreEntityEvent(
+  Links.RenderQueue->Enqueue(CreateOgreEntityEvent(
       *Event.Entity, Event.EntityName, Event.MeshName,
       RenderQueryFlags::kSelectableUnit));
 }
@@ -119,7 +122,7 @@ void ECSHelper::CreateAndAddFacingArrowComponent(
 
   RegistryToUse->emplace<FacingArrowComponent>(*Event.Entity);
 
-  RenderSystem::GetInstance().RenderQueue->Enqueue(CreateFacingArrowEvent(
+  Links.RenderQueue->Enqueue(CreateFacingArrowEvent(
       *Event.Entity, Ownership->PlayerID, Facing->Forward, Transform->Up));
 }
 void ECSHelper::CreateandAddAttackComponent(AddMeleeAttackEvent Event) {
@@ -135,7 +138,7 @@ void ECSHelper::CreateAndAddOwnerShipComponent(
 
   // the mesh reads its owner off a shader parameter, so a player's own
   // selection highlight only shows on their own viewport
-  RenderSystem::GetInstance().RenderQueue->Enqueue(
+  Links.RenderQueue->Enqueue(
       AddOwnerShipToEntEvent(*Event.Entity, Event.PlayerID));
 }
 
@@ -157,7 +160,7 @@ void ECSHelper::CreateAndAddMovableComponent(AddMovableComponentEvent Event) {
 }
 
 void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
-  RenderSystem::GetInstance().RenderQueue->Enqueue(
+  Links.RenderQueue->Enqueue(
       RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
   // a new unit's range cache starts empty, and so do those of the units
   // already around it as far as it is concerned
@@ -177,8 +180,7 @@ void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {
 
   if (OComp->GamePlayer == Event.TryingPlayer) {
     // success
-    RenderSystem& Rs = RenderSystem::GetInstance();
-    Rs.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "RED_UNIT"));
+    Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "RED_UNIT"));
 
     // the indicators are deliberately not touched here. being selected is one
     // of two reasons a unit shows a health bar and an arrow, and the other
@@ -221,7 +223,7 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
   FacingArrowComponent* Arrow =
       RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
   if (Arrow) {
-    RenderSystem::GetInstance().RenderQueue->Enqueue(
+    Links.RenderQueue->Enqueue(
         UpdateFacingArrowOrientationEvent(Event.Entity, Facing->Forward,
                                           Transform->Up));
   }
@@ -263,14 +265,12 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
     MovComp->Path.clear();
     MovComp->PreviewPath.clear();
     RegistryToUse->remove<PathPreviewRequestComponent>(Event.Entity);
-    RenderSystem::GetInstance().RenderQueue->Enqueue(
+    Links.RenderQueue->Enqueue(
         UpdatePathPreviewEvent({}, false));
 
     RegistryToUse->emplace_or_replace<PathRequestComponent>(
         Event.Entity, GoalTile,
-        Pathfinder::BeginSearch(
-            *RenderSystem::GetInstance().GetGlobeInterface()->GetGlobe(),
-            StartTile, GoalTile));
+        Pathfinder::BeginSearch(*Links.CurrentGlobe(), StartTile, GoalTile));
   }
 }
 
@@ -304,18 +304,21 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
 
   RegistryToUse->emplace_or_replace<PathPreviewRequestComponent>(
       Event.Entity, GoalTile,
-      Pathfinder::BeginSearch(
-          *RenderSystem::GetInstance().GetGlobeInterface()->GetGlobe(),
-          StartTile, GoalTile));
+      Pathfinder::BeginSearch(*Links.CurrentGlobe(), StartTile, GoalTile));
 }
 
 std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
     const Vec3& StartWorldPos, const Vec3& DestinationWorldPos) {
-  GlobeInterface* GInt = RenderSystem::GetInstance().GetGlobeInterface();
+  // no globe yet means no tiles to walk between. the callers then go no
+  // further, so neither reaches the pathfinder without a globe
+  const Globe* WorldGlobe = Links.CurrentGlobe();
+  if (!WorldGlobe) {
+    return std::nullopt;
+  }
   const uint32_t GoalTile =
-      GInt->FindTileAtWorldPosition(ToOgre(DestinationWorldPos));
+      WorldGlobe->FindTileAt(DestinationWorldPos - WorldGlobe->GetCenter());
   const uint32_t StartTile =
-      GInt->FindTileAtWorldPosition(ToOgre(StartWorldPos));
+      WorldGlobe->FindTileAt(StartWorldPos - WorldGlobe->GetCenter());
 
   if (GoalTile == InvalidTileID || StartTile == InvalidTileID) {
     return std::nullopt;
@@ -331,8 +334,7 @@ void ECSHelper::TryUnselectEntity(TryUnselectEntityEvent Event) {
   if (!MeshComp) {
     return;
   }
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  Rs.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "WHITE"));
+  Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "WHITE"));
 
   // dropping the component is all that happens here - see
   // ValidateEntitySelection. a unit deselected mid fight keeps its indicators
@@ -353,7 +355,7 @@ void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
   //
   // objects the render side hasn't made yet are made and then destroyed in
   // turn - see DestroyUnitRenderObjectsEvent
-  RenderSystem::GetInstance().RenderQueue->Enqueue(
+  Links.RenderQueue->Enqueue(
       DestroyUnitRenderObjectsEvent(Event.Entity));
 
   // anything still holding this handle (range caches, InCombatComponent's
@@ -396,7 +398,6 @@ void ECSHelper::UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event) {
 
 void ECSHelper::IssueRangeRevalEvent(
     NotifyConsequentialEntityStateChange Notif) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
   if (!RegistryToUse->valid(Notif.Entity)) {
     return;
   }
@@ -419,10 +420,10 @@ void ECSHelper::IssueRangeRevalEvent(
       if (!EntInRangeComp) {
         continue;
       }
-      Rs.RenderQueue->Enqueue(
+      Links.RenderQueue->Enqueue(
           RevalEntityRangeEvent(Entity, FactoryQueue, EntInRangeComp->Range));
     }
-    Rs.RenderQueue->Enqueue(
+    Links.RenderQueue->Enqueue(
         RevalEntityRangeEvent(Notif.Entity, FactoryQueue, RangeComp->Range));
   }
 }

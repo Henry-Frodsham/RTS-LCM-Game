@@ -3,6 +3,7 @@
 
 #include <entt/entt.hpp>
 
+#include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "Player.h"
@@ -157,7 +158,8 @@ TEST_CASE("TryFaceEntityEvent - an owned unit turns to look at the point "
          "that was clicked") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   // standing on a surface facing +Y, so the tangent plane is XZ
@@ -177,7 +179,8 @@ TEST_CASE("TryFaceEntityEvent - another player cannot turn a unit that is "
          "not theirs") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
   Player Rival(2);
 
@@ -197,7 +200,8 @@ TEST_CASE("TryFaceEntityEvent - a unit with no FacingComponent is skipped "
          "rather than failing the order") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   // a city, say - selectable and owned, but with nothing to turn
@@ -213,7 +217,8 @@ TEST_CASE("TryFaceEntityEvent - a unit with no FacingComponent is skipped "
 TEST_CASE("TryFaceEntityEvent - a destroyed entity is ignored") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   Player Owner(1);
 
   const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());

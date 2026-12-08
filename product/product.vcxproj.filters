@@ -386,6 +386,9 @@
     <ClInclude Include="SimMath.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
+    <ClInclude Include="SimulationLinks.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
     <ClInclude Include="OgreConversions.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

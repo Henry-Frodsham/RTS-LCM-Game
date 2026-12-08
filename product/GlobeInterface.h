@@ -71,12 +71,11 @@ class GlobeInterface {
 
   const Globe* GetGlobe() const { return CGlobe; }
 
-  // world<->tile helpers for pathfinding/movement, mirroring the same
-  // GlobeSceneNode-relative transform CastRayFromWorld already uses so a
-  // path waypoint lands exactly where a click on that tile would
+  // the tile under a world position, through the same GlobeSceneNode-relative
+  // transform CastRayFromWorld uses, so it agrees with a click there. the
+  // simulation asks its Globe directly (see SimulationLinks); this is for the
+  // input side
   uint32_t FindTileAtWorldPosition(const Ogre::Vector3& WorldPos) const;
-  Ogre::Vector3f GetWorldPositionForTile(uint32_t TileID) const;
-  Ogre::Vector3f GetWorldNormalForTile(uint32_t TileID) const;
 
  private:
   Globe* CGlobe;

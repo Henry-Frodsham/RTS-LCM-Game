@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include "DetachedRenderQueue.h"
 #include "EntityConstructionTemplates.h"
 #include "Player.h"
-#include "RenderSystem.h"
 #include "SimMath.h"
 #include "TraversalComponents.h"
 #include "WorldManager.h"
@@ -19,7 +19,8 @@ const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 
 TEST_CASE("WorldManager - CreateAttackingGameObject provides combat "
          "components immediately, independent of ownership resolving") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player Owner(1);
 
   auto Entity = EntityTemplates::CreateAttackingGameObject(
@@ -47,7 +48,8 @@ TEST_CASE("WorldManager - CreateAttackingGameObject provides combat "
 
 TEST_CASE("WorldManager - a new unit knows where it stands from its first "
          "tick, without waiting for its scene node") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player Owner(1);
 
   auto Entity = EntityTemplates::CreateAttackingGameObject(
@@ -67,7 +69,8 @@ TEST_CASE("WorldManager - a new unit knows where it stands from its first "
 
 TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
          "defender placed in its range cache") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
@@ -108,7 +111,8 @@ namespace {
 // whenever a node was missing, which in these tests was always
 float DefenderHealthAfterOneTick(const std::string& Name,
                                  const Vec3& Offset) {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
@@ -160,7 +164,8 @@ TEST_CASE("WorldManager - an attacker does not damage a defender standing "
 
 TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
          "from the registry") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
@@ -201,7 +206,8 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
 // next test catches the same mistake through its visible symptom
 TEST_CASE("WorldManager - an attacker that kills several defenders in one "
          "tick removes all of them and is itself unaffected") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
@@ -262,7 +268,8 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
 // range of Killer, takes the damage that shows how many times it swung
 TEST_CASE("WorldManager - an attacker that kills a unit created before it "
          "still attacks only once that tick") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
@@ -308,7 +315,8 @@ TEST_CASE("WorldManager - an attacker that kills a unit created before it "
 // go on attacking (or killing again) a unit that is already dead this tick
 TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
          "by a second attacker in the same tick") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
@@ -353,7 +361,8 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
 // tick now, render side or not
 TEST_CASE("WorldManager - unit production ticks progress into the owning "
          "player's queue from the first tick") {
-  WorldManager WM;
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
   Player Producer(1);
 
   EntityTemplates::CreateUnitProducingGameObject(

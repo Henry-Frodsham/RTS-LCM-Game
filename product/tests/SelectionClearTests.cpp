@@ -33,7 +33,8 @@ struct WheelFixture {
   InputDevice Device{nullptr, InputDeviceType::KBM};
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory{&Registry, &Reporter};
+  ECSHelper Factory{&Registry, &Reporter,
+                    RenderSystem::GetInstance().LinksForSimulation()};
   Player Owner{1};
 
   InputTranslator* Translator;

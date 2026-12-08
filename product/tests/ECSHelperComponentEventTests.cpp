@@ -4,6 +4,7 @@
 #include <entt/entt.hpp>
 #include <memory>
 
+#include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 
@@ -19,7 +20,8 @@ TEST_CASE("ECSHelper - AddHealthEvent creates a HealthComponent with Health "
          "equal to MaxHealth") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   auto Entity = MakeEntity(Factory);
   Factory.FactoryQueue->Enqueue(AddHealthEvent(Entity, 50.f));
@@ -35,7 +37,8 @@ TEST_CASE("ECSHelper - AddMeleeAttackEvent creates a MeleeAttackComponent "
          "with the given damage") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   auto Entity = MakeEntity(Factory);
   Factory.FactoryQueue->Enqueue(AddMeleeAttackEvent(Entity, 7.5f));
@@ -51,7 +54,8 @@ TEST_CASE("ECSHelper - AddRangeComponentEvent creates an empty "
          "RangeCacheComponent with the given range") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   auto Entity = MakeEntity(Factory);
   Factory.FactoryQueue->Enqueue(AddRangeComponentEvent(Entity, 12.f));
@@ -68,7 +72,8 @@ TEST_CASE("ECSHelper - AddExistableComponentEvent only allows the "
          "specified biomes") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   auto Entity = MakeEntity(Factory);
   Factory.FactoryQueue->Enqueue(AddExistableComponentEvent(
@@ -87,7 +92,8 @@ TEST_CASE("ECSHelper - AddMovableComponentEvent stores speed and only "
          "allows the specified biomes") {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory(&Registry, &Reporter);
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   auto Entity = MakeEntity(Factory);
   Factory.FactoryQueue->Enqueue(

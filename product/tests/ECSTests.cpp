@@ -7,8 +7,8 @@
 
 TEST_CASE("ECS - constructor") { CHECK_NOTHROW(ErrorReporter Obj()); }
 TEST_CASE("ECS - basic entity creation") {
-  WorldManager* WM = new WorldManager();
   RenderSystem& RS = RenderSystem::GetInstance();
+  WorldManager* WM = new WorldManager(RS.LinksForSimulation());
   RS.Init();
   WM->WorldQueue->Enqueue(
       CreateBasicWorldEntityEvent("test", Vec3(0.5f, 0.f, -5.f)));
@@ -22,8 +22,8 @@ TEST_CASE("ECS - basic entity creation") {
 }
 
 TEST_CASE("ECS - entity with mesh creation") {
-  WorldManager* WM = new WorldManager();
   RenderSystem& RS = RenderSystem::GetInstance();
+  WorldManager* WM = new WorldManager(RS.LinksForSimulation());
   RS.Init();
   WM->WorldQueue->Enqueue(CreateMeshWorldEntityEvent(
       "test2", "Sphere.mesh", "test45345ent", Vec3(0.5f, 0.f, -5.f)));

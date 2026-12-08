@@ -34,7 +34,8 @@ const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 struct RenderFixture {
   entt::registry Registry;
   ErrorReporter Reporter;
-  ECSHelper Factory{&Registry, &Reporter};
+  ECSHelper Factory{&Registry, &Reporter,
+                    RenderSystem::GetInstance().LinksForSimulation()};
 
   // the render queue is one global shared by every test. these tests drain
   // it, so they start by dropping whatever earlier tests left on it, which

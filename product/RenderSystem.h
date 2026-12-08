@@ -26,6 +26,7 @@
 #include "RayTraceEvent.h"
 #include "RenderEvent.h"
 #include "RenderQueryFlags.h"
+#include "SimulationLinks.h"
 #include "ViewPortController.h"
 #include "ViewPortUpdateEvent.h"
 #include "ViewPortUpdateListener.h"
@@ -203,6 +204,10 @@ class RenderSystem {
   ViewPortController* GetPrimaryViewport();
 
   GlobeInterface* GetGlobeInterface() const { return GlobeInt; }
+
+  // what the simulation is handed to reach the render side: this system's
+  // render queue, and whichever globe GlobeInterface has published
+  SimulationLinks LinksForSimulation();
 
   float GetDeltaTime();
 
