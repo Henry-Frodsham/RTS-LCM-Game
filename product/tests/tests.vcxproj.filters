@@ -119,7 +119,7 @@
     <ClCompile Include="SimMathTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
-    <ClCompile Include="RenderReplyTests.cpp">
+    <ClCompile Include="UnitRenderObjectTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
   </ItemGroup>

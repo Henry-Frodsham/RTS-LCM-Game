@@ -52,7 +52,7 @@ class ECSHelper {
 
   void CreateAndAddEntity(CreateEntityEvent Event);
 
-  void CreateAndAddOgreComponent(AddOgreComponentEvent Event);
+  void RequestSceneNode(RequestSceneNodeEvent Event);
 
   void CreateAndAddMeshComponent(AddMeshComponentEvent Event);
 
@@ -101,13 +101,4 @@ class ECSHelper {
   void TryUnselectEntity(TryUnselectEntityEvent Event);
 
   void TryDestroyEntity(TryDestroyEntityEvent Event);
-
-  // write the render side's answers into the owner's components, or hand
-  // the object back to be destroyed if the owner died while it was being
-  // made. see RenderEvent.h for why the render side never writes them itself
-  void ApplySceneNodeCreated(SceneNodeCreatedEvent Event);
-
-  void ApplyOgreEntityCreated(OgreEntityCreatedEvent Event);
-
-  void ApplyFacingArrowCreated(FacingArrowCreatedEvent Event);
 };

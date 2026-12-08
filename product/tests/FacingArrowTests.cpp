@@ -45,28 +45,19 @@ BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
 
   // the unit's scene node and mesh, made the way the world side asks for them
   const entt::entity Unit = NextArrowUnit();
-  RS.RenderQueue->Enqueue(CreateSceneNodeEvent(
-      Unit, Name + "_node", Ogre::Vector3::ZERO, nullptr));
-  RS.RenderQueue->Enqueue(CreateOgreEntityEvent(
-      Unit, Name + "_ent", "unit.mesh", Name + "_node",
-      RenderQueryFlags::kSelectableUnit, nullptr));
-
-  // the render side answers on a queue rather than writing into the caller,
-  // so stand in for the world thread and collect the answer
-  BuiltArrow Built;
-  EventBus ReplyBus;
-  EventQueue ReplyQueue(&ReplyBus);
-  ReplyBus.Subscribe<FacingArrowCreatedEvent>(
-      [&Built](const FacingArrowCreatedEvent& Reply) {
-        Built.Node = Reply.Node;
-        Built.Object = Reply.Object;
-      });
-
   RS.RenderQueue->Enqueue(
-      CreateFacingArrowEvent(Unit, &ReplyQueue, 1, Forward, Up));
+      CreateSceneNodeEvent(Unit, Name + "_node", Ogre::Vector3::ZERO));
+  RS.RenderQueue->Enqueue(CreateOgreEntityEvent(
+      Unit, Name + "_ent", "unit.mesh", RenderQueryFlags::kSelectableUnit));
+  RS.RenderQueue->Enqueue(CreateFacingArrowEvent(Unit, 1, Forward, Up));
   RS.RenderQueue->Dispatch();
-  ReplyQueue.Dispatch();
 
+  // nothing is sent back - the render side keeps the arrow under the unit
+  BuiltArrow Built;
+  if (const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(Unit)) {
+    Built.Node = Objects->ArrowNode;
+    Built.Object = Objects->ArrowObject;
+  }
   return Built;
 }
 }  // namespace

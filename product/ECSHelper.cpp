@@ -16,8 +16,8 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter)
 
   FactoryBus->Subscribe<CreateEntityEvent>(
       std::bind(&ECSHelper::CreateAndAddEntity, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddOgreComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddOgreComponent, this, std::placeholders::_1));
+  FactoryBus->Subscribe<RequestSceneNodeEvent>(
+      std::bind(&ECSHelper::RequestSceneNode, this, std::placeholders::_1));
   FactoryBus->Subscribe<AddMeshComponentEvent>(std::bind(
       &ECSHelper::CreateAndAddMeshComponent, this, std::placeholders::_1));
   FactoryBus->Subscribe<AddOwnerShipComponentEvent>(std::bind(
@@ -60,97 +60,27 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter)
       std::bind(&ECSHelper::TryUnselectEntity, this, std::placeholders::_1));
   FactoryBus->Subscribe<TryDestroyEntityEvent>(
       std::bind(&ECSHelper::TryDestroyEntity, this, std::placeholders::_1));
-
-  // the render side's answers to the creation requests above. they arrive on
-  // this queue so the only thread that ever writes a render pointer into a
-  // component is the one that owns the registry
-  FactoryBus->Subscribe<SceneNodeCreatedEvent>(std::bind(
-      &ECSHelper::ApplySceneNodeCreated, this, std::placeholders::_1));
-  FactoryBus->Subscribe<OgreEntityCreatedEvent>(std::bind(
-      &ECSHelper::ApplyOgreEntityCreated, this, std::placeholders::_1));
-  FactoryBus->Subscribe<FacingArrowCreatedEvent>(std::bind(
-      &ECSHelper::ApplyFacingArrowCreated, this, std::placeholders::_1));
 }
 
 void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
   *Event.CreatedEntity = RegistryToUse->create();
 }
 
-void ECSHelper::CreateAndAddOgreComponent(AddOgreComponentEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-
-  RegistryToUse->emplace<OgreComponent>(*Event.Entity, nullptr,
-                                        Event.NodeName);
-
-  // EntityNode stays null until ApplySceneNodeCreated hears back
-  Rs.RenderQueue->Enqueue(CreateSceneNodeEvent(
-      *Event.Entity, Event.NodeName, Event.InitialPosition, FactoryQueue));
+// the creation requests below never wait for an answer. the render side
+// keeps what it makes under the unit's entity, and handles its queue in
+// order, so anything sent about the unit afterwards - a mesh to attach, an
+// owner to tint by, a death - finds what was asked for before it
+void ECSHelper::RequestSceneNode(RequestSceneNodeEvent Event) {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(CreateSceneNodeEvent(
+      *Event.Entity, Event.NodeName, Event.InitialPosition));
 }
 
 void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
+  RegistryToUse->emplace<MeshComponent>(*Event.Entity, Event.MeshName);
 
-  OgreComponent* EntOgreComp =
-      RegistryToUse->try_get<OgreComponent>(*Event.Entity);
-  if (!EntOgreComp) {
-    ParentReporter->EnqueueError(ErrorDetail::CreateError(
-        ErrorCode::ECS_WRONG_CREATION_ORDER,
-        "failed to create MeshComponent due to this entity not having a "
-        "OgreComponent to attach to"));
-    return;
-  }
-
-  RegistryToUse->emplace<MeshComponent>(*Event.Entity, nullptr,
-                                        Event.MeshName, Event.EntityName);
-
-  // attached on the render side by node name, so this doesn't have to wait
-  // for the node's own reply. Entity stays null until ApplyOgreEntityCreated
-  Rs.RenderQueue->Enqueue(CreateOgreEntityEvent(
-      *Event.Entity, Event.EntityName, Event.MeshName, EntOgreComp->NodeName,
-      RenderQueryFlags::kSelectableUnit, FactoryQueue));
-}
-
-// the three Apply functions below are where a render object meets the
-// registry. each one checks the owner first: registry.valid() also compares
-// the entity's version, so an owner that died and had its id handed to a new
-// entity in the meantime is still recognised as gone.
-//
-// an answer for an owner that is gone is simply dropped. the owner's death
-// sent a DestroyUnitRenderObjectsEvent, after its creation requests and on the
-// same queue, so by the time this answer arrives the render side has already
-// destroyed what it describes - the pointer in it must not be used
-void ECSHelper::ApplySceneNodeCreated(SceneNodeCreatedEvent Event) {
-  if (!RegistryToUse->valid(Event.Owner)) {
-    return;
-  }
-  OgreComponent* Component =
-      RegistryToUse->try_get<OgreComponent>(Event.Owner);
-  if (Component && Component->EntityNode == nullptr) {
-    Component->EntityNode = Event.Node;
-  }
-}
-
-void ECSHelper::ApplyOgreEntityCreated(OgreEntityCreatedEvent Event) {
-  if (!RegistryToUse->valid(Event.Owner)) {
-    return;
-  }
-  MeshComponent* Component =
-      RegistryToUse->try_get<MeshComponent>(Event.Owner);
-  if (Component && Component->Entity == nullptr) {
-    Component->Entity = Event.Entity;
-  }
-}
-
-void ECSHelper::ApplyFacingArrowCreated(FacingArrowCreatedEvent Event) {
-  if (!RegistryToUse->valid(Event.Owner)) {
-    return;
-  }
-  FacingArrowComponent* Component =
-      RegistryToUse->try_get<FacingArrowComponent>(Event.Owner);
-  if (Component && Component->ArrowNode == nullptr) {
-    Component->ArrowNode = Event.Node;
-    Component->ArrowObject = Event.Object;
-  }
+  RenderSystem::GetInstance().RenderQueue->Enqueue(CreateOgreEntityEvent(
+      *Event.Entity, Event.EntityName, Event.MeshName,
+      RenderQueryFlags::kSelectableUnit));
 }
 
 void ECSHelper::CreateandAddUnitProductionComponent(
@@ -174,41 +104,25 @@ void ECSHelper::CreateAndAddFacingComponent(AddFacingComponentEvent Event) {
 }
 void ECSHelper::CreateAndAddFacingArrowComponent(
     AddFacingArrowComponentEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  // the retry below would otherwise go round forever for a unit that died
-  // before its scene node came back
-  if (!RegistryToUse->valid(*Event.Entity)) {
+  const OwnershipComponent* Ownership =
+      RegistryToUse->try_get<OwnershipComponent>(*Event.Entity);
+  const FacingComponent* Facing =
+      RegistryToUse->try_get<FacingComponent>(*Event.Entity);
+  const TransformComponent* Transform =
+      RegistryToUse->try_get<TransformComponent>(*Event.Entity);
+  if (!Ownership || !Facing || !Transform) {
+    ParentReporter->EnqueueError(ErrorDetail::CreateError(
+        ErrorCode::ECS_WRONG_CREATION_ORDER,
+        "a facing arrow needs the unit's ownership, facing and transform "
+        "first"));
     return;
   }
-  try {
-    OgreComponent& EntOgreComp =
-        RegistryToUse->get<OgreComponent>(*Event.Entity);
-    MeshComponent& EntMeshComp =
-        RegistryToUse->get<MeshComponent>(*Event.Entity);
 
-    // same ordering issue as CreateAndAddOwnerShipComponent - retry until
-    // both the scene node and mesh entity this arrow parents/anchors to
-    // exist
-    if (EntOgreComp.EntityNode != nullptr && EntMeshComp.Entity != nullptr) {
-      OwnershipComponent& EntOwnership =
-          RegistryToUse->get<OwnershipComponent>(*Event.Entity);
-      FacingComponent& Facing =
-          RegistryToUse->get<FacingComponent>(*Event.Entity);
-      TransformComponent& Transform =
-          RegistryToUse->get<TransformComponent>(*Event.Entity);
+  RegistryToUse->emplace<FacingArrowComponent>(*Event.Entity);
 
-      auto& Component = RegistryToUse->emplace<FacingArrowComponent>(
-          *Event.Entity, nullptr, nullptr);
-
-      // ArrowNode/ArrowObject stay null until ApplyFacingArrowCreated
-      Rs.RenderQueue->Enqueue(CreateFacingArrowEvent(
-          *Event.Entity, FactoryQueue, EntOwnership.PlayerID,
-          ToOgre(Facing.Forward), ToOgre(Transform.Up)));
-    } else {
-      FactoryQueue->Enqueue(Event);
-    }
-  } catch (std::exception e) {
-  }
+  RenderSystem::GetInstance().RenderQueue->Enqueue(CreateFacingArrowEvent(
+      *Event.Entity, Ownership->PlayerID, ToOgre(Facing->Forward),
+      ToOgre(Transform->Up)));
 }
 void ECSHelper::CreateandAddAttackComponent(AddMeleeAttackEvent Event) {
   auto& Component =
@@ -218,30 +132,13 @@ void ECSHelper::CreateandAddAttackComponent(AddMeleeAttackEvent Event) {
 
 void ECSHelper::CreateAndAddOwnerShipComponent(
     AddOwnerShipComponentEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  if (!RegistryToUse->valid(*Event.Entity)) {
-    return;  // died before its scene node came back - stop retrying
-  }
-  try {
-    OgreComponent& EntOgreComp =
-        RegistryToUse->get<OgreComponent>(*Event.Entity);
+  RegistryToUse->emplace_or_replace<OwnershipComponent>(
+      *Event.Entity, Event.PlayerID, Event.GamePlayer);
 
-    if (RegistryToUse->try_get<OwnershipComponent>(*Event.Entity) == nullptr) {
-      auto& Component = RegistryToUse->emplace<OwnershipComponent>(
-          *Event.Entity, Event.PlayerID, Event.GamePlayer);
-    }
-
-    // ordering is very tricky for this, because when this runs the first time
-    // the scenenode and entity havent been created good news is we can just
-    // callback this and run it again until it works
-    if (EntOgreComp.EntityNode != nullptr) {
-      Rs.RenderQueue->Enqueue(
-          AddOwnerShipToEntEvent(*Event.Entity, Event.PlayerID));
-    } else {
-      FactoryQueue->Enqueue(Event);
-    }
-  } catch (std::exception e) {
-  }
+  // the mesh reads its owner off a shader parameter, so a player's own
+  // selection highlight only shows on their own viewport
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      AddOwnerShipToEntEvent(*Event.Entity, Event.PlayerID));
 }
 
 void ECSHelper::CreateAndAddRangeComponent(AddRangeComponentEvent Event) {
@@ -262,26 +159,11 @@ void ECSHelper::CreateAndAddMovableComponent(AddMovableComponentEvent Event) {
 }
 
 void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-  if (!RegistryToUse->valid(*Event.Entity)) {
-    return;  // died before its mesh came back - stop retrying
-  }
-  try {
-    MeshComponent* EntOgreComp =
-        RegistryToUse->try_get<MeshComponent>(*Event.Entity);
-    if (!EntOgreComp) {
-      return;
-    }
-
-    if (EntOgreComp->Entity != nullptr) {
-      Rs.RenderQueue->Enqueue(
-          RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
-      FactoryQueue->Enqueue(NotifyConsequentialEntityStateChange(*Event.Entity));
-    } else {
-      FactoryQueue->Enqueue(Event);
-    }
-  } catch (std::exception e) {
-  }
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
+  // a new unit's range cache starts empty, and so do those of the units
+  // already around it as far as it is concerned
+  FactoryQueue->Enqueue(NotifyConsequentialEntityStateChange(*Event.Entity));
 }
 
 void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {
@@ -340,7 +222,7 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
 
   FacingArrowComponent* Arrow =
       RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
-  if (Arrow && Arrow->ArrowNode) {
+  if (Arrow) {
     RenderSystem::GetInstance().RenderQueue->Enqueue(
         UpdateFacingArrowOrientationEvent(
             Event.Entity, ToOgre(Facing->Forward), ToOgre(Transform->Up)));

@@ -26,16 +26,17 @@ struct CreateEntityEvent {
       : CreatedEntity(ent) {}
 };
 
-// an event used to add an ogre component to a prexisting entity
+// an event used to ask the render side for a scene node for a preexisting
+// entity. NodeName is only a label for debugging - see CreateSceneNodeEvent
 // example usage:
-// SomeQueue.enqueue(AddOgreComponentEvent(ERef, "myNode",
+// SomeQueue.enqueue(RequestSceneNodeEvent(ERef, "myNode",
 // Ogre::Vector3(0.f,0.f,0.f)) then
-// -> SomeHandler(AddOgreComponentEvent Event)
-struct AddOgreComponentEvent {
+// -> SomeHandler(RequestSceneNodeEvent Event)
+struct RequestSceneNodeEvent {
   std::shared_ptr<entt::entity> Entity;
   std::string NodeName;
   Ogre::Vector3 InitialPosition;
-  AddOgreComponentEvent(std::shared_ptr<entt::entity> ent, std::string NodeN,
+  RequestSceneNodeEvent(std::shared_ptr<entt::entity> ent, std::string NodeN,
                         Ogre::Vector3 InitP)
       : Entity(ent), NodeName(NodeN), InitialPosition(InitP) {}
 };
@@ -101,9 +102,9 @@ struct AddFacingComponentEvent {
                           Ogre::Vector3f Sn)
       : Entity(Ent), SurfaceNormal(Sn) {}
 };
-// event to add a facing-arrow render comp to entity. must run after the
-// entity's OgreComponent/MeshComponent/FacingComponent all exist - see
-// ECSHelper::CreateAndAddFacingArrowComponent for the retry pattern
+// event to give an entity a facing arrow. must run after the entity's
+// OwnershipComponent, FacingComponent and TransformComponent exist, since
+// the arrow is built from them
 struct AddFacingArrowComponentEvent {
   std::shared_ptr<entt::entity> Entity;
   explicit AddFacingArrowComponentEvent(std::shared_ptr<entt::entity> Ent)

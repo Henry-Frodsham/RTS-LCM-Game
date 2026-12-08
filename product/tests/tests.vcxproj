@@ -239,7 +239,7 @@ xcopy "$(SolutionDir)config\*.*" "$(OutDir)config\" /E /Y /I</Command>
     <ClCompile Include="FacingOrderTests.cpp" />
     <ClCompile Include="SelectionClearTests.cpp" />
     <ClCompile Include="SimMathTests.cpp" />
-    <ClCompile Include="RenderReplyTests.cpp" />
+    <ClCompile Include="UnitRenderObjectTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\product.vcxproj">

@@ -621,13 +621,15 @@ const UnitRenderObjects* RenderSystem::GetUnitRenderObjects(
 }
 
 void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
-  Ogre::SceneNode* Node = nullptr;
-  try {
-    Node =
-        SceneManager->getRootSceneNode()->createChildSceneNode(Event.NodeName);
-  } catch (Ogre::ItemIdentityException) {
-    Node = SceneManager->getSceneNode(Event.NodeName);
-  }
+  // the name is only a label. a second unit asking for one already in use (a
+  // new match restarting Player's counters, say) gets an unnamed node of its
+  // own - handing it the existing node, as this used to, left two units
+  // sharing one, and the first death destroyed it under the other
+  Ogre::SceneNode* Root = SceneManager->getRootSceneNode();
+  Ogre::SceneNode* Node =
+      (Event.NodeName.empty() || SceneManager->hasSceneNode(Event.NodeName))
+          ? Root->createChildSceneNode()
+          : Root->createChildSceneNode(Event.NodeName);
   Node->setPosition(Event.Position);
 
   // a fresh entry, replacing any left by an earlier owner of this exact
@@ -635,14 +637,22 @@ void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
   if (Event.Owner != entt::null) {
     UnitObjects[Event.Owner] = UnitRenderObjects{Node};
   }
-
-  if (Event.ReplyQueue) {
-    Event.ReplyQueue->Enqueue(SceneNodeCreatedEvent(Event.Owner, Node));
-  }
 }
 void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
+  if (!Objects || !Objects->Node) {
+    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
+        ErrorCode::SCENE_NODE_DOESNT_EXIST,
+        fmt::format("entity {} had no scene node to attach to",
+                    Event.EntityName)));
+    return;
+  }
+
+  // a label, like the node's name - see CreateSceneNodeFromEvent
   Ogre::Entity* Ent =
-      SceneManager->createEntity(Event.EntityName, Event.MeshName);
+      (Event.EntityName.empty() || SceneManager->hasEntity(Event.EntityName))
+          ? SceneManager->createEntity(Event.MeshName)
+          : SceneManager->createEntity(Event.EntityName, Event.MeshName);
 
   Ent->setQueryFlags(Event.QueryFlags);
 
@@ -650,22 +660,8 @@ void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
       "EnttHandle",
       Ogre::Any(static_cast<uint32_t>(entt::to_integral(Event.Owner))));
 
-  if (UnitRenderObjects* Objects = FindUnitObjects(Event.Owner)) {
-    Objects->Mesh = Ent;
-  }
-
-  if (SceneManager->hasSceneNode(Event.ParentNodeName)) {
-    SceneManager->getSceneNode(Event.ParentNodeName)->attachObject(Ent);
-  } else {
-    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
-        ErrorCode::SCENE_NODE_DOESNT_EXIST,
-        fmt::format("entity {} had no scene node {} to attach to",
-                    Event.EntityName, Event.ParentNodeName)));
-  }
-
-  if (Event.ReplyQueue) {
-    Event.ReplyQueue->Enqueue(OgreEntityCreatedEvent(Event.Owner, Ent));
-  }
+  Objects->Node->attachObject(Ent);
+  Objects->Mesh = Ent;
 }
 void RenderSystem::RotateEntityToSurfaceNormal(
     RotateEntToSurfaceNormalEvent Event) {
@@ -868,11 +864,6 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
 
   Objects->ArrowNode = ArrowNode;
   Objects->ArrowObject = Arrow;
-
-  if (Event.ReplyQueue) {
-    Event.ReplyQueue->Enqueue(
-        FacingArrowCreatedEvent(Event.Owner, ArrowNode, Arrow));
-  }
 }
 
 void RenderSystem::UpdateFacingArrowOrientation(

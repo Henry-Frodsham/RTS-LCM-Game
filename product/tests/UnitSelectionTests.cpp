@@ -15,13 +15,13 @@ namespace {
 // the components ECSHelper::ValidateEntitySelection insists on before it will
 // approve a selection. emplaced straight onto the registry rather than built
 // through the factory events, because the real construction path wants a live
-// ogre scene node and none of what is being tested here does. the Ogre::Entity
-// stays null on purpose - validation only ever puts it in a queued material
-// change, which nothing in these tests dispatches
+// ogre scene node and none of what is being tested here does. validation also
+// queues a material change for the render side, which nothing in these tests
+// dispatches
 entt::entity MakeSelectableEntity(entt::registry* Registry, Player* Owner) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<OwnershipComponent>(Entity, 1, Owner);
-  Registry->emplace<MeshComponent>(Entity, nullptr, "mesh", "ent");
+  Registry->emplace<MeshComponent>(Entity, "mesh");
   return Entity;
 }
 

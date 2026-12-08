@@ -349,16 +349,13 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
   CHECK(WM.CompFactory->IsValidEntity(*AttackerB));
 }
 
+// ownership used to wait for the render side: AddOwnerShipComponentEvent
+// requeued itself every frame until the scene node's reply had arrived, so
+// this had to pump the render queue first. it is in place after the first
+// tick now, render side or not
 TEST_CASE("WorldManager - unit production ticks progress into the owning "
-         "player's queue once ownership resolves") {
+         "player's queue from the first tick") {
   WorldManager WM;
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.Init();
-  // this test drains the shared render queue, so drop what earlier tests
-  // left on it first - some of it replies to WorldManagers that no longer
-  // exist
-  RS.RenderQueue->Reset();
-
   Player Producer(1);
 
   EntityTemplates::CreateUnitProducingGameObject(
@@ -367,14 +364,7 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
           "wm_producer", "Sphere.mesh", "wm_producer_ent", kSharedPosition,
           kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
 
-  // let the ownership retry-chain converge: AddOwnerShipComponentEvent
-  // requeues itself onto FactoryQueue until the entity's scene node (created
-  // via RenderQueue, then applied by ECSHelper::ApplySceneNodeCreated) exists
-  for (int i = 0; i < 6; ++i) {
-    WM.update(0.f);
-    RS.RenderQueue->Dispatch();
-  }
-
+  WM.update(0.f);
   WM.update(0.5f);  // (60 unit/min / 60) * 100 * 0.5s == 50 progress
   Producer.Update();
 

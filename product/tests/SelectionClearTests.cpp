@@ -58,7 +58,7 @@ struct WheelFixture {
   entt::entity SelectAUnit(const std::string& Name) {
     const entt::entity Unit = Registry.create();
     Registry.emplace<OwnershipComponent>(Unit, 1, &Owner);
-    Registry.emplace<MeshComponent>(Unit, nullptr, "mesh", Name);
+    Registry.emplace<MeshComponent>(Unit, "mesh");
     // standing at the origin on a surface facing +Y, so turning it to look
     // at a point is a turn in the XZ plane
     Registry.emplace<TransformComponent>(Unit, Vec3::Zero(), Vec3::UnitY());
@@ -118,7 +118,7 @@ TEST_CASE("Selection clearing - a click on somebody else's unit leaves the "
   Player Rival(2);
   const entt::entity Enemy = Fixture.Registry.create();
   Fixture.Registry.emplace<OwnershipComponent>(Enemy, 2, &Rival);
-  Fixture.Registry.emplace<MeshComponent>(Enemy, nullptr, "mesh", "enemy");
+  Fixture.Registry.emplace<MeshComponent>(Enemy, "mesh");
 
   Fixture.Wheel->ForeignNotifQueue->Enqueue(NotifyEntityResult(
       Enemy, false, Ogre::Vector3f(5.f, 0.f, 0.f), true));

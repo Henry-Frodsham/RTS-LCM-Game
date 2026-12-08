@@ -14,7 +14,7 @@
 
 // basic helper functions to construct common entity types easily
 namespace EntityTemplates {
-// construct a basic entity with an attached sceneNode
+// construct a basic entity with a scene node on the render side
 inline std::shared_ptr<entt::entity> ConstructBasicEntity(
     ECSHelper* Factory, CreateBasicWorldEntityEvent Event) {
   // garbage collector will destroy this when the function exits
@@ -23,8 +23,8 @@ inline std::shared_ptr<entt::entity> ConstructBasicEntity(
 
   Factory->FactoryQueue->Enqueue<CreateEntityEvent>(CreateEntityEvent(Entity));
 
-  Factory->FactoryQueue->Enqueue<AddOgreComponentEvent>(
-      AddOgreComponentEvent(Entity, Event.NodeName, Event.InitialPosition));
+  Factory->FactoryQueue->Enqueue<RequestSceneNodeEvent>(
+      RequestSceneNodeEvent(Entity, Event.NodeName, Event.InitialPosition));
 
   // return the shared pointer for modular construction
   // wont hold a valid value until the factory is dispatched

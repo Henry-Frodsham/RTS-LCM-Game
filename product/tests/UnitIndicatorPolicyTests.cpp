@@ -22,13 +22,13 @@
 
 namespace {
 // the components ECSHelper::ValidateEntitySelection insists on before it will
-// approve a selection. the Ogre::Entity stays null on purpose - approval only
-// puts it in a queued material change, which nothing here dispatches
+// approve a selection. approval also queues a material change for the render
+// side, which nothing here dispatches
 entt::entity MakeSelectableEntity(entt::registry* Registry, Player* Owner,
                                   int PlayerID) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<OwnershipComponent>(Entity, PlayerID, Owner);
-  Registry->emplace<MeshComponent>(Entity, nullptr, "mesh", "ent");
+  Registry->emplace<MeshComponent>(Entity, "mesh");
   return Entity;
 }
 }  // namespace

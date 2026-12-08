@@ -383,10 +383,6 @@ void WorldManager::RefreshUnitIndicators(float DT) {
   // FacingArrowComponent::Shown is what the render side was last told
   auto ArrowView = Registry.view<FacingArrowComponent>();
   for (auto [Entity, Arrow] : ArrowView.each()) {
-    if (!Arrow.ArrowNode) {
-      continue;
-    }
-
     const bool ShouldShow = Registry.all_of<SelectedComponent>(Entity) ||
                             Registry.all_of<InCombatComponent>(Entity);
     if (ShouldShow == Arrow.Shown) {
@@ -444,7 +440,7 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
 
     FacingArrowComponent* Arrow =
         Registry.try_get<FacingArrowComponent>(Entity);
-    if (Arrow && Arrow->ArrowNode) {
+    if (Arrow) {
       Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
           Entity, ToOgre(Facing.Forward), ToOgre(Transform.Up)));
     }
