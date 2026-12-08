@@ -95,6 +95,9 @@
     <ClCompile Include="WorldManagerCombatTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="SimulationGlobeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="UnitSelectionTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
