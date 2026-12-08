@@ -115,35 +115,24 @@ void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
 // the entity's version, so an owner that died and had its id handed to a new
 // entity in the meantime is still recognised as gone.
 //
-// an orphaned scene node is handed straight back to be destroyed - the unit's
-// death could not destroy a node it had not heard about yet. that takes
-// whatever is attached to it and every child node with it, which is why the
-// mesh entity and the facing arrow are never destroyed separately here: both
-// hang off the unit's node, and destroying them as well would free them twice
+// an answer for an owner that is gone is simply dropped. the owner's death
+// sent a DestroyUnitRenderObjectsEvent, after its creation requests and on the
+// same queue, so by the time this answer arrives the render side has already
+// destroyed what it describes - the pointer in it must not be used
 void ECSHelper::ApplySceneNodeCreated(SceneNodeCreatedEvent Event) {
-  OgreComponent* Component =
-      RegistryToUse->valid(Event.Owner)
-          ? RegistryToUse->try_get<OgreComponent>(Event.Owner)
-          : nullptr;
-
-  if (Component && Component->EntityNode == nullptr) {
-    Component->EntityNode = Event.Node;
+  if (!RegistryToUse->valid(Event.Owner)) {
     return;
   }
-
-  // the owner is gone. a node that was handed back by name because one with
-  // that name already existed (see RenderSystem::CreateSceneNodeFromEvent)
-  // belongs to whoever made it first, so only a node nobody else holds is
-  // destroyed
-  if (!Component && FindEntityFromSceneNode(Event.Node) == entt::null) {
-    RenderSystem::GetInstance().RenderQueue->Enqueue(
-        DestroyNodeEvent(Event.Node));
+  OgreComponent* Component =
+      RegistryToUse->try_get<OgreComponent>(Event.Owner);
+  if (Component && Component->EntityNode == nullptr) {
+    Component->EntityNode = Event.Node;
   }
 }
 
 void ECSHelper::ApplyOgreEntityCreated(OgreEntityCreatedEvent Event) {
   if (!RegistryToUse->valid(Event.Owner)) {
-    return;  // went with its scene node, see above
+    return;
   }
   MeshComponent* Component =
       RegistryToUse->try_get<MeshComponent>(Event.Owner);
@@ -154,7 +143,7 @@ void ECSHelper::ApplyOgreEntityCreated(OgreEntityCreatedEvent Event) {
 
 void ECSHelper::ApplyFacingArrowCreated(FacingArrowCreatedEvent Event) {
   if (!RegistryToUse->valid(Event.Owner)) {
-    return;  // a child of the unit's scene node, so went with it
+    return;
   }
   FacingArrowComponent* Component =
       RegistryToUse->try_get<FacingArrowComponent>(Event.Owner);
@@ -213,9 +202,8 @@ void ECSHelper::CreateAndAddFacingArrowComponent(
 
       // ArrowNode/ArrowObject stay null until ApplyFacingArrowCreated
       Rs.RenderQueue->Enqueue(CreateFacingArrowEvent(
-          *Event.Entity, FactoryQueue, EntOgreComp.EntityNode,
-          EntMeshComp.Entity, EntOwnership.PlayerID, ToOgre(Facing.Forward),
-          ToOgre(Transform.Up)));
+          *Event.Entity, FactoryQueue, EntOwnership.PlayerID,
+          ToOgre(Facing.Forward), ToOgre(Transform.Up)));
     } else {
       FactoryQueue->Enqueue(Event);
     }
@@ -225,22 +213,6 @@ void ECSHelper::CreateAndAddFacingArrowComponent(
 void ECSHelper::CreateandAddAttackComponent(AddMeleeAttackEvent Event) {
   auto& Component =
       RegistryToUse->emplace<MeleeAttackComponent>(*Event.Entity, Event.Damage);
-}
-void ECSHelper::ChangeEntityVisibility(ChangeEntityVisibilityEvent Event) {
-  RenderSystem& Rs = RenderSystem::GetInstance();
-
-  try {
-    OgreComponent Comp = FindEntityFromSceneNodeName(Event.NodeName);
-    if (Comp.EntityNode != nullptr) {
-      Comp.EntityNode->setVisible(Event.Visible);
-    }
-  } catch (std::exception& e) {
-    ParentReporter->EnqueueError(ErrorDetail::CreateError(
-        ErrorCode::ECS_WRONG_CREATION_ORDER,
-        "failed to create MeshComponent due to this entity not having a "
-        "OgreComponent to attach to"));
-    return;
-  }
 }
 
 
@@ -264,7 +236,7 @@ void ECSHelper::CreateAndAddOwnerShipComponent(
     // callback this and run it again until it works
     if (EntOgreComp.EntityNode != nullptr) {
       Rs.RenderQueue->Enqueue(
-          AddOwnerShipToEntEvent(EntOgreComp.EntityNode, Event.PlayerID));
+          AddOwnerShipToEntEvent(*Event.Entity, Event.PlayerID));
     } else {
       FactoryQueue->Enqueue(Event);
     }
@@ -302,10 +274,9 @@ void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
     }
 
     if (EntOgreComp->Entity != nullptr) {
-      Rs.RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(
-          EntOgreComp->Entity, Event.SurfaceNormal));
-      FactoryQueue->Enqueue(
-          NotifyConsequentialEntityStateChange(EntOgreComp->Entity));
+      Rs.RenderQueue->Enqueue(
+          RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
+      FactoryQueue->Enqueue(NotifyConsequentialEntityStateChange(*Event.Entity));
     } else {
       FactoryQueue->Enqueue(Event);
     }
@@ -327,8 +298,7 @@ void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {
   if (OComp->GamePlayer == Event.TryingPlayer) {
     // success
     RenderSystem& Rs = RenderSystem::GetInstance();
-    Rs.RenderQueue->Enqueue(
-        ChangeEntMaterialEvent(MeshComp->Entity, "RED_UNIT"));
+    Rs.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "RED_UNIT"));
 
     // the indicators are deliberately not touched here. being selected is one
     // of two reasons a unit shows a health bar and an arrow, and the other
@@ -372,9 +342,8 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
       RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
   if (Arrow && Arrow->ArrowNode) {
     RenderSystem::GetInstance().RenderQueue->Enqueue(
-        UpdateFacingArrowOrientationEvent(Arrow->ArrowNode,
-                                          ToOgre(Facing->Forward),
-                                          ToOgre(Transform->Up)));
+        UpdateFacingArrowOrientationEvent(
+            Event.Entity, ToOgre(Facing->Forward), ToOgre(Transform->Up)));
   }
 }
 
@@ -482,7 +451,7 @@ void ECSHelper::TryUnselectEntity(TryUnselectEntityEvent Event) {
     return;
   }
   RenderSystem& Rs = RenderSystem::GetInstance();
-  Rs.RenderQueue->Enqueue(ChangeEntMaterialEvent(MeshComp->Entity, "WHITE"));
+  Rs.RenderQueue->Enqueue(ChangeEntMaterialEvent(Event.Entity, "WHITE"));
 
   // dropping the component is all that happens here - see
   // ValidateEntitySelection. a unit deselected mid fight keeps its indicators
@@ -496,19 +465,15 @@ void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
     return;
   }
   // the same as a death in combat (see WorldManager::EvaluateTickerComponents):
-  // the scene node goes, taking the mesh and facing arrow attached to it, and
-  // so does the entity. destroying only the render side used to leave the
-  // entity behind with OgreComponent/MeshComponent pointing at freed Ogre
-  // objects, which combat then read the next tick.
+  // the unit's render objects go, and so does the entity. destroying only the
+  // render side used to leave the entity behind with
+  // OgreComponent/MeshComponent pointing at freed Ogre objects, which combat
+  // then read the next tick.
   //
-  // a node that hasn't come back from the render side yet is null here. that
-  // is fine: its answer arrives for an owner that no longer exists, and
-  // ApplySceneNodeCreated destroys it then
-  if (OgreComponent* OgreComp =
-          RegistryToUse->try_get<OgreComponent>(Event.Entity)) {
-    RenderSystem::GetInstance().RenderQueue->Enqueue(
-        DestroyNodeEvent(OgreComp->EntityNode));
-  }
+  // objects the render side hasn't made yet are made and then destroyed in
+  // turn - see DestroyUnitRenderObjectsEvent
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      DestroyUnitRenderObjectsEvent(Event.Entity));
 
   // anything still holding this handle (range caches, InCombatComponent's
   // Attacker, the selection) checks registry.valid() before using it
@@ -516,26 +481,27 @@ void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
 }
 
 void ECSHelper::UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event) {
+  // the answer can arrive after the unit it was about has died
+  if (!RegistryToUse->valid(Event.Unit)) {
+    return;
+  }
+
   auto RangeView = RegistryToUse->view<HealthComponent, OwnershipComponent,
-                                       OgreComponent, RangeCacheComponent>();
+                                       RangeCacheComponent>();
 
   std::vector<entt::entity> RelevantEntities;
-  entt::entity EntityOfInterest = FindEntityFromSceneNode(Event.OriginalNode);
   RangeCacheComponent* RangeCompToUpdate =
-      RegistryToUse->try_get<RangeCacheComponent>(EntityOfInterest);
+      RegistryToUse->try_get<RangeCacheComponent>(Event.Unit);
   OwnershipComponent* EntityOfInterestOwnership =
-      RegistryToUse->try_get<OwnershipComponent>(EntityOfInterest);
+      RegistryToUse->try_get<OwnershipComponent>(Event.Unit);
 
   if (!RangeCompToUpdate || !EntityOfInterestOwnership) {
     return;
   }
   for (auto Entity : RangeView) {
-    auto& Health = RangeView.get<HealthComponent>(Entity);
     auto& Ownership = RangeView.get<OwnershipComponent>(Entity);
-    auto& Ogre = RangeView.get<OgreComponent>(Entity);
-    auto& Range = RangeView.get<RangeCacheComponent>(Entity);
 
-    if (!Event.EntitiesInRange.contains(Ogre.EntityNode)) {
+    if (!Event.EntitiesInRange.contains(Entity)) {
       continue;
     }
 
@@ -550,14 +516,12 @@ void ECSHelper::UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event) {
 void ECSHelper::IssueRangeRevalEvent(
     NotifyConsequentialEntityStateChange Notif) {
   RenderSystem& Rs = RenderSystem::GetInstance();
-  entt::entity EnttEnt = FindEntityFromOgreEntity(Notif.Entity);
-
-  if (EnttEnt == entt::null) {
+  if (!RegistryToUse->valid(Notif.Entity)) {
     return;
   }
 
   RangeCacheComponent* RangeComp =
-      RegistryToUse->try_get<RangeCacheComponent>(EnttEnt);
+      RegistryToUse->try_get<RangeCacheComponent>(Notif.Entity);
 
   // also force entities currently in this entities cache to re evaluate
   // dont simply add/remove based on whether this entity can see it (since they
@@ -569,53 +533,15 @@ void ECSHelper::IssueRangeRevalEvent(
       }
       RangeCacheComponent* EntInRangeComp =
           RegistryToUse->try_get<RangeCacheComponent>(Entity);
-      MeshComponent* EntInMeshComp =
-          RegistryToUse->try_get<MeshComponent>(Entity);
 
-      // if these are invalid, then let WorldManager throw them out
-      if (!EntInRangeComp || !EntInMeshComp) {
+      // if this is invalid, then let WorldManager throw them out
+      if (!EntInRangeComp) {
         continue;
       }
-      Rs.RenderQueue->Enqueue(RevalEntityRangeEvent(
-          EntInMeshComp->Entity, FactoryQueue, EntInRangeComp->Range));
+      Rs.RenderQueue->Enqueue(
+          RevalEntityRangeEvent(Entity, FactoryQueue, EntInRangeComp->Range));
     }
     Rs.RenderQueue->Enqueue(
         RevalEntityRangeEvent(Notif.Entity, FactoryQueue, RangeComp->Range));
   }
-}
-
-OgreComponent ECSHelper::FindEntityFromSceneNodeName(std::string NodeName) {
-  auto View = RegistryToUse->view<OgreComponent>();
-  for (auto Entity : View) {
-    OgreComponent EntComp = View.get<OgreComponent>(Entity);
-
-    if (EntComp.NodeName == NodeName) {
-      return EntComp;
-    }
-  }
-  return OgreComponent(nullptr, "");
-}
-
-entt::entity ECSHelper::FindEntityFromSceneNode(Ogre::SceneNode* Node) {
-  auto View = RegistryToUse->view<OgreComponent>();
-  for (auto Entity : View) {
-    OgreComponent EntComp = View.get<OgreComponent>(Entity);
-
-    if (EntComp.EntityNode == Node) {
-      return Entity;
-    }
-  }
-  return entt::null;
-}
-
-entt::entity ECSHelper::FindEntityFromOgreEntity(Ogre::Entity* Ent) {
-  auto View = RegistryToUse->view<MeshComponent>();
-  for (auto Entity : View) {
-    MeshComponent EntComp = View.get<MeshComponent>(Entity);
-
-    if (EntComp.Entity == Ent) {
-      return Entity;
-    }
-  }
-  return entt::null;
 }

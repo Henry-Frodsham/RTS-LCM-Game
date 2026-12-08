@@ -446,9 +446,8 @@ void RenderSystem::InitRenderResponsibility() {
 
   // screen space unit indicators. one snapshot event per world tick rather
   // than one event per unit, see SyncUnitIndicatorsEvent
-  RenderBus->Subscribe<SyncUnitIndicatorsEvent>(
-      std::bind(&UnitIndicatorController::SyncIndicators, IndicatorControl,
-                std::placeholders::_1));
+  RenderBus->Subscribe<SyncUnitIndicatorsEvent>(std::bind(
+      &RenderSystem::SyncUnitIndicators, this, std::placeholders::_1));
 
   // core Ogre interactions
   RenderBus->Subscribe<CreateSceneNodeEvent>(std::bind(
@@ -469,8 +468,8 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::ChangeEntityMaterial, this, std::placeholders::_1));
   RenderBus->Subscribe<AddOwnerShipToEntEvent>(
       std::bind(&RenderSystem::AddOwnerShipToEnt, this, std::placeholders::_1));
-  RenderBus->Subscribe<DestroyNodeEvent>(
-      std::bind(&RenderSystem::DestroyNode, this, std::placeholders::_1));
+  RenderBus->Subscribe<DestroyUnitRenderObjectsEvent>(std::bind(
+      &RenderSystem::DestroyUnitRenderObjects, this, std::placeholders::_1));
   RenderBus->Subscribe<RevalEntityRangeEvent>(
       std::bind(&RenderSystem::EntityRangeCheck, this, std::placeholders::_1));
   RenderBus->Subscribe<CreateFacingArrowEvent>(std::bind(
@@ -610,6 +609,17 @@ Ogre::Entity* RenderSystem::CreateEntity(std::string Name,
   return SceneManager->createEntity(Name, MeshName);
 }
 
+UnitRenderObjects* RenderSystem::FindUnitObjects(entt::entity Unit) {
+  auto Found = UnitObjects.find(Unit);
+  return Found == UnitObjects.end() ? nullptr : &Found->second;
+}
+
+const UnitRenderObjects* RenderSystem::GetUnitRenderObjects(
+    entt::entity Unit) const {
+  auto Found = UnitObjects.find(Unit);
+  return Found == UnitObjects.end() ? nullptr : &Found->second;
+}
+
 void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
   Ogre::SceneNode* Node = nullptr;
   try {
@@ -619,6 +629,12 @@ void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
     Node = SceneManager->getSceneNode(Event.NodeName);
   }
   Node->setPosition(Event.Position);
+
+  // a fresh entry, replacing any left by an earlier owner of this exact
+  // entity value (only possible once a registry has been thrown away)
+  if (Event.Owner != entt::null) {
+    UnitObjects[Event.Owner] = UnitRenderObjects{Node};
+  }
 
   if (Event.ReplyQueue) {
     Event.ReplyQueue->Enqueue(SceneNodeCreatedEvent(Event.Owner, Node));
@@ -633,6 +649,10 @@ void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
   Ent->getUserObjectBindings().setUserAny(
       "EnttHandle",
       Ogre::Any(static_cast<uint32_t>(entt::to_integral(Event.Owner))));
+
+  if (UnitRenderObjects* Objects = FindUnitObjects(Event.Owner)) {
+    Objects->Mesh = Ent;
+  }
 
   if (SceneManager->hasSceneNode(Event.ParentNodeName)) {
     SceneManager->getSceneNode(Event.ParentNodeName)->attachObject(Ent);
@@ -649,18 +669,20 @@ void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
 }
 void RenderSystem::RotateEntityToSurfaceNormal(
     RotateEntToSurfaceNormalEvent Event) {
-  Ogre::SceneNode* UnitSN = Event.Entity->getParentSceneNode();
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->Node) return;
 
   // Event.SurfaceNormal now comes straight from GlobeRayHit::SurfaceNormal,
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
   Ogre::Quaternion Rotation =
       Ogre::Vector3::UNIT_Y.getRotationTo(Event.SurfaceNormal);
-  UnitSN->setOrientation(Rotation);
+  Objects->Node->setOrientation(Rotation);
 }
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
-  Ogre::SceneNode* SN = Event.Ent->getParentSceneNode();
-  SN->setPosition(Event.Vec);
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->Node) return;
+  Objects->Node->setPosition(Event.Vec);
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   Ogre::Entity* Ent = SceneManager->getEntity(Event.EntName);
@@ -668,21 +690,50 @@ void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   // to make my life easier ill just be scaling every axis
   Node->scale(Event.NewScale, Event.NewScale, Event.NewScale);
 }
-void RenderSystem::DestroyNode(DestroyNodeEvent Event) {
-  if (!Event.NodeToDestroy) return;
+void RenderSystem::DestroyUnitRenderObjects(
+    DestroyUnitRenderObjectsEvent Event) {
+  auto Found = UnitObjects.find(Event.Unit);
+  if (Found == UnitObjects.end()) return;
 
-  DestroyAttachedMovablesRecursive(SceneManager, Event.NodeToDestroy);
+  Ogre::SceneNode* Node = Found->second.Node;
+  UnitObjects.erase(Found);
+  if (!Node) return;
 
-  Event.NodeToDestroy->removeAndDestroyAllChildren();
+  DestroyAttachedMovablesRecursive(SceneManager, Node);
 
-  SceneManager->destroySceneNode(Event.NodeToDestroy);
+  Node->removeAndDestroyAllChildren();
+
+  SceneManager->destroySceneNode(Node);
+}
+
+void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
+  std::vector<UnitIndicatorEntry> Pinned;
+  Pinned.reserve(Event.Entries.size());
+
+  for (UnitIndicatorEntry& Entry : Event.Entries) {
+    // a unit whose mesh hasn't been made yet has nothing to measure, and
+    // nothing on screen for a bar to sit over either
+    const UnitRenderObjects* Objects = FindUnitObjects(Entry.Unit);
+    if (!Objects || !Objects->Mesh) continue;
+
+    // the unit's node turns its local +Y onto the surface normal, so the top
+    // of the mesh is its height along Up from where the unit stands.
+    // measuring the mesh rather than guessing an offset is the one thing the
+    // old billboard bar got right and is worth keeping
+    const float UnitTop = Objects->Mesh->getBoundingBox().getMaximum().y;
+    Entry.WorldAnchor = Entry.Position + Entry.Up * UnitTop;
+    Pinned.push_back(Entry);
+  }
+
+  IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
 }
 
 void RenderSystem::EntityRangeCheck(RevalEntityRangeEvent Event) {
-  std::unordered_set<Ogre::SceneNode*> EntitiesInRange;
+  std::unordered_set<entt::entity> EntitiesInRange;
 
-  Ogre::SceneNode* Node = Event.EntToCheck->getParentSceneNode();
-  if (!Node) return;
+  const UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->Node) return;
+  Ogre::SceneNode* Node = Objects->Node;
   if (!Node->isInSceneGraph()) return;
 
   try {
@@ -690,11 +741,18 @@ void RenderSystem::EntityRangeCheck(RevalEntityRangeEvent Event) {
         Ogre::Sphere(Node->_getDerivedPosition(), Event.GeneralRange));
     Ogre::SceneQueryResult& Result = Query->execute();
 
+    // only meshes made for a unit carry its entity (see
+    // CreateEntityFromEvent), so the globe, facing arrows and anything else
+    // the sphere touches drop out here
     for (Ogre::MovableObject* Movable : Result.movables) {
-      Ogre::SceneNode* TargetNode = Movable->getParentSceneNode();
-      if (TargetNode && TargetNode != Node) {
-        EntitiesInRange.insert(TargetNode);
-      }
+      if (Movable->getParentSceneNode() == Node) continue;
+
+      const Ogre::Any& Stored =
+          Movable->getUserObjectBindings().getUserAny("EnttHandle");
+      if (!Stored.has_value()) continue;
+
+      EntitiesInRange.insert(
+          static_cast<entt::entity>(Ogre::any_cast<uint32_t>(Stored)));
     }
 
     SceneManager->destroyQuery(Query);
@@ -703,10 +761,18 @@ void RenderSystem::EntityRangeCheck(RevalEntityRangeEvent Event) {
         ErrorDetail::CreateError(ErrorCode::RANGE_CHECK_FAILED));
   }
   Event.CallBackQueue->Enqueue(
-      EntitiesInRangeUpdateEvent(Node, EntitiesInRange));
+      EntitiesInRangeUpdateEvent(Event.Unit, std::move(EntitiesInRange)));
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
+  if (!Objects || !Objects->Node || !Objects->Mesh) {
+    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
+        ErrorCode::SCENE_NODE_DOESNT_EXIST,
+        "a facing arrow was asked for a unit with no scene node and mesh"));
+    return;
+  }
+
   const float Radius = GlobeInt->GetGlobeRadius();
   const float Length = Radius * kFacingArrowLengthFraction;
   const float HeadHalfWidth = Radius * kFacingArrowHeadHalfWidthFraction;
@@ -722,12 +788,12 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   // through the side of the body. measuring the mesh rather than picking a
   // globe-relative offset is what keeps this right across unit meshes of
   // different sizes, the same reason the health bar anchor measures it too
-  const float UnitTop = Event.UnitEntity->getBoundingBox().getMaximum().y;
+  const float UnitTop = Objects->Mesh->getBoundingBox().getMaximum().y;
   const Ogre::Vector3 LocalOffset(0.f, UnitTop * kFacingArrowMountFraction,
                                   0.f);
 
   Ogre::SceneNode* ArrowNode =
-      Event.ParentNode->createChildSceneNode(LocalOffset);
+      Objects->Node->createChildSceneNode(LocalOffset);
   // position still inherits from ParentNode, but orientation is fully our
   // own - see ComputeFacingOrientation for why. nothing here is ever
   // recomputed against the camera: the arrow is world space geometry with a
@@ -800,6 +866,9 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   ArrowNode->attachObject(Arrow);
   ArrowNode->setVisible(false);
 
+  Objects->ArrowNode = ArrowNode;
+  Objects->ArrowObject = Arrow;
+
   if (Event.ReplyQueue) {
     Event.ReplyQueue->Enqueue(
         FacingArrowCreatedEvent(Event.Owner, ArrowNode, Arrow));
@@ -808,15 +877,17 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
 
 void RenderSystem::UpdateFacingArrowOrientation(
     UpdateFacingArrowOrientationEvent Event) {
-  if (!Event.ArrowNode) return;
-  Event.ArrowNode->setOrientation(
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->ArrowNode) return;
+  Objects->ArrowNode->setOrientation(
       ComputeFacingOrientation(Event.WorldForward, Event.WorldUp));
 }
 
 void RenderSystem::ChangeFacingArrowVisibility(
     ChangeFacingArrowVisibilityEvent Event) {
-  if (!Event.ArrowNode) return;
-  Event.ArrowNode->setVisible(Event.Visible);
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->ArrowNode) return;
+  Objects->ArrowNode->setVisible(Event.Visible);
 }
 
 void RenderSystem::AssembleRayTraceEvent(StartRayTraceEvent Event) {
@@ -927,8 +998,10 @@ ViewPortController* RenderSystem::FindViewPortFromDevice(InputDevice* Device) {
 }
 
 void RenderSystem::ChangeEntityMaterial(ChangeEntMaterialEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->Mesh) return;
   try {
-    Event.Ent->setMaterialName(Event.MatName);
+    Objects->Mesh->setMaterialName(Event.MatName);
   } catch (std::exception e) {
     RenderErrorReporter.EnqueueError(
         ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
@@ -942,7 +1015,9 @@ std::vector<float> RenderSystem::GetRenderWindowDimensions() {
 }
 
 void RenderSystem::AddOwnerShipToEnt(AddOwnerShipToEntEvent Event) {
-  for (auto Ent : Event.Node->getAttachedObjects()) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects || !Objects->Node) return;
+  for (auto Ent : Objects->Node->getAttachedObjects()) {
     Ogre::Entity* Entity = static_cast<Ogre::Entity*>(Ent);
     for (unsigned i = 0; i < Entity->getNumSubEntities(); ++i) {
       Entity->getSubEntity(i)->setCustomParameter(

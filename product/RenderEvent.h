@@ -104,41 +104,49 @@ struct ScaleEntityEvent {
       : EntName(EntN), NewScale(NewS) {}
 };
 
+// everything below that acts on one unit's render objects names the unit by
+// its entt::entity. the render side looks the objects up in its own table
+// (RenderSystem::UnitObjects), so the world thread never holds, compares or
+// dereferences an Ogre pointer. an event for a unit the render side has no
+// objects for - one destroyed earlier in the same frame, say - does nothing
+
 struct SetEntPositionEvent {
-  Ogre::Entity* Ent;
+  entt::entity Unit;
   Ogre::Vector3f Vec;
-  SetEntPositionEvent(Ogre::Entity* N, Ogre::Vector3f P) : Ent(N), Vec(P) {}
+  SetEntPositionEvent(entt::entity U, Ogre::Vector3f P) : Unit(U), Vec(P) {}
 };
 
 struct RotateEntToSurfaceNormalEvent {
-  Ogre::Entity* Entity;
-  Ogre::Vector3f SurfaceNormal;  // was RelativeRotCentre
-  RotateEntToSurfaceNormalEvent(Ogre::Entity* Ent, Ogre::Vector3f Normal)
-      : Entity(Ent), SurfaceNormal(Normal) {}
+  entt::entity Unit;
+  Ogre::Vector3f SurfaceNormal;
+  RotateEntToSurfaceNormalEvent(entt::entity U, Ogre::Vector3f Normal)
+      : Unit(U), SurfaceNormal(Normal) {}
 };
 
 struct ChangeEntMaterialEvent {
-  Ogre::Entity* Ent;
+  entt::entity Unit;
   std::string MatName;
-  ChangeEntMaterialEvent(Ogre::Entity* Entity, std::string Material)
-      : Ent(Entity), MatName(Material) {}
+  ChangeEntMaterialEvent(entt::entity U, std::string Material)
+      : Unit(U), MatName(Material) {}
 };
 
 struct AddOwnerShipToEntEvent {
-  Ogre::SceneNode* Node;
+  entt::entity Unit;
   int OwnershipId;
-  AddOwnerShipToEntEvent(Ogre::SceneNode* N, int Id)
-      : Node(N), OwnershipId(Id) {}
+  AddOwnerShipToEntEvent(entt::entity U, int Id) : Unit(U), OwnershipId(Id) {}
 };
 
-// one entry in the per-frame unit indicator snapshot. carries a world
-// position rather than the SceneNode it came from on purpose: the snapshot is
-// built on the world thread and read on the render thread a frame later, and
-// a node that has been destroyed in between would be a dangling pointer where
-// a stale position is merely a stale position
+// one entry in the per-frame unit indicator snapshot. carries where the unit
+// stands rather than anything of Ogre's: the snapshot is built on the world
+// thread and read on the render thread a frame later, and a node that has
+// been destroyed in between would be a dangling pointer where a stale
+// position is merely a stale position
 struct UnitIndicatorEntry {
-  // where the bar is anchored - the top of the unit's mesh in world space
-  Ogre::Vector3 WorldAnchor;
+  // whose bar this is. the render side uses it to measure the unit's mesh
+  entt::entity Unit;
+  // where the unit stands, and the surface normal it stands on
+  Ogre::Vector3 Position;
+  Ogre::Vector3 Up;
   // 0-1, full precision. the old billboard bar was quantised to deciles to
   // keep one render event per unit per damage tick off the queue; the whole
   // snapshot is a single event now, so there is nothing left to throttle
@@ -146,11 +154,19 @@ struct UnitIndicatorEntry {
   // 0 means every viewport shows this bar - a unit in combat is public
   // information. otherwise the one player whose selection is holding it open
   int ExclusiveToPlayerID;
+  // where the bar is pinned - the top of the unit's mesh in world space.
+  // filled in on the render side, which is the side that knows how tall the
+  // mesh is (see RenderSystem::SyncUnitIndicators)
+  Ogre::Vector3 WorldAnchor;
 
-  UnitIndicatorEntry(Ogre::Vector3 Anchor, float Ratio, int Exclusive)
-      : WorldAnchor(Anchor),
+  UnitIndicatorEntry(entt::entity U, Ogre::Vector3 Pos, Ogre::Vector3 SurfaceUp,
+                     float Ratio, int Exclusive)
+      : Unit(U),
+        Position(Pos),
+        Up(SurfaceUp),
         HealthRatio(Ratio),
-        ExclusiveToPlayerID(Exclusive) {}
+        ExclusiveToPlayerID(Exclusive),
+        WorldAnchor(Pos) {}
 };
 
 // the complete set of units that should be showing a health bar this frame,
@@ -167,29 +183,26 @@ struct SyncUnitIndicatorsEvent {
 // side of the unit, built once in the node's own local space (pointing along
 // local +Z, extruded along local +Y) and parented to the unit's node so it
 // inherits position for free. It has volume rather than being a flat shape,
-// so it keeps a silhouette from any viewing angle. Handled directly by RenderSystem, same as the
-// path preview ribbon, since like that ribbon it's a ManualObject rather than
-// a billboard. WorldForward/WorldUp give its initial world orientation - see
-// RenderSystem::ComputeFacingOrientation for why this can't just inherit the
-// parent node's orientation. Starts hidden - shown only while the unit is
+// so it keeps a silhouette from any viewing angle. Handled directly by
+// RenderSystem, same as the path preview ribbon, since like that ribbon it's
+// a ManualObject rather than a billboard. The unit's scene node and mesh are
+// looked up by Owner. WorldForward/WorldUp give its initial world orientation
+// - see RenderSystem::ComputeFacingOrientation for why this can't just inherit
+// the parent node's orientation. Starts hidden - shown only while the unit is
 // selected or has recently been damaged (see ChangeFacingArrowVisibilityEvent).
 // answered with a FacingArrowCreatedEvent on ReplyQueue, keyed by Owner
 struct CreateFacingArrowEvent {
   entt::entity Owner;
   EventQueue* ReplyQueue;
-  Ogre::SceneNode* ParentNode;
-  Ogre::Entity* UnitEntity;
   int OwnerID;
   Ogre::Vector3f WorldForward;
   Ogre::Vector3f WorldUp;
   CreateFacingArrowEvent(entt::entity OwnerEntity, EventQueue* Reply,
-                         Ogre::SceneNode* Parent, Ogre::Entity* UnitEnt,
-                         int Owner, Ogre::Vector3f Forward, Ogre::Vector3f Up)
+                         int OwnerPlayerID, Ogre::Vector3f Forward,
+                         Ogre::Vector3f Up)
       : Owner(OwnerEntity),
         ReplyQueue(Reply),
-        ParentNode(Parent),
-        UnitEntity(UnitEnt),
-        OwnerID(Owner),
+        OwnerID(OwnerPlayerID),
         WorldForward(Forward),
         WorldUp(Up) {}
 };
@@ -199,32 +212,40 @@ struct CreateFacingArrowEvent {
 // touch geometry - only the node's orientation, which is all that ever needs
 // to change as a unit turns
 struct UpdateFacingArrowOrientationEvent {
-  Ogre::SceneNode* ArrowNode;
+  entt::entity Unit;
   Ogre::Vector3f WorldForward;
   Ogre::Vector3f WorldUp;
-  UpdateFacingArrowOrientationEvent(Ogre::SceneNode* Node,
-                                    Ogre::Vector3f Forward, Ogre::Vector3f Up)
-      : ArrowNode(Node), WorldForward(Forward), WorldUp(Up) {}
+  UpdateFacingArrowOrientationEvent(entt::entity U, Ogre::Vector3f Forward,
+                                    Ogre::Vector3f Up)
+      : Unit(U), WorldForward(Forward), WorldUp(Up) {}
 };
 
 struct ChangeFacingArrowVisibilityEvent {
-  Ogre::SceneNode* ArrowNode;
+  entt::entity Unit;
   bool Visible;
-  ChangeFacingArrowVisibilityEvent(Ogre::SceneNode* Node, bool Vis)
-      : ArrowNode(Node), Visible(Vis) {}
+  ChangeFacingArrowVisibilityEvent(entt::entity U, bool Vis)
+      : Unit(U), Visible(Vis) {}
 };
 
-struct DestroyNodeEvent {
-  Ogre::SceneNode* NodeToDestroy;
-  explicit DestroyNodeEvent(Ogre::SceneNode* Node) : NodeToDestroy(Node) {}
+// destroys everything the render side holds for a unit: its scene node, and
+// with it the mesh and facing arrow attached to it. the world side sends this
+// whenever a unit leaves the registry. since it is sent from the same thread,
+// on the same queue, as the unit's creation requests, it is always handled
+// after them - so a unit that dies before its objects exist still has them
+// made and then destroyed in turn, rather than left behind
+struct DestroyUnitRenderObjectsEvent {
+  entt::entity Unit;
+  explicit DestroyUnitRenderObjectsEvent(entt::entity U) : Unit(U) {}
 };
 
+// asks which units are within GeneralRange of Unit. answered with an
+// EntitiesInRangeUpdateEvent on CallBackQueue
 struct RevalEntityRangeEvent {
-  Ogre::Entity* EntToCheck;
+  entt::entity Unit;
   EventQueue* CallBackQueue;
   float GeneralRange;
-  RevalEntityRangeEvent(Ogre::Entity* Ent, EventQueue* CBQ, float GR)
-      : EntToCheck(Ent), CallBackQueue(CBQ), GeneralRange(GR) {}
+  RevalEntityRangeEvent(entt::entity U, EventQueue* CBQ, float GR)
+      : Unit(U), CallBackQueue(CBQ), GeneralRange(GR) {}
 };
 
 struct ChangeCameraOrbitAngleEvent {

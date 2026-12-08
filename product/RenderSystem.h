@@ -10,6 +10,7 @@
 #include <filesystem>  // NOLINT(build/c++17)
 #include <iostream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "ConfigEvent.h"
@@ -29,6 +30,15 @@
 #include "ViewPortUpdateEvent.h"
 #include "ViewPortUpdateListener.h"
 #include "WorldEvent.h"
+
+// everything the render side has made for one unit. the facing arrow hangs
+// off Node, and Mesh is attached to it, so destroying Node takes all of it
+struct UnitRenderObjects {
+  Ogre::SceneNode* Node = nullptr;
+  Ogre::Entity* Mesh = nullptr;
+  Ogre::SceneNode* ArrowNode = nullptr;
+  Ogre::ManualObject* ArrowObject = nullptr;
+};
 
 // base rendering system in singleton pattern
 // responsible for attaching models to the main game map, and for creating
@@ -88,6 +98,14 @@ class RenderSystem {
   // ogre has direct ownership of the viewport so cant use direct ownership
   std::vector<ViewPortController*> ViewPorts;
 
+  // each unit's render objects, by the unit's entity. the only place they are
+  // held: events from the world side name the unit, never the objects. only
+  // touched on the thread that drains RenderQueue
+  std::unordered_map<entt::entity, UnitRenderObjects> UnitObjects;
+
+  // the entry for Unit, or null if the render side holds nothing for it
+  UnitRenderObjects* FindUnitObjects(entt::entity Unit);
+
   void InitRenderResponsibility();
 
   void InitBasicResourceGroups();
@@ -139,7 +157,11 @@ class RenderSystem {
 
   void ChangeCameraDepth(ChangeCameraOrbitDepthEvent Event);
 
-  void DestroyNode(DestroyNodeEvent Event);
+  void DestroyUnitRenderObjects(DestroyUnitRenderObjectsEvent Event);
+
+  // pins each health bar to the top of its unit's mesh, then hands the
+  // snapshot to the indicator controller
+  void SyncUnitIndicators(SyncUnitIndicatorsEvent Event);
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
 
@@ -173,6 +195,10 @@ class RenderSystem {
   Ogre::SceneNode* GetSceneNodeFromName(std::string Name);
 
   Ogre::Entity* CreateEntity(std::string Name, std::string MeshName);
+
+  // what the render side holds for Unit, or null. for tests and the render
+  // thread only - like everything else here, not safe from another thread
+  const UnitRenderObjects* GetUnitRenderObjects(entt::entity Unit) const;
 
   ViewPortController* GetPrimaryViewport();
 

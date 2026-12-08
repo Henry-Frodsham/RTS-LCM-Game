@@ -28,14 +28,28 @@ struct BuiltArrow {
   Ogre::ManualObject* Object = nullptr;
 };
 
+// the render side finds a unit's objects by entity, and its table outlives
+// any one test's registry, so each arrow's unit gets an entity value no other
+// test hands out
+entt::entity NextArrowUnit() {
+  static uint32_t Next = 50000;
+  return static_cast<entt::entity>(Next++);
+}
+
 BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
                       Ogre::Vector3f Up) {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
+  // only this test's events should run when the queue is drained below
+  RS.RenderQueue->Reset();
 
-  Ogre::SceneNode* Parent = RS.CreateSceneNode(Name + "_node");
-  Ogre::Entity* UnitEntity = RS.CreateEntity(Name + "_ent", "unit.mesh");
-  Parent->attachObject(UnitEntity);
+  // the unit's scene node and mesh, made the way the world side asks for them
+  const entt::entity Unit = NextArrowUnit();
+  RS.RenderQueue->Enqueue(CreateSceneNodeEvent(
+      Unit, Name + "_node", Ogre::Vector3::ZERO, nullptr));
+  RS.RenderQueue->Enqueue(CreateOgreEntityEvent(
+      Unit, Name + "_ent", "unit.mesh", Name + "_node",
+      RenderQueryFlags::kSelectableUnit, nullptr));
 
   // the render side answers on a queue rather than writing into the caller,
   // so stand in for the world thread and collect the answer
@@ -48,8 +62,8 @@ BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
         Built.Object = Reply.Object;
       });
 
-  RS.RenderQueue->Enqueue(CreateFacingArrowEvent(
-      entt::null, &ReplyQueue, Parent, UnitEntity, 1, Forward, Up));
+  RS.RenderQueue->Enqueue(
+      CreateFacingArrowEvent(Unit, &ReplyQueue, 1, Forward, Up));
   RS.RenderQueue->Dispatch();
   ReplyQueue.Dispatch();
 

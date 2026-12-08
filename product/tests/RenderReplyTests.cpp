@@ -17,8 +17,10 @@
 // storage. EnTT removes a component by moving the last one into its slot, so
 // a unit dying between asking and being answered left that reference aimed at
 // another unit's component - the survivor ended up wearing the dead unit's
-// scene node. these cover the replacement: answers keyed by entity, applied
-// on the world side only to owners that still exist
+// scene node. these cover the replacement: the render side keeps each unit's
+// objects in its own table keyed by entity, every event names the unit by
+// entity, and answers are applied on the world side only to owners that still
+// exist
 
 namespace {
 const Ogre::Vector3 kPosition(0.5f, 0.f, -5.f);
@@ -57,6 +59,12 @@ struct ReplyFixture {
     RenderSystem::GetInstance().RenderQueue->Dispatch();
     Factory.FactoryQueue->Dispatch();
   }
+
+  // a death the way the game does it, telling the render side as well
+  void Destroy(entt::entity Unit) {
+    Factory.FactoryQueue->Enqueue(TryDestroyEntityEvent(Unit));
+    Factory.FactoryQueue->Dispatch();
+  }
 };
 
 bool SceneNodeExists(Ogre::SceneNode* AnyLiveNode, const std::string& Name) {
@@ -72,7 +80,7 @@ TEST_CASE("RenderReply - a unit answered after another unit died gets its own "
   const entt::entity Doomed = F.Request("reply_doomed");
   const entt::entity Survivor = F.Request("reply_survivor");
 
-  F.Registry.destroy(Doomed);
+  F.Destroy(Doomed);
   F.RoundTrip();
 
   OgreComponent* Ogre = F.Registry.try_get<OgreComponent>(Survivor);
@@ -87,27 +95,25 @@ TEST_CASE("RenderReply - a unit answered after another unit died gets its own "
   CHECK(Mesh->Entity->getParentSceneNode() == Ogre->EntityNode);
 }
 
-TEST_CASE("RenderReply - a scene node that arrives for a unit that already "
-          "died is destroyed rather than left in the scene") {
+TEST_CASE("RenderReply - a unit that dies while its scene node is being made "
+          "has it made and destroyed in the same frame") {
   ReplyFixture F;
 
   const entt::entity Doomed = F.Request("reply_orphan");
   const entt::entity Witness = F.Request("reply_orphan_witness");
 
-  F.Registry.destroy(Doomed);
+  // the death is queued behind the creation requests, so one render frame
+  // handles both in order - nothing waits on the world side to hand the
+  // node back, as it used to
+  F.Destroy(Doomed);
   F.RoundTrip();
 
   Ogre::SceneNode* WitnessNode =
       F.Registry.get<OgreComponent>(Witness).EntityNode;
   REQUIRE(WitnessNode != nullptr);
-
-  // made, because the render side hadn't heard about the death...
-  CHECK(SceneNodeExists(WitnessNode, "reply_orphan_node"));
-
-  // ...and gone once the world side has handed it back
-  RenderSystem::GetInstance().RenderQueue->Dispatch();
   CHECK_FALSE(SceneNodeExists(WitnessNode, "reply_orphan_node"));
   CHECK(SceneNodeExists(WitnessNode, "reply_orphan_witness_node"));
+  CHECK(RenderSystem::GetInstance().GetUnitRenderObjects(Doomed) == nullptr);
 }
 
 TEST_CASE("RenderReply - an answer for a dead unit is not applied to a new "
@@ -115,7 +121,7 @@ TEST_CASE("RenderReply - an answer for a dead unit is not applied to a new "
   ReplyFixture F;
 
   const entt::entity Doomed = F.Request("reply_recycled_old");
-  F.Registry.destroy(Doomed);
+  F.Destroy(Doomed);
 
   // EnTT hands the freed id straight back out, with its version bumped
   const entt::entity Reused = F.Request("reply_recycled_new");
@@ -148,10 +154,9 @@ TEST_CASE("RenderReply - a full unit that dies before it is answered stops "
                                  100.f, 10.f, 5.f, 1, 3.f));
   const entt::entity Witness = F.Request("reply_unit_witness");
 
-  F.Registry.destroy(*Doomed);
+  F.Destroy(*Doomed);
 
-  // enough round trips for every waiting step to have retried, and for the
-  // orphaned node to have been handed back and destroyed
+  // enough round trips for every waiting step to have retried
   for (int i = 0; i < 4; ++i) {
     F.RoundTrip();
   }
@@ -225,12 +230,63 @@ TEST_CASE("RenderReply - destroying a unit before its scene node has come "
   F.Factory.FactoryQueue->Dispatch();
   CHECK_FALSE(F.Registry.valid(Doomed));
 
-  // answered, handed back as an orphan, then destroyed
   F.RoundTrip();
-  RenderSystem::GetInstance().RenderQueue->Dispatch();
 
   Ogre::SceneNode* WitnessNode =
       F.Registry.get<OgreComponent>(Witness).EntityNode;
   REQUIRE(WitnessNode != nullptr);
   CHECK_FALSE(SceneNodeExists(WitnessNode, "reply_destroyed_early_node"));
+}
+
+// every per-unit render event names its unit by entity, and the render side
+// finds the unit's objects in its own table
+TEST_CASE("RenderReply - the render side keeps a unit's scene node and mesh "
+          "under its entity") {
+  ReplyFixture F;
+
+  const entt::entity Unit = F.Request("reply_table");
+  F.RoundTrip();
+
+  const UnitRenderObjects* Objects =
+      RenderSystem::GetInstance().GetUnitRenderObjects(Unit);
+  REQUIRE(Objects != nullptr);
+  REQUIRE(Objects->Node != nullptr);
+  REQUIRE(Objects->Mesh != nullptr);
+  CHECK(Objects->Node->getName() == "reply_table_node");
+  CHECK(Objects->Mesh->getParentSceneNode() == Objects->Node);
+}
+
+TEST_CASE("RenderReply - a position update addressed to a unit moves that "
+          "unit's node") {
+  ReplyFixture F;
+
+  const entt::entity Unit = F.Request("reply_moved");
+  const entt::entity Other = F.Request("reply_unmoved");
+  F.RoundTrip();
+
+  const Ogre::Vector3 Destination(3.f, 2.f, 1.f);
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(SetEntPositionEvent(Unit, Destination));
+  RS.RenderQueue->Dispatch();
+
+  CHECK(RS.GetUnitRenderObjects(Unit)->Node->getPosition() == Destination);
+  CHECK(RS.GetUnitRenderObjects(Other)->Node->getPosition() == kPosition);
+}
+
+TEST_CASE("RenderReply - an event for a unit that has been destroyed does "
+          "nothing") {
+  ReplyFixture F;
+
+  const entt::entity Doomed = F.Request("reply_late_event");
+  F.RoundTrip();
+  F.Destroy(Doomed);
+
+  // still queued from before the death, as an order issued the same frame
+  // would be
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(
+      SetEntPositionEvent(Doomed, Ogre::Vector3(1.f, 1.f, 1.f)));
+  RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(Doomed, "RED_UNIT"));
+  CHECK_NOTHROW(RS.RenderQueue->Dispatch());
+  CHECK(RS.GetUnitRenderObjects(Doomed) == nullptr);
 }

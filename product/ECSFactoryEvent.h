@@ -116,13 +116,6 @@ struct AddMeleeAttackEvent {
   AddMeleeAttackEvent(std::shared_ptr<entt::entity> Ent, float D)
       : Entity(Ent), Damage(D) {}
 };
-// event to change an entities visibility, foreign to render system
-struct ChangeEntityVisibilityEvent {
-  bool Visible;
-  std::string NodeName;
-  ChangeEntityVisibilityEvent(std::string ent, bool Vis)
-      : NodeName(ent), Visible(Vis) {}
-};
 
 
 // orientate an entity to surface normal event, so it sits flat
@@ -159,9 +152,12 @@ struct AddMovableComponentEvent {
       : Entity(Ent), MovableBiomes(Biomes), MoveSpeed(Speed) {}
 };
 
+// a unit moved or appeared, so it and everything already in its range cache
+// need their ranges checked again
 struct NotifyConsequentialEntityStateChange {
-  Ogre::Entity* Entity;
-  NotifyConsequentialEntityStateChange(Ogre::Entity* Ent) : Entity(Ent) {}
+  entt::entity Entity;
+  explicit NotifyConsequentialEntityStateChange(entt::entity Ent)
+      : Entity(Ent) {}
 };
 
 struct TryMoveEntityEvent {

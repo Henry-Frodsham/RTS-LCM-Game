@@ -40,7 +40,6 @@ class ECSHelper {
   }
 
   EventQueue* FactoryQueue;
-  void ChangeEntityVisibility(ChangeEntityVisibilityEvent Event);
 
   void UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event);
 
@@ -111,11 +110,4 @@ class ECSHelper {
   void ApplyOgreEntityCreated(OgreEntityCreatedEvent Event);
 
   void ApplyFacingArrowCreated(FacingArrowCreatedEvent Event);
-
-
-  OgreComponent FindEntityFromSceneNodeName(std::string NodeName);
-
-  entt::entity FindEntityFromSceneNode(Ogre::SceneNode* Node);
-
-  entt::entity FindEntityFromOgreEntity(Ogre::Entity* Ent);
 };

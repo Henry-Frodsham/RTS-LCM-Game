@@ -46,10 +46,6 @@ WorldManager::WorldManager() {
         EntityTemplates::ConstructMeshEntity(CompFactory, Event);
       });
 
-  WorldBus->Subscribe<ChangeEntityVisibilityEvent>(
-      [this](const ChangeEntityVisibilityEvent& Event) {
-        CompFactory->ChangeEntityVisibility(Event);
-      });
 }
 
 void WorldManager::update(float DT) {
@@ -152,11 +148,8 @@ void WorldManager::AdvanceMovingEntities(float DT) {
     FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
     FacingArrowComponent* Arrow = Registry.try_get<FacingArrowComponent>(Entity);
 
-    // the render side is only told the result. the walk itself happens on
-    // the transform whether or not the scene node and mesh exist yet
-    MeshComponent* MeshComp = Registry.try_get<MeshComponent>(Entity);
-    Ogre::Entity* Mesh = MeshComp ? MeshComp->Entity : nullptr;
-
+    // the walk happens on the transform. the render side is only told the
+    // result, and ignores it for a unit whose objects it hasn't made yet
     float Budget = Mover.Speed * DT;
 
     while (Budget > 0.f && !Mover.Path.empty()) {
@@ -174,8 +167,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
                                  &Facing->Forward) &&
             Arrow) {
           Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-              Arrow->ArrowNode, ToOgre(Facing->Forward),
-              ToOgre(Transform.Up)));
+              Entity, ToOgre(Facing->Forward), ToOgre(Transform.Up)));
         }
       }
 
@@ -184,23 +176,19 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         Transform.Up = ToSim(GInt->GetWorldNormalForTile(NextTile));
         Budget -= std::sqrt(DistSq);
         Mover.Path.pop_front();
-        if (Mesh) {
-          Rs.RenderQueue->Enqueue(
-              RotateEntToSurfaceNormalEvent(Mesh, ToOgre(Transform.Up)));
-        }
+        Rs.RenderQueue->Enqueue(
+            RotateEntToSurfaceNormalEvent(Entity, ToOgre(Transform.Up)));
       } else {
         Transform.Position += Delta * (Budget / std::sqrt(DistSq));
         Budget = 0.f;
       }
     }
 
-    if (Mesh) {
-      Rs.RenderQueue->Enqueue(
-          SetEntPositionEvent(Mesh, ToOgre(Transform.Position)));
+    Rs.RenderQueue->Enqueue(
+        SetEntPositionEvent(Entity, ToOgre(Transform.Position)));
 
-      CompFactory->FactoryQueue->Enqueue(
-          NotifyConsequentialEntityStateChange(Mesh));
-    }
+    CompFactory->FactoryQueue->Enqueue(
+        NotifyConsequentialEntityStateChange(Entity));
   }
 }
 
@@ -334,12 +322,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   // each unit is in Killed at most once: it is skipped as soon as its health
   // runs out, so nothing can push it a second time
   for (entt::entity Dead : Killed) {
-    // EntityNode is still null if the render side hasn't answered for this
-    // unit yet. that's fine: the answer arrives for an owner that no longer
-    // exists, and ECSHelper::ApplySceneNodeCreated destroys the node then
-    if (const OgreComponent* DeadOgre = Registry.try_get<OgreComponent>(Dead)) {
-      Rs.RenderQueue->Enqueue(DestroyNodeEvent(DeadOgre->EntityNode));
-    }
+    // objects the render side hasn't made yet are made and then destroyed in
+    // turn - see DestroyUnitRenderObjectsEvent
+    Rs.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(Dead));
     Registry.destroy(Dead);
   }
 }
@@ -361,15 +346,13 @@ void WorldManager::RefreshUnitIndicators(float DT) {
     Registry.remove<InCombatComponent>(Entity);
   }
 
-  // health bars. the anchor is the top of the unit's mesh in world space,
-  // which is where the bar wants to sit once it has been projected onto the
-  // screen - measuring the mesh rather than guessing an offset is the one
-  // thing the old billboard bar got right and is worth keeping
+  // health bars. each entry says where the unit stands; the render side pins
+  // the bar to the top of the unit's mesh from there (see
+  // RenderSystem::SyncUnitIndicators)
   std::vector<UnitIndicatorEntry> Snapshot;
-  auto BarView =
-      Registry.view<HealthComponent, TransformComponent, MeshComponent>();
-  for (auto [Entity, Health, Transform, MeshComp] : BarView.each()) {
-    if (!MeshComp.Entity || Health.MaxHealth <= 0.f) {
+  auto BarView = Registry.view<HealthComponent, TransformComponent>();
+  for (auto [Entity, Health, Transform] : BarView.each()) {
+    if (Health.MaxHealth <= 0.f) {
       continue;
     }
 
@@ -380,19 +363,15 @@ void WorldManager::RefreshUnitIndicators(float DT) {
       continue;
     }
 
-    // the unit's node turns its local +Y onto the surface normal, so the top
-    // of the mesh is UnitTop along Up from where the unit stands. the mesh's
-    // height is the one thing still read off Ogre here
-    const float UnitTop = MeshComp.Entity->getBoundingBox().getMaximum().y;
-    const Ogre::Vector3 Anchor =
-        ToOgre(Transform.Position + Transform.Up * UnitTop);
 
     // a unit that is both selected and in a fight is public - a fight is not
     // a secret, and it would be odd for the same bar to be private to one
     // player only while nobody happens to be hitting it
     const int Exclusive = Fighting ? 0 : Selected->PlayerID;
 
-    Snapshot.emplace_back(Anchor, Health.Health / Health.MaxHealth, Exclusive);
+    Snapshot.emplace_back(Entity, ToOgre(Transform.Position),
+                          ToOgre(Transform.Up),
+                          Health.Health / Health.MaxHealth, Exclusive);
   }
 
   // sent unconditionally, empty included - an empty snapshot is how the last
@@ -416,7 +395,7 @@ void WorldManager::RefreshUnitIndicators(float DT) {
 
     Arrow.Shown = ShouldShow;
     Rs.RenderQueue->Enqueue(
-        ChangeFacingArrowVisibilityEvent(Arrow.ArrowNode, ShouldShow));
+        ChangeFacingArrowVisibilityEvent(Entity, ShouldShow));
   }
 }
 
@@ -467,7 +446,7 @@ void WorldManager::TurnUnitsToFaceAttackers(float DT) {
         Registry.try_get<FacingArrowComponent>(Entity);
     if (Arrow && Arrow->ArrowNode) {
       Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-          Arrow->ArrowNode, ToOgre(Facing.Forward), ToOgre(Transform.Up)));
+          Entity, ToOgre(Facing.Forward), ToOgre(Transform.Up)));
     }
   }
 

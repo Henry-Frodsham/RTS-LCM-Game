@@ -84,8 +84,4 @@ class WorldManager {
   // screen each frame; the arrows are per unit scene nodes, so those are
   // only touched when the answer for that unit actually changes
   void RefreshUnitIndicators(float DT);
-
-  std::unordered_map<Ogre::SceneNode*, std::unordered_set<Ogre::SceneNode*>>
-      CachedRangeEntities;
-
 };

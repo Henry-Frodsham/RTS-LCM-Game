@@ -7,6 +7,7 @@
 #include <string>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
+#include <utility>        // NOLINT(build/include_order)
 
 #include "Player.h"
 
@@ -123,10 +124,12 @@ struct CreateAttackingEntityEvent {
 };
 
 
+// the answer to a RevalEntityRangeEvent: every unit within range of Unit
 struct EntitiesInRangeUpdateEvent {
-  Ogre::SceneNode* OriginalNode;
-  std::unordered_set<Ogre::SceneNode*> EntitiesInRange;
-  explicit EntitiesInRangeUpdateEvent(Ogre::SceneNode* ONode, std::unordered_set<Ogre::SceneNode*> EInRange)
-      : OriginalNode(ONode), EntitiesInRange(EInRange) {}
+  entt::entity Unit;
+  std::unordered_set<entt::entity> EntitiesInRange;
+  EntitiesInRangeUpdateEvent(entt::entity U,
+                             std::unordered_set<entt::entity> EInRange)
+      : Unit(U), EntitiesInRange(std::move(EInRange)) {}
 };
 
