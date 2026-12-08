@@ -99,13 +99,25 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
   }
 }
 
+bool PlayerGeneralControl::CursorRay(float ScreenX, float ScreenY,
+                                     SimRay* Out) const {
+  CameraSnapshot Camera;
+  if (!RenderSystem::GetInstance().TryGetCameraSnapshot(
+          PlayerTranslator->ManagedDevice, &Camera)) {
+    return false;  // no viewport answers to this device yet
+  }
+  *Out = Camera.RayThrough(ScreenX, ScreenY);
+  return true;
+}
+
 void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
                                                  bool Additive) {
-  RenderSystem& RS = RenderSystem::GetInstance();
-  std::vector<float> Position =
-      std::vector<float>{Context.MouseX, Context.MouseY};
-  RS.RenderQueue->Enqueue(StartRayTraceEvent(
-      Position, PlayerTranslator->ManagedDevice,
+  SimRay Ray;
+  if (!CursorRay(Context.MouseX, Context.MouseY, &Ray)) {
+    return;
+  }
+  RenderSystem::GetInstance().RenderQueue->Enqueue(StartRayTraceEvent(
+      Ray,
       [](EventQueue* queue, RayPickResult Event) { queue->Enqueue(Event); },
       TriggerQueue, Additive));
 }
@@ -120,16 +132,38 @@ void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
       TriggerQueue));
 }
 
+// the preview only wants the ground under the cursor, which this thread can
+// find for itself: the ray from its camera snapshot, cast against the globe.
+// it used to go through the render queue as a full pick, a frame or more
+// each way, and the answer was handled as a click - so sweeping the cursor
+// over one of your own units mid-preview selected it instead, and over
+// somebody else's turned the selection to face it
 void PlayerGeneralControl::TriggerPreviewRayTrace() {
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(StartRayTraceEvent(
-      PlayerTranslator->GetNormalizedCursorPosition(),
-      PlayerTranslator->ManagedDevice,
-      [](EventQueue* queue, RayPickResult Event) { queue->Enqueue(Event); },
-      TriggerQueue));
+  const std::vector<float> Cursor =
+      PlayerTranslator->GetNormalizedCursorPosition();
+  SimRay Ray;
+  if (Cursor.size() < 2 || !CursorRay(Cursor[0], Cursor[1], &Ray)) {
+    return;
+  }
+
+  // the same globe the simulation reads through SimulationLinks: published
+  // by the render thread once it is built (which never runs alongside the
+  // instances) and never changed after
+  const Globe* World =
+      RenderSystem::GetInstance().LinksForSimulation().CurrentGlobe();
+  if (!World) {
+    return;
+  }
+
+  const GlobeRayHit Hit = CastWorldRayAtGlobe(*World, Ray);
+  if (Hit.DidHit) {
+    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
+        NotifyRayResult(ToOgre(Hit.HitPoint), ToOgre(Hit.SurfaceNormal),
+                        Hit.HitBiome, Hit.TileID));
+  }
 }
 
-// callback function from a completed raytrace in render system
+// callback function from a click's completed raytrace in render system
 void PlayerGeneralControl::OnCompletedTrace(RayPickResult Event) {
   if (Event.HasEntity()) {
     // the ground behind the entity travels with it. if the entity turns out
@@ -143,7 +177,7 @@ void PlayerGeneralControl::OnCompletedTrace(RayPickResult Event) {
     InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
         NotifyRayResult(ToOgre(Event.Terrain.HitPoint),
                         ToOgre(Event.Terrain.SurfaceNormal),
-                        Event.Terrain.HitBiome));
+                        Event.Terrain.HitBiome, Event.Terrain.TileID));
   }
 }
 

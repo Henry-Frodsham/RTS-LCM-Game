@@ -7,6 +7,7 @@
 #include <vector>   // NOLINT(build/include_order)
 
 #include "Biome.h"
+#include "Tile.h"
 
 // a click that landed on open ground. it carries no add-to-selection
 // modifier because there is nothing for one to change any more: a click on
@@ -17,8 +18,15 @@ struct NotifyRayResult {
   Ogre::Vector3f SurfaceNormal;
   BiomeType Biome;
 
-  NotifyRayResult(Ogre::Vector3f Position, Ogre::Vector3f SN, BiomeType BT)
-      : Pos(Position), SurfaceNormal(SN), Biome(BT) {}
+  // the tile the ray hit, straight off the cast. the preview reads it to
+  // tell whether the cursor has moved to another tile, which used to mean
+  // asking GlobeInterface, and through it Ogre's scene node, from the
+  // instance thread
+  uint32_t TileID;
+
+  NotifyRayResult(Ogre::Vector3f Position, Ogre::Vector3f SN, BiomeType BT,
+                  uint32_t Tile = InvalidTileID)
+      : Pos(Position), SurfaceNormal(SN), Biome(BT), TileID(Tile) {}
 };
 
 struct NotifyEntityResult {

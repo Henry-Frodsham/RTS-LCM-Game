@@ -1,0 +1,156 @@
+// Copyright (c) 2026 Henry Frodsham
+#include <doctest/doctest.h>
+
+#include <OGRE/Ogre.h>
+
+#include "CursorRay.h"
+#include "Globe.h"
+#include "InputDevice.h"
+#include "OgreConversions.h"
+#include "RenderSystem.h"
+#include "ViewPortController.h"
+
+// an instance builds its cursor ray from a snapshot of its camera, on its own
+// thread, instead of sending the cursor to the render thread and waiting for
+// the ray to come back. these check the snapshot gives the ray the camera
+// itself would have, and that RenderSystem hands each player their own
+
+namespace {
+// points across the viewport: centre, corners, and somewhere off-centre
+const float kScreenPoints[][2] = {{0.5f, 0.5f}, {0.f, 0.f}, {1.f, 1.f},
+                                  {0.f, 1.f},   {1.f, 0.f}, {0.23f, 0.71f}};
+
+// the same ray, to the bit
+void CheckSameRay(const SimRay& Ours, const Ogre::Ray& Ogres) {
+  CHECK(Ours.Origin == ToSim(Ogres.getOrigin()));
+  CHECK(Ours.Direction == ToSim(Ogres.getDirection()));
+}
+
+ViewPortController* OrbitingViewport(float Distance) {
+  RenderSystem* RS = &RenderSystem::GetInstance();
+  RS->Init();
+  ViewPortController* Viewport = RS->CreateViewPort();
+  Viewport->SetOrbitDistanceLimits(1.f, 100.f);
+  Viewport->InitOrbitCamera(Ogre::Vector3(0.f, 0.f, 0.f), Distance);
+  // turned off the axes, so every entry of the matrix plays a part
+  Viewport->MoveCameraOrbitingPoint2DMotion(Ogre::Vector2f(0.8f, -0.3f),
+                                            Ogre::Vector3f(0.f, 0.f, 0.f));
+  return Viewport;
+}
+
+const Globe& SmallGlobe() {
+  static const Globe* Built = [] {
+    Globe* G = new Globe();
+    G->Generate(3, 77);
+    return G;
+  }();
+  return *Built;
+}
+}  // namespace
+
+TEST_CASE("CameraSnapshot - a ray through the viewport is the one the Ogre "
+         "camera builds, bit for bit") {
+  ViewPortController* Viewport = OrbitingViewport(5.f);
+  const CameraSnapshot Snapshot = Viewport->TakeCameraSnapshot();
+
+  for (const auto& Point : kScreenPoints) {
+    CAPTURE(Point[0]);
+    CAPTURE(Point[1]);
+    CheckSameRay(Snapshot.RayThrough(Point[0], Point[1]),
+                 Viewport->CameraRay(Point[0], Point[1]));
+  }
+}
+
+TEST_CASE("RenderSystem - a published camera is found by the device that "
+         "controls its viewport, and builds that camera's rays") {
+  ViewPortController* Viewport = OrbitingViewport(6.f);
+  // static, so no earlier test's device can have had the same address
+  static InputDevice Controlling(nullptr, InputDeviceType::KBM);
+  Viewport->RegisterControllingDevice(&Controlling);
+
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.PublishCameraSnapshots();
+
+  CameraSnapshot Snapshot;
+  REQUIRE(RS.TryGetCameraSnapshot(&Controlling, &Snapshot));
+  CheckSameRay(Snapshot.RayThrough(0.3f, 0.6f),
+               Viewport->CameraRay(0.3f, 0.6f));
+}
+
+TEST_CASE("RenderSystem - a device no viewport answers to has no camera") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  static InputDevice Nobody(nullptr, InputDeviceType::CONTROLLER);
+  RS.PublishCameraSnapshots();
+
+  CameraSnapshot Snapshot;
+  CHECK_FALSE(RS.TryGetCameraSnapshot(&Nobody, &Snapshot));
+  CHECK_FALSE(RS.TryGetCameraSnapshot(nullptr, &Snapshot));
+}
+
+TEST_CASE("RenderSystem - a camera that moves keeps its last published "
+         "snapshot until the next one, so a ray matches what was drawn") {
+  ViewPortController* Viewport = OrbitingViewport(6.f);
+  static InputDevice Mover(nullptr, InputDeviceType::KBM);
+  Viewport->RegisterControllingDevice(&Mover);
+
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.PublishCameraSnapshots();
+  const Ogre::Ray Drawn = Viewport->CameraRay(0.5f, 0.5f);
+
+  Viewport->MoveCameraOrbitingPoint2DMotion(Ogre::Vector2f(0.4f, 0.4f),
+                                            Ogre::Vector3f(0.f, 0.f, 0.f));
+  REQUIRE(ToSim(Viewport->CameraRay(0.5f, 0.5f).getOrigin()) !=
+          ToSim(Drawn.getOrigin()));
+
+  CameraSnapshot Snapshot;
+  REQUIRE(RS.TryGetCameraSnapshot(&Mover, &Snapshot));
+  CheckSameRay(Snapshot.RayThrough(0.5f, 0.5f), Drawn);
+
+  RS.PublishCameraSnapshots();
+  REQUIRE(RS.TryGetCameraSnapshot(&Mover, &Snapshot));
+  CheckSameRay(Snapshot.RayThrough(0.5f, 0.5f),
+               Viewport->CameraRay(0.5f, 0.5f));
+}
+
+TEST_CASE("CastWorldRayAtGlobe - with the globe at the origin, the same hit "
+         "as Globe::CastRay") {
+  const Globe& G = SmallGlobe();
+  const SimRay Ray(Vec3(0.3f, 0.2f, 4.f), Vec3(0.f, 0.f, -1.f));
+
+  const GlobeRayHit Ours = CastWorldRayAtGlobe(G, Ray);
+  const GlobeRayHit Direct = G.CastRay(Ray);
+  REQUIRE(Ours.DidHit);
+  CHECK(Ours.HitPoint == Direct.HitPoint);
+  CHECK(Ours.TileID == Direct.TileID);
+  CHECK(Ours.HitBiome == Direct.HitBiome);
+}
+
+TEST_CASE("CastWorldRayAtGlobe - a globe drawn off the origin is hit where "
+         "it is drawn, and the hit comes back in world space") {
+  Globe Moved = SmallGlobe();
+  const Vec3 Centre(10.f, -2.f, 3.f);
+  Moved.SetTransform(Centre, SmallGlobe().GetRadius());
+
+  // a ray in the globe's own frame, and the same ray where the render side
+  // draws it - one Center further out
+  const SimRay Local(Centre + Vec3(0.3f, 0.2f, 4.f), Vec3(0.f, 0.f, -1.f));
+  const SimRay World(Local.Origin + Centre, Local.Direction);
+
+  const GlobeRayHit InLocal = Moved.CastRay(Local);
+  const GlobeRayHit InWorld = CastWorldRayAtGlobe(Moved, World);
+  REQUIRE(InLocal.DidHit);
+  REQUIRE(InWorld.DidHit);
+  CHECK(InWorld.TileID == InLocal.TileID);
+  // not to the bit: the world ray's origin has Centre added and taken away
+  // again, which rounds
+  const Vec3 Expected = InLocal.HitPoint + Centre;
+  CHECK(InWorld.HitPoint.x == doctest::Approx(Expected.x).epsilon(1e-5));
+  CHECK(InWorld.HitPoint.y == doctest::Approx(Expected.y).epsilon(1e-5));
+  CHECK(InWorld.HitPoint.z == doctest::Approx(Expected.z).epsilon(1e-5));
+}
+
+TEST_CASE("CastWorldRayAtGlobe - a ray that misses reports no hit") {
+  const SimRay Away(Vec3(0.f, 0.f, 4.f), Vec3(0.f, 0.f, 1.f));
+  CHECK_FALSE(CastWorldRayAtGlobe(SmallGlobe(), Away).DidHit);
+}

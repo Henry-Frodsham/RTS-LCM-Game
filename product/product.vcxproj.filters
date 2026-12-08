@@ -389,6 +389,9 @@
     <ClInclude Include="SimMath.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
+    <ClInclude Include="CursorRay.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
     <ClInclude Include="SpatialIndex.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

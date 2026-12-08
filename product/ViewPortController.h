@@ -5,8 +5,8 @@
 
 #include <vector>
 
+#include "CursorRay.h"
 #include "InputDevice.h"
-#include "RayTraceEvent.h"
 
 // view port (camera) for each split screen instance
 class ViewPortController {
@@ -62,12 +62,22 @@ class ViewPortController {
 
   bool IsControllerByDevice(InputDevice* Device);
 
-  Ogre::Ray GetWorldRayForDevice(StartRayTraceEvent Event);
+  // the device this viewport answers to, or nullptr while nobody has claimed
+  // it
+  const InputDevice* GetControllingDevice() const { return ControllingDevice; }
+
+  // the camera as plain data, for building cursor rays off the render
+  // thread. see RenderSystem::PublishCameraSnapshots
+  CameraSnapshot TakeCameraSnapshot() const;
+
+  // the Ogre camera's own ray through a point on the viewport. for the render
+  // thread and tests: anywhere else builds it from a snapshot
+  Ogre::Ray CameraRay(float ScreenX, float ScreenY) const;
 
   // the world space frustum wedge behind an on-screen rectangle, for a rubber
-  // band select. the counterpart to GetWorldRayForDevice - same normalised
-  // 0-1 viewport space, an area instead of a point, and the same division of
-  // labour where this builds the geometry and RenderSystem runs the query
+  // band select. the counterpart to CameraSnapshot::RayThrough - same
+  // normalised 0-1 viewport space, an area instead of a point. this builds
+  // the geometry and RenderSystem runs the query
   Ogre::PlaneBoundedVolume GetWorldVolumeForRect(float Left, float Top,
                                                  float Right, float Bottom);
 

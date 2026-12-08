@@ -3,12 +3,15 @@
 #include <OGRE/Ogre.h>
 
 #include <entt/entt.hpp>
-#include <vector>
+#include <functional>  // NOLINT(build/include_order)
+#include <utility>     // NOLINT(build/include_order)
+#include <vector>      // NOLINT(build/include_order)
 
 #include "Biome.h"
 #include "EventQueue.h"
 #include "Globe.h"
 #include "InputDevice.h"
+#include "SimMath.h"
 
 struct RayPickResult {
   GlobeRayHit Terrain{};  // DidHit, HitPoint, Normal, TileID, Biome
@@ -39,26 +42,28 @@ struct BoxPickResult {
   bool IsEmpty() const { return Entities.empty(); }
 };
 
-// start a raytrace, originating in player general control to render system
+// ask the render side which unit a click's ray hits, and where it meets the
+// ground behind. the instance builds the ray itself from its camera snapshot
+// (see CameraSnapshot), so only the unit query, which still needs Ogre's
+// scene, is left to the render thread. that goes too once the simulation
+// picks units (step 4 of documents/SoftRestartPlan.md)
 struct StartRayTraceEvent {
-  std::vector<float> Point;
-  InputDevice* Device;
+  SimRay Ray;
   std::function<void(EventQueue*, RayPickResult)> Callback;
   EventQueue* CallQueue;
 
-  // the add-to-selection modifier the gesture was made with. meaningless for
-  // the hold-to-preview traces, which is why it defaults off
+  // the add-to-selection modifier the click was made with
   bool Additive;
 
-  StartRayTraceEvent(std::vector<float> Pos, InputDevice* Dev,
+  StartRayTraceEvent(SimRay R,
                      std::function<void(EventQueue*, RayPickResult)> Cb,
-                     EventQueue* Cq, bool Add = false)
-      : Point(Pos), Device(Dev), Callback(Cb), CallQueue(Cq), Additive(Add) {}
+                     EventQueue* Cq, bool Add)
+      : Ray(R), Callback(std::move(Cb)), CallQueue(Cq), Additive(Add) {}
 };
 
 // start a box select, originating in player general control to render system.
-// the rectangle is in the same normalised 0-1 viewport space a
-// StartRayTraceEvent point is, and may be given corners in any order
+// the rectangle is in the same normalised 0-1 viewport space as a cursor
+// position, and may be given corners in any order
 struct StartBoxSelectEvent {
   std::vector<float> Origin;
   std::vector<float> Corner;

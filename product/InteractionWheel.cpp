@@ -231,9 +231,7 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
     return;
   }
 
-  RenderSystem& RS = RenderSystem::GetInstance();
-  const uint32_t HoveredTile =
-      RS.GetGlobeInterface()->FindTileAtWorldPosition(Event.Pos);
+  const uint32_t HoveredTile = Event.TileID;
   if (HoveredTile == LastPreviewedTile) {
     return;
   }

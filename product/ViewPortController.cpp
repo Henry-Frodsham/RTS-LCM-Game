@@ -64,12 +64,24 @@ std::vector<float> ViewPortController::GetCameraAngle() {
   return Angles;
 }
 
-// builds the world-space ray from the viewport's camera - no scene query
-// involved, the caller (RenderSystem) now tests this ray against the globe
-// mesh directly via GlobeInterface::CastRayFromWorld
-Ogre::Ray ViewPortController::GetWorldRayForDevice(StartRayTraceEvent Event) {
-  Ogre::Camera* RayC = ViewPort->getCamera();
-  return RayC->getCameraToViewportRay(Event.Point[0], Event.Point[1]);
+// the same matrix Ogre::Camera::getCameraToViewportRay inverts, so a ray
+// built from the snapshot is the one the camera itself would have built
+CameraSnapshot ViewPortController::TakeCameraSnapshot() const {
+  const Ogre::Camera* Camera = ViewPort->getCamera();
+  const Ogre::Matrix4 Inverse =
+      (Camera->getProjectionMatrix() * Camera->getViewMatrix(true)).inverse();
+
+  CameraSnapshot Snapshot;
+  for (int Row = 0; Row < 4; ++Row) {
+    for (int Column = 0; Column < 4; ++Column) {
+      Snapshot.InverseViewProjection[Row][Column] = Inverse[Row][Column];
+    }
+  }
+  return Snapshot;
+}
+
+Ogre::Ray ViewPortController::CameraRay(float ScreenX, float ScreenY) const {
+  return ViewPort->getCamera()->getCameraToViewportRay(ScreenX, ScreenY);
 }
 
 // the four planes enclosing what the rectangle covers, left open ended at the
@@ -89,9 +101,9 @@ Ogre::Vector3 ViewPortController::GetCameraPosition() const {
   return ViewPort->getCamera()->getDerivedPosition();
 }
 
-// the inverse of GetWorldRayForDevice - a point in the world turned back into
-// the place on screen it appears at, so screen space UI can be pinned to
-// something in the scene
+// the inverse of CameraSnapshot::RayThrough - a point in the world turned
+// back into the place on screen it appears at, so screen space UI can be
+// pinned to something in the scene
 bool ViewPortController::ProjectToViewport(const Ogre::Vector3& WorldPos,
                                            float* OutX, float* OutY) const {
   if (!OutX || !OutY) {

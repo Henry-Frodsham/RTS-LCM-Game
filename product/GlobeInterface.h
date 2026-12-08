@@ -71,12 +71,6 @@ class GlobeInterface {
 
   const Globe* GetGlobe() const { return CGlobe; }
 
-  // the tile under a world position, through the same GlobeSceneNode-relative
-  // transform CastRayFromWorld uses, so it agrees with a click there. the
-  // simulation asks its Globe directly (see SimulationLinks); this is for the
-  // input side
-  uint32_t FindTileAtWorldPosition(const Ogre::Vector3& WorldPos) const;
-
  private:
   Globe* CGlobe;
 

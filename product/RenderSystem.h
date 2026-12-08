@@ -9,12 +9,14 @@
 
 #include <filesystem>  // NOLINT(build/c++17)
 #include <iostream>
+#include <mutex>  // NOLINT(build/c++11)
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "ConfigEvent.h"
 #include "ConfigManager.h"
+#include "CursorRay.h"
 #include "ErrorReporter.h"
 #include "EventBus.h"
 #include "EventQueue.h"
@@ -104,6 +106,12 @@ class RenderSystem {
   // touched on the thread that drains RenderQueue
   std::unordered_map<entt::entity, UnitRenderObjects> UnitObjects;
 
+  // each claimed viewport's camera as it was last drawn, by the device that
+  // controls it. written by PublishCameraSnapshots on the render thread and
+  // read by instance threads, hence the lock
+  mutable std::mutex CameraSnapshotMutex;
+  std::unordered_map<const InputDevice*, CameraSnapshot> CameraSnapshots;
+
   // the entry for Unit, or null if the render side holds nothing for it
   UnitRenderObjects* FindUnitObjects(entt::entity Unit);
 
@@ -185,6 +193,19 @@ class RenderSystem {
   ViewPortController* CreateViewPort();
 
   void RenderFrame();
+
+  // records every claimed viewport's camera for TryGetCameraSnapshot. run by
+  // RenderFrame once the frame is drawn, so the snapshots show the cameras as
+  // the players last saw them. public for tests, which never call RenderFrame
+  void PublishCameraSnapshots();
+
+  // the camera of the viewport Device controls, as of the last
+  // PublishCameraSnapshots. safe to call from any thread: this is how an
+  // instance builds its cursor ray (CameraSnapshot::RayThrough) without a
+  // round trip through the render queue. false if no viewport answers to
+  // Device yet
+  bool TryGetCameraSnapshot(const InputDevice* Device,
+                            CameraSnapshot* Out) const;
 
   SDL_Window* GetSDLWindow();
 

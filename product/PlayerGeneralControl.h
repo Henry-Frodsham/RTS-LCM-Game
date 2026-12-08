@@ -40,9 +40,15 @@ class PlayerGeneralControl {
   // gesture is this class's business - the wheel only ever hears the result
   SelectionBox* SelectionRectangle;
 
-  // issues a fresh raytrace at the current cursor position, used every frame
+  // the ray from this player's camera through a point on their viewport,
+  // built on this thread from the camera RenderSystem last published. false
+  // before a viewport answers to this player's device
+  bool CursorRay(float ScreenX, float ScreenY, SimRay* Out) const;
+
+  // finds the ground under the current cursor position, used every frame
   // while hold-to-preview is active - the select gesture only picks once, on
-  // release, so it cant be the thing that keeps the preview fed
+  // release, so it cant be the thing that keeps the preview fed. never picks
+  // a unit: hovering over one mid-preview is not a click on it
   void TriggerPreviewRayTrace();
 
   // the click half of a finished select gesture - one ray at where the cursor

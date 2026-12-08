@@ -271,13 +271,3 @@ GlobeRayHit GlobeInterface::CastRayFromWorld(const Ogre::Ray& WorldRay) const {
   }
   return Hit;
 }
-
-uint32_t GlobeInterface::FindTileAtWorldPosition(
-    const Ogre::Vector3& WorldPos) const {
-  // same NodeWorldPos undo as CastRayFromWorld, so a world position resolves
-  // to the same tile a ray-cast hit at that point would
-  const Ogre::Vector3 NodeWorldPos = GlobeSceneNode->_getDerivedPosition();
-  const Ogre::Vector3 LocalDir =
-      WorldPos - NodeWorldPos - ToOgre(CGlobe->GetCenter());
-  return CGlobe->FindTileAt(ToSim(LocalDir));
-}

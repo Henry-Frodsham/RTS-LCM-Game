@@ -230,11 +230,41 @@ void RenderSystem::RenderFrame() {
     UpdateUnitIndicators();
 
     OgreRoot->renderOneFrame();
+    PublishCameraSnapshots();
   } else {
     // window closed, shutdown app
     RenderErrorReporter.EnqueueError(
         ErrorDetail::CreateError(ErrorCode::RENDER_WINDOW_CLOSED));
   }
+}
+
+void RenderSystem::PublishCameraSnapshots() {
+  // taken without the lock, since only this thread changes cameras, then
+  // swapped in whole so a reader never sees half a frame's worth. a viewport
+  // whose device has gone drops out here rather than lingering
+  std::unordered_map<const InputDevice*, CameraSnapshot> Taken;
+  for (const ViewPortController* Controller : ViewPorts) {
+    if (const InputDevice* Device = Controller->GetControllingDevice()) {
+      Taken[Device] = Controller->TakeCameraSnapshot();
+    }
+  }
+
+  std::lock_guard<std::mutex> Lock(CameraSnapshotMutex);
+  CameraSnapshots = std::move(Taken);
+}
+
+bool RenderSystem::TryGetCameraSnapshot(const InputDevice* Device,
+                                        CameraSnapshot* Out) const {
+  if (!Device || !Out) {
+    return false;
+  }
+  std::lock_guard<std::mutex> Lock(CameraSnapshotMutex);
+  const auto Found = CameraSnapshots.find(Device);
+  if (Found == CameraSnapshots.end()) {
+    return false;
+  }
+  *Out = Found->second;
+  return true;
 }
 
 // creates Ogre3d root and creates primary render window
@@ -853,9 +883,10 @@ void RenderSystem::ChangeFacingArrowVisibility(
   Objects->ArrowNode->setVisible(Event.Visible);
 }
 
+// the click's unit pick. the instance built the ray from its own camera
+// snapshot, so all that is left here is the scene query, which needs Ogre
 void RenderSystem::AssembleRayTraceEvent(StartRayTraceEvent Event) {
-  ViewPortController* RayVPC = FindViewPortFromDevice(Event.Device);
-  Ogre::Ray WorldRay = RayVPC->GetWorldRayForDevice(Event);
+  const Ogre::Ray WorldRay = ToOgre(Event.Ray);
 
   GlobeRayHit Hit = GlobeInt->CastRayFromWorld(WorldRay);
 
