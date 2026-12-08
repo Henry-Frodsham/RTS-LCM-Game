@@ -40,11 +40,10 @@ TEST_CASE("Player - PreUnitPlace returns the expected first name and "
   CHECK(P.Units == 1);
 }
 
-TEST_CASE("Player - UpdateUnitProgressEvent increases UnitProdProg without "
+TEST_CASE("Player - AddUnitProgress increases UnitProdProg without "
          "carrying over when under 100") {
   Player P(4);
-  P.PlayerQueue->Enqueue(UpdateUnitProgressEvent(60.f));
-  P.Update();
+  P.AddUnitProgress(60.f);
   CHECK(P.UnitProdProg == 60.f);
   CHECK(P.AvailableUnits == 1);
 }
@@ -52,8 +51,7 @@ TEST_CASE("Player - UpdateUnitProgressEvent increases UnitProdProg without "
 TEST_CASE("Player - UnitProdProg carries into AvailableUnits once it "
          "reaches 100") {
   Player P(5);
-  P.PlayerQueue->Enqueue(UpdateUnitProgressEvent(100.f));
-  P.Update();
+  P.AddUnitProgress(100.f);
   CHECK(P.UnitProdProg == 0.f);
   CHECK(P.AvailableUnits == 2);
 }
@@ -61,8 +59,7 @@ TEST_CASE("Player - UnitProdProg carries into AvailableUnits once it "
 TEST_CASE("Player - a single large progress update can grant more than one "
          "unit at once") {
   Player P(6);
-  P.PlayerQueue->Enqueue(UpdateUnitProgressEvent(250.f));
-  P.Update();
+  P.AddUnitProgress(250.f);
   CHECK(P.UnitProdProg == 50.f);
   CHECK(P.AvailableUnits == 3);
 }

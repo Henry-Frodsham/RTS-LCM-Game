@@ -1,6 +1,9 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "GameInstance.h"
 
+#include <type_traits>
+#include <variant>
+
 #include "InstanceEvent.h"
 
 // a game instance class, a self contained class responsible for coordinating
@@ -10,61 +13,75 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
                            InputTranslator* DeviceTranslator,
                            InteractionWheel* NewUIInteractionWheel,
                            PlayerUI* PlayerInterface, Player* InstancePlayer,
-                           int ThreadNumber)
+                           ECSHelper* Simulation, int ThreadNumber)
     : ParentReporter(ParentR),
       UpstreamQueue(ParentQ),
       InstanceDevice(Device),
       InstanceTranslator(DeviceTranslator),
       InstanceNumber(ThreadNumber),
+      SimulationResults(Simulation),
       PlayerUIOverlay(PlayerInterface),
       InstanceUIWheel(NewUIInteractionWheel),
       GamePlayer(InstancePlayer) {
   LocalBus = new EventBus();
   LocalQueue = new EventQueue(LocalBus);
 
-  LocalBus->Subscribe<ResizedViewPortEvent>(
-      std::bind(&InputTranslator::ResizeViewPortDimensions, InstanceTranslator,
-                std::placeholders::_1));
+  // raw input, reconnect prompts, resizes and config reloads all land on the
+  // translator, and the wheel's button presses on the wheel
+  InstanceTranslator->Listen(*LocalBus);
+  InstanceUIWheel->Listen(*LocalBus, LocalQueue);
 
-  // an options page rewrote a config file. the page runs on the application
-  // thread and the translator on this instance's, so the news arrives the same
-  // way a resize does - enqueued from outside onto LocalQueue and dispatched
-  // inside Run, on the thread that actually owns the values being replaced
-  LocalBus->Subscribe<ConfigAppliedEvent>(
-      std::bind(&InputTranslator::ReloadConfiguration, InstanceTranslator,
-                std::placeholders::_1));
-
-  InstanceCursor = new Cursor(LocalBus, InstanceTranslator, InstanceNumber);
+  InstanceCursor = new Cursor(InstanceTranslator, InstanceNumber);
 
   PlayerControl = new PlayerGeneralControl(InstanceTranslator, UpstreamQueue,
                                            InstanceUIWheel);
-  SetUpResponsibility();
 }
 
 void GameInstance::Run(float DT) {
-  InstanceTranslator->Update(DT);
-  InstanceUIWheel->UpdateAndWarmupContext();
-  PlayerUIOverlay->Update();
-  PlayerControl->Update(DT);
+  // this frame's input is built from what arrived since the last one
+  InstanceTranslator->BeginFrame();
   LocalQueue->Dispatch();
-  GamePlayer->Update();
+  InstanceTranslator->Update(DT);
+  for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
+    HandleAction(Action);
+  }
+
+  // what the simulation has for this player since the last frame
+  InstanceUIWheel->TakeSelectionResults();
+  GamePlayer->AddUnitProgress(SimulationResults->TakeUnitProgress(
+      InstanceUIWheel->PlayerId()));
+
+  PlayerUIOverlay->Update();
+  ApplyControlFrame(PlayerControl->Update(DT));
 }
 
-void GameInstance::SetUpResponsibility() {
-  // lambda required here because GetRelativeMotion needs to be updated
-  // dynamically
-  PlayerControl->TriggerBus->Subscribe<CameraControlTrigger>(
-      [this](CameraControlTrigger trigger) {
-        UpstreamQueue->Enqueue(UpstreamOrbitViewport2DEvent(
-            InstanceTranslator->GetRelativeMotion(), this));
-      });
-  PlayerControl->TriggerBus->Subscribe<MouseWheelTrigger>(
-      [this](MouseWheelTrigger trigger) {
-        UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(
-            InstanceTranslator->GetPreciseMouseWheelY(), this));
-      });
-  PlayerControl->TriggerBus->Subscribe<RelativeMotionTrigger>(
-      std::bind(&Cursor::Update, InstanceCursor));
-  PlayerControl->TriggerBus->Subscribe<RelativeMotionTrigger>(
-      std::bind(&InteractionWheel::UpdateAndWarmupContext, InstanceUIWheel));
+void GameInstance::HandleAction(const InstanceAction& Action) {
+  std::visit(
+      [this](const auto& Cmd) {
+        using Command = std::decay_t<decltype(Cmd)>;
+        if constexpr (std::is_same_v<Command, ContextActionCommand>) {
+          InstanceUIWheel->OnContextActionCommand(Cmd);
+        } else if constexpr (std::is_same_v<Command, BackActionCommand>) {
+          InstanceUIWheel->OnBackActionCommand(Cmd);
+        } else if constexpr (std::is_same_v<Command, DragSelectCommand>) {
+          PlayerControl->OnSelectDrag(Cmd);
+        }
+      },
+      Action);
+}
+
+void GameInstance::ApplyControlFrame(const ControlFrame& Frame) {
+  // the relative motion is read here rather than carried in the frame, so
+  // the orbit uses the translator's value as it is now
+  if (Frame.OrbitCamera) {
+    UpstreamQueue->Enqueue(UpstreamOrbitViewport2DEvent(
+        InstanceTranslator->GetRelativeMotion(), this));
+  }
+  if (Frame.CursorMoved) {
+    InstanceCursor->Update();
+  }
+  if (Frame.Zoom) {
+    UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(
+        InstanceTranslator->GetPreciseMouseWheelY(), this));
+  }
 }

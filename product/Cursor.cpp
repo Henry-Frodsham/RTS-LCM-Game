@@ -3,10 +3,8 @@
 
 #include <vector>
 
-Cursor::Cursor(EventBus* ParentBus, InputTranslator* ControlingDevice,
-               int CursorNumber)
-    : ForeignBus(ParentBus),
-      DeviceState(ControlingDevice),
+Cursor::Cursor(InputTranslator* ControlingDevice, int CursorNumber)
+    : DeviceState(ControlingDevice),
       CursorID(CursorNumber) {
   RenderSystem& Renderer = RenderSystem::GetInstance();
 
@@ -27,11 +25,9 @@ Cursor::Cursor(EventBus* ParentBus, InputTranslator* ControlingDevice,
                            "Cursor_element_" + std::to_string(CursorID), "RED",
                            "Cursor_" + std::to_string(CursorID)));
   }
-  ParentBus->Subscribe<ChangeCursorVisibilityEvent>(
-      std::bind(&Cursor::ChangeVisibility, this, std::placeholders::_1));
 }
 
-void Cursor::ChangeVisibility(ChangeCursorVisibilityEvent Event) {
+void Cursor::ChangeVisibility(bool Visible) {
   if (DeviceState->ManagedDevice->InputType == InputDeviceType::KBM) {
     return;
   }
@@ -42,7 +38,7 @@ void Cursor::ChangeVisibility(ChangeCursorVisibilityEvent Event) {
       AbsoluteCursorPosition[0] / AbsoluteViewPortDimensions[0],
       AbsoluteCursorPosition[1] / AbsoluteViewPortDimensions[1]};
   RenderSystem& Renderer = RenderSystem::GetInstance();
-  if (!Event.Visibile) {
+  if (!Visible) {
     Renderer.RenderQueue->Enqueue(
         OverlayEditPanelEvent("Cursor_element_" + std::to_string(CursorID),
                               "Cursor_" + std::to_string(CursorID), {0.f, 0.f},

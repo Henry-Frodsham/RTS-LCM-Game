@@ -65,6 +65,13 @@ class ECSHelper {
   // it for its own player every frame
   std::vector<SelectionResult> TakeSelectionResults(int PlayerId);
 
+  // unit production for PlayerId: the world thread adds to it every tick,
+  // and the player's instance takes the total each frame (0 if nothing was
+  // added since). replaces the UpdateUnitProgressEvent the world thread used
+  // to queue on the Player itself
+  void PostUnitProgress(int PlayerId, float Progress);
+  float TakeUnitProgress(int PlayerId);
+
   // PlayerId's selection as the simulation holds it, the longest selected
   // first. world thread only, like everything else that reads the registry
   std::vector<entt::entity> SelectionOf(int PlayerId) const;
@@ -103,6 +110,11 @@ class ECSHelper {
   // is dropped
   static constexpr std::size_t kMaxPendingResults = 32;
   void PostSelectionResult(int PlayerId, SelectionResult Result);
+
+  // summed rather than kept one per tick, so a player nobody takes it for
+  // (no instance yet) costs one float, not a list that only grows. guarded
+  // by ResultsMutex
+  std::unordered_map<int, float> PendingUnitProgress;
 
   // hands out SelectedComponent::Order
   uint64_t NextSelectionOrder = 0;

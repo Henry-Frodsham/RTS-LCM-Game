@@ -23,34 +23,6 @@ InputTranslator::InputTranslator(InputDevice* Device, float VPWidth,
       ThreadNumber(ThreadNum) {
   TranslationErrorReporter = new ErrorReporter();
 
-  InputEvents = new EventBus();
-  WaitingEvents = new EventQueue(InputEvents);
-  ActionBus = new EventBus();
-  ActionQueue = new EventQueue(ActionBus);
-
-  InputEvents->Subscribe<RawKBEvent>(
-      std::bind(&InputTranslator::TranslateRawKB, this, std::placeholders::_1));
-  InputEvents->Subscribe<RawButtonEvent>(std::bind(
-      &InputTranslator::TranslateRawButton, this, std::placeholders::_1));
-  InputEvents->Subscribe<RawCursorEvent>(std::bind(
-      &InputTranslator::TranslateRawCursor, this, std::placeholders::_1));
-  InputEvents->Subscribe<RawAxisEvent>(std::bind(
-      &InputTranslator::TranslateRawAxis, this, std::placeholders::_1));
-  InputEvents->Subscribe<RawMouseButtonEvent>(std::bind(
-      &InputTranslator::TranslateRawMouseButton, this, std::placeholders::_1));
-  InputEvents->Subscribe<RawTriggerEvent>(std::bind(
-      &InputTranslator::TranslateRawTriggerEvent, this, std::placeholders::_1));
-  InputEvents->Subscribe<RawMouseWheelEvent>(
-      std::bind(&InputTranslator::TranslateRawMouseWheelEvent, this,
-                std::placeholders::_1));
-  InputEvents->Subscribe<ReconnectControllerPromptEvent>(std::bind(
-      &InputTranslator::HandleReconnectPrompt, this, std::placeholders::_1));
-  InputEvents->Subscribe<ReconnectControllerSuccessEvent>(std::bind(
-      &InputTranslator::HideReconnectPrompt, this, std::placeholders::_1));
-
-  InputEvents->Subscribe<ConfigAppliedEvent>(std::bind(
-      &InputTranslator::ReloadConfiguration, this, std::placeholders::_1));
-
   InputConfig = new ConfigManager("InputSettings", TranslationErrorReporter,
                                   std::to_string(ThreadNumber));
 
@@ -65,12 +37,41 @@ InputTranslator::InputTranslator(InputDevice* Device, float VPWidth,
 }
 
 InputTranslator::~InputTranslator() {
-  delete ActionQueue;
-  delete ActionBus;
-  delete WaitingEvents;
-  delete InputEvents;
   delete InputConfig;
   delete TranslationErrorReporter;
+}
+
+void InputTranslator::Listen(EventBus& InstanceBus) {
+  InstanceBus.Subscribe<RawKBEvent>(
+      std::bind(&InputTranslator::TranslateRawKB, this, std::placeholders::_1));
+  InstanceBus.Subscribe<RawButtonEvent>(std::bind(
+      &InputTranslator::TranslateRawButton, this, std::placeholders::_1));
+  InstanceBus.Subscribe<RawCursorEvent>(std::bind(
+      &InputTranslator::TranslateRawCursor, this, std::placeholders::_1));
+  InstanceBus.Subscribe<RawAxisEvent>(std::bind(
+      &InputTranslator::TranslateRawAxis, this, std::placeholders::_1));
+  InstanceBus.Subscribe<RawMouseButtonEvent>(std::bind(
+      &InputTranslator::TranslateRawMouseButton, this, std::placeholders::_1));
+  InstanceBus.Subscribe<RawTriggerEvent>(std::bind(
+      &InputTranslator::TranslateRawTriggerEvent, this, std::placeholders::_1));
+  InstanceBus.Subscribe<RawMouseWheelEvent>(
+      std::bind(&InputTranslator::TranslateRawMouseWheelEvent, this,
+                std::placeholders::_1));
+  InstanceBus.Subscribe<ReconnectControllerPromptEvent>(std::bind(
+      &InputTranslator::HandleReconnectPrompt, this, std::placeholders::_1));
+  InstanceBus.Subscribe<ReconnectControllerSuccessEvent>(std::bind(
+      &InputTranslator::HideReconnectPrompt, this, std::placeholders::_1));
+  InstanceBus.Subscribe<ResizedViewPortEvent>(
+      std::bind(&InputTranslator::ResizeViewPortDimensions, this,
+                std::placeholders::_1));
+  InstanceBus.Subscribe<ConfigAppliedEvent>(std::bind(
+      &InputTranslator::ReloadConfiguration, this, std::placeholders::_1));
+}
+
+std::vector<InstanceAction> InputTranslator::TakeActions() {
+  std::vector<InstanceAction> Taken;
+  Taken.swap(PendingActions);
+  return Taken;
 }
 
 // sensitivity, deadzones and the prompt layout were all hardcoded in the
@@ -365,13 +366,13 @@ void InputTranslator::PublishActionCommand(GameAction Action,
                                            const ActionContext& Context) {
   switch (Action) {
     case GameAction::USE:
-      ActionQueue->Enqueue(UseActionCommand(Context));
+      // bound, but nothing on the instance side acts on it yet
       break;
     case GameAction::BACK:
-      ActionQueue->Enqueue(BackActionCommand(Context));
+      PendingActions.emplace_back(BackActionCommand(Context));
       break;
     case GameAction::CONTXT:
-      ActionQueue->Enqueue(ContextActionCommand(Context));
+      PendingActions.emplace_back(ContextActionCommand(Context));
       break;
     default:
       TranslationErrorReporter->EnqueueError(ErrorDetail::CreateError(
@@ -383,12 +384,12 @@ void InputTranslator::PublishActionCommand(GameAction Action,
 }
 
 // left mouse and the right trigger are the same verb, so they share one path.
-// the render queue copy is what drives OverlayController::OverlayPressedCheck
+// it drives OverlayController::OverlayPressedCheck on the render thread;
+// nothing on the instance side listens for a press (the select gesture is
+// DragSelectCommand)
 void InputTranslator::PublishPressCommand(bool Released) {
   RenderSystem& RS = RenderSystem::GetInstance();
-  const PressActionCommand Action(MakeContext(!Released), Released);
-  RS.RenderQueue->Enqueue(Action);
-  ActionQueue->Enqueue(Action);
+  RS.RenderQueue->Enqueue(PressActionCommand(MakeContext(!Released), Released));
 }
 
 // ---- select gesture ----------------------------------------------------
@@ -446,7 +447,7 @@ void InputTranslator::PublishSelectDragCommand(DragPhase Phase) {
   const float OriginY =
       (ViewPortHeight > 0.f) ? SelectDragOrigin[1] / ViewPortHeight : 0.f;
 
-  ActionQueue->Enqueue(DragSelectCommand(
+  PendingActions.emplace_back(DragSelectCommand(
       MakeContext(Phase == DragPhase::Begin), OriginX, OriginY, Phase,
       SelectDragAdditive, SelectDragExceeded));
 }
@@ -619,7 +620,7 @@ void InputTranslator::TranslateRawCursor(RawCursorEvent Event) {
   // while the button is held, re-run the overlay hit test at the new
   // position on every move so a held UI element (e.g. a slider being
   // dragged) keeps updating instead of only reacting to the initial press.
-  // deliberately RenderQueue-only, not ActionQueue - nothing on the world
+  // deliberately RenderQueue-only, not an InstanceAction - nothing on the world
   // side wants a press repeated on every move frame. the world side of a
   // held drag is the select gesture below, which is a different command
   // precisely so the two can never be confused for one another
@@ -731,15 +732,14 @@ void InputTranslator::HideReconnectPrompt(
       PromptOverlayName(), PromptBorderName(), false));
 }
 
-void InputTranslator::Update(float DeltaTime) {
+void InputTranslator::BeginFrame() {
   // reset relative motion before events are processed, so if theres a tick
   // without motion then its cleared
   RelativeMotion = Ogre::Vector2f(0.f, 0.f);
   ScrollWheelY = 0.f;
+}
 
-  WaitingEvents->Dispatch();
-  ActionQueue->Dispatch();
-
+void InputTranslator::Update(float DeltaTime) {
   if (IsShoulderHeld(/*LeftShoulder=*/true)) {
     ScrollWheelY -= ShoulderZoomNotchesPerSecond * DeltaTime;
   }

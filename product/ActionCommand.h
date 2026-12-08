@@ -1,5 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <variant>
+
 #include "GameAction.h"
 
 // show the interaction wheel command
@@ -70,3 +72,12 @@ struct DragSelectCommand {
         Additive(Add),
         ExceededThreshold(Exceeded) {}
 };
+
+// a game action the translator has produced this frame for something else on
+// its own instance thread to act on, in the order they happened. taken with
+// InputTranslator::TakeActions and handed straight to whoever handles it
+// (GameInstance::HandleAction) - it used to go round a queue and a bus on the
+// same thread. USE has no handler on the instance side and PRESS only goes to
+// the render thread (the overlay hit test), so neither is here
+using InstanceAction =
+    std::variant<ContextActionCommand, BackActionCommand, DragSelectCommand>;

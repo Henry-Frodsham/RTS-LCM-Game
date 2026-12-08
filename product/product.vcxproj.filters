@@ -290,9 +290,6 @@
     <ClInclude Include="ResizeEvent.h">
       <Filter>Event Templates</Filter>
     </ClInclude>
-    <ClInclude Include="CursorEvent.h">
-      <Filter>Event Templates</Filter>
-    </ClInclude>
     <ClInclude Include="Cursor.h">
       <Filter>Headers\UI</Filter>
     </ClInclude>
@@ -326,9 +323,6 @@
     <ClInclude Include="UnitSelection.h">
       <Filter>Headers\Player</Filter>
     </ClInclude>
-    <ClInclude Include="PlayerControlEvent.h">
-      <Filter>Event Templates</Filter>
-    </ClInclude>
     <ClInclude Include="GenericButton.h">
       <Filter>Headers\UI</Filter>
     </ClInclude>
@@ -337,9 +331,6 @@
     </ClInclude>
     <ClInclude Include="UnitComponents.h">
       <Filter>Entity Components</Filter>
-    </ClInclude>
-    <ClInclude Include="ShareInfoEvent.h">
-      <Filter>Event Templates</Filter>
     </ClInclude>
     <ClInclude Include="InteractionWheelCallbackCommands.h">
       <Filter>Event Templates</Filter>
@@ -352,9 +343,6 @@
     </ClInclude>
     <ClInclude Include="CityComponents.h">
       <Filter>Entity Components</Filter>
-    </ClInclude>
-    <ClInclude Include="PlayerEvent.h">
-      <Filter>Event Templates</Filter>
     </ClInclude>
     <ClInclude Include="MatrixableInteractionEvent.h">
       <Filter>Event Templates</Filter>

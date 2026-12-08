@@ -282,7 +282,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="ConfigEvent.h" />
     <ClInclude Include="ConfigManager.h" />
     <ClInclude Include="Cursor.h" />
-    <ClInclude Include="CursorEvent.h" />
     <ClInclude Include="ECSFactoryEvent.h" />
     <ClInclude Include="ECSHelper.h" />
     <ClInclude Include="EntityInteractionEvaluator.h" />
@@ -316,8 +315,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="UIElement.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="PlayerConstructionInfo.h" />
-    <ClInclude Include="PlayerControlEvent.h" />
-    <ClInclude Include="PlayerEvent.h" />
     <ClInclude Include="PlayerGeneralControl.h" />
     <ClInclude Include="PlayerUI.h" />
     <ClInclude Include="Pathfinder.h" />
@@ -328,7 +325,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="SelectionBox.h" />
     <ClInclude Include="ResizeEvent.h" />
     <ClInclude Include="SharedInputEvent.h" />
-    <ClInclude Include="ShareInfoEvent.h" />
     <ClInclude Include="Tile.h" />
     <ClInclude Include="TransformationMatrix.h" />
     <ClInclude Include="TraversalComponents.h" />

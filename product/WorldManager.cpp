@@ -252,11 +252,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   for (auto& [PlayerID, Entities] : PlayerProductionMap) {
     for (entt::entity Entity : Entities) {
       auto& Produces = View.get<ProducesUnitsComponent>(Entity);
-      auto& Ownership = View.get<OwnershipComponent>(Entity);
 
       const float ProgressPerSecond = (Produces.NumPerMinute / 60.f) * 100.f;
-      Ownership.GamePlayer->PlayerQueue->Enqueue(
-          UpdateUnitProgressEvent(ProgressPerSecond * DT));
+      CompFactory->PostUnitProgress(PlayerID, ProgressPerSecond * DT);
     }
   }
 

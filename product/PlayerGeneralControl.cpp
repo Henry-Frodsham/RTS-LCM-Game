@@ -3,7 +3,6 @@
 
 #include <vector>
 
-#include "OgreConversions.h"
 #include "WorldEvent.h"
 
 // general player control, class controlling input translator events and
@@ -14,18 +13,14 @@ PlayerGeneralControl::PlayerGeneralControl(InputTranslator* Translator,
     : PlayerTranslator(Translator),
       ControlQueue(Queue),
       InteractionWheelToNotify(Wheel) {
-  TriggerBus = new EventBus();
-  TriggerQueue = new EventQueue(TriggerBus);
-
-  PlayerTranslator->ActionBus->Subscribe<DragSelectCommand>(std::bind(
-      &PlayerGeneralControl::OnSelectDrag, this, std::placeholders::_1));
-
   SelectionRectangle = new SelectionBox(
       "selection_box", PlayerTranslator->ManagedDevice, "GREEN",
       PlayerTranslator->GetThreadNumber());
 }
 
-void PlayerGeneralControl::Update(float Dt) {
+ControlFrame PlayerGeneralControl::Update(float Dt) {
+  ControlFrame Frame;
+
   // while a unit is selected, holding the orbit modifier (right mouse or
   // left trigger) drives the hold-to-preview move gesture instead of
   // orbiting the camera - orbiting only applies with nothing selected
@@ -33,27 +28,27 @@ void PlayerGeneralControl::Update(float Dt) {
   const bool Holding = PlayerTranslator->HoldingRMBorLT();
   const bool Previewing = Selected && Holding;
 
+  // the wheel hears the gesture has started or ended before it hears what
+  // the gesture found: a preview only counts ground found while it is
+  // active, and a release commits after the preview is put away, as it did
+  // when both went round a queue
+  InteractionWheelToNotify->SetPreviewActive(Previewing);
+
   if (Previewing) {
     TriggerPreviewRayTrace();
   } else if (PlayerTranslator->HasRelativeMotion() && Holding) {
-    TriggerQueue->Enqueue(CameraControlTrigger());
+    Frame.OrbitCamera = true;
   }
 
   if (WasPreviewing && !Previewing) {
     // modifier released after a preview - commit whatever was last shown
-    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-        CommitPathPreviewEvent());
+    InteractionWheelToNotify->CommitPathPreview();
   }
-  InteractionWheelToNotify->SetPreviewActive(Previewing);
   WasPreviewing = Previewing;
 
-  if (PlayerTranslator->HasRelativeMotion()) {
-    TriggerQueue->Enqueue(RelativeMotionTrigger());
-  }
-  if (PlayerTranslator->GetPreciseMouseWheelY() != 0.f) {
-    TriggerQueue->Enqueue(MouseWheelTrigger());
-  }
-  TriggerQueue->Dispatch();
+  Frame.CursorMoved = PlayerTranslator->HasRelativeMotion();
+  Frame.Zoom = PlayerTranslator->GetPreciseMouseWheelY() != 0.f;
+  return Frame;
 }
 
 // the one place a select gesture becomes a world query. a gesture that never
@@ -166,8 +161,6 @@ void PlayerGeneralControl::TriggerPreviewRayTrace() {
 
   const GlobeRayHit Hit = CastWorldRayAtGlobe(*World, Ray);
   if (Hit.DidHit) {
-    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-        NotifyRayResult(ToOgre(Hit.HitPoint), ToOgre(Hit.SurfaceNormal),
-                        Hit.HitBiome, Hit.TileID));
+    InteractionWheelToNotify->PreviewGround(Hit);
   }
 }

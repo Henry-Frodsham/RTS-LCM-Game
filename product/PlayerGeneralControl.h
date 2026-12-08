@@ -5,10 +5,21 @@
 #include "EventQueue.h"
 #include "InputTranslator.h"
 #include "InteractionWheel.h"
-#include "PlayerControlEvent.h"
 #include "RenderSystem.h"
 #include "SelectionBox.h"
-#include "ShareInfoEvent.h"
+
+// what one frame of PlayerGeneralControl::Update found for its GameInstance
+// to act on: the instance owns the cursor and is the one the main thread
+// knows its viewport by. these used to be trigger events on a queue and bus
+// of their own, dispatched on the same thread straight after
+struct ControlFrame {
+  // orbit the camera by the translator's relative motion
+  bool OrbitCamera = false;
+  // the cursor moved
+  bool CursorMoved = false;
+  // zoom by the translator's scroll wheel
+  bool Zoom = false;
+};
 // class responsible for general player control over the game world
 // such as (but not limited to), rotating the view point
 // checking hit points
@@ -20,18 +31,14 @@ class PlayerGeneralControl {
 
   EventQueue* ControlQueue;
   InteractionWheel* InteractionWheelToNotify;
-  void Update(float Dt);
+  ControlFrame Update(float Dt);
 
   // the whole select gesture, from the verb going down to it coming back up.
   // a short one picks with a ray and a long one picks with a box, and this is
   // the only place that decides which - see DragSelectCommand
   void OnSelectDrag(DragSelectCommand Cmd);
 
-  EventBus* TriggerBus;
-
  private:
-  EventQueue* TriggerQueue;
-
   // the rubber band on screen while a box is being dragged. owned here rather
   // than by the interaction wheel because it belongs to the gesture, and the
   // gesture is this class's business - the wheel only ever hears the result

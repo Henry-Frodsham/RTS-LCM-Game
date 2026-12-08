@@ -4,11 +4,11 @@
 #include "InputTranslator.h"
 #include "InteractionWheelCallbackCommands.h"
 #include "RenderSystem.h"
-#include "ShareInfoEvent.h"
 #include "Tile.h"
 #include "UnitSelection.h"
 #include "UIEvent.h"
 #include "Biome.h"
+#include "Globe.h"
 #include <entt/entt.hpp>
 
 // the quick interaction wheel accessible through RT or right click
@@ -17,16 +17,21 @@ class InteractionWheel {
   InteractionWheel(InputTranslator* Device, int ThreadNum,
                    ECSHelper* Interactor, Player* Play);
 
-  // runs this player's queued notifications, then mirrors any selection
-  // results the simulation has posted for them
-  void UpdateAndWarmupContext();
+  // subscribes the wheel's button presses on the instance's bus, and keeps
+  // the inbox they are sent to. the buttons are pressed on the render thread
+  // (OverlayController), so a press reaches the wheel through the instance's
+  // one inbox like anything else from another thread. until this is called
+  // the wheel's buttons do nothing
+  void Listen(EventBus& InstanceBus, EventQueue* Inbox);
+
+  // mirrors any selection results the simulation has posted for this player
+  // since the last call
+  void TakeSelectionResults();
 
   // the id this player's units and commands carry in the simulation
   int PlayerId() const { return ThreadID; }
 
   void OnContextActionCommand(ContextActionCommand Cmd);
-
-  void OnPressActionCommand(PressActionCommand Cmd);
 
   // BACK (Q on a keyboard, B on a pad) is the only thing that empties the
   // selection now. clicking away from your units used to do it, which made
@@ -42,7 +47,16 @@ class InteractionWheel {
   // hovered tile, whether that's from a release or a deselection
   void SetPreviewActive(bool Active);
 
-  EventQueue* ForeignNotifQueue;
+  // the ground under the cursor while hold-to-preview is held, found by
+  // PlayerGeneralControl on this thread from its camera snapshot. a click or
+  // a box drag doesn't come this way: each goes to the simulation as a
+  // command (SelectAtCursorCommand, SelectInBoxCommand)
+  void PreviewGround(const GlobeRayHit& Hit);
+
+  // the hold-to-preview modifier was let go of: send the selection to the
+  // ground the gesture last found, if it found any
+  void CommitPathPreview();
+
   ECSHelper* Factory;
 
   Player* GamePlayer;
@@ -50,7 +64,9 @@ class InteractionWheel {
  private:
   InputTranslator* DeviceState;
 
-  EventBus* ForeignNotifBus;
+  // the instance's inbox, where the wheel's buttons send their presses. null
+  // until Listen
+  EventQueue* ButtonInbox = nullptr;
 
   // every unit this player currently has selected, as the simulation last
   // reported it. a click picks one, a box drag picks as many as it encloses,
@@ -75,13 +91,9 @@ class InteractionWheel {
   bool PreviewActive = false;
   uint32_t LastPreviewedTile = InvalidTileID;
 
-  // the ground under the cursor while hold-to-preview is held
-  void ReceiveRayResult(NotifyRayResult Event);
-
   // what the simulation made of one of this player's select commands: the
   // selection to mirror, and for a click on open ground, where it landed
   void ApplySelectionResult(SelectionResult Result);
-  void CommitPathPreview(CommitPathPreviewEvent Event);
   void CallBackButtonA(CallBackACommand Cmd);
   void CallBackButtonB(CallBackBCommand Cmd);
   void CallBackButtonC(CallBackCCommand Cmd);

@@ -1,7 +1,9 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include "ActionCommand.h"
 #include "ConfigEvent.h"
 #include "Cursor.h"
+#include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "EventBus.h"
 #include "EventQueue.h"
@@ -17,9 +19,15 @@ class GameInstance {
   GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ, InputDevice* Device,
                InputTranslator* DeviceTranslator, InteractionWheel* UIWheel,
                PlayerUI* PlayerInterface, Player* InstancePlayer,
-               int ThreadNumber);
+               ECSHelper* Simulation, int ThreadNumber);
 
   void Run(float DT);
+
+  // the instance thread's one inbox. every other thread sends an instance
+  // what it has for it here: raw input from InputListener, viewport resizes
+  // and config reloads from the main thread, the wheel's button presses from
+  // the render thread. Run dispatches it once a frame, first. anything
+  // already on the instance thread calls the class it wants directly
   EventQueue* LocalQueue;
 
   InputDevice* InstanceDevice;
@@ -37,8 +45,11 @@ class GameInstance {
   // not in parallel
   EventQueue* UpstreamQueue;
 
-  // thread safe commands only accessing local resources
+  // what LocalQueue's events are published on, on this instance's thread
   EventBus* LocalBus;
+
+  // the simulation, for the results it keeps for this player
+  ECSHelper* SimulationResults;
 
   Cursor* InstanceCursor;
 
@@ -48,5 +59,9 @@ class GameInstance {
   Player* GamePlayer;
   PlayerGeneralControl* PlayerControl;
 
-  void SetUpResponsibility();
+  // hands an action the translator produced this frame to whoever acts on it
+  void HandleAction(const InstanceAction& Action);
+
+  // the camera orbit, cursor and zoom a frame of PlayerControl asked for
+  void ApplyControlFrame(const ControlFrame& Frame);
 };

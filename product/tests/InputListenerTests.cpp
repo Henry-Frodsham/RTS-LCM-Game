@@ -14,7 +14,11 @@ TEST_CASE("InputListener - succesful translation") {
 
   InputTranslator IT = InputTranslator(MockDevice, 0.f, 0.f, 0, {0.f, 0.f});
 
-  Obj.AddListenerQueue(MockDevice, IT.WaitingEvents);
+  // the instance's inbox, as GameInstance builds it
+  EventBus InstanceBus;
+  EventQueue Inbox(&InstanceBus);
+  IT.Listen(InstanceBus);
+  Obj.AddListenerQueue(MockDevice, &Inbox);
 
   // InputListener forwards events directly from sdl so just mock that behaviour
 
@@ -23,9 +27,9 @@ TEST_CASE("InputListener - succesful translation") {
       0, 0, 0, 0,
       0, 0, 0, SDL_Keysym{SDL_Scancode::SDL_SCANCODE_B, SDL_KeyCode::SDLK_b}};
 
-  IT.WaitingEvents->Enqueue(RawKBEvent(MockEvent, false));
+  Inbox.Enqueue(RawKBEvent(MockEvent, false));
 
-  IT.Update(0.f);
+  Inbox.Dispatch();
 
   CHECK(IT.GetNumPressedKeys() != 0);  // NOLINT [readability/check]
 }
@@ -38,7 +42,11 @@ TEST_CASE(
 
   InputTranslator IT = InputTranslator(MockDevice, 0.f, 0.f, 0, {0.f, 0.f});
 
-  Obj.AddListenerQueue(MockDevice, IT.WaitingEvents);
+  // the instance's inbox, as GameInstance builds it
+  EventBus InstanceBus;
+  EventQueue Inbox(&InstanceBus);
+  IT.Listen(InstanceBus);
+  Obj.AddListenerQueue(MockDevice, &Inbox);
 
   // InputListener forwards events directly from sdl so just mock that behaviour
 
@@ -47,15 +55,15 @@ TEST_CASE(
       0, 0, 0, 0,
       0, 0, 0, SDL_Keysym{SDL_Scancode::SDL_SCANCODE_B, SDL_KeyCode::SDLK_b}};
 
-  IT.WaitingEvents->Enqueue(RawKBEvent(MockEvent, false));
+  Inbox.Enqueue(RawKBEvent(MockEvent, false));
 
-  IT.Update(0.f);
+  Inbox.Dispatch();
 
   CHECK(IT.GetNumPressedKeys() != 0);  // NOLINT [readability/check]
 
-  IT.WaitingEvents->Enqueue(RawKBEvent(MockEvent, true));
+  Inbox.Enqueue(RawKBEvent(MockEvent, true));
 
-  IT.Update(0.f);
+  Inbox.Dispatch();
 
   CHECK(IT.GetNumPressedKeys() == 0);  // NOLINT [readability/check]
 }

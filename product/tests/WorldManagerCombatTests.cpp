@@ -344,7 +344,7 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
 // pump the render queue first. SpawnCity now adds it before it returns,
 // render side or not
 TEST_CASE("WorldManager - unit production ticks progress into the owning "
-         "player's queue from the first tick") {
+         "player's results from the first tick") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
   Player Producer(1);
@@ -355,9 +355,30 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
 
   WM.update(0.f);
   WM.update(0.5f);  // (60 unit/min / 60) * 100 * 0.5s == 50 progress
-  Producer.Update();
+  Producer.AddUnitProgress(WM.CompFactory->TakeUnitProgress(1));
 
   CHECK(Producer.UnitProdProg == 50.f);
+}
+
+// the progress waits in the simulation until the player's instance takes it,
+// summed across the ticks in between, and is only handed out once
+TEST_CASE("WorldManager - unit progress waits per player until taken, "
+         "summed across ticks") {
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
+  Player Producer(1);
+
+  WM.CompFactory->SpawnCity(SpawnCityCommand(
+      "wm_saver", "Sphere.mesh", "wm_saver_ent", kSharedPosition,
+      kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
+
+  WM.update(0.f);
+  WM.update(0.25f);
+  WM.update(0.25f);  // two ticks of 25 progress
+
+  CHECK(WM.CompFactory->TakeUnitProgress(2) == 0.f);  // nobody else's
+  CHECK(WM.CompFactory->TakeUnitProgress(1) == 50.f);
+  CHECK(WM.CompFactory->TakeUnitProgress(1) == 0.f);  // already taken
 }
 
 // a unit killed in combat leaves the simulation the same way as one destroyed

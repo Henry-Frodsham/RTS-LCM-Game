@@ -12,26 +12,7 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
   ThreadID = ThreadNum;
   Factory = Interactor;
   RenderSystem& RS = RenderSystem::GetInstance();
-  ForeignNotifBus = new EventBus();
-  ForeignNotifQueue = new EventQueue(ForeignNotifBus);
   GamePlayer = Play;
-  Device->ActionBus->Subscribe<ContextActionCommand>(std::bind(
-      &InteractionWheel::OnContextActionCommand, this, std::placeholders::_1));
-  Device->ActionBus->Subscribe<BackActionCommand>(std::bind(
-      &InteractionWheel::OnBackActionCommand, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<NotifyRayResult>(std::bind(
-      &InteractionWheel::ReceiveRayResult, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<CommitPathPreviewEvent>(std::bind(
-      &InteractionWheel::CommitPathPreview, this, std::placeholders::_1));
-
-  ForeignNotifBus->Subscribe<CallBackACommand>(std::bind(
-      &InteractionWheel::CallBackButtonA, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<CallBackBCommand>(std::bind(
-      &InteractionWheel::CallBackButtonB, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<CallBackCCommand>(std::bind(
-      &InteractionWheel::CallBackButtonC, this, std::placeholders::_1));
-  ForeignNotifBus->Subscribe<CallBackDCommand>(std::bind(
-      &InteractionWheel::CallBackButtonD, this, std::placeholders::_1));
   // events processed in serial so chaining like this isnt careless
   RS.RenderQueue->Enqueue(CreateOverlayEvent(
       "UI_Overlay_" + std::to_string(ThreadID), DeviceState->ManagedDevice));
@@ -107,9 +88,19 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
   Visibility = false;
 }
 
-void InteractionWheel::UpdateAndWarmupContext() {
-  ForeignNotifQueue->Dispatch();
+void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
+  ButtonInbox = Inbox;
+  InstanceBus.Subscribe<CallBackACommand>(std::bind(
+      &InteractionWheel::CallBackButtonA, this, std::placeholders::_1));
+  InstanceBus.Subscribe<CallBackBCommand>(std::bind(
+      &InteractionWheel::CallBackButtonB, this, std::placeholders::_1));
+  InstanceBus.Subscribe<CallBackCCommand>(std::bind(
+      &InteractionWheel::CallBackButtonC, this, std::placeholders::_1));
+  InstanceBus.Subscribe<CallBackDCommand>(std::bind(
+      &InteractionWheel::CallBackButtonD, this, std::placeholders::_1));
+}
 
+void InteractionWheel::TakeSelectionResults() {
   // whatever the simulation made of this player's select commands since the
   // last frame, in the order it handled them
   for (SelectionResult& Result : Factory->TakeSelectionResults(ThreadID)) {
@@ -135,15 +126,14 @@ void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
   Factory->CommandQueue->Enqueue(ClearSelectionCommand(ThreadID));
 }
 
-void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
-  Position = Event.Pos;
-  SurfaceNormal = Event.SurfaceNormal;
-  SelectedBiome = Event.Biome;
+void InteractionWheel::PreviewGround(const GlobeRayHit& Hit) {
+  Position = ToOgre(Hit.HitPoint);
+  SurfaceNormal = ToOgre(Hit.SurfaceNormal);
+  SelectedBiome = Hit.HitBiome;
   HasGround = true;
 
-  // only the hold-to-preview gesture sends these now: a click goes to the
-  // simulation as a SelectAtCursorCommand. one that arrives after the
-  // gesture ended has nothing left to preview
+  // PlayerGeneralControl only finds ground while the gesture is held, and
+  // tells the wheel the gesture started first, so this is a safeguard
   if (!PreviewActive) {
     return;
   }
@@ -158,7 +148,7 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
     return;
   }
 
-  const uint32_t HoveredTile = Event.TileID;
+  const uint32_t HoveredTile = Hit.TileID;
   if (HoveredTile == LastPreviewedTile) {
     return;
   }
@@ -193,7 +183,7 @@ void InteractionWheel::SetPreviewActive(bool Active) {
 // set that cant make the trip - a city, a land unit sent to sea - simply
 // doesnt move rather than spoiling the order for the rest. so does a unit
 // that died since the simulation last reported the selection
-void InteractionWheel::CommitPathPreview(CommitPathPreviewEvent Event) {
+void InteractionWheel::CommitPathPreview() {
   // a gesture that never found ground has nowhere to send anybody
   if (!PreviewHasTarget) {
     return;
@@ -258,36 +248,38 @@ void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
       "UI_Overlay_" + std::to_string(ThreadID), {0.03f, 0.03f},
       {Context.MouseX + (0.03f * scaleX), Context.MouseY - 0.03f}));
 
+  // the buttons are pressed on the render thread, so each press is sent to
+  // the instance's inbox. without one (a wheel nobody called Listen on) they
+  // have nowhere to go
+  if (!ButtonInbox) {
+    return;
+  }
   RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
       "UI_Overlay_" + std::to_string(ThreadID),
       "interaction_wheel_A" + std::to_string(ThreadID),
       [](EventQueue& queue,float x, float y) { queue.Enqueue(CallBackACommand{}); },
-      ForeignNotifQueue));
+      ButtonInbox));
   RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
       "UI_Overlay_" + std::to_string(ThreadID),
       "interaction_wheel_B" + std::to_string(ThreadID),
       [](EventQueue& queue, float x, float y) {
         queue.Enqueue(CallBackBCommand{});
       },
-      ForeignNotifQueue));
+      ButtonInbox));
   RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
       "UI_Overlay_" + std::to_string(ThreadID),
       "interaction_wheel_C" + std::to_string(ThreadID),
       [](EventQueue& queue, float x, float y) {
         queue.Enqueue(CallBackCCommand{});
       },
-      ForeignNotifQueue));
+      ButtonInbox));
   RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
       "UI_Overlay_" + std::to_string(ThreadID),
       "interaction_wheel_D" + std::to_string(ThreadID),
       [](EventQueue& queue, float x, float y) {
         queue.Enqueue(CallBackDCommand{});
       },
-      ForeignNotifQueue));
-}
-
-void InteractionWheel::OnPressActionCommand(PressActionCommand Cmd) {
-  ActionContext Context = Cmd.Context;
+      ButtonInbox));
 }
 
 void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {

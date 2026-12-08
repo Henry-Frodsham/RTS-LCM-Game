@@ -1,12 +1,9 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "Player.h"
-Player::Player(int PlayerId) : Id(PlayerId) {
-  PlayerBus = new EventBus();
-  PlayerQueue = new EventQueue(PlayerBus);
 
-  PlayerBus->Subscribe<UpdateUnitProgressEvent>(
-      std::bind(&Player::UpdateUnitProgress, this, std::placeholders::_1));
-}
+#include <string>
+
+Player::Player(int PlayerId) : Id(PlayerId) {}
 
 // returns the mesh name and entity name, and updates players internal state
 // before a new city
@@ -26,10 +23,9 @@ UnitConstructionInfo Player::PreUnitPlace() {
   Units += 1;
   return New;
 }
-void Player::Update() { PlayerQueue->Dispatch(); }
 
-void Player::UpdateUnitProgress(UpdateUnitProgressEvent Event) {
-  UnitProdProg += Event.AddProg;
+void Player::AddUnitProgress(float Progress) {
+  UnitProdProg += Progress;
 
   // while loop incase someone has so many cities that they manage to get more
   // than one unit per tick

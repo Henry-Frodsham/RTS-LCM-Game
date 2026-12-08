@@ -1,23 +1,20 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include "CursorEvent.h"
-#include "EventBus.h"
 #include "InputTranslator.h"
 #include "RenderSystem.h"
 
 class Cursor {
  public:
-  void ChangeVisibility(ChangeCursorVisibilityEvent Event);
+  // shows or hides a pad's cursor. nothing calls it yet: it used to be
+  // subscribed to ChangeCursorVisibilityEvent, which nothing sent
+  void ChangeVisibility(bool Visible);
 
-  Cursor(EventBus* ParentBus, InputTranslator* ControlingDevice,
-         int CursorNumber);
+  Cursor(InputTranslator* ControlingDevice, int CursorNumber);
 
   void Update();
 
  private:
   InputTranslator* DeviceState;
-
-  EventBus* ForeignBus;
 
   int CursorID;
 };

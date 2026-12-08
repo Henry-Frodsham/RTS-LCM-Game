@@ -195,6 +195,22 @@ void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
   Pending.push_back(std::move(Result));
 }
 
+void ECSHelper::PostUnitProgress(int PlayerId, float Progress) {
+  std::lock_guard<std::mutex> Lock(ResultsMutex);
+  PendingUnitProgress[PlayerId] += Progress;
+}
+
+float ECSHelper::TakeUnitProgress(int PlayerId) {
+  std::lock_guard<std::mutex> Lock(ResultsMutex);
+  const auto Found = PendingUnitProgress.find(PlayerId);
+  if (Found == PendingUnitProgress.end()) {
+    return 0.f;
+  }
+  const float Taken = Found->second;
+  PendingUnitProgress.erase(Found);
+  return Taken;
+}
+
 void ECSHelper::Select(entt::entity Entity, int PlayerId) {
   Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Entity, "RED_UNIT"));
 

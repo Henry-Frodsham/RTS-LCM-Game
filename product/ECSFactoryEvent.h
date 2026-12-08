@@ -46,9 +46,3 @@ struct RequestPathPreviewEvent {
                           Player* TPlayer)
       : Entity(Ent), Position(Pos), SelectedBiome(BT), TryingPlayer(TPlayer) {}
 };
-
-// issued when the hold-to-preview drag is released, committing whatever was
-// last previewed
-struct CommitPathPreviewEvent {
-  CommitPathPreviewEvent() {}
-};

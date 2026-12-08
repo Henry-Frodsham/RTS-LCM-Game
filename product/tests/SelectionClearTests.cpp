@@ -12,7 +12,6 @@
 #include "ErrorReporter.h"
 #include "InteractionWheel.h"
 #include "InputTranslator.h"
-#include "OgreConversions.h"
 #include "Player.h"
 #include "RenderSystem.h"
 #include "TestGlobe.h"
@@ -68,9 +67,9 @@ struct WheelFixture {
   // next frame of the instance: the wheel sends whatever it was asked, the
   // simulation answers, and the wheel takes the answer
   void RoundTrip() {
-    Wheel->UpdateAndWarmupContext();
+    Wheel->TakeSelectionResults();
     Factory.CommandQueue->Dispatch();
-    Wheel->UpdateAndWarmupContext();
+    Wheel->TakeSelectionResults();
   }
 
   // each unit a little further along x than the last, so a click can tell
@@ -125,11 +124,11 @@ TEST_CASE("Selection - a click only changes the wheel's selection once the "
   const entt::entity Unit = Fixture.MakeUnit(Fixture.PlayerId);
 
   Fixture.Click(Unit, false);
-  Fixture.Wheel->UpdateAndWarmupContext();
+  Fixture.Wheel->TakeSelectionResults();
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 
   Fixture.Factory.CommandQueue->Dispatch();
-  Fixture.Wheel->UpdateAndWarmupContext();
+  Fixture.Wheel->TakeSelectionResults();
   CHECK(Fixture.Wheel->HasSelection());
 }
 
@@ -241,24 +240,26 @@ struct PreviewFixture {
   }
 
   void RoundTrip() {
-    Wheel->UpdateAndWarmupContext();
+    Wheel->TakeSelectionResults();
     Factory.CommandQueue->Dispatch();
-    Wheel->UpdateAndWarmupContext();
+    Wheel->TakeSelectionResults();
   }
 
-  // what PlayerGeneralControl sends while the cursor is over Tile
+  // what PlayerGeneralControl tells the wheel while the cursor is over Tile
   void HoverOver(uint32_t Tile) {
-    Wheel->ForeignNotifQueue->Enqueue(NotifyRayResult(
-        ToOgre(G.GetTileSurfacePosition(Tile)),
-        ToOgre(G.GetTileSurfaceNormal(Tile)), G.GetTile(Tile).GetBiome(),
-        Tile));
-    Wheel->UpdateAndWarmupContext();
+    GlobeRayHit Hit;
+    Hit.DidHit = true;
+    Hit.HitPoint = G.GetTileSurfacePosition(Tile);
+    Hit.SurfaceNormal = G.GetTileSurfaceNormal(Tile);
+    Hit.HitBiome = G.GetTile(Tile).GetBiome();
+    Hit.TileID = Tile;
+    Wheel->PreviewGround(Hit);
   }
 
   // the button coming back up, as PlayerGeneralControl::Update reports it
   void Release() {
     Wheel->SetPreviewActive(false);
-    Wheel->ForeignNotifQueue->Enqueue(CommitPathPreviewEvent());
+    Wheel->CommitPathPreview();
     RoundTrip();
   }
 

@@ -8,7 +8,6 @@
 #include "ECSHelper.h"
 #include "EntityInteractionEvaluator.h"
 #include "ErrorReporter.h"
-#include "PlayerEvent.h"
 #include "SimulationLinks.h"
 #include "SpatialIndex.h"
 #include "UnitComponents.h"

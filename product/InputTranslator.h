@@ -85,13 +85,30 @@ class InputTranslator {
   // fractions of a notch (SDL 2.0.18+)
   float GetPreciseMouseWheelY() const;
 
+  // the instance's inbox carries this translator's raw input (from
+  // InputListener), reconnect prompts, viewport resizes and config reloads.
+  // subscribes the handlers for those on the instance's bus, so they run
+  // when GameInstance::Run dispatches it, on this translator's own thread
+  void Listen(EventBus& InstanceBus);
+
+  // clears what only lasts a frame (relative motion, the scroll wheel).
+  // called before the instance's inbox is dispatched, so the raw input in it
+  // is what this frame's values are built from
+  void BeginFrame();
+
+  // everything that isn't an event: pad stick and shoulder integration, and
+  // the cursor movement those cause. called after the inbox is dispatched
   void Update(float DeltaTime);
+
+  // the actions produced since the last call, oldest first (see
+  // InstanceAction)
+  std::vector<InstanceAction> TakeActions();
 
   void ResizeViewPortDimensions(ResizedViewPortEvent Event);
 
   // this instance's settings file has been rewritten - drop every cached copy
-  // of it and read it again. published to this translator's own bus by its
-  // GameInstance, so it runs on the instance thread that owns these values
+  // of it and read it again. arrives through the instance's inbox (see
+  // Listen), so it runs on the instance thread that owns these values
   void ReloadConfiguration(ConfigAppliedEvent Event);
 
   std::vector<float> GetViewPortDimensions();
@@ -102,14 +119,8 @@ class InputTranslator {
   // to be able to ask rather than being handed the number separately
   int GetThreadNumber() const { return ThreadNumber; }
 
-  EventQueue* WaitingEvents;
-
   InputDevice* ManagedDevice;
   std::vector<float> ScreenDimensions;
-
-  // might seem like an odd choice, but the queue to publish here is private
-  // so this bus is soley for classes interested in listening to game actions
-  EventBus* ActionBus;
 
  private:
   // ---- raw event translation ----
@@ -161,8 +172,7 @@ class InputTranslator {
   // into the scroll wheel's zoom pipeline. true == LB, false == RB
   bool IsShoulderHeld(bool LeftShoulder) const;
 
-  EventBus* InputEvents;
-  EventQueue* ActionQueue;
+  std::vector<InstanceAction> PendingActions;
   ErrorReporter* TranslationErrorReporter;
   ConfigManager* InputConfig;
 

@@ -63,8 +63,6 @@ void InstanceOverseer::RegisterNewInstance(RegisterInstanceEvent Event) {
   InputTranslator* Translator = new InputTranslator(
       Event.InstanceDevice, ViewPortWidth, ViewPortHeight,
       GameInstances.size() + 1, RS.GetRenderWindowDimensions());
-  DeviceListener->AddListenerQueue(Event.InstanceDevice,
-                                   Translator->WaitingEvents);
   Player* InstancePlayer = new Player(GameInstances.size() + 1);
   InteractionWheel* NewUIInteractionWheel = new InteractionWheel(
       Translator, GameInstances.size() + 1, Factory, InstancePlayer);
@@ -73,7 +71,11 @@ void InstanceOverseer::RegisterNewInstance(RegisterInstanceEvent Event) {
   GameInstance* NewInstance =
       new GameInstance(InstanceReporter, InstanceQueue, Event.InstanceDevice,
                        Translator, NewUIInteractionWheel, NewPlayerUI,
-                       InstancePlayer, GameInstances.size() + 1);
+                       InstancePlayer, Factory, GameInstances.size() + 1);
+  // the device's raw input goes to the instance's one inbox, which hands it
+  // to the translator on the instance's own thread
+  DeviceListener->AddListenerQueue(Event.InstanceDevice,
+                                   NewInstance->LocalQueue);
 
   GameInstances.push_back(NewInstance);
   InstanceViewports.emplace(NewInstance, VP);
