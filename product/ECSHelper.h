@@ -83,6 +83,11 @@ class ECSHelper {
 
   void ValidateEntityMovement(TryMoveEntityEvent Event);
 
+  // turns one owned unit to look at a world point. the counterpart to
+  // ValidateEntityMovement for a click that is an order to face rather than
+  // an order to walk, and ownership-checked the same way
+  void ValidateEntityFacing(TryFaceEntityEvent Event);
+
   void RequestPathPreview(RequestPathPreviewEvent Event);
 
   // resolves the tile-graph start/goal for a move (real or preview) given a

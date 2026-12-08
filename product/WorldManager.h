@@ -57,6 +57,18 @@ class WorldManager {
   // waypoint by Speed * DT, popping waypoints as they're reached
   void AdvanceMovingEntities(float DT);
 
+  // turns units that are under attack to look at whoever is hitting them.
+  //
+  // the first attacker to land a hit keeps the defender for as long as it
+  // keeps hitting (see ShouldFaceNewAttacker) - a defender that spun towards
+  // each new attacker in turn would never settle long enough to bring its
+  // front arc to bear on any of them.
+  //
+  // a unit that is walking somewhere is left alone: AdvanceMovingEntities
+  // owns Forward while a path is being followed, and two passes writing it
+  // every tick would leave it pointing at neither
+  void TurnUnitsToFaceAttackers(float DT);
+
   // decides which units should be showing a health bar and a facing arrow
   // this frame, and tells the render side.
   //

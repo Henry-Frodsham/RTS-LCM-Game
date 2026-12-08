@@ -175,6 +175,17 @@ struct TryMoveEntityEvent {
         TryingPlayer(TPlayer) {}
 };
 
+// a click on the map with units selected - turn this one to look at where the
+// click landed. ownership is checked the same way a move is, so a player
+// cannot spin somebody else's unit round
+struct TryFaceEntityEvent {
+  entt::entity Entity;
+  Ogre::Vector3f TargetPoint;
+  Player* TryingPlayer;
+  TryFaceEntityEvent(entt::entity Ent, Ogre::Vector3f Point, Player* TPlayer)
+      : Entity(Ent), TargetPoint(Point), TryingPlayer(TPlayer) {}
+};
+
 struct TrySelectEntityEvent {
   using CallbackFn = std::function<void(entt::entity)>;
 

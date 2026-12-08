@@ -51,6 +51,40 @@ struct FacingComponent {
       : Forward(InitialForward) {}
 };
 
+// the direction a unit standing at FromPos, on a surface whose normal is Up,
+// has to face in order to look at TargetPos. the raw chord between the two is
+// projected onto the tangent plane, because Forward has to stay a unit length
+// tangent vector for IsTargetWithinFrontArc to mean anything and for
+// ComputeFacingOrientation to build a sane arrow orientation out of it.
+//
+// three separate things now decide where a unit looks - walking a path,
+// obeying a click, and turning on whoever is hitting it - and all three need
+// exactly this, so it lives next to the component it produces rather than
+// being written out three times.
+//
+// returns false when the target is directly above or below and there is no
+// tangent direction to be had, leaving OutForward untouched: the direction
+// the unit is already facing is a better answer than an arbitrary new one
+inline bool ComputeSurfaceFacing(const Ogre::Vector3& FromPos,
+                                 const Ogre::Vector3& TargetPos,
+                                 const Ogre::Vector3& Up,
+                                 Ogre::Vector3f* OutForward) {
+  constexpr float kFacingEpsilonSq = 1e-8f;
+
+  if (!OutForward) {
+    return false;
+  }
+
+  const Ogre::Vector3 Delta = TargetPos - FromPos;
+  const Ogre::Vector3 Tangential = Delta - Up * Delta.dotProduct(Up);
+  if (Tangential.squaredLength() <= kFacingEpsilonSq) {
+    return false;
+  }
+
+  *OutForward = Tangential.normalisedCopy();
+  return true;
+}
+
 // transient - attached only while a path is being solved, removed once the
 // search resolves (found or exhausted). see Pathfinder.h for the algorithm
 struct PathRequestComponent {

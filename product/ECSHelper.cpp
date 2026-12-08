@@ -51,6 +51,8 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter)
       &ECSHelper::ValidateEntitySelection, this, std::placeholders::_1));
   FactoryBus->Subscribe<TryMoveEntityEvent>(std::bind(
       &ECSHelper::ValidateEntityMovement, this, std::placeholders::_1));
+  FactoryBus->Subscribe<TryFaceEntityEvent>(std::bind(
+      &ECSHelper::ValidateEntityFacing, this, std::placeholders::_1));
   FactoryBus->Subscribe<RequestPathPreviewEvent>(
       std::bind(&ECSHelper::RequestPathPreview, this, std::placeholders::_1));
   FactoryBus->Subscribe<TryUnselectEntityEvent>(
@@ -267,6 +269,47 @@ void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {
     RegistryToUse->emplace_or_replace<SelectedComponent>(Event.Entity,
                                                         OComp->PlayerID);
     Event.Respond();
+  }
+}
+
+// a click on the map is an order to face that way. nothing about the unit's
+// position or its path changes - only which way it is pointing, which is what
+// decides whether IsTargetWithinFrontArc will let its attacks land
+void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
+  if (!RegistryToUse->valid(Event.Entity) || !Event.TryingPlayer) {
+    return;
+  }
+
+  OwnershipComponent* OComp =
+      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
+  OgreComponent* OgreComp =
+      RegistryToUse->try_get<OgreComponent>(Event.Entity);
+  FacingComponent* Facing =
+      RegistryToUse->try_get<FacingComponent>(Event.Entity);
+  if (!OComp || !OgreComp || !Facing || !OgreComp->EntityNode) {
+    return;
+  }
+
+  if (OComp->GamePlayer != Event.TryingPlayer) {
+    return;
+  }
+
+  // local +Y is the surface normal once RotateEntityToSurfaceNormal has run,
+  // the same way AdvanceMovingEntities reads it
+  const Ogre::Vector3 Normal =
+      OgreComp->EntityNode->getOrientation() * Ogre::Vector3::UNIT_Y;
+
+  if (!ComputeSurfaceFacing(OgreComp->EntityNode->getPosition(),
+                            Event.TargetPoint, Normal, &Facing->Forward)) {
+    return;
+  }
+
+  FacingArrowComponent* Arrow =
+      RegistryToUse->try_get<FacingArrowComponent>(Event.Entity);
+  if (Arrow && Arrow->ArrowNode) {
+    RenderSystem::GetInstance().RenderQueue->Enqueue(
+        UpdateFacingArrowOrientationEvent(Arrow->ArrowNode, Facing->Forward,
+                                          Normal));
   }
 }
 

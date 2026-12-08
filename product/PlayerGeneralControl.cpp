@@ -129,13 +129,17 @@ void PlayerGeneralControl::TriggerPreviewRayTrace() {
 
 // callback function from a completed raytrace in render system
 void PlayerGeneralControl::OnCompletedTrace(RayPickResult Event) {
-  if (!Event.HasEntity() && Event.Terrain.DidHit) {
+  if (Event.HasEntity()) {
+    // the ground behind the entity travels with it. if the entity turns out
+    // to be one this player cannot select, the click still has somewhere on
+    // the map to turn towards - see InteractionWheel::FaceSelectionTowards
+    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
+        NotifyEntityResult(Event.HitEntity, Event.Additive,
+                           Event.Terrain.HitPoint, Event.Terrain.DidHit));
+  } else if (Event.Terrain.DidHit) {
     InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
         NotifyRayResult(Event.Terrain.HitPoint, Event.Terrain.SurfaceNormal,
-                        Event.Terrain.HitBiome, Event.Additive));
-  } else if (Event.HasEntity()) {
-    InteractionWheelToNotify->ForeignNotifQueue->Enqueue(
-        NotifyEntityResult(Event.HitEntity, Event.Additive));
+                        Event.Terrain.HitBiome));
   }
 }
 

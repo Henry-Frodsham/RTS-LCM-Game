@@ -8,31 +8,40 @@
 
 #include "Biome.h"
 
+// a click that landed on open ground. it carries no add-to-selection
+// modifier because there is nothing for one to change any more: a click on
+// the ground turns the selection to face that way and never clears it, so
+// holding shift would mean the same thing as not holding it
 struct NotifyRayResult {
   Ogre::Vector3f Pos;
   Ogre::Vector3f SurfaceNormal;
   BiomeType Biome;
 
-  // the add-to-selection modifier was held for the gesture that produced
-  // this. a click on empty ground normally clears the selection, and holding
-  // the modifier is how a player says they didnt mean to
-  bool Additive;
-
-  NotifyRayResult(Ogre::Vector3f Position, Ogre::Vector3f SN, BiomeType BT,
-                  bool Add = false)
-      : Pos(Position), SurfaceNormal(SN), Biome(BT), Additive(Add) {}
+  NotifyRayResult(Ogre::Vector3f Position, Ogre::Vector3f SN, BiomeType BT)
+      : Pos(Position), SurfaceNormal(SN), Biome(BT) {}
 };
 
 struct NotifyEntityResult {
   entt::entity Entity;
 
-  // same modifier as NotifyRayResult carries. on an entity it means "add this
-  // one to what is already selected", and on one thats already selected it
-  // means "take it back out again"
+  // the add-to-selection modifier. on an entity it means "add this one to
+  // what is already selected", and on one thats already selected it means
+  // "take it back out again"
   bool Additive;
 
-  NotifyEntityResult(entt::entity Ent, bool Add = false)
-      : Entity(Ent), Additive(Add) {}
+  // where the same ray met the ground behind the entity. an entity the
+  // player cannot select is still a place on the map they clicked, so the
+  // selection turns to look at it rather than the click doing nothing
+  Ogre::Vector3f GroundPoint;
+  bool HasGroundPoint;
+
+  NotifyEntityResult(entt::entity Ent, bool Add = false,
+                     Ogre::Vector3f Ground = Ogre::Vector3f(0.f, 0.f, 0.f),
+                     bool GroundHit = false)
+      : Entity(Ent),
+        Additive(Add),
+        GroundPoint(Ground),
+        HasGroundPoint(GroundHit) {}
 };
 
 // everything a finished rubber band drag enclosed. ownership hasnt been

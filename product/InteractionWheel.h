@@ -23,6 +23,12 @@ class InteractionWheel {
 
   void OnPressActionCommand(PressActionCommand Cmd);
 
+  // BACK (Q on a keyboard, B on a pad) is the only thing that empties the
+  // selection now. clicking away from your units used to do it, which made
+  // every misjudged click on the terrain throw the group away - and that
+  // click is an order to face now, so it could not keep doing both
+  void OnBackActionCommand(BackActionCommand Cmd);
+
   bool HasSelection() const { return !Selection.IsEmpty(); }
 
   // called every frame by PlayerGeneralControl - true while the hold-to-
@@ -58,11 +64,13 @@ class InteractionWheel {
   void SucessfulEntitySelection(SelectEntitySuccessEvent Event);
   void ReceiveBoxSelectResult(NotifyBoxSelectResult Event);
   void ReceiveRayResult(NotifyRayResult Event);
-  // a click (LMB / right trigger) that landed on something which isn't a
-  // friendly unit - an enemy entity, or empty ground. that clears the whole
-  // selection, unless the add-to-selection modifier was held, which is the
-  // player saying they were adding to it and simply missed
-  void DeselectOnMiss(bool Additive);
+
+  // turns every selected unit to look at a world point. what a click that
+  // did not land on a selectable unit now means, whether it hit open ground
+  // or somebody else's unit - each unit is validated on its own by
+  // ECSHelper::ValidateEntityFacing, so anything in the set that cannot turn
+  // simply doesn't
+  void FaceSelectionTowards(Ogre::Vector3f Point);
   void CommitPathPreview(CommitPathPreviewEvent Event);
   void CallBackButtonA(CallBackACommand Cmd);
   void CallBackButtonB(CallBackBCommand Cmd);

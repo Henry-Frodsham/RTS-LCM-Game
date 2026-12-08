@@ -21,6 +21,8 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
   SurfaceNormal = Ogre::Vector3f();
   Device->ActionBus->Subscribe<ContextActionCommand>(std::bind(
       &InteractionWheel::OnContextActionCommand, this, std::placeholders::_1));
+  Device->ActionBus->Subscribe<BackActionCommand>(std::bind(
+      &InteractionWheel::OnBackActionCommand, this, std::placeholders::_1));
   ForeignNotifBus->Subscribe<NotifyEntityResult>(
       std::bind(&InteractionWheel::ShareInfoSelectedEntReceive, this,
                 std::placeholders::_1));
@@ -134,14 +136,21 @@ void InteractionWheel::ShareInfoSelectedEntReceive(NotifyEntityResult Event) {
   // entity can fall through to a deselect - ValidateEntitySelection has no
   // failure path back to us, only a success one
   if (!Factory->IsValidEntity(Event.Entity)) {
-    DeselectOnMiss(Event.Additive);
+    if (Event.HasGroundPoint) {
+      FaceSelectionTowards(Event.GroundPoint);
+    }
     return;
   }
 
   OwnershipComponent* OComp =
       Factory->TryGetComponent<OwnershipComponent>(Event.Entity);
   if (!OComp || OComp->GamePlayer != GamePlayer) {
-    DeselectOnMiss(Event.Additive);
+    // somebody else's unit, or something ownerless. it cannot be selected,
+    // but the click still landed somewhere on the map, so the selection is
+    // turned to look at it rather than being thrown away
+    if (Event.HasGroundPoint) {
+      FaceSelectionTowards(Event.GroundPoint);
+    }
     return;
   }
 
@@ -178,10 +187,22 @@ void InteractionWheel::SucessfulEntitySelection(
   Selection.Confirm(Event.Entity);
 }
 
-void InteractionWheel::DeselectOnMiss(bool Additive) {
-  if (Additive) {
-    return;
+// the click-to-face order. every selected unit is sent, and each is
+// ownership-checked and turned on its own by ECSHelper::ValidateEntityFacing,
+// so a city or anything else in the set without a FacingComponent is simply
+// left alone rather than spoiling the order for the rest
+void InteractionWheel::FaceSelectionTowards(Ogre::Vector3f Point) {
+  Selection.PruneDestroyed();
+
+  for (entt::entity Selected : Selection.Entities()) {
+    Factory->FactoryQueue->Enqueue(
+        TryFaceEntityEvent(Selected, Point, GamePlayer));
   }
+}
+
+// BACK is the deliberate "I am done with these units" action, and the only
+// thing that empties the selection
+void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
   Selection.Clear();
 }
 
@@ -192,9 +213,10 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
 
   if (!PreviewActive) {
     // not mid hold-to-preview drag, so this is a genuine click (LMB / right
-    // trigger) landing on empty ground rather than a drag-hover tick -
-    // same "didn't click a friendly unit" case as ShareInfoSelectedEntReceive
-    DeselectOnMiss(Event.Additive);
+    // trigger) landing on open ground rather than a drag-hover tick. that is
+    // an order to face that way - it used to be what emptied the selection,
+    // which is BACK's job now
+    FaceSelectionTowards(Event.Pos);
     return;
   }
 

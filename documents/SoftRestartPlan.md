@@ -1,0 +1,229 @@
+# Soft Restart Plan
+
+Branch: `soft-restart` (created 2026-12-08 from `combat_direction_and_ranged`)
+
+This plan covers the architectural limits found when coming back to the project, and the order to fix them in. It deliberately contains no code changes. Each step is meant to be done by hand, so the codebase stays understood.
+
+---
+
+## 0. Guiding principle
+
+**The simulation (game logic) must know nothing about rendering, UI, input devices or networking.**
+
+Almost every limit below traces back to the simulation being tied to Ogre (scene nodes in components, Ogre math in commands, picking done by the renderer). Once the simulation stands alone:
+- the renderer becomes a part you can replace,
+- local and online multiplayer become the same pipeline,
+- the multi-event round trips go away.
+
+Target layering:
+
+```
+Platform  (SDL3: window, input devices, timing)
+   │
+   ▼
+Seats / Input  ──► Commands (plain data) ──► Simulation (EnTT, fixed tick, deterministic)
+                         ▲                          │
+                   Network peers                    ▼
+                                             Snapshot (per tick)
+                                                    │
+                                   ┌────────────────┴───────────────┐
+                                   ▼                                ▼
+                         Renderer (bgfx)                     UI (RmlUi)
+                     render-side objects per entity      one context per viewport
+```
+
+Data flows one way. Rendering and UI read snapshots. Nothing writes back into the simulation except **commands**.
+
+---
+
+## 1. Dependencies (vcpkg)
+
+The current vcpkg manifest setup carries straight over. Everything recommended here is a vcpkg port (checked against `microsoft/vcpkg` master in Dec 2026):
+
+| Port | Version on master | Notes |
+|---|---|---|
+| `bgfx` | 1.129.8940-496 | Default feature `multithreaded`. The `tools` feature builds `shaderc`, `texturec` and `geometryc` |
+| `rmlui` | 6.3 | Default feature `freetype`. Optional: `svg`, `lottie`, `lua` |
+| `sdl3` | 3.4.x | Replaces `sdl2` |
+| `gamenetworkingsockets` | 1.4.x | Valve's reliable UDP networking (for later) |
+| `enet` | — | Lighter alternative to GameNetworkingSockets |
+
+Things to know:
+- **Baseline:** `builtin-baseline` in `product/vcpkg.json` is pinned to an old commit. Newer ports such as `sdl3` may not exist at that commit. Move the baseline to a recent vcpkg commit, and keep `overrides` only where a version actually needs pinning.
+- **bgfx shaders** must be compiled offline with `shaderc`. Use bgfx with the `tools` feature as a **host** dependency so `shaderc` is available at build time, then add a pre-build step that compiles `.sc` shaders. This fits the existing pre/post build event setup.
+- **RmlUi does not render anything itself.** You implement `Rml::RenderInterface` (geometry, textures, scissor) and `Rml::SystemInterface` (time, logging). The RmlUi repo's `Backends/` folder has GL3, Vulkan and DX12 versions to use as reference. There's no bgfx backend upstream, so expect to write about 200–400 lines.
+- **bgfx + SDL3:** bgfx needs the native window handle. On Windows, get it with `SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)` and pass it in `bgfx::Init::platformData`.
+- **Remove later:** `ogre` (after step 6). `eigen3` stays only if the REA matrices still need it.
+
+Sketch of the eventual manifest (don't apply until the step that needs each one):
+
+```json
+"dependencies": [
+  "nlohmann-json", "entt", "doctest", "fmt", "eigen3",
+  "bshoshany-thread-pool", "sdl3", "bgfx", "rmlui",
+  { "name": "bgfx", "host": true, "features": ["tools"] }
+]
+```
+
+---
+
+## 2. Event system: where it got lazy, and the rules to keep from now on
+
+`EventBus` and `EventQueue` themselves are fine. The problems are in how they're used.
+
+### 2.1 Findings
+
+**a) Too many queues (about 29 bus/queue instances).** Many are per class, and the publisher and subscriber run on the same thread, so the queue adds indirection and sometimes a frame of delay without making anything thread-safe:
+- `ECSHelper::FactoryBus` / `FactoryQueue`: drained on the world thread right after `WorldQueue` (`WorldManager::update`)
+- `PlayerGeneralControl::TriggerBus`: used only inside its own instance thread
+- `InputTranslator` keeps three (`InputEvents`, `WaitingEvents`, `ActionBus`/`ActionQueue`)
+- `InteractionWheel::ForeignNotifQueue`, `InputAnalyser::MetricBus`, `EntityInteractionEvaluator::InteractionBus`
+
+**b) Entity creation spread over many events.** `EntityTemplates::CreateAttackingGameObject` enqueues about 12 events, each holding a `shared_ptr<entt::entity>` that doesn't exist yet. The handlers then enqueue render events, which write Ogre pointers *back into the component* through `std::reference_wrapper<Ogre::SceneNode*>` / `std::reference_wrapper<Ogre::Entity*>`. `CreateAndAddOwnerShipComponent` and `CreateAndAddFacingArrowComponent` then have to retry until the render thread has filled those pointers in.
+
+**c) Latent memory bug in (b).** `std::ref(Component.EntityNode)` points into EnTT's component storage. EnTT removes components by swap-and-pop: the last component is moved into the freed slot. If any component of that type is removed between the enqueue and `RenderQueue->Dispatch()` (a unit dying in combat, say), the reference points at a different entity's component, or at a slot that is no longer in use. This needs fixing even if nothing else in this plan happens.
+
+**d) Cross-thread round trips for one player action.** A click currently goes:
+1. Instance thread
+2. Render thread (`StartRayTraceEvent`, because Ogre owns the scene query)
+3. Callback enqueues `RayPickResult` back to the instance
+4. `TrySelectEntityEvent` to the factory queue
+5. Callback back to the instance
+
+Each step can cost a frame.
+
+**e) Data races to check.** `InteractionWheel` and the other per-player classes are handed the `ECSHelper`. Instances run in parallel with `WM.update`, so any registry read from an instance thread (`TryGetComponent`, `IsValidEntity`) is a data race.
+
+**f) Commands carry things that only work inside one process.** `TryMoveEntityEvent` holds `Player*`. `TrySelectEntityEvent` holds a `std::function` callback. Many render events hold raw Ogre pointers. None of these can be serialised (see section 5).
+
+### 2.2 Rules from now on
+
+1. **Queues only where data crosses a thread.** One inbox per thread (sim, render, each instance, app). Inside a thread, call functions directly.
+2. **One action, one handler.** Building an entity, issuing an order and so on each happen in one function, never as a chain of events that depend on each other.
+3. **Nothing points into ECS storage across a frame.** Refer to entities by `entt::entity` (check it with `valid()`), never by component address.
+4. **The simulation never receives renderer types.** Commands use the simulation's own math types and entity IDs.
+5. **Responses are data, not callbacks.** Instead of sending a `std::function` across a thread, the simulation publishes results (selection changes, order accepted or rejected) in the snapshot or a per-player result list.
+6. **Events tell other parts what happened. Commands ask for something to be done.** Keep the two kinds of struct separate and named that way (`MoveOrderCommand` vs `UnitArrivedEvent`).
+
+Possible later optimisation: replace `std::function<void(std::any)>` with a typed per-thread command buffer (`std::vector<std::variant<...>>`). This removes an allocation and an `any_cast` per event, and it's also the format that gets serialised for networking.
+
+---
+
+## 3. Frame structure
+
+The current loop interleaves render, world and instances in a way that often lands a command a frame late, and `WM.update` receives a variable `DT` taken from the renderer.
+
+Target:
+
+```
+every frame:
+  1. Platform: pump SDL events → per-seat input state
+  2. Seats: turn input into Commands (UI gets input first; whatever it doesn't consume goes to gameplay)
+  3. Accumulator: while (accumulated >= TICK):
+        sim.Step(commandsForThisTick)   // fixed timestep, e.g. 50 ms (20 Hz)
+        publish Snapshot
+  4. Render: interpolate between the last two snapshots by (accumulated / TICK)
+  5. UI: update and draw each RmlUi context into its viewport
+```
+
+- A fixed tick is required for lockstep networking (section 5) and makes behaviour reproducible in tests.
+- Interpolation keeps movement smooth even with a 10–20 Hz simulation.
+- Picking moves to step 2. It needs the simulation's spatial data, not the renderer (section 4).
+
+---
+
+## 4. Rendering: separate first, then swap Ogre for bgfx
+
+### 4.1 Separation (do this on Ogre first)
+
+- **Components hold simulation data only:** position, orientation/forward, mesh *ID* (an enum or string handle), owner player ID. No `Ogre::*` types.
+- **Math:** the simulation gets its own vector and quaternion types (a small header of your own, or `glm`). Don't use `Ogre::Vector3` in the simulation.
+- **Render-side objects:** the renderer keeps `std::unordered_map<entt::entity, RenderObject>` and creates or destroys entries when the snapshot reports spawns and despawns (or via EnTT `on_construct` / `on_destroy` signals collected into a list).
+- **Spatial index owned by the simulation:** you're on a sphere, so a hash of units by globe tile (or a simple bucketed grid in lat/long or tile ID) covers range queries (the REA range cache) *and* picking. Picking becomes: unproject the cursor → ray–sphere intersect → look up the tile bucket → nearest unit. No render-thread round trip.
+- **Indicators:** health bars and facing arrows are already moving to a per-frame snapshot (`SyncUnitIndicatorsEvent`). That's the right model. Extend it to everything.
+
+Done when: no file in the simulation (WorldManager, ECSHelper, components, Pathfinder, Globe data) includes an Ogre header.
+
+### 4.2 Swap to bgfx
+
+What you build on bgfx yourself:
+- Window/view setup: one bgfx *view* per split-screen viewport (`bgfx::setViewRect`), which maps directly onto the current `ViewPortController`
+- Mesh loading (glTF via `cgltf` or `fastgltf`, both in vcpkg) → vertex and index buffers
+- **Instanced drawing:** one draw call per mesh type with a per-instance transform buffer. This is the main performance win for high unit counts.
+- Globe mesh: the existing GLSL globe shader needs porting to bgfx's `.sc` shader language
+- Frustum culling per view (bounding spheres are enough)
+- Debug text: `bgfx::dbgTextPrintf`, or Dear ImGui for tooling
+
+Alternative considered: SDL3's GPU API (one fewer dependency, but younger tooling). Rejected: Ogre-Next (heavier, same coupling problem), raylib (too limited for split-screen at scale).
+
+---
+
+## 5. Online multiplayer readiness (deterministic lockstep)
+
+An RTS with lots of units means a lot of game state but few player inputs, so the standard approach is lockstep: every peer runs the same simulation, and only **commands** go over the network.
+
+| Blocker today | Where | Change |
+|---|---|---|
+| Variable timestep | `WM.update(DT)` uses the render delta | Fixed tick (section 3) |
+| Commands aren't plain data | `Player*`, `std::function`, Ogre pointers in events | `struct Command { uint32 tick; uint8 playerId; uint16 seq; CommandType type; ... }` with entity IDs and simulation math only |
+| Command order isn't fixed | Several instance threads enqueue into shared queues | Collect per tick, **sort by (tick, playerId, seq)**, then apply |
+| Simulation depends on the renderer | Picking, scene nodes, Ogre math | Section 4.1 |
+| Player identity = local slot | `InstanceNumber` used as the player ID | Separate **Seat** (local controller slot) from **PlayerId** (match participant) |
+| Hash-order / float nondeterminism | `unordered_map` iteration (e.g. `CachedRangeEntities`), floats | Iterate in a fixed order in the simulation (sort by entity ID or use ordered containers). Same-binary floats on one platform are usually fine; consider fixed-point for cross-platform |
+| Randomness | — | One seeded RNG owned by the simulation; nothing else may call it |
+
+Once the simulation is a pure function `(state, commands for tick N) → state for N+1`:
+- **Local split-screen is just several seats producing commands.** Online is the same thing with commands arriving from the network.
+- Add input delay (about 2–4 ticks / 100–200 ms) so remote commands arrive in time. Rollback is not needed for an RTS.
+- **Desync detection from day one:** hash the relevant simulation state every N ticks and compare between peers.
+- Transport: GameNetworkingSockets (reliable UDP, plus Steam relay for NAT traversal if shipping on Steam) or ENet.
+- Bonus: replays become "initial seed + command log" for free.
+
+---
+
+## 6. Local multiplayer: controllers
+
+The real problem is persistence across reconnects, not identifying devices while they're connected:
+- SDL instance IDs (`which`) are already unique per connection, and `InputListener` keys on them correctly.
+- Identical pads share a GUID. A serial (`SDL_GetGamepadSerial`) is only available on some hardware (usually PlayStation / Switch Pro; not Xbox over XInput).
+
+Use the console model instead of device identity:
+- **Players own seats, not devices.** A "press A to join" lobby binds a device to a seat.
+- On disconnect, the seat is parked (that player is paused or marked "controller disconnected"). The next *unclaimed* pad that presses a button is offered that seat.
+- Use the serial, where present, only as a hint for automatic reclaiming.
+- `SDL_SetGamepadPlayerIndex` lights the matching LED on pads that have one.
+
+Moving to SDL3:
+- Use the **Gamepad** API and its events (`SDL_EVENT_GAMEPAD_BUTTON_DOWN`, `SDL_GAMEPAD_BUTTON_SOUTH`, …) instead of raw joystick events. This removes most of the manual `ControllerBindings` index resolution in `InputDevice.h` / `InputListener`.
+- `SDL_EVENT_GAMEPAD_ADDED` / `_REMOVED` replace polling `SDL_NumJoysticks()`.
+- KBM stays a single seat. SDL3 does support multiple mice and keyboards on some platforms, but that's not worth chasing.
+
+---
+
+## 7. UI: RmlUi
+
+- An HTML/CSS-like layout and styling engine (`.rml` / `.rcss` files), with data binding and keyboard/gamepad navigation.
+- **One `Rml::Context` per seat/viewport**, so each split-screen player has their own focus and navigation. This is what replaces the hand-built `GenericButton` / `GenericSlider` / `OverlayController` / `InteractionWheel` drawing.
+- Input routing: feed each seat's input to its context first. If RmlUi consumes it, gameplay doesn't see it.
+- UI reads the simulation snapshot (selection, health, resources) through data models. Button presses produce **commands**, like any other input.
+- Dear ImGui stays for debug and dev tools only.
+- Requires: the bgfx `RenderInterface` (section 1) and fonts (FreeType, the default port feature; the existing `resources/font` can be reused).
+
+---
+
+## 8. Order of work
+
+Each step leaves the game runnable. Tests (doctest) should grow alongside, especially for the simulation once it stops depending on the renderer, since it then becomes straightforward to test.
+
+1. **Fix the reference_wrapper / ECS storage hazard** (2.1c). Small, and it removes a real bug.
+2. **Simulation math and components without Ogre**, plus render-side objects keyed by `entt::entity` (4.1). Still on Ogre.
+3. **Single-step entity construction**, deleting the creation event chain and its retries (2.1b).
+4. **Simulation-owned spatial index and picking.** Removes the render-thread round trip (2.1d).
+5. **Queue consolidation:** one inbox per thread. Remove same-thread buses (2.2).
+6. **Fixed tick + interpolation**, and commands as plain data with deterministic ordering (3, 5).
+7. **Seat model + SDL3** (6).
+8. **bgfx renderer** replacing Ogre (4.2). Contained, because of step 2.
+9. **RmlUi** (7). Could come before 8 if the UI work is more urgent, but then you'd write its Ogre render interface only to throw it away.
+10. **Networking:** lockstep on top of the step-6 command stream, plus desync hashing (5).
+
+Steps 2–6 are the real architectural work. Everything after them gets much easier once they're done.

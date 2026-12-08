@@ -110,6 +110,12 @@
     <ClCompile Include="FacingArrowTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="FacingOrderTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SelectionClearTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Headers">

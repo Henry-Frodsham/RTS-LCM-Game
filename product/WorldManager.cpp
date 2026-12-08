@@ -22,6 +22,12 @@ constexpr float kFrontArcCosHalfAngle = 0.f;
 // is a clean one
 constexpr float kCombatIndicatorSeconds = 3.f;
 
+// how long a defender keeps facing the attacker that claimed it after that
+// attacker's last landed hit. short, because it only has to outlast the gap
+// between two ticks of a continuing assault - once an attacker really has
+// disengaged the defender should be free for whoever is still on it
+constexpr float kAttackerFacingHoldSeconds = 1.5f;
+
 // secondary check performed only at attack time, alongside (not instead of)
 // RangeCacheComponent's sphere-based membership check - a target can be a
 // valid, in-range enemy without being in front of the attacker
@@ -76,6 +82,7 @@ void WorldManager::update(float DT) {
   AdvancePathRequests();
   AdvancePathPreviewRequests();
   AdvanceMovingEntities(DT);
+  TurnUnitsToFaceAttackers(DT);
   RefreshUnitIndicators(DT);
 }
 
@@ -182,20 +189,17 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       const float DistSq = Delta.squaredLength();
 
       if (Facing && DistSq > kArrivalEpsilonSq) {
-        // project onto the tangent plane of the unit's current surface
-        // normal (local +Y post-RotateEntityToSurfaceNormal) so Forward
-        // stays a unit-length tangent vector usable for the front-arc
-        // attack check, not just a raw chord direction
+        // local +Y post-RotateEntityToSurfaceNormal is the surface normal.
+        // ComputeSurfaceFacing projects onto its tangent plane so Forward
+        // stays a unit-length tangent vector usable for the front-arc attack
+        // check, rather than a raw chord direction
         const Ogre::Vector3 CurrentNormal =
             SN->getOrientation() * Ogre::Vector3::UNIT_Y;
-        const Ogre::Vector3 Tangential =
-            Delta - CurrentNormal * Delta.dotProduct(CurrentNormal);
-        if (Tangential.squaredLength() > kArrivalEpsilonSq) {
-          Facing->Forward = Tangential.normalisedCopy();
-          if (Arrow) {
-            Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-                Arrow->ArrowNode, Facing->Forward, CurrentNormal));
-          }
+        if (ComputeSurfaceFacing(CurrentPos, TargetPos, CurrentNormal,
+                                 &Facing->Forward) &&
+            Arrow) {
+          Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+              Arrow->ArrowNode, Facing->Forward, CurrentNormal));
         }
       }
 
@@ -307,6 +311,29 @@ void WorldManager::EvaluateTickerComponents(float DT) {
               EntInRange, kCombatIndicatorSeconds);
           Registry.emplace_or_replace<InCombatComponent>(
               Entity, kCombatIndicatorSeconds);
+
+          // and note who the defender should be turning on. the actual
+          // turning is TurnUnitsToFaceAttackers' job - all that happens here
+          // is deciding whether this attacker gets to claim it.
+          //
+          // only for a defender that can actually turn: a city has no
+          // FacingComponent, so TurnUnitsToFaceAttackers never walks it, and
+          // a claim recorded on one would sit there going stale forever
+          if (Registry.all_of<FacingComponent>(EntInRange)) {
+            AttackedByComponent* Engaged =
+                Registry.try_get<AttackedByComponent>(EntInRange);
+            const bool ExistingIsAlive =
+                Engaged != nullptr && Registry.valid(Engaged->Attacker);
+
+            if (ShouldFaceNewAttacker(Engaged, ExistingIsAlive)) {
+              Registry.emplace_or_replace<AttackedByComponent>(
+                  EntInRange, Entity, kAttackerFacingHoldSeconds);
+            } else if (Engaged->Attacker == Entity) {
+              // the attacker that already holds this defender is still on it,
+              // so its claim is renewed rather than left to lapse
+              Engaged->Remaining = kAttackerFacingHoldSeconds;
+            }
+          }
         }
       }
 
@@ -394,5 +421,67 @@ void WorldManager::RefreshUnitIndicators(float DT) {
     Arrow.Shown = ShouldShow;
     Rs.RenderQueue->Enqueue(
         ChangeFacingArrowVisibilityEvent(Arrow.ArrowNode, ShouldShow));
+  }
+}
+
+void WorldManager::TurnUnitsToFaceAttackers(float DT) {
+  RenderSystem& Rs = RenderSystem::GetInstance();
+
+  // how nearly parallel two forward vectors have to be before the turn is
+  // treated as having already happened. without it a defender under sustained
+  // attack would push a render event every single tick to say it is still
+  // pointing where it already points
+  constexpr float kAlreadyFacingDot = 0.9999f;
+
+  std::vector<entt::entity> Released;
+
+  auto View = Registry.view<AttackedByComponent, FacingComponent,
+                            OgreComponent>();
+  for (auto [Entity, Engaged, Facing, OgreComp] : View.each()) {
+    Engaged.Remaining -= DT;
+    if (Engaged.Remaining <= 0.f || !Registry.valid(Engaged.Attacker)) {
+      Released.push_back(Entity);
+      continue;
+    }
+
+    // walking somewhere wins - see the note on this function in the header
+    const MovableComponent* Mover =
+        Registry.try_get<MovableComponent>(Entity);
+    if (Mover && Mover->IsMoving()) {
+      continue;
+    }
+
+    const OgreComponent* AttackerOgre =
+        Registry.try_get<OgreComponent>(Engaged.Attacker);
+    if (!OgreComp.EntityNode || !AttackerOgre || !AttackerOgre->EntityNode) {
+      continue;
+    }
+
+    const Ogre::Vector3 Normal =
+        OgreComp.EntityNode->getOrientation() * Ogre::Vector3::UNIT_Y;
+
+    const Ogre::Vector3f Previous = Facing.Forward;
+    if (!ComputeSurfaceFacing(OgreComp.EntityNode->getPosition(),
+                              AttackerOgre->EntityNode->getPosition(), Normal,
+                              &Facing.Forward)) {
+      continue;
+    }
+
+    if (Facing.Forward.dotProduct(Previous) > kAlreadyFacingDot) {
+      continue;
+    }
+
+    FacingArrowComponent* Arrow =
+        Registry.try_get<FacingArrowComponent>(Entity);
+    if (Arrow && Arrow->ArrowNode) {
+      Rs.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+          Arrow->ArrowNode, Facing.Forward, Normal));
+    }
+  }
+
+  // removed after the walk rather than during it, the same way
+  // RefreshUnitIndicators ages out its own window
+  for (entt::entity Entity : Released) {
+    Registry.remove<AttackedByComponent>(Entity);
   }
 }
