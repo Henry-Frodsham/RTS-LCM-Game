@@ -12,6 +12,7 @@
 #include "EventQueue.h"
 #include "PlayerEvent.h"
 #include "SimulationLinks.h"
+#include "SpatialIndex.h"
 #include "UnitComponents.h"
 #include "WorldEvent.h"
 
@@ -42,6 +43,20 @@ class WorldManager {
 
   EntityInteractionEvaluator* Evaluator;
 
+  // where every unit stood when ranges were last worked out. refilled each
+  // tick by RefreshUnitRanges
+  SpatialIndex UnitIndex;
+
+  // works out, for every unit, which enemy units are within its range, and
+  // stores the answer in its RangeCacheComponent for combat to read.
+  //
+  // done for every unit every tick, from the simulation's own positions.
+  // it used to be a question sent to the render side (an Ogre sphere query)
+  // whenever a unit spawned or moved, answered a frame or more later, and
+  // only for the unit that moved and the units already in its cache - so a
+  // unit standing still didn't notice an enemy walk up to it until that
+  // enemy moved again
+  void RefreshUnitRanges();
 
   void EvaluateTickerComponents(float DT);
 

@@ -88,7 +88,7 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  AttackerRange->EntitiesInRange.insert(Defender);
+  CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
 
   WM.update(0.5f);  // Damage(8) * DT(0.5) == 4
 
@@ -100,7 +100,7 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
 
 namespace {
 // one attacker facing +Z at kSharedPosition, one defender a unit away at
-// Offset. returns the defender's health after a single half second tick. the
+// Offset, well inside both their ranges of 10. returns the defender's health after a single half second tick. the
 // front-arc check reads the simulation's own transforms, so this needs no
 // scene nodes - before units had a TransformComponent the check was skipped
 // whenever a node was missing, which in these tests was always
@@ -132,7 +132,7 @@ float DefenderHealthAfterOneTick(const std::string& Name,
   REQUIRE(Facing != nullptr);
   REQUIRE(AttackerRange != nullptr);
   Facing->Forward = Vec3(0.f, 0.f, 1.f);
-  AttackerRange->EntitiesInRange.insert(Defender);
+  CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
 
   WM.update(0.5f);  // Damage(8) * DT(0.5) == 4, if it lands
 
@@ -150,7 +150,7 @@ TEST_CASE("WorldManager - an attacker damages a defender standing in front "
 }
 
 TEST_CASE("WorldManager - an attacker does not damage a defender standing "
-         "behind it, even one in its range cache") {
+         "behind it, even one in its range") {
   CHECK(DefenderHealthAfterOneTick("wm_arc_behind",
                                    Vec3(0.f, 0.f, -1.f)) == 40.f);
 }
@@ -179,7 +179,7 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  AttackerRange->EntitiesInRange.insert(Defender);
+  CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
 
   WM.update(1.f);  // Damage(50) * DT(1) far exceeds the defender's 10 HP
 
@@ -225,8 +225,8 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  AttackerRange->EntitiesInRange.insert(First);
-  AttackerRange->EntitiesInRange.insert(Second);
+  CHECK(AttackerRange->EntitiesInRange.count(First) == 1);
+  CHECK(AttackerRange->EntitiesInRange.count(Second) == 1);
 
   WM.update(1.f);  // 50 damage each, far past both defenders' 10 HP
 
@@ -284,8 +284,8 @@ TEST_CASE("WorldManager - an attacker that kills a unit created before it "
   RangeCacheComponent* KillerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Killer);
   REQUIRE(KillerRange != nullptr);
-  KillerRange->EntitiesInRange.insert(Victim);
-  KillerRange->EntitiesInRange.insert(Bystander);
+  CHECK(KillerRange->EntitiesInRange.count(Victim) == 1);
+  CHECK(KillerRange->EntitiesInRange.count(Bystander) == 1);
 
   WM.update(1.f);  // one swing: 50 to each
 
@@ -325,10 +325,10 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
       3.f));
   WM.update(0.f);
 
-  WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerA)
-      ->EntitiesInRange.insert(Defender);
-  WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerB)
-      ->EntitiesInRange.insert(Defender);
+  CHECK(WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerA)
+            ->EntitiesInRange.count(Defender) == 1);
+  CHECK(WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerB)
+            ->EntitiesInRange.count(Defender) == 1);
 
   WM.update(1.f);
 

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "WorldManager.h"
 
+#include <algorithm>
 #include <cmath>
 #include <unordered_map>
 #include <utility>
@@ -40,6 +41,9 @@ void WorldManager::update(float DT) {
   ECSReporter->Dispatch();
   WorldQueue->Dispatch();
   CompFactory->FactoryQueue->Dispatch();
+  // after spawns, so a unit placed this tick can fight in it, and before
+  // combat, which only reads the ranges
+  RefreshUnitRanges();
   EvaluateTickerComponents(DT);
   AdvancePathRequests();
   AdvancePathPreviewRequests();
@@ -182,9 +186,41 @@ void WorldManager::AdvanceMovingEntities(float DT) {
     }
 
     Links.RenderQueue->Enqueue(SetEntPositionEvent(Entity, Transform.Position));
+  }
+}
 
-    CompFactory->FactoryQueue->Enqueue(
-        NotifyConsequentialEntityStateChange(Entity));
+void WorldManager::RefreshUnitRanges() {
+  // the same units the render-side check used to count: ones that can fight
+  // and be fought. a city has no health or range, so it is neither
+  auto Units = Registry.view<HealthComponent, OwnershipComponent,
+                             RangeCacheComponent, TransformComponent>();
+
+  // a cell as wide as the longest range keeps every query to the 27 cells
+  // around the unit asking
+  float LongestRange = 0.f;
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    LongestRange = std::max(LongestRange, Range.Range);
+  }
+  UnitIndex.Reset(LongestRange);
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    UnitIndex.Insert(Entity, Transform.Position);
+  }
+
+  // measured between the units' positions. the Ogre query measured to the
+  // edge of the other unit's bounding box, which for a mesh standing at an
+  // angle on the globe reached a little further in some directions than
+  // others
+  std::vector<entt::entity> Near;
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    UnitIndex.QueryRadius(Transform.Position, Range.Range, &Near);
+
+    Range.EntitiesInRange.clear();
+    for (const entt::entity Other : Near) {
+      if (Other != Entity &&
+          Units.get<OwnershipComponent>(Other).PlayerID != Ownership.PlayerID) {
+        Range.EntitiesInRange.insert(Other);
+      }
+    }
   }
 }
 

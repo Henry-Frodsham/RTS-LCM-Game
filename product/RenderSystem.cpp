@@ -480,8 +480,6 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::AddOwnerShipToEnt, this, std::placeholders::_1));
   RenderBus->Subscribe<DestroyUnitRenderObjectsEvent>(std::bind(
       &RenderSystem::DestroyUnitRenderObjects, this, std::placeholders::_1));
-  RenderBus->Subscribe<RevalEntityRangeEvent>(
-      std::bind(&RenderSystem::EntityRangeCheck, this, std::placeholders::_1));
   RenderBus->Subscribe<CreateFacingArrowEvent>(std::bind(
       &RenderSystem::CreateFacingArrow, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdateFacingArrowOrientationEvent>(
@@ -732,42 +730,6 @@ void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
   }
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
-}
-
-void RenderSystem::EntityRangeCheck(RevalEntityRangeEvent Event) {
-  std::unordered_set<entt::entity> EntitiesInRange;
-
-  const UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->Node) return;
-  Ogre::SceneNode* Node = Objects->Node;
-  if (!Node->isInSceneGraph()) return;
-
-  try {
-    Ogre::SphereSceneQuery* Query = SceneManager->createSphereQuery(
-        Ogre::Sphere(Node->_getDerivedPosition(), Event.GeneralRange));
-    Ogre::SceneQueryResult& Result = Query->execute();
-
-    // only meshes made for a unit carry its entity (see
-    // CreateEntityFromEvent), so the globe, facing arrows and anything else
-    // the sphere touches drop out here
-    for (Ogre::MovableObject* Movable : Result.movables) {
-      if (Movable->getParentSceneNode() == Node) continue;
-
-      const Ogre::Any& Stored =
-          Movable->getUserObjectBindings().getUserAny("EnttHandle");
-      if (!Stored.has_value()) continue;
-
-      EntitiesInRange.insert(
-          static_cast<entt::entity>(Ogre::any_cast<uint32_t>(Stored)));
-    }
-
-    SceneManager->destroyQuery(Query);
-  } catch (std::exception& e) {
-    RenderErrorReporter.EnqueueError(
-        ErrorDetail::CreateError(ErrorCode::RANGE_CHECK_FAILED));
-  }
-  Event.CallBackQueue->Enqueue(
-      EntitiesInRangeUpdateEvent(Event.Unit, std::move(EntitiesInRange)));
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {

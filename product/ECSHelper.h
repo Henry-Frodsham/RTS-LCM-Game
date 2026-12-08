@@ -51,8 +51,6 @@ class ECSHelper {
 
   EventQueue* FactoryQueue;
 
-  void UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event);
-
  private:
   // the render queue and globe this factory was handed (SimulationLinks.h)
   SimulationLinks Links;
@@ -62,8 +60,6 @@ class ECSHelper {
   ErrorReporter* ParentReporter;
 
   entt::registry* RegistryToUse = nullptr;
-
-  void IssueRangeRevalEvent(NotifyConsequentialEntityStateChange Notif);
 
   void ValidateEntitySelection(TrySelectEntityEvent Event);
 

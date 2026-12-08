@@ -24,10 +24,6 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       [this](const SpawnCityCommand& Command) { SpawnCity(Command); });
   FactoryBus->Subscribe<SpawnUnitCommand>(
       [this](const SpawnUnitCommand& Command) { SpawnUnit(Command); });
-  FactoryBus->Subscribe<NotifyConsequentialEntityStateChange>(
-      std::bind(&ECSHelper::IssueRangeRevalEvent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<EntitiesInRangeUpdateEvent>(std::bind(
-      &ECSHelper::UpdateAndColludeEntityRanges, this, std::placeholders::_1));
   FactoryBus->Subscribe<TrySelectEntityEvent>(std::bind(
       &ECSHelper::ValidateEntitySelection, this, std::placeholders::_1));
   FactoryBus->Subscribe<TryMoveEntityEvent>(std::bind(
@@ -43,20 +39,13 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
 }
 
 entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
-  // no range check: a city has no range cache, and units notice it when
-  // their own ranges are checked. the old creation chain asked for one
-  // anyway, and it did nothing
   return EntityTemplates::BuildCity(RegistryToUse, Links.RenderQueue, Command);
 }
 
 entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
-  const entt::entity Unit =
-      EntityTemplates::BuildUnit(RegistryToUse, Links.RenderQueue, Command);
-  // a new unit's range cache starts empty. asking now, rather than on the
-  // next pass, means the answer can arrive as soon as the render side has
-  // the unit
-  IssueRangeRevalEvent(NotifyConsequentialEntityStateChange(Unit));
-  return Unit;
+  // its range cache starts empty and is filled by the next
+  // WorldManager::RefreshUnitRanges, which runs before that tick's combat
+  return EntityTemplates::BuildUnit(RegistryToUse, Links.RenderQueue, Command);
 }
 
 void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {
@@ -253,69 +242,4 @@ void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
   // anything still holding this handle (range caches, InCombatComponent's
   // Attacker, the selection) checks registry.valid() before using it
   RegistryToUse->destroy(Event.Entity);
-}
-
-void ECSHelper::UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event) {
-  // the answer can arrive after the unit it was about has died
-  if (!RegistryToUse->valid(Event.Unit)) {
-    return;
-  }
-
-  auto RangeView = RegistryToUse->view<HealthComponent, OwnershipComponent,
-                                       RangeCacheComponent>();
-
-  std::vector<entt::entity> RelevantEntities;
-  RangeCacheComponent* RangeCompToUpdate =
-      RegistryToUse->try_get<RangeCacheComponent>(Event.Unit);
-  OwnershipComponent* EntityOfInterestOwnership =
-      RegistryToUse->try_get<OwnershipComponent>(Event.Unit);
-
-  if (!RangeCompToUpdate || !EntityOfInterestOwnership) {
-    return;
-  }
-  for (auto Entity : RangeView) {
-    auto& Ownership = RangeView.get<OwnershipComponent>(Entity);
-
-    if (!Event.EntitiesInRange.contains(Entity)) {
-      continue;
-    }
-
-    if (Ownership.PlayerID != EntityOfInterestOwnership->PlayerID) {
-      RelevantEntities.push_back(Entity);
-    }
-  }
-  RangeCompToUpdate->EntitiesInRange =
-      std::set<entt::entity>(RelevantEntities.begin(), RelevantEntities.end());
-}
-
-void ECSHelper::IssueRangeRevalEvent(
-    NotifyConsequentialEntityStateChange Notif) {
-  if (!RegistryToUse->valid(Notif.Entity)) {
-    return;
-  }
-
-  RangeCacheComponent* RangeComp =
-      RegistryToUse->try_get<RangeCacheComponent>(Notif.Entity);
-
-  // also force entities currently in this entities cache to re evaluate
-  // dont simply add/remove based on whether this entity can see it (since they
-  // may have varying ranges)
-  if (RangeComp) {
-    for (auto Entity : RangeComp->EntitiesInRange) {
-      if (!RegistryToUse->valid(Entity)) {
-        continue;
-      }
-      RangeCacheComponent* EntInRangeComp =
-          RegistryToUse->try_get<RangeCacheComponent>(Entity);
-
-      // if this is invalid, then let WorldManager throw them out
-      if (!EntInRangeComp) {
-        continue;
-      }
-      Links.RenderQueue->Enqueue(
-          RevalEntityRangeEvent(Entity, FactoryQueue, EntInRangeComp->Range));
-    }
-    Links.RenderQueue->Enqueue(
-        RevalEntityRangeEvent(Notif.Entity, FactoryQueue, RangeComp->Range));
-  }
 }

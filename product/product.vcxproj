@@ -269,6 +269,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="UnitSelection.cpp" />
     <ClCompile Include="ViewPortController.cpp" />
     <ClCompile Include="ViewPortUpdateListener.cpp" />
+    <ClCompile Include="SpatialIndex.cpp" />
     <ClCompile Include="WorldManager.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -334,6 +335,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="TraversalComponents.h" />
     <ClInclude Include="TransformComponent.h" />
     <ClInclude Include="SimMath.h" />
+    <ClInclude Include="SpatialIndex.h" />
     <ClInclude Include="SimulationLinks.h" />
     <ClInclude Include="OgreConversions.h" />
     <ClInclude Include="UIEvent.h" />

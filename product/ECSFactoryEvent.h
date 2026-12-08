@@ -11,14 +11,6 @@
 #include "Player.h"
 #include "SimMath.h"
 
-// a unit moved or appeared, so it and everything already in its range cache
-// need their ranges checked again
-struct NotifyConsequentialEntityStateChange {
-  entt::entity Entity;
-  explicit NotifyConsequentialEntityStateChange(entt::entity Ent)
-      : Entity(Ent) {}
-};
-
 struct TryMoveEntityEvent {
   entt::entity Entity;
   Vec3 Position;

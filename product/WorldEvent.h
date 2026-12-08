@@ -5,7 +5,6 @@
 #include <entt/entt.hpp>
 #include <string>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
-#include <unordered_set>  // NOLINT(build/include_order)
 #include <utility>        // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
@@ -75,13 +74,3 @@ struct SpawnUnitCommand {
         PlayerId(Id),
         MoveSpeed(MoveS) {}
 };
-
-// the answer to a RevalEntityRangeEvent: every unit within range of Unit
-struct EntitiesInRangeUpdateEvent {
-  entt::entity Unit;
-  std::unordered_set<entt::entity> EntitiesInRange;
-  EntitiesInRangeUpdateEvent(entt::entity U,
-                             std::unordered_set<entt::entity> EInRange)
-      : Unit(U), EntitiesInRange(std::move(EInRange)) {}
-};
-

@@ -19,6 +19,9 @@
     <ClCompile Include="WorldManager.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
+    <ClCompile Include="SpatialIndex.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
     <ClCompile Include="ErrorReporter.cpp">
       <Filter>Source\ErrorReporter</Filter>
     </ClCompile>
@@ -384,6 +387,9 @@
       <Filter>Entity Components</Filter>
     </ClInclude>
     <ClInclude Include="SimMath.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="SpatialIndex.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="SimulationLinks.h">

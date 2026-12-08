@@ -16,7 +16,8 @@
 // thread queued them one at a time while the world thread could take the
 // queue mid-chain - so a tick could see a unit with a position but no owner,
 // health or range. these check the whole entity arrives at once, and that
-// the render side is still asked for its objects in the order it needs
+// the render side is still asked for its objects in the order it needs.
+// filling a new unit's range cache is WorldManager's (UnitRangeTests.cpp)
 
 namespace {
 const Vec3 kPosition(0.5f, 0.f, -5.f);
@@ -47,7 +48,6 @@ entt::entity OnlyEntity(entt::registry* Registry) {
 // something, by name, in the order they would be handled
 struct RenderLog {
   std::vector<std::string> Names;
-  std::vector<entt::entity> RangeChecks;
 
   explicit RenderLog(EventBus* Bus) {
     Bus->Subscribe<CreateSceneNodeEvent>(
@@ -65,10 +65,6 @@ struct RenderLog {
     Bus->Subscribe<DestroyUnitRenderObjectsEvent>(
         [this](const DestroyUnitRenderObjectsEvent&) {
           Names.push_back("destroy");
-        });
-    Bus->Subscribe<RevalEntityRangeEvent>(
-        [this](const RevalEntityRangeEvent& Event) {
-          RangeChecks.push_back(Event.Unit);
         });
   }
 };
@@ -182,23 +178,6 @@ TEST_CASE("Spawn - a unit destroyed in the same pass it was made in has its "
   CHECK(Log.Names.size() == 6);
 }
 
-TEST_CASE("Spawn - a new unit asks for its range check in the same pass, "
-         "not the next one") {
-  entt::registry Registry;
-  ErrorReporter Reporter;
-  DetachedRenderQueue NoRenderer;
-  ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  RenderLog Log(&NoRenderer.Bus);
-  Player Owner(1);
-
-  Factory.FactoryQueue->Enqueue(MakeUnitCommand(&Owner, 1));
-  Factory.FactoryQueue->Dispatch();
-  NoRenderer.Queue.Dispatch();
-
-  const entt::entity Unit = OnlyEntity(&Registry);
-  CHECK(Log.RangeChecks == std::vector<entt::entity>{Unit});
-}
-
 // --------------------------------------------------------------- cities
 
 TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
@@ -232,7 +211,7 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
 }
 
 TEST_CASE("Spawn - a city's render objects are asked for in order, with no "
-         "facing arrow and no range check") {
+         "facing arrow") {
   entt::registry Registry;
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
@@ -246,5 +225,4 @@ TEST_CASE("Spawn - a city's render objects are asked for in order, with no "
 
   CHECK(Log.Names ==
         std::vector<std::string>{"node", "mesh", "owner", "orient"});
-  CHECK(Log.RangeChecks.empty());
 }

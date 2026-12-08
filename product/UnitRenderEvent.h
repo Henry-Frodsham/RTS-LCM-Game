@@ -7,7 +7,6 @@
 
 #include <entt/entt.hpp>
 
-#include "EventQueue.h"
 #include "SimMath.h"
 
 // the events the simulation sends to the render side. they carry the
@@ -181,16 +180,6 @@ struct ChangeFacingArrowVisibilityEvent {
 struct DestroyUnitRenderObjectsEvent {
   entt::entity Unit;
   explicit DestroyUnitRenderObjectsEvent(entt::entity U) : Unit(U) {}
-};
-
-// asks which units are within GeneralRange of Unit. answered with an
-// EntitiesInRangeUpdateEvent on CallBackQueue
-struct RevalEntityRangeEvent {
-  entt::entity Unit;
-  EventQueue* CallBackQueue;
-  float GeneralRange;
-  RevalEntityRangeEvent(entt::entity U, EventQueue* CBQ, float GR)
-      : Unit(U), CallBackQueue(CBQ), GeneralRange(GR) {}
 };
 
 // draws (or hides) the hold-to-preview path line. Points are world-space,

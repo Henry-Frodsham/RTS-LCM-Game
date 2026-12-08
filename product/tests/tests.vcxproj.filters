@@ -122,6 +122,12 @@
     <ClCompile Include="SimMathTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="SpatialIndexTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitRangeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="UnitRenderObjectTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

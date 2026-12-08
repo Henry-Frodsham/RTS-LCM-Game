@@ -146,8 +146,6 @@ class RenderSystem {
 
   void AddOwnerShipToEnt(AddOwnerShipToEntEvent Event);
 
-  void EntityRangeCheck(RevalEntityRangeEvent Event);
-
   void CreateFacingArrow(CreateFacingArrowEvent Event);
 
   void UpdateFacingArrowOrientation(UpdateFacingArrowOrientationEvent Event);
