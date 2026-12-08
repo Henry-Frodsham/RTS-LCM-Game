@@ -96,7 +96,7 @@ class ECSHelper {
   // by ValidateEntityMovement and RequestPathPreview since both need the
   // identical GlobeInterface round-trip
   std::optional<std::pair<uint32_t, uint32_t>> ResolveMoveTiles(
-      const Vec3& StartWorldPos, Ogre::Vector3f DestinationWorldPos);
+      const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
 
   void TryUnselectEntity(TryUnselectEntityEvent Event);
 

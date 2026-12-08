@@ -1,19 +1,20 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <Ogre/Ogre.h>
 #include <entt/entity/fwd.hpp>  
 #include <functional>           
 #include <utility>              
 #include <entt/entt.hpp>
 #include <memory>  // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
+#include <vector>  // NOLINT(build/include_order)
 #include "Biome.h"
 
 #include "Player.h"
+#include "SimMath.h"
 // an event solely used to create a new registry entry
 // since an entity could exist without an ogre component its neccessary that is
 // standalone example usage: SomeQueue.enqueue(CreateEntityEvent(ERef, "myNode",
-// Ogre::Vector3(0.f,0.f,0.f)) then
+// Vec3(0.f, 0.f, 0.f)) then
 // -> SomeHandler(CreateEntityEvent Event)...
 struct CreateEntityEvent {
   // reference counted ownership of CreatedEntity
@@ -30,21 +31,21 @@ struct CreateEntityEvent {
 // entity. NodeName is only a label for debugging - see CreateSceneNodeEvent
 // example usage:
 // SomeQueue.enqueue(RequestSceneNodeEvent(ERef, "myNode",
-// Ogre::Vector3(0.f,0.f,0.f)) then
+// Vec3(0.f, 0.f, 0.f)) then
 // -> SomeHandler(RequestSceneNodeEvent Event)
 struct RequestSceneNodeEvent {
   std::shared_ptr<entt::entity> Entity;
   std::string NodeName;
-  Ogre::Vector3 InitialPosition;
+  Vec3 InitialPosition;
   RequestSceneNodeEvent(std::shared_ptr<entt::entity> ent, std::string NodeN,
-                        Ogre::Vector3 InitP)
+                        Vec3 InitP)
       : Entity(ent), NodeName(NodeN), InitialPosition(InitP) {}
 };
 
 // an event used to add a mesh component to a preexisting entity
 //  example usage:
 //  SomeQueue.enqueue(AddMeshComponentEvent(ERef, "myNode",
-//  Ogre::Vector3(0.f,0.f,0.f)) then
+//  Vec3(0.f, 0.f, 0.f)) then
 //  -> SomeHandler(AddMeshComponentEvent Event)
 struct AddMeshComponentEvent {
   std::shared_ptr<entt::entity> Entity;
@@ -86,10 +87,10 @@ struct AddHealthEvent {
 // made its scene node
 struct AddTransformComponentEvent {
   std::shared_ptr<entt::entity> Entity;
-  Ogre::Vector3 Position;
-  Ogre::Vector3f SurfaceNormal;
+  Vec3 Position;
+  Vec3 SurfaceNormal;
   AddTransformComponentEvent(std::shared_ptr<entt::entity> Ent,
-                             Ogre::Vector3 Pos, Ogre::Vector3f Sn)
+                             Vec3 Pos, Vec3 Sn)
       : Entity(Ent), Position(Pos), SurfaceNormal(Sn) {}
 };
 // event to add a facing comp to entity. Forward starts as an arbitrary
@@ -97,9 +98,9 @@ struct AddTransformComponentEvent {
 // history yet to derive a real direction from
 struct AddFacingComponentEvent {
   std::shared_ptr<entt::entity> Entity;
-  Ogre::Vector3f SurfaceNormal;
+  Vec3 SurfaceNormal;
   AddFacingComponentEvent(std::shared_ptr<entt::entity> Ent,
-                          Ogre::Vector3f Sn)
+                          Vec3 Sn)
       : Entity(Ent), SurfaceNormal(Sn) {}
 };
 // event to give an entity a facing arrow. must run after the entity's
@@ -122,10 +123,10 @@ struct AddMeleeAttackEvent {
 // orientate an entity to surface normal event, so it sits flat
 struct OrientateEntityEvent {
   std::shared_ptr<entt::entity> Entity;
-  Ogre::Vector3f SurfaceNormal;
+  Vec3 SurfaceNormal;
   explicit OrientateEntityEvent(
       std::shared_ptr<entt::entity> Ent,
-      Ogre::Vector3f Sn)  // NOLINT(whitespace/line_length)
+      Vec3 Sn)  // NOLINT(whitespace/line_length)
       : Entity(Ent), SurfaceNormal(Sn) {}
 };
 
@@ -163,11 +164,12 @@ struct NotifyConsequentialEntityStateChange {
 
 struct TryMoveEntityEvent {
   entt::entity Entity;
-  Ogre::Vector3f Position;
-  Ogre::Vector3f SurfaceNormal;
+  Vec3 Position;
+  Vec3 SurfaceNormal;
   BiomeType SelectedBiome;
   Player* TryingPlayer;
-  TryMoveEntityEvent(entt::entity Ent, Ogre::Vector3f Pos, Ogre::Vector3f SN, BiomeType BT,Player* TPlayer)
+  TryMoveEntityEvent(entt::entity Ent, Vec3 Pos, Vec3 SN, BiomeType BT,
+                     Player* TPlayer)
       : Entity(Ent),
         Position(Pos),
         SurfaceNormal(SN),
@@ -180,9 +182,9 @@ struct TryMoveEntityEvent {
 // cannot spin somebody else's unit round
 struct TryFaceEntityEvent {
   entt::entity Entity;
-  Ogre::Vector3f TargetPoint;
+  Vec3 TargetPoint;
   Player* TryingPlayer;
-  TryFaceEntityEvent(entt::entity Ent, Ogre::Vector3f Point, Player* TPlayer)
+  TryFaceEntityEvent(entt::entity Ent, Vec3 Point, Player* TPlayer)
       : Entity(Ent), TargetPoint(Point), TryingPlayer(TPlayer) {}
 };
 
@@ -214,10 +216,10 @@ struct TryDestroyEntityEvent {
 // issued every time a hold-to-preview drag's hovered tile changes
 struct RequestPathPreviewEvent {
   entt::entity Entity;
-  Ogre::Vector3f Position;
+  Vec3 Position;
   BiomeType SelectedBiome;
   Player* TryingPlayer;
-  RequestPathPreviewEvent(entt::entity Ent, Ogre::Vector3f Pos, BiomeType BT,
+  RequestPathPreviewEvent(entt::entity Ent, Vec3 Pos, BiomeType BT,
                           Player* TPlayer)
       : Entity(Ent), Position(Pos), SelectedBiome(BT), TryingPlayer(TPlayer) {}
 };

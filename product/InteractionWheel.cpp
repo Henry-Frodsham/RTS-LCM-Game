@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "EntityConstructionTemplates.h"
+#include "OgreConversions.h"
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play)
     // the selection needs the factory to validate through and the player to
@@ -196,7 +197,7 @@ void InteractionWheel::FaceSelectionTowards(Ogre::Vector3f Point) {
 
   for (entt::entity Selected : Selection.Entities()) {
     Factory->FactoryQueue->Enqueue(
-        TryFaceEntityEvent(Selected, Point, GamePlayer));
+        TryFaceEntityEvent(Selected, ToSim(Point), GamePlayer));
   }
 }
 
@@ -240,7 +241,7 @@ void InteractionWheel::ReceiveRayResult(NotifyRayResult Event) {
   LastPreviewedTile = HoveredTile;
 
   Factory->FactoryQueue->Enqueue(RequestPathPreviewEvent(
-      PreviewFor, Position, SelectedBiome, GamePlayer));
+      PreviewFor, ToSim(Position), SelectedBiome, GamePlayer));
 }
 
 void InteractionWheel::SetPreviewActive(bool Active) {
@@ -264,8 +265,9 @@ void InteractionWheel::CommitPathPreview(CommitPathPreviewEvent Event) {
   Selection.PruneDestroyed();
 
   for (entt::entity Selected : Selection.Entities()) {
-    Factory->FactoryQueue->Enqueue(TryMoveEntityEvent(
-        Selected, Position, SurfaceNormal, SelectedBiome, GamePlayer));
+    Factory->FactoryQueue->Enqueue(
+        TryMoveEntityEvent(Selected, ToSim(Position), ToSim(SurfaceNormal),
+                           SelectedBiome, GamePlayer));
   }
 }
 void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
@@ -365,8 +367,8 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
       std::shared_ptr<entt::entity> Ent =
           EntityTemplates::CreateUnitProducingGameObject(
               Factory, CreateUnitProducingGameObjectEvent(
-                           Info.NodeName, "city.mesh", Info.EntName, Position,
-                           SurfaceNormal, GamePlayer,
+                           Info.NodeName, "city.mesh", Info.EntName,
+                           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
                            {BiomeType::Desert, BiomeType::Forest,
                             BiomeType::Plains, BiomeType::Tundra},
                            30, ThreadID));
@@ -398,8 +400,8 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
       std::shared_ptr<entt::entity> Ent =
           EntityTemplates::CreateAttackingGameObject(
               Factory, CreateAttackingEntityEvent(
-                           Info.NodeName, "unit.mesh", Info.EntName, Position,
-                           SurfaceNormal, GamePlayer,
+                           Info.NodeName, "unit.mesh", Info.EntName,
+                           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
                            {BiomeType::Ocean},
                            100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
@@ -418,8 +420,8 @@ void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
       std::shared_ptr<entt::entity> Ent =
           EntityTemplates::CreateAttackingGameObject(
               Factory, CreateAttackingEntityEvent(
-                           Info.NodeName, "unit.mesh", Info.EntName, Position,
-                           SurfaceNormal, GamePlayer,
+                           Info.NodeName, "unit.mesh", Info.EntName,
+                           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
                            {BiomeType::Desert, BiomeType::Forest,
                             BiomeType::Plains, BiomeType::Tundra},
                            100.f, 0.1f, 25.f, ThreadID, 0.3f));

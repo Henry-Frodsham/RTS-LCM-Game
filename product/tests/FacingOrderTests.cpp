@@ -164,7 +164,7 @@ TEST_CASE("TryFaceEntityEvent - an owned unit turns to look at the point "
   const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
 
   Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Unit, Ogre::Vector3f(5.f, 0.f, 0.f), &Owner));
+      TryFaceEntityEvent(Unit, Vec3(5.f, 0.f, 0.f), &Owner));
   Factory.FactoryQueue->Dispatch();
 
   FacingComponent* Facing = Factory.TryGetComponent<FacingComponent>(Unit);
@@ -184,7 +184,7 @@ TEST_CASE("TryFaceEntityEvent - another player cannot turn a unit that is "
   const entt::entity Unit = MakeFacingUnit(&Registry, &Owner, Vec3::Zero());
 
   Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Unit, Ogre::Vector3f(5.f, 0.f, 0.f), &Rival));
+      TryFaceEntityEvent(Unit, Vec3(5.f, 0.f, 0.f), &Rival));
   Factory.FactoryQueue->Dispatch();
 
   FacingComponent* Facing = Factory.TryGetComponent<FacingComponent>(Unit);
@@ -206,7 +206,7 @@ TEST_CASE("TryFaceEntityEvent - a unit with no FacingComponent is skipped "
   Registry.emplace<TransformComponent>(Building, Vec3::Zero(), Vec3::UnitY());
 
   Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Building, Ogre::Vector3f(5.f, 0.f, 0.f), &Owner));
+      TryFaceEntityEvent(Building, Vec3(5.f, 0.f, 0.f), &Owner));
   CHECK_NOTHROW(Factory.FactoryQueue->Dispatch());
 }
 
@@ -220,6 +220,6 @@ TEST_CASE("TryFaceEntityEvent - a destroyed entity is ignored") {
   Registry.destroy(Unit);
 
   Factory.FactoryQueue->Enqueue(
-      TryFaceEntityEvent(Unit, Ogre::Vector3f(5.f, 0.f, 0.f), &Owner));
+      TryFaceEntityEvent(Unit, Vec3(5.f, 0.f, 0.f), &Owner));
   CHECK_NOTHROW(Factory.FactoryQueue->Dispatch());
 }

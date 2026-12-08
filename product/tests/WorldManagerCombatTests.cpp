@@ -13,8 +13,8 @@ namespace {
 // facing direction is always within the front-arc check (WorldManager's
 // IsTargetWithinFrontArc auto-passes when the target is effectively on top
 // of the attacker)
-const Ogre::Vector3 kSharedPosition(0.5f, 0.f, -5.f);
-const Ogre::Vector3f kSurfaceNormal(0.f, 1.f, 0.f);
+const Vec3 kSharedPosition(0.5f, 0.f, -5.f);
+const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 }  // namespace
 
 TEST_CASE("WorldManager - CreateAttackingGameObject provides combat "
@@ -61,10 +61,8 @@ TEST_CASE("WorldManager - a new unit knows where it stands from its first "
   TransformComponent* Transform =
       WM.CompFactory->TryGetComponent<TransformComponent>(*Entity);
   REQUIRE(Transform != nullptr);
-  CHECK(Transform->Position == Vec3(kSharedPosition.x, kSharedPosition.y,
-                                    kSharedPosition.z));
-  CHECK(Transform->Up == Vec3(kSurfaceNormal.x, kSurfaceNormal.y,
-                              kSurfaceNormal.z));
+  CHECK(Transform->Position == kSharedPosition);
+  CHECK(Transform->Up == kSurfaceNormal);
 }
 
 TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
@@ -109,7 +107,7 @@ namespace {
 // scene nodes - before units had a TransformComponent the check was skipped
 // whenever a node was missing, which in these tests was always
 float DefenderHealthAfterOneTick(const std::string& Name,
-                                 const Ogre::Vector3& Offset) {
+                                 const Vec3& Offset) {
   WorldManager WM;
   Player AttackerOwner(1);
   Player DefenderOwner(2);
@@ -151,13 +149,13 @@ float DefenderHealthAfterOneTick(const std::string& Name,
 TEST_CASE("WorldManager - an attacker damages a defender standing in front "
          "of it") {
   CHECK(DefenderHealthAfterOneTick("wm_arc_front",
-                                   Ogre::Vector3(0.f, 0.f, 1.f)) == 36.f);
+                                   Vec3(0.f, 0.f, 1.f)) == 36.f);
 }
 
 TEST_CASE("WorldManager - an attacker does not damage a defender standing "
          "behind it, even one in its range cache") {
   CHECK(DefenderHealthAfterOneTick("wm_arc_behind",
-                                   Ogre::Vector3(0.f, 0.f, -1.f)) == 40.f);
+                                   Vec3(0.f, 0.f, -1.f)) == 40.f);
 }
 
 TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "

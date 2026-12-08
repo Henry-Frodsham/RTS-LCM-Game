@@ -10,6 +10,7 @@
 #include "ECSHelper.h"
 #include "EntityConstructionTemplates.h"
 #include "ErrorReporter.h"
+#include "OgreConversions.h"
 #include "Player.h"
 #include "RenderSystem.h"
 
@@ -25,8 +26,8 @@
 // scene node. these cover that history as well as the table itself
 
 namespace {
-const Ogre::Vector3 kPosition(0.5f, 0.f, -5.f);
-const Ogre::Vector3f kSurfaceNormal(0.f, 1.f, 0.f);
+const Vec3 kPosition(0.5f, 0.f, -5.f);
+const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 
 // a registry of the test's own, so units can be destroyed at exactly the
 // point each test needs
@@ -253,7 +254,7 @@ TEST_CASE("UnitRenderObjects - a position update addressed to a unit moves "
   F.Render();
 
   CHECK(F.Objects(Unit)->Node->getPosition() == Destination);
-  CHECK(F.Objects(Other)->Node->getPosition() == kPosition);
+  CHECK(F.Objects(Other)->Node->getPosition() == ToOgre(kPosition));
 }
 
 TEST_CASE("UnitRenderObjects - an event for a unit that has been destroyed "

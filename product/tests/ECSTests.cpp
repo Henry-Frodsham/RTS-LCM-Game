@@ -11,7 +11,7 @@ TEST_CASE("ECS - basic entity creation") {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
   WM->WorldQueue->Enqueue(
-      CreateBasicWorldEntityEvent("test", Ogre::Vector3(0.5f, 0.f, -5.f)));
+      CreateBasicWorldEntityEvent("test", Vec3(0.5f, 0.f, -5.f)));
   WM->update(0.1f);
   // no easy way to access the registry directly directly so query ogre directly
   // returns nullptr when the sceneNode doesnt exist
@@ -26,7 +26,7 @@ TEST_CASE("ECS - entity with mesh creation") {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
   WM->WorldQueue->Enqueue(CreateMeshWorldEntityEvent(
-      "test2", "Sphere.mesh", "test45345ent", Ogre::Vector3(0.5f, 0.f, -5.f)));
+      "test2", "Sphere.mesh", "test45345ent", Vec3(0.5f, 0.f, -5.f)));
 
   WM->update(0.1f);
   // no easy way to access the registry directly directly so query ogre directly

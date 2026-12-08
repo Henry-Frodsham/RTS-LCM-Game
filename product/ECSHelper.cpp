@@ -72,7 +72,7 @@ void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
 // owner to tint by, a death - finds what was asked for before it
 void ECSHelper::RequestSceneNode(RequestSceneNodeEvent Event) {
   RenderSystem::GetInstance().RenderQueue->Enqueue(CreateSceneNodeEvent(
-      *Event.Entity, Event.NodeName, Event.InitialPosition));
+      *Event.Entity, Event.NodeName, ToOgre(Event.InitialPosition)));
 }
 
 void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
@@ -94,13 +94,12 @@ void ECSHelper::CreateandAddHealthComponent(AddHealthEvent Event) {
 }
 void ECSHelper::CreateAndAddTransformComponent(
     AddTransformComponentEvent Event) {
-  RegistryToUse->emplace<TransformComponent>(*Event.Entity,
-                                             ToSim(Event.Position),
-                                             ToSim(Event.SurfaceNormal));
+  RegistryToUse->emplace<TransformComponent>(*Event.Entity, Event.Position,
+                                             Event.SurfaceNormal);
 }
 void ECSHelper::CreateAndAddFacingComponent(AddFacingComponentEvent Event) {
-  RegistryToUse->emplace<FacingComponent>(
-      *Event.Entity, ToSim(Event.SurfaceNormal).Perpendicular());
+  RegistryToUse->emplace<FacingComponent>(*Event.Entity,
+                                          Event.SurfaceNormal.Perpendicular());
 }
 void ECSHelper::CreateAndAddFacingArrowComponent(
     AddFacingArrowComponentEvent Event) {
@@ -159,8 +158,8 @@ void ECSHelper::CreateAndAddMovableComponent(AddMovableComponentEvent Event) {
 }
 
 void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
-  RenderSystem::GetInstance().RenderQueue->Enqueue(
-      RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
+  RenderSystem::GetInstance().RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(
+      *Event.Entity, ToOgre(Event.SurfaceNormal)));
   // a new unit's range cache starts empty, and so do those of the units
   // already around it as far as it is concerned
   FactoryQueue->Enqueue(NotifyConsequentialEntityStateChange(*Event.Entity));
@@ -215,7 +214,7 @@ void ECSHelper::ValidateEntityFacing(TryFaceEntityEvent Event) {
     return;
   }
 
-  if (!ComputeSurfaceFacing(Transform->Position, ToSim(Event.TargetPoint),
+  if (!ComputeSurfaceFacing(Transform->Position, Event.TargetPoint,
                             Transform->Up, &Facing->Forward)) {
     return;
   }
@@ -312,9 +311,10 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
 }
 
 std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
-    const Vec3& StartWorldPos, Ogre::Vector3f DestinationWorldPos) {
+    const Vec3& StartWorldPos, const Vec3& DestinationWorldPos) {
   GlobeInterface* GInt = RenderSystem::GetInstance().GetGlobeInterface();
-  const uint32_t GoalTile = GInt->FindTileAtWorldPosition(DestinationWorldPos);
+  const uint32_t GoalTile =
+      GInt->FindTileAtWorldPosition(ToOgre(DestinationWorldPos));
   const uint32_t StartTile =
       GInt->FindTileAtWorldPosition(ToOgre(StartWorldPos));
 
