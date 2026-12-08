@@ -96,9 +96,19 @@ What changed: render creation events carry the owner's `entt::entity` and a repl
 
 Each step can cost a frame.
 
-**e) Data races to check.** `InteractionWheel` and the other per-player classes are handed the `ECSHelper`. Instances run in parallel with `WM.update`, so any registry read from an instance thread (`TryGetComponent`, `IsValidEntity`) is a data race.
+**e) Registry reads from instance threads (confirmed data race).** `Application::Loop` submits `WM.update` to a worker, then calls `Instances.ReviseAndUpdate`, which runs every `GameInstance::Run` on its own thread at the same time. From there, `InteractionWheel::ShareInfoSelectedEntReceive` and `ReceiveBoxSelectResult` call `ECSHelper::IsValidEntity` and `TryGetComponent<OwnershipComponent>`, and `UnitSelection::PruneDestroyed` calls `IsValidEntity`, while the world thread is creating entities, adding components and destroying units. EnTT isn't thread-safe, so a click landing on the same tick as a spawn or death can read a half-updated pool. Fixed by step 4: picking and the ownership check move into the simulation, and the instance gets back a result (rule 5) instead of reading the registry itself. Until then, don't add new `IsValidEntity` / `TryGetComponent` callers outside the world thread.
 
 **f) Commands carry things that only work inside one process.** `TryMoveEntityEvent` holds `Player*`. `TrySelectEntityEvent` holds a `std::function` callback. Many render events hold raw Ogre pointers. None of these can be serialised (see section 5).
+
+**g) The world thread touches Ogre directly.** `ECSHelper::ChangeEntityVisibility` calls `EntityNode->setVisible()`, `ECSHelper::MoveEntityAlongSpherical` reads `getParentSceneNode()->getPosition()`, and the combat front-arc check in `WorldManager::EvaluateTickerComponents` calls `_getDerivedPosition()` (which can update Ogre's cached transforms). Like the old writes in (c), this is only safe because `RenderFrame` never overlaps `WM.update`, and nothing says so. The main thread's UI work does run alongside it. Fixed by step 2: positions live in simulation components and the renderer is the only thing that touches Ogre.
+
+**h) Render replies hold a raw pointer to the factory queue.** Since (c) was fixed, `CreateSceneNodeEvent`, `CreateOgreEntityEvent` and `CreateFacingArrowEvent` carry `EventQueue* ReplyQueue` pointing at `ECSHelper::FactoryQueue`. If a `WorldManager` were ever torn down (leaving a match, starting a new one) with those events still on the render queue, the render thread would enqueue into freed memory. Today it can't happen: `Application` owns one `WorldManager` for the whole run, and `ECSHelper` never deletes its queue. Until step 2 removes the reply events, any teardown must `RenderQueue->Reset()` first (the tests already do).
+
+**i) Scene node names are assumed unique.** `RenderSystem::CreateSceneNodeFromEvent` hands back the existing node when the name is taken. When the reply arrives for a dead owner, `ECSHelper::ApplySceneNodeCreated` destroys the node unless some entity already holds it. If a live unit shares the name but hasn't had its own reply applied yet, the node is destroyed under it, and its reply then installs a dangling pointer. Names come from `Player::PreUnitPlace` (`UnitNode_<id>_<n>`), so a clash needs the counter to restart while old nodes exist, which means a new match with fresh `Player`s. Fixed by step 2: render objects are keyed by `entt::entity`, not by name.
+
+**j) Destroying entities mid-iteration. Fixed.** Two places removed units in a way that left dangling pointers:
+- **Combat** called `Registry.destroy` on a killed defender inside the attacker loop, while holding references to the attacker's components and walking its `RangeCacheComponent` set. When the attacker's components were last in their pools (a newer unit killing an older one), swap-and-pop moved them into the dead unit's slots and the references pointed at freed storage. The same destroy also reshuffled the view, so an attacker could be visited twice. Kills are now collected and destroyed after the loop, and a unit with no health left neither attacks nor is attacked for the rest of the tick. Tests: `tests/WorldManagerCombatTests.cpp`.
+- **The destroy button** (`ECSHelper::TryDestroyEntity`) destroyed the unit's render objects but left the entity in the registry, still pointing at them, so combat read freed Ogre objects the next tick. It now destroys the scene node and the entity, the same as a combat death. Tests: `tests/RenderReplyTests.cpp`.
 
 ### 2.2 Rules from now on
 
@@ -220,9 +230,9 @@ Moving to SDL3:
 Each step leaves the game runnable. Tests (doctest) should grow alongside, especially for the simulation once it stops depending on the renderer, since it then becomes straightforward to test.
 
 1. ~~**Fix the reference_wrapper / ECS storage hazard** (2.1c). Small, and it removes a real bug.~~ Done. The reply events it added are temporary: step 2 removes Ogre pointers from components, and with them the need to send anything back.
-2. **Simulation math and components without Ogre**, plus render-side objects keyed by `entt::entity` (4.1). Still on Ogre.
+2. **Simulation math and components without Ogre**, plus render-side objects keyed by `entt::entity` (4.1). Still on Ogre. Also fixes 2.1g (world thread touching Ogre), 2.1h (reply queue pointer) and 2.1i (node name clashes).
 3. **Single-step entity construction**, deleting the creation event chain and its retries (2.1b).
-4. **Simulation-owned spatial index and picking.** Removes the render-thread round trip (2.1d).
+4. **Simulation-owned spatial index and picking.** Removes the render-thread round trip (2.1d) and the registry reads from instance threads (2.1e).
 5. **Queue consolidation:** one inbox per thread. Remove same-thread buses (2.2).
 6. **Fixed tick + interpolation**, and commands as plain data with deterministic ordering (3, 5).
 7. **Seat model + SDL3** (6).
