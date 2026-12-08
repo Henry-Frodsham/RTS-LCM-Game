@@ -1,108 +1,108 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <array>
 #include <entt/entt.hpp>
-#include <functional>     // NOLINT(build/include_order)
-#include <memory>         // NOLINT(build/include_order)
-#include <string>         // NOLINT(build/include_order)
-#include <unordered_map>  // NOLINT(build/include_order)
-#include <vector>         // NOLINT(build/include_order)
+#include <set>     // NOLINT(build/include_order)
+#include <string>  // NOLINT(build/include_order)
 
-#include "ECSFactoryEvent.h"
-#include "ECSHelper.h"
+#include "BaseComponents.h"
+#include "CityComponents.h"
+#include "CommonGameObjectComponents.h"
+#include "EventQueue.h"
+#include "RenderQueryFlags.h"
+#include "TransformComponent.h"
+#include "TraversalComponents.h"
+#include "UnitComponents.h"
+#include "UnitRenderEvent.h"
 #include "WorldEvent.h"
 
-// basic helper functions to construct common entity types easily
+// builds the game's entities, each in one call on the world thread: the
+// entity, every component it starts with, and the requests for its render
+// objects. ECSHelper::SpawnCity / SpawnUnit call these for the spawn commands.
+//
+// the render requests go in the order the render side needs them: the scene
+// node first, since everything else about the unit is attached to it or
+// addressed through it, then the mesh, the owner's tint, the orientation and
+// (for a unit) the facing arrow. anything sent about the unit later, a death
+// included, queues behind them
 namespace EntityTemplates {
-// construct a basic entity with a scene node on the render side
-inline std::shared_ptr<entt::entity> ConstructBasicEntity(
-    ECSHelper* Factory, CreateBasicWorldEntityEvent Event) {
-  // garbage collector will destroy this when the function exits
-  // hence why the entity is stored as a shared pointer
-  auto Entity = std::make_shared<entt::entity>();
+namespace Detail {
+// what every placed game object shares: a mesh, where it stands, who owns it
+struct GameObjectSpec {
+  const std::string& NodeName;
+  const std::string& MeshName;
+  const std::string& EntityName;
+  const Vec3& InitialPosition;
+  const Vec3& SurfaceNormal;
+  Player* GamePlayer;
+  int PlayerId;
+};
 
-  Factory->FactoryQueue->Enqueue<CreateEntityEvent>(CreateEntityEvent(Entity));
+inline entt::entity BuildGameObject(entt::registry* Registry,
+                                    EventQueue* RenderQueue,
+                                    const GameObjectSpec& Spec) {
+  const entt::entity Entity = Registry->create();
 
-  Factory->FactoryQueue->Enqueue<RequestSceneNodeEvent>(
-      RequestSceneNodeEvent(Entity, Event.NodeName, Event.InitialPosition));
+  Registry->emplace<MeshComponent>(Entity, Spec.MeshName);
+  Registry->emplace<TransformComponent>(Entity, Spec.InitialPosition,
+                                        Spec.SurfaceNormal);
+  Registry->emplace<OwnershipComponent>(Entity, Spec.PlayerId,
+                                        Spec.GamePlayer);
 
-  // return the shared pointer for modular construction
-  // wont hold a valid value until the factory is dispatched
+  RenderQueue->Enqueue(
+      CreateSceneNodeEvent(Entity, Spec.NodeName, Spec.InitialPosition));
+  RenderQueue->Enqueue(CreateOgreEntityEvent(Entity, Spec.EntityName,
+                                             Spec.MeshName,
+                                             RenderQueryFlags::kSelectableUnit));
+  // the mesh reads its owner off a shader parameter, so a player's own
+  // selection highlight only shows on their own viewport
+  RenderQueue->Enqueue(AddOwnerShipToEntEvent(Entity, Spec.PlayerId));
+  RenderQueue->Enqueue(
+      RotateEntToSurfaceNormalEvent(Entity, Spec.SurfaceNormal));
+
   return Entity;
 }
-// construct an entity with an attached mesh (3d model)
-inline std::shared_ptr<entt::entity> ConstructMeshEntity(
-    ECSHelper* Factory, CreateMeshWorldEntityEvent Event) {
-  auto Entity = ConstructBasicEntity(
-      Factory,
-      CreateBasicWorldEntityEvent(Event.NodeName, Event.InitialPosition));
+}  // namespace Detail
 
-  Factory->FactoryQueue->Enqueue<AddMeshComponentEvent>(
-      AddMeshComponentEvent(Entity, Event.MeshName, Event.EntityName));
+inline entt::entity BuildCity(entt::registry* Registry,
+                              EventQueue* RenderQueue,
+                              const SpawnCityCommand& Command) {
+  const entt::entity Entity = Detail::BuildGameObject(
+      Registry, RenderQueue,
+      {Command.NodeName, Command.MeshName, Command.EntityName,
+       Command.InitialPosition, Command.SurfaceNormal, Command.GamePlayer,
+       Command.PlayerId});
 
-  return Entity;
-}
-// create any game object with ownership. e.g city
-inline std::shared_ptr<entt::entity> CreateGameObject(
-    ECSHelper* Factory, CreateGameObjectEvent Event) {
-  auto Entity = ConstructMeshEntity(
-      Factory,
-      CreateMeshWorldEntityEvent(Event.NodeName, Event.MeshName,
-                                 Event.EntityName, Event.InitialPosition));
-
-  Factory->FactoryQueue->Enqueue<AddTransformComponentEvent>(
-      AddTransformComponentEvent(Entity, Event.InitialPosition,
-                                 Event.SurfaceNormal));
-
-  Factory->FactoryQueue->Enqueue<AddOwnerShipComponentEvent>(
-      AddOwnerShipComponentEvent(Entity, Event.PlayerId, Event.GamePlayer));
-
-  Factory->FactoryQueue->Enqueue<OrientateEntityEvent>(
-      OrientateEntityEvent(Entity, Event.SurfaceNormal));
-  return Entity;
-}
-
-// template to produce a unit producing entity
-inline std::shared_ptr<entt::entity> CreateUnitProducingGameObject(
-    ECSHelper* Factory, CreateUnitProducingGameObjectEvent Event) {
-  auto Entity = CreateGameObject(
-      Factory,
-      CreateGameObjectEvent(Event.NodeName, Event.MeshName, Event.EntityName,
-                            Event.InitialPosition, Event.SurfaceNormal,
-                            Event.GamePlayer, Event.PlayerId));
-
-  Factory->FactoryQueue->Enqueue<AddUnitProductionEvent>(
-      AddUnitProductionEvent(Entity, Event.UnitProdPerM));
-  Factory->FactoryQueue->Enqueue<AddExistableComponentEvent>(
-      AddExistableComponentEvent(Entity, Event.AllowedBiomes));
+  Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM);
+  Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
 
   return Entity;
 }
 
-// template to produce an attacking entity
-inline std::shared_ptr<entt::entity> CreateAttackingGameObject(
-    ECSHelper* Factory, CreateAttackingEntityEvent Event) {
-  auto Entity = CreateGameObject(
-      Factory,
-      CreateGameObjectEvent(Event.NodeName, Event.MeshName, Event.EntityName,
-                            Event.InitialPosition, Event.SurfaceNormal,
-                            Event.GamePlayer, Event.PlayerId));
-  Factory->FactoryQueue->Enqueue<AddHealthEvent>(
-      AddHealthEvent(Entity, Event.Health));
-  Factory->FactoryQueue->Enqueue<AddFacingComponentEvent>(
-      AddFacingComponentEvent(Entity, Event.SurfaceNormal));
-  Factory->FactoryQueue->Enqueue<AddFacingArrowComponentEvent>(
-      AddFacingArrowComponentEvent(Entity));
-  Factory->FactoryQueue->Enqueue<AddMeleeAttackEvent>(
-      AddMeleeAttackEvent(Entity, Event.Power));
-  Factory->FactoryQueue->Enqueue<AddRangeComponentEvent>(
-      AddRangeComponentEvent(Entity, Event.Radius));
-  Factory->FactoryQueue->Enqueue<AddExistableComponentEvent>(
-      AddExistableComponentEvent(Entity, Event.AllowedBiomes));
+inline entt::entity BuildUnit(entt::registry* Registry,
+                              EventQueue* RenderQueue,
+                              const SpawnUnitCommand& Command) {
+  const entt::entity Entity = Detail::BuildGameObject(
+      Registry, RenderQueue,
+      {Command.NodeName, Command.MeshName, Command.EntityName,
+       Command.InitialPosition, Command.SurfaceNormal, Command.GamePlayer,
+       Command.PlayerId});
 
-  Factory->FactoryQueue->Enqueue<AddMovableComponentEvent>(
-      AddMovableComponentEvent(Entity, Event.AllowedBiomes, Event.MoveSpeed));
+  Registry->emplace<HealthComponent>(Entity, Command.Health, Command.Health);
+  // a freshly placed unit has no movement history to take a direction from,
+  // so it starts facing an arbitrary tangent of the surface it stands on
+  const Vec3 Forward = Command.SurfaceNormal.Perpendicular();
+  Registry->emplace<FacingComponent>(Entity, Forward);
+  Registry->emplace<FacingArrowComponent>(Entity);
+  Registry->emplace<MeleeAttackComponent>(Entity, Command.Power);
+  Registry->emplace<RangeCacheComponent>(Entity, std::set<entt::entity>(),
+                                         Command.Radius);
+  Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
+  Registry->emplace<MovableComponent>(Entity, Command.AllowedBiomes,
+                                      Command.MoveSpeed);
+
+  RenderQueue->Enqueue(CreateFacingArrowEvent(
+      Entity, Command.PlayerId, Forward, Command.SurfaceNormal));
+
   return Entity;
 }
-
 }  // namespace EntityTemplates

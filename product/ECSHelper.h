@@ -42,6 +42,13 @@ class ECSHelper {
     return RegistryToUse->try_get<T>(entity);
   }
 
+  // build a whole city or unit at once and return it (see
+  // EntityConstructionTemplates.h). the spawn commands on FactoryQueue come
+  // here; code already on the world thread, tests included, can call them
+  // directly
+  entt::entity SpawnCity(const SpawnCityCommand& Command);
+  entt::entity SpawnUnit(const SpawnUnitCommand& Command);
+
   EventQueue* FactoryQueue;
 
   void UpdateAndColludeEntityRanges(EntitiesInRangeUpdateEvent Event);
@@ -56,35 +63,7 @@ class ECSHelper {
 
   entt::registry* RegistryToUse = nullptr;
 
-  void CreateAndAddEntity(CreateEntityEvent Event);
-
-  void RequestSceneNode(RequestSceneNodeEvent Event);
-
-  void CreateAndAddMeshComponent(AddMeshComponentEvent Event);
-
-  void CreateAndAddOwnerShipComponent(AddOwnerShipComponentEvent Event);
-
-  void CreateandAddUnitProductionComponent(AddUnitProductionEvent Event);
-
-  void CreateandAddAttackComponent(AddMeleeAttackEvent Event);
-
-  void CreateandAddHealthComponent(AddHealthEvent Event);
-
-  void CreateAndAddTransformComponent(AddTransformComponentEvent Event);
-
-  void CreateAndAddFacingComponent(AddFacingComponentEvent Event);
-
-  void CreateAndAddFacingArrowComponent(AddFacingArrowComponentEvent Event);
-
-  void CreateAndAddRangeComponent(AddRangeComponentEvent Event);
-
-  void CreateAndAddExistableComponent(AddExistableComponentEvent Event);
-
-  void CreateAndAddMovableComponent(AddMovableComponentEvent Event);
-
   void IssueRangeRevalEvent(NotifyConsequentialEntityStateChange Notif);
-
-  void OrientateAndAdditionalSetup(OrientateEntityEvent Event);
 
   void ValidateEntitySelection(TrySelectEntityEvent Event);
 

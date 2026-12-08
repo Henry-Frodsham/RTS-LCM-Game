@@ -2,7 +2,6 @@
 #include <doctest/doctest.h>
 
 #include "DetachedRenderQueue.h"
-#include "EntityConstructionTemplates.h"
 #include "Player.h"
 #include "SimMath.h"
 #include "TraversalComponents.h"
@@ -17,25 +16,24 @@ const Vec3 kSharedPosition(0.5f, 0.f, -5.f);
 const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 }  // namespace
 
-TEST_CASE("WorldManager - CreateAttackingGameObject provides combat "
-         "components immediately, independent of ownership resolving") {
+TEST_CASE("WorldManager - SpawnUnit gives a unit its combat components "
+         "the moment it returns") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
   Player Owner(1);
 
-  auto Entity = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_combat_setup", "Sphere.mesh",
-                                 "wm_combat_setup_ent", kSharedPosition,
-                                 kSurfaceNormal, &Owner, {BiomeType::Plains},
-                                 100.f, 10.f, 5.f, 1, 3.f));
+  const entt::entity Entity = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_combat_setup", "Sphere.mesh",
+      "wm_combat_setup_ent", kSharedPosition,
+      kSurfaceNormal, &Owner, {BiomeType::Plains},
+      100.f, 10.f, 5.f, 1, 3.f));
   WM.update(0.f);
 
-  HealthComponent* HC = WM.CompFactory->TryGetComponent<HealthComponent>(*Entity);
+  HealthComponent* HC = WM.CompFactory->TryGetComponent<HealthComponent>(Entity);
   MeleeAttackComponent* AC =
-      WM.CompFactory->TryGetComponent<MeleeAttackComponent>(*Entity);
+      WM.CompFactory->TryGetComponent<MeleeAttackComponent>(Entity);
   RangeCacheComponent* RC =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Entity);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Entity);
 
   REQUIRE(HC != nullptr);
   REQUIRE(AC != nullptr);
@@ -52,16 +50,15 @@ TEST_CASE("WorldManager - a new unit knows where it stands from its first "
   WorldManager WM(NoRenderer.Links());
   Player Owner(1);
 
-  auto Entity = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_transform_setup", "Sphere.mesh",
-                                 "wm_transform_setup_ent", kSharedPosition,
-                                 kSurfaceNormal, &Owner, {BiomeType::Plains},
-                                 100.f, 10.f, 5.f, 1, 3.f));
+  const entt::entity Entity = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_transform_setup", "Sphere.mesh",
+      "wm_transform_setup_ent", kSharedPosition,
+      kSurfaceNormal, &Owner, {BiomeType::Plains},
+      100.f, 10.f, 5.f, 1, 3.f));
   WM.update(0.f);
 
   TransformComponent* Transform =
-      WM.CompFactory->TryGetComponent<TransformComponent>(*Entity);
+      WM.CompFactory->TryGetComponent<TransformComponent>(Entity);
   REQUIRE(Transform != nullptr);
   CHECK(Transform->Position == kSharedPosition);
   CHECK(Transform->Up == kSurfaceNormal);
@@ -74,31 +71,29 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
-  auto Attacker = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_attacker", "Sphere.mesh",
-                                 "wm_attacker_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
-                                 3.f));
-  auto Defender = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_defender", "Sphere.mesh",
-                                 "wm_defender_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 40.f, 10.f, 0.f, 2,
-                                 3.f));
+  const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_attacker", "Sphere.mesh",
+      "wm_attacker_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
+      3.f));
+  const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_defender", "Sphere.mesh",
+      "wm_defender_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 40.f, 10.f, 0.f, 2,
+      3.f));
   WM.update(0.f);
 
   RangeCacheComponent* AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  AttackerRange->EntitiesInRange.insert(*Defender);
+  AttackerRange->EntitiesInRange.insert(Defender);
 
   WM.update(0.5f);  // Damage(8) * DT(0.5) == 4
 
   HealthComponent* DefenderHealth =
-      WM.CompFactory->TryGetComponent<HealthComponent>(*Defender);
+      WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
   REQUIRE(DefenderHealth != nullptr);
   CHECK(DefenderHealth->Health == 36.f);
 }
@@ -116,35 +111,33 @@ float DefenderHealthAfterOneTick(const std::string& Name,
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
-  auto Attacker = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent(Name + "_attacker", "Sphere.mesh",
-                                 Name + "_attacker_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
-                                 3.f));
-  auto Defender = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent(Name + "_defender", "Sphere.mesh",
-                                 Name + "_defender_ent",
-                                 kSharedPosition + Offset, kSurfaceNormal,
-                                 &DefenderOwner, {BiomeType::Plains}, 40.f,
-                                 10.f, 0.f, 2, 3.f));
+  const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      Name + "_attacker", "Sphere.mesh",
+      Name + "_attacker_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
+      3.f));
+  const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      Name + "_defender", "Sphere.mesh",
+      Name + "_defender_ent",
+      kSharedPosition + Offset, kSurfaceNormal,
+      &DefenderOwner, {BiomeType::Plains}, 40.f,
+      10.f, 0.f, 2, 3.f));
   WM.update(0.f);
 
   FacingComponent* Facing =
-      WM.CompFactory->TryGetComponent<FacingComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<FacingComponent>(Attacker);
   RangeCacheComponent* AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(Facing != nullptr);
   REQUIRE(AttackerRange != nullptr);
   Facing->Forward = Vec3(0.f, 0.f, 1.f);
-  AttackerRange->EntitiesInRange.insert(*Defender);
+  AttackerRange->EntitiesInRange.insert(Defender);
 
   WM.update(0.5f);  // Damage(8) * DT(0.5) == 4, if it lands
 
   HealthComponent* DefenderHealth =
-      WM.CompFactory->TryGetComponent<HealthComponent>(*Defender);
+      WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
   REQUIRE(DefenderHealth != nullptr);
   return DefenderHealth->Health;
 }
@@ -169,31 +162,29 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
-  auto Attacker = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_lethal_attacker", "Sphere.mesh",
-                                 "wm_lethal_attacker_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
-                                 3.f));
-  auto Defender = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_lethal_defender", "Sphere.mesh",
-                                 "wm_lethal_defender_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
-                                 3.f));
+  const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_lethal_attacker", "Sphere.mesh",
+      "wm_lethal_attacker_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      3.f));
+  const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_lethal_defender", "Sphere.mesh",
+      "wm_lethal_defender_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      3.f));
   WM.update(0.f);
 
   RangeCacheComponent* AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  AttackerRange->EntitiesInRange.insert(*Defender);
+  AttackerRange->EntitiesInRange.insert(Defender);
 
   WM.update(1.f);  // Damage(50) * DT(1) far exceeds the defender's 10 HP
 
   HealthComponent* DefenderHealth =
-      WM.CompFactory->TryGetComponent<HealthComponent>(*Defender);
+      WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
   CHECK(DefenderHealth == nullptr);
 }
 
@@ -211,47 +202,44 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
-  auto First = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_multi_first", "Sphere.mesh",
-                                 "wm_multi_first_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
-                                 3.f));
-  auto Second = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_multi_second", "Sphere.mesh",
-                                 "wm_multi_second_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
-                                 3.f));
-  auto Attacker = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_multi_attacker", "Sphere.mesh",
-                                 "wm_multi_attacker_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
-                                 3.f));
+  const entt::entity First = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_multi_first", "Sphere.mesh",
+      "wm_multi_first_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      3.f));
+  const entt::entity Second = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_multi_second", "Sphere.mesh",
+      "wm_multi_second_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      3.f));
+  const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_multi_attacker", "Sphere.mesh",
+      "wm_multi_attacker_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      3.f));
   WM.update(0.f);
 
   RangeCacheComponent* AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  AttackerRange->EntitiesInRange.insert(*First);
-  AttackerRange->EntitiesInRange.insert(*Second);
+  AttackerRange->EntitiesInRange.insert(First);
+  AttackerRange->EntitiesInRange.insert(Second);
 
   WM.update(1.f);  // 50 damage each, far past both defenders' 10 HP
 
-  CHECK_FALSE(WM.CompFactory->IsValidEntity(*First));
-  CHECK_FALSE(WM.CompFactory->IsValidEntity(*Second));
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(First));
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(Second));
 
-  REQUIRE(WM.CompFactory->IsValidEntity(*Attacker));
+  REQUIRE(WM.CompFactory->IsValidEntity(Attacker));
   HealthComponent* AttackerHealth =
-      WM.CompFactory->TryGetComponent<HealthComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<HealthComponent>(Attacker);
   MeleeAttackComponent* AttackerAttack =
-      WM.CompFactory->TryGetComponent<MeleeAttackComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<MeleeAttackComponent>(Attacker);
   AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Attacker);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerHealth != nullptr);
   REQUIRE(AttackerAttack != nullptr);
   REQUIRE(AttackerRange != nullptr);
@@ -273,40 +261,37 @@ TEST_CASE("WorldManager - an attacker that kills a unit created before it "
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
-  auto Victim = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_once_victim", "Sphere.mesh",
-                                 "wm_once_victim_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
-                                 3.f));
-  auto Bystander = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_once_bystander", "Sphere.mesh",
-                                 "wm_once_bystander_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 1000.f, 10.f, 0.f, 2,
-                                 3.f));
-  auto Killer = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_once_killer", "Sphere.mesh",
-                                 "wm_once_killer_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
-                                 3.f));
+  const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_once_victim", "Sphere.mesh",
+      "wm_once_victim_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      3.f));
+  const entt::entity Bystander = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_once_bystander", "Sphere.mesh",
+      "wm_once_bystander_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 1000.f, 10.f, 0.f, 2,
+      3.f));
+  const entt::entity Killer = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_once_killer", "Sphere.mesh",
+      "wm_once_killer_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      3.f));
   WM.update(0.f);
 
   RangeCacheComponent* KillerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(*Killer);
+      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Killer);
   REQUIRE(KillerRange != nullptr);
-  KillerRange->EntitiesInRange.insert(*Victim);
-  KillerRange->EntitiesInRange.insert(*Bystander);
+  KillerRange->EntitiesInRange.insert(Victim);
+  KillerRange->EntitiesInRange.insert(Bystander);
 
   WM.update(1.f);  // one swing: 50 to each
 
-  CHECK_FALSE(WM.CompFactory->IsValidEntity(*Victim));
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(Victim));
   HealthComponent* BystanderHealth =
-      WM.CompFactory->TryGetComponent<HealthComponent>(*Bystander);
+      WM.CompFactory->TryGetComponent<HealthComponent>(Bystander);
   REQUIRE(BystanderHealth != nullptr);
   CHECK(BystanderHealth->Health == 950.f);
 }
@@ -320,56 +305,51 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
   Player AttackerOwner(1);
   Player DefenderOwner(2);
 
-  auto Defender = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_shared_defender", "Sphere.mesh",
-                                 "wm_shared_defender_ent", kSharedPosition,
-                                 kSurfaceNormal, &DefenderOwner,
-                                 {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
-                                 3.f));
-  auto AttackerA = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_shared_attacker_a", "Sphere.mesh",
-                                 "wm_shared_attacker_a_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
-                                 3.f));
-  auto AttackerB = EntityTemplates::CreateAttackingGameObject(
-      WM.CompFactory,
-      CreateAttackingEntityEvent("wm_shared_attacker_b", "Sphere.mesh",
-                                 "wm_shared_attacker_b_ent", kSharedPosition,
-                                 kSurfaceNormal, &AttackerOwner,
-                                 {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
-                                 3.f));
+  const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_shared_defender", "Sphere.mesh",
+      "wm_shared_defender_ent", kSharedPosition,
+      kSurfaceNormal, &DefenderOwner,
+      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      3.f));
+  const entt::entity AttackerA = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_shared_attacker_a", "Sphere.mesh",
+      "wm_shared_attacker_a_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      3.f));
+  const entt::entity AttackerB = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
+      "wm_shared_attacker_b", "Sphere.mesh",
+      "wm_shared_attacker_b_ent", kSharedPosition,
+      kSurfaceNormal, &AttackerOwner,
+      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      3.f));
   WM.update(0.f);
 
-  WM.CompFactory->TryGetComponent<RangeCacheComponent>(*AttackerA)
-      ->EntitiesInRange.insert(*Defender);
-  WM.CompFactory->TryGetComponent<RangeCacheComponent>(*AttackerB)
-      ->EntitiesInRange.insert(*Defender);
+  WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerA)
+      ->EntitiesInRange.insert(Defender);
+  WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerB)
+      ->EntitiesInRange.insert(Defender);
 
   WM.update(1.f);
 
-  CHECK_FALSE(WM.CompFactory->IsValidEntity(*Defender));
-  CHECK(WM.CompFactory->IsValidEntity(*AttackerA));
-  CHECK(WM.CompFactory->IsValidEntity(*AttackerB));
+  CHECK_FALSE(WM.CompFactory->IsValidEntity(Defender));
+  CHECK(WM.CompFactory->IsValidEntity(AttackerA));
+  CHECK(WM.CompFactory->IsValidEntity(AttackerB));
 }
 
-// ownership used to wait for the render side: AddOwnerShipComponentEvent
-// requeued itself every frame until the scene node's reply had arrived, so
-// this had to pump the render queue first. it is in place after the first
-// tick now, render side or not
+// ownership used to wait for the render side: its creation event requeued
+// itself every frame until the scene node's reply had arrived, so this had to
+// pump the render queue first. SpawnCity now adds it before it returns,
+// render side or not
 TEST_CASE("WorldManager - unit production ticks progress into the owning "
          "player's queue from the first tick") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
   Player Producer(1);
 
-  EntityTemplates::CreateUnitProducingGameObject(
-      WM.CompFactory,
-      CreateUnitProducingGameObjectEvent(
-          "wm_producer", "Sphere.mesh", "wm_producer_ent", kSharedPosition,
-          kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
+  WM.CompFactory->SpawnCity(SpawnCityCommand(
+      "wm_producer", "Sphere.mesh", "wm_producer_ent", kSharedPosition,
+      kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
 
   WM.update(0.f);
   WM.update(0.5f);  // (60 unit/min / 60) * 100 * 0.5s == 50 progress

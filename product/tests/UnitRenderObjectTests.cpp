@@ -4,11 +4,9 @@
 #include <OGRE/Ogre.h>
 
 #include <entt/entt.hpp>
-#include <memory>
 #include <string>
 
 #include "ECSHelper.h"
-#include "EntityConstructionTemplates.h"
 #include "ErrorReporter.h"
 #include "OgreConversions.h"
 #include "Player.h"
@@ -36,6 +34,7 @@ struct RenderFixture {
   ErrorReporter Reporter;
   ECSHelper Factory{&Registry, &Reporter,
                     RenderSystem::GetInstance().LinksForSimulation()};
+  Player Owner{1};
 
   // the render queue is one global shared by every test. these tests drain
   // it, so they start by dropping whatever earlier tests left on it, which
@@ -46,26 +45,22 @@ struct RenderFixture {
   }
   ~RenderFixture() { RenderSystem::GetInstance().RenderQueue->Reset(); }
 
-  // makes the entity and asks for its scene node and mesh, without letting
-  // the render side act on it yet
+  // a whole unit, its render objects asked for but not yet made: the render
+  // side only acts on them at Render(). the scene node is named
+  // <Name>_node, so a test can look for it
   entt::entity Request(const std::string& Name) {
-    auto Entity = EntityTemplates::ConstructMeshEntity(
-        &Factory, CreateMeshWorldEntityEvent(Name + "_node", "Sphere.mesh",
-                                             Name + "_ent", kPosition));
-    Factory.FactoryQueue->Dispatch();
-    return *Entity;
+    return Factory.SpawnUnit(SpawnUnitCommand(
+        Name + "_node", "Sphere.mesh", Name + "_ent", kPosition,
+        kSurfaceNormal, &Owner, {BiomeType::Plains}, 100.f, 10.f, 5.f, 1,
+        3.f));
   }
 
-  std::shared_ptr<entt::entity> RequestUnit(const std::string& Name,
-                                            Player* Owner) {
-    auto Unit = EntityTemplates::CreateAttackingGameObject(
-        &Factory,
-        CreateAttackingEntityEvent(Name, "Sphere.mesh", Name + "_ent",
-                                   kPosition, kSurfaceNormal, Owner,
-                                   {BiomeType::Plains}, 100.f, 10.f, 5.f, 1,
-                                   3.f));
-    Factory.FactoryQueue->Dispatch();
-    return Unit;
+  // the same, but owned by a player the test chooses and with the scene node
+  // named Name
+  entt::entity RequestUnit(const std::string& Name, Player* UnitOwner) {
+    return Factory.SpawnUnit(SpawnUnitCommand(
+        Name, "Sphere.mesh", Name + "_ent", kPosition, kSurfaceNormal,
+        UnitOwner, {BiomeType::Plains}, 100.f, 10.f, 5.f, 1, 3.f));
   }
 
   // a death the way the game does it, telling the render side as well
@@ -188,15 +183,15 @@ TEST_CASE("UnitRenderObjects - a full unit is built in one pass, facing arrow "
   RenderFixture F;
   Player Owner(1);
 
-  auto Unit = F.RequestUnit("objects_unit", &Owner);
+  const entt::entity Unit = F.RequestUnit("objects_unit", &Owner);
 
   // everything on the world side, before the render side has done anything
   CHECK(F.Registry.all_of<OwnershipComponent, FacingArrowComponent,
-                          TransformComponent>(*Unit));
+                          TransformComponent>(Unit));
 
   F.Render();
 
-  const UnitRenderObjects* Objects = F.Objects(*Unit);
+  const UnitRenderObjects* Objects = F.Objects(Unit);
   REQUIRE(Objects != nullptr);
   REQUIRE(Objects->ArrowNode != nullptr);
   CHECK(Objects->ArrowObject != nullptr);
@@ -208,14 +203,14 @@ TEST_CASE("UnitRenderObjects - a full unit that dies before it is drawn "
   RenderFixture F;
   Player Owner(1);
 
-  auto Doomed = F.RequestUnit("objects_unit_doomed", &Owner);
+  const entt::entity Doomed = F.RequestUnit("objects_unit_doomed", &Owner);
   const entt::entity Witness = F.Request("objects_unit_witness");
 
-  F.Destroy(*Doomed);
+  F.Destroy(Doomed);
   F.Render();
 
   REQUIRE(F.Objects(Witness) != nullptr);
-  CHECK(F.Objects(*Doomed) == nullptr);
+  CHECK(F.Objects(Doomed) == nullptr);
   CHECK_FALSE(SceneNodeExists(F.Objects(Witness), "objects_unit_doomed"));
 }
 

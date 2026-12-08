@@ -6,7 +6,6 @@
 
 #include "CityComponents.h"
 #include "ECSHelper.h"
-#include "EntityConstructionTemplates.h"
 #include "EntityInteractionEvaluator.h"
 #include "ErrorReporter.h"
 #include "EventBus.h"

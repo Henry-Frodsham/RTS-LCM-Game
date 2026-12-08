@@ -4,7 +4,6 @@
 #include <memory>
 #include <vector>
 
-#include "EntityConstructionTemplates.h"
 #include "OgreConversions.h"
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play)
@@ -364,14 +363,12 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
     if (GamePlayer->AvailableCities >= 1) {
       CityConstructionInfo Info = GamePlayer->PreCityPlace();
 
-      std::shared_ptr<entt::entity> Ent =
-          EntityTemplates::CreateUnitProducingGameObject(
-              Factory, CreateUnitProducingGameObjectEvent(
-                           Info.NodeName, "city.mesh", Info.EntName,
-                           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
-                           {BiomeType::Desert, BiomeType::Forest,
-                            BiomeType::Plains, BiomeType::Tundra},
-                           30, ThreadID));
+      Factory->FactoryQueue->Enqueue(SpawnCityCommand(
+          Info.NodeName, "city.mesh", Info.EntName,
+          ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
+          {BiomeType::Desert, BiomeType::Forest,
+           BiomeType::Plains, BiomeType::Tundra},
+          30, ThreadID));
       GamePlayer->AvailableCities -= 1;
     }
   }
@@ -397,13 +394,11 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
     }
     if (GamePlayer->AvailableUnits >= 1) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      std::shared_ptr<entt::entity> Ent =
-          EntityTemplates::CreateAttackingGameObject(
-              Factory, CreateAttackingEntityEvent(
-                           Info.NodeName, "unit.mesh", Info.EntName,
-                           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
-                           {BiomeType::Ocean},
-                           100.f, 0.1f, 25.f, ThreadID, 0.3f));
+      Factory->FactoryQueue->Enqueue(SpawnUnitCommand(
+          Info.NodeName, "unit.mesh", Info.EntName,
+          ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
+          {BiomeType::Ocean},
+          100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
     }
   }
@@ -417,14 +412,12 @@ void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
     }
     if (GamePlayer->AvailableUnits >= 1) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      std::shared_ptr<entt::entity> Ent =
-          EntityTemplates::CreateAttackingGameObject(
-              Factory, CreateAttackingEntityEvent(
-                           Info.NodeName, "unit.mesh", Info.EntName,
-                           ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
-                           {BiomeType::Desert, BiomeType::Forest,
-                            BiomeType::Plains, BiomeType::Tundra},
-                           100.f, 0.1f, 25.f, ThreadID, 0.3f));
+      Factory->FactoryQueue->Enqueue(SpawnUnitCommand(
+          Info.NodeName, "unit.mesh", Info.EntName,
+          ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
+          {BiomeType::Desert, BiomeType::Forest,
+           BiomeType::Plains, BiomeType::Tundra},
+          100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
     }
   }

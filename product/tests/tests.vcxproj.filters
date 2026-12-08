@@ -89,7 +89,7 @@
     <ClCompile Include="RenderSystemExtraTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
-    <ClCompile Include="ECSHelperComponentEventTests.cpp">
+    <ClCompile Include="EntitySpawnTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="WorldManagerCombatTests.cpp">

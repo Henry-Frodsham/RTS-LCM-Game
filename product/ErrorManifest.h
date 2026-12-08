@@ -45,7 +45,6 @@ enum ErrorCode : uint32_t {
   JSON_UNOPENED_FILE = 4008,
   CUSTOM_JSON_VALUE_FAILURE = 4009,
   JSON_WRITE_ERROR = 4010,
-  ECS_WRONG_CREATION_ORDER = 4011,
   SCENE_NODE_DOESNT_EXIST = 4012,
   INSTANCE_REQUEST_NO_DEVICE = 4013,
   BAD_VIEWPORT_CONTROL_REQUEST = 4014,
@@ -175,12 +174,6 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
     {ErrorCode::JSON_WRITE_ERROR,
      {ErrorCode::JSON_WRITE_ERROR, ErrorLevel::ERR,
       "a json file couldnt be written to", "ConfigManager"}},
-
-    {ErrorCode::ECS_WRONG_CREATION_ORDER,
-     {ErrorCode::ECS_WRONG_CREATION_ORDER, ErrorLevel::ERR,
-      "an ECS component couldnt be created because the prerequisite component "
-      "could not be found",
-      "ECSFactory"}},
 
     {ErrorCode::SCENE_NODE_DOESNT_EXIST,
      {ErrorCode::SCENE_NODE_DOESNT_EXIST, ErrorLevel::ERR,

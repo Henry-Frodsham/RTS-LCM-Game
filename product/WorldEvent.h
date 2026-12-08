@@ -12,91 +12,45 @@
 #include "Player.h"
 #include "SimMath.h"
 
-// these events are for convenience only and dont provide an architectural
-// benefit they are simply blueprints to create simple entities quickly
+// commands asking the simulation for a new entity. each is sent once, from
+// whichever thread placed it, and built whole by one handler on the world
+// thread (ECSHelper::SpawnCity / SpawnUnit), so no tick ever sees an entity
+// with only some of its components
 
-// full initial entity creation, without an attached mesh
-// an entity of this type has no observable behaviour by itself
-// creates an ogre::scenenode
-struct CreateBasicWorldEntityEvent {
-  // the name of the ogre::sceneNode this entity will be attached to / create
+// a city: an owned building that produces units
+struct SpawnCityCommand {
+  // labels for the render side's scene node and mesh entity, for debugging
+  // only - nothing is looked up by them
   std::string NodeName;
-  Vec3 InitialPosition;
-  CreateBasicWorldEntityEvent(std::string NodeN, Vec3 InitP)
-      : NodeName(NodeN), InitialPosition(InitP) {}
-};
-// full creation of an observable entity
-// creates an ogre::entity with an attached mesh
-// this event is an extension upon a BasicWorldEntity, so contains all behaviour
-// from CreateBasicWorldEntityEvent
-struct CreateMeshWorldEntityEvent {
-  std::string NodeName;
-  Vec3 InitialPosition;
   std::string MeshName;
   std::string EntityName;
-  CreateMeshWorldEntityEvent(std::string NodeN, std::string MeshN,
-                             std::string EntN, Vec3 InitP)
-      : NodeName(NodeN),
-        MeshName(MeshN),
-        EntityName(EntN),
-        InitialPosition(InitP) {}
-};
-
-struct CreateGameObjectEvent {
-  std::string NodeName;
   Vec3 InitialPosition;
   Vec3 SurfaceNormal;
-  std::string MeshName;
-  std::string EntityName;
   Player* GamePlayer;
-  int PlayerId;
-  CreateGameObjectEvent(std::string NodeN, std::string MeshN, std::string EntN,
-                        Vec3 InitP, Vec3 Sn, Player* P,
-                        int Id)
-      : NodeName(NodeN),
-        MeshName(MeshN),
-        EntityName(EntN),
-        InitialPosition(InitP),
-        GamePlayer(P),
-        PlayerId(Id),
-        SurfaceNormal(Sn) {}
-};
-
-struct CreateUnitProducingGameObjectEvent {
-  std::string NodeName;
-  Vec3 InitialPosition;
-  Vec3 SurfaceNormal;
-  std::string MeshName;
-  std::string EntityName;
-
-  Player* GamePlayer;
-
   std::vector<BiomeType> AllowedBiomes;
-
   int UnitProdPerM;
   int PlayerId;
-  CreateUnitProducingGameObjectEvent(std::string NodeN, std::string MeshN,
-                                     std::string EntN, Vec3 InitP,
-                                     Vec3 Sn, Player* P,
-                                     std::vector<BiomeType> Biomes,
-                                     int UPM, int Id)
-      : NodeName(NodeN),
-        MeshName(MeshN),
-        EntityName(EntN),
+  SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
+                   Vec3 InitP, Vec3 Sn, Player* P,
+                   std::vector<BiomeType> Biomes, int UPM, int Id)
+      : NodeName(std::move(NodeN)),
+        MeshName(std::move(MeshN)),
+        EntityName(std::move(EntN)),
         InitialPosition(InitP),
+        SurfaceNormal(Sn),
         GamePlayer(P),
-        AllowedBiomes(Biomes),
+        AllowedBiomes(std::move(Biomes)),
         UnitProdPerM(UPM),
-        PlayerId(Id),
-        SurfaceNormal(Sn) {}
+        PlayerId(Id) {}
 };
-struct CreateAttackingEntityEvent {
+
+// a unit: owned, fights in melee, faces a direction and walks the globe
+struct SpawnUnitCommand {
   std::string NodeName;
-  Vec3 InitialPosition;
-  Vec3 SurfaceNormal;
   std::string MeshName;
   std::string EntityName;
-  
+  Vec3 InitialPosition;
+  Vec3 SurfaceNormal;
   Player* GamePlayer;
   std::vector<BiomeType> AllowedBiomes;
   float Health;
@@ -104,26 +58,23 @@ struct CreateAttackingEntityEvent {
   float Power;
   int PlayerId;
   float MoveSpeed;
-  CreateAttackingEntityEvent(std::string NodeN, std::string MeshN,
-                             std::string EntN, Vec3 InitP,
-                             Vec3 Sn, Player* P,
-                             std::vector<BiomeType> Biomes,
-                             float H, float R, float Pwr, int Id,
-                             float MoveS)
-      : NodeName(NodeN),
-        MeshName(MeshN),
-        EntityName(EntN),
+  SpawnUnitCommand(std::string NodeN, std::string MeshN, std::string EntN,
+                   Vec3 InitP, Vec3 Sn, Player* P,
+                   std::vector<BiomeType> Biomes, float H, float R, float Pwr,
+                   int Id, float MoveS)
+      : NodeName(std::move(NodeN)),
+        MeshName(std::move(MeshN)),
+        EntityName(std::move(EntN)),
         InitialPosition(InitP),
+        SurfaceNormal(Sn),
         GamePlayer(P),
-        AllowedBiomes(Biomes),
+        AllowedBiomes(std::move(Biomes)),
         Health(H),
         Radius(R),
         Power(Pwr),
         PlayerId(Id),
-        SurfaceNormal(Sn),
         MoveSpeed(MoveS) {}
 };
-
 
 // the answer to a RevalEntityRangeEvent: every unit within range of Unit
 struct EntitiesInRangeUpdateEvent {

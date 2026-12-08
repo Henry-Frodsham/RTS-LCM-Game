@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 
+#include "EntityConstructionTemplates.h"
 #include "UnitRenderEvent.h"
 
 // helper class responsible for creating components
@@ -17,36 +18,12 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
   FactoryBus = new EventBus();
   FactoryQueue = new EventQueue(FactoryBus);
 
-  FactoryBus->Subscribe<CreateEntityEvent>(
-      std::bind(&ECSHelper::CreateAndAddEntity, this, std::placeholders::_1));
-  FactoryBus->Subscribe<RequestSceneNodeEvent>(
-      std::bind(&ECSHelper::RequestSceneNode, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddMeshComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddMeshComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddOwnerShipComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddOwnerShipComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddTransformComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddTransformComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<OrientateEntityEvent>(std::bind(
-      &ECSHelper::OrientateAndAdditionalSetup, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddUnitProductionEvent>(
-      std::bind(&ECSHelper::CreateandAddUnitProductionComponent, this,
-                std::placeholders::_1));
-  FactoryBus->Subscribe<AddHealthEvent>(std::bind(
-      &ECSHelper::CreateandAddHealthComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddFacingComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddFacingComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddFacingArrowComponentEvent>(
-      std::bind(&ECSHelper::CreateAndAddFacingArrowComponent, this,
-                std::placeholders::_1));
-  FactoryBus->Subscribe<AddMeleeAttackEvent>(std::bind(
-      &ECSHelper::CreateandAddAttackComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddRangeComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddRangeComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddExistableComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddExistableComponent, this, std::placeholders::_1));
-  FactoryBus->Subscribe<AddMovableComponentEvent>(std::bind(
-      &ECSHelper::CreateAndAddMovableComponent, this, std::placeholders::_1));
+  // each spawn command is one handler, so an entity is never seen with only
+  // some of its components - see EntityConstructionTemplates.h
+  FactoryBus->Subscribe<SpawnCityCommand>(
+      [this](const SpawnCityCommand& Command) { SpawnCity(Command); });
+  FactoryBus->Subscribe<SpawnUnitCommand>(
+      [this](const SpawnUnitCommand& Command) { SpawnUnit(Command); });
   FactoryBus->Subscribe<NotifyConsequentialEntityStateChange>(
       std::bind(&ECSHelper::IssueRangeRevalEvent, this, std::placeholders::_1));
   FactoryBus->Subscribe<EntitiesInRangeUpdateEvent>(std::bind(
@@ -65,106 +42,21 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       std::bind(&ECSHelper::TryDestroyEntity, this, std::placeholders::_1));
 }
 
-void ECSHelper::CreateAndAddEntity(CreateEntityEvent Event) {
-  *Event.CreatedEntity = RegistryToUse->create();
+entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
+  // no range check: a city has no range cache, and units notice it when
+  // their own ranges are checked. the old creation chain asked for one
+  // anyway, and it did nothing
+  return EntityTemplates::BuildCity(RegistryToUse, Links.RenderQueue, Command);
 }
 
-// the creation requests below never wait for an answer. the render side
-// keeps what it makes under the unit's entity, and handles its queue in
-// order, so anything sent about the unit afterwards - a mesh to attach, an
-// owner to tint by, a death - finds what was asked for before it
-void ECSHelper::RequestSceneNode(RequestSceneNodeEvent Event) {
-  Links.RenderQueue->Enqueue(CreateSceneNodeEvent(
-      *Event.Entity, Event.NodeName, Event.InitialPosition));
-}
-
-void ECSHelper::CreateAndAddMeshComponent(AddMeshComponentEvent Event) {
-  RegistryToUse->emplace<MeshComponent>(*Event.Entity, Event.MeshName);
-
-  Links.RenderQueue->Enqueue(CreateOgreEntityEvent(
-      *Event.Entity, Event.EntityName, Event.MeshName,
-      RenderQueryFlags::kSelectableUnit));
-}
-
-void ECSHelper::CreateandAddUnitProductionComponent(
-    AddUnitProductionEvent Event) {
-  auto& Component = RegistryToUse->emplace<ProducesUnitsComponent>(
-      *Event.Entity, Event.ProdPerM);
-}
-void ECSHelper::CreateandAddHealthComponent(AddHealthEvent Event) {
-  auto& Component = RegistryToUse->emplace<HealthComponent>(
-      *Event.Entity, Event.Health, Event.Health);
-}
-void ECSHelper::CreateAndAddTransformComponent(
-    AddTransformComponentEvent Event) {
-  RegistryToUse->emplace<TransformComponent>(*Event.Entity, Event.Position,
-                                             Event.SurfaceNormal);
-}
-void ECSHelper::CreateAndAddFacingComponent(AddFacingComponentEvent Event) {
-  RegistryToUse->emplace<FacingComponent>(*Event.Entity,
-                                          Event.SurfaceNormal.Perpendicular());
-}
-void ECSHelper::CreateAndAddFacingArrowComponent(
-    AddFacingArrowComponentEvent Event) {
-  const OwnershipComponent* Ownership =
-      RegistryToUse->try_get<OwnershipComponent>(*Event.Entity);
-  const FacingComponent* Facing =
-      RegistryToUse->try_get<FacingComponent>(*Event.Entity);
-  const TransformComponent* Transform =
-      RegistryToUse->try_get<TransformComponent>(*Event.Entity);
-  if (!Ownership || !Facing || !Transform) {
-    ParentReporter->EnqueueError(ErrorDetail::CreateError(
-        ErrorCode::ECS_WRONG_CREATION_ORDER,
-        "a facing arrow needs the unit's ownership, facing and transform "
-        "first"));
-    return;
-  }
-
-  RegistryToUse->emplace<FacingArrowComponent>(*Event.Entity);
-
-  Links.RenderQueue->Enqueue(CreateFacingArrowEvent(
-      *Event.Entity, Ownership->PlayerID, Facing->Forward, Transform->Up));
-}
-void ECSHelper::CreateandAddAttackComponent(AddMeleeAttackEvent Event) {
-  auto& Component =
-      RegistryToUse->emplace<MeleeAttackComponent>(*Event.Entity, Event.Damage);
-}
-
-
-void ECSHelper::CreateAndAddOwnerShipComponent(
-    AddOwnerShipComponentEvent Event) {
-  RegistryToUse->emplace_or_replace<OwnershipComponent>(
-      *Event.Entity, Event.PlayerID, Event.GamePlayer);
-
-  // the mesh reads its owner off a shader parameter, so a player's own
-  // selection highlight only shows on their own viewport
-  Links.RenderQueue->Enqueue(
-      AddOwnerShipToEntEvent(*Event.Entity, Event.PlayerID));
-}
-
-void ECSHelper::CreateAndAddRangeComponent(AddRangeComponentEvent Event) {
-  std::set<entt::entity> EmptyRangeContainer;
-  auto& Component = RegistryToUse->emplace<RangeCacheComponent>(
-      *Event.Entity, EmptyRangeContainer, Event.Range);
-}
-
-void ECSHelper::CreateAndAddExistableComponent(
-    AddExistableComponentEvent Event) {
-  auto& Component = RegistryToUse->emplace<ExistableComponent>(
-      *Event.Entity, Event.ExistableBiomes);
-}
-
-void ECSHelper::CreateAndAddMovableComponent(AddMovableComponentEvent Event) {
-  auto& Component = RegistryToUse->emplace<MovableComponent>(
-      *Event.Entity, Event.MovableBiomes, Event.MoveSpeed);
-}
-
-void ECSHelper::OrientateAndAdditionalSetup(OrientateEntityEvent Event) {
-  Links.RenderQueue->Enqueue(
-      RotateEntToSurfaceNormalEvent(*Event.Entity, Event.SurfaceNormal));
-  // a new unit's range cache starts empty, and so do those of the units
-  // already around it as far as it is concerned
-  FactoryQueue->Enqueue(NotifyConsequentialEntityStateChange(*Event.Entity));
+entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
+  const entt::entity Unit =
+      EntityTemplates::BuildUnit(RegistryToUse, Links.RenderQueue, Command);
+  // a new unit's range cache starts empty. asking now, rather than on the
+  // next pass, means the answer can arrive as soon as the render side has
+  // the unit
+  IssueRangeRevalEvent(NotifyConsequentialEntityStateChange(Unit));
+  return Unit;
 }
 
 void ECSHelper::ValidateEntitySelection(TrySelectEntityEvent Event) {

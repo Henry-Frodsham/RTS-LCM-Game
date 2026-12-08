@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "DetachedRenderQueue.h"
-#include "EntityConstructionTemplates.h"
 #include "Globe.h"
 #include "Player.h"
 #include "SimMath.h"
@@ -58,14 +57,12 @@ uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {
 // standing on Start
 entt::entity PlaceWalker(WorldManager* WM, Player* Owner, int OwnerID,
                          const Globe& G, uint32_t Start) {
-  auto Entity = EntityTemplates::CreateAttackingGameObject(
-      WM->CompFactory,
-      CreateAttackingEntityEvent(
-          "walker", "Sphere.mesh", "walker_ent",
-          G.GetTileSurfacePosition(Start), G.GetTileSurfaceNormal(Start),
-          Owner, kEveryBiome, 100.f, 0.1f, 5.f, OwnerID, 1.f));
+  const entt::entity Entity = WM->CompFactory->SpawnUnit(SpawnUnitCommand(
+      "walker", "Sphere.mesh", "walker_ent",
+      G.GetTileSurfacePosition(Start), G.GetTileSurfaceNormal(Start),
+      Owner, kEveryBiome, 100.f, 0.1f, 5.f, OwnerID, 1.f));
   WM->update(0.f);
-  return *Entity;
+  return Entity;
 }
 
 void RunTicks(WorldManager* WM, int Ticks) {
