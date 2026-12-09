@@ -1,10 +1,11 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "InputListener.h"
 
+#include <string>
 #include <vector>
 
 InputListener::InputListener(SDL_Window* Window)
-    : InputErrorReporter(), SdlWindow(Window) {
+    : InputErrorReporter(), Roster(), SdlWindow(Window) {
   if (SdlWindow != nullptr) {
     SdlWindowId = SDL_GetWindowID(SdlWindow);
   }
@@ -28,78 +29,80 @@ InputListener::InputListener(SDL_Window* Window)
   DeviceSetup();
 }
 
-// read new key/button information
 void InputListener::Update() {
-  if (SDL_NumJoysticks() != NumJoySticks) {
-    // sdl wont do anything with controllers till theyre setup
-    // so if a controller has disconnected or been reconnected then it needs to
-    // be setup again
-    DeviceSetup();
-  }
-
-  ControllersNeedReconnecting = CheckForDisconnectedDevices();
-
   SDL_Event Event;
   while (SDL_PollEvent(&Event)) {
-    Sint32 SdlDeviceIndex = KBMDeviceId;
-    if (!RouteEvent(Event, &SdlDeviceIndex)) {
-      continue;
-    }
-
-    if (!EventBelongsToWindow(Event)) {
-      continue;
-    }
-
-    // find, not at + catch. this runs for every event of every frame so the
-    // exception path was both slow and noisy
-    auto DeviceIt = Devices.find(SdlDeviceIndex);
-    if (DeviceIt == Devices.end()) {
-      if (PendingUnknownIds.insert(SdlDeviceIndex).second) {
-        // first sighting only
-        SDL_Joystick* J = JoystickFromInstance(SdlDeviceIndex);
-        ReportAndRemap(DeadDeviceIdError{
-            J, SdlDeviceIndex,
-            fmt::format("unrecognised device id {}", SdlDeviceIndex)});
-      }
-      continue;
-    }
-
-    InputDevice* Device = DeviceIt->second;
-    EventQueue* QueueToNotify = FindListenerQueue(Device);
-    if (QueueToNotify == nullptr) {
-      // continue, not return. one unrouted device used to abandon every
-      // remaining event that frame for every other device too
-      continue;
-    }
-
-    PublishEvent(Event, Device, QueueToNotify);
+    HandleEvent(Event);
   }
 }
 
-// decides which registered device an SDL event came from
-// returns false when the event type isnt one this class forwards
-bool InputListener::RouteEvent(const SDL_Event& Event, Sint32* OutDeviceId) {
+void InputListener::HandleEvent(const SDL_Event& Event) {
+  // SDL2 reports pads coming and going as events, including those already
+  // plugged in when the joystick subsystem started
+  if (Event.type == SDL_JOYDEVICEADDED) {
+    OnPadAdded(Event.jdevice.which);
+    return;
+  }
+  if (Event.type == SDL_JOYDEVICEREMOVED) {
+    OnPadRemoved(Event.jdevice.which);
+    return;
+  }
+
+  PadId Pad = kKeyboardPad;
+  bool IsPress = false;
+  if (!RouteEvent(Event, &Pad, &IsPress)) {
+    return;
+  }
+  if (!EventBelongsToWindow(Event)) {
+    return;
+  }
+
+  const SeatRoster::Routing Routed = Roster.Route(Pad, IsPress);
+  if (Routed.Target == nullptr) {
+    return;  // a pad without a seat that isn't pressing to join one
+  }
+  if (Routed.What != SeatRoster::Change::None) {
+    // the press that claims a seat is spent claiming it
+    TakeSeat(Routed, Pad);
+    return;
+  }
+  if (Routed.Target->Inbox == nullptr) {
+    // the seat's instance is built by the overseer later this frame. its
+    // input until then has nowhere to go and isn't an error
+    return;
+  }
+  PublishEvent(Event, Routed.Target->Device.get(), Routed.Target->Inbox);
+}
+
+// decides which pad an SDL event came from, and whether it was a press
+// returns false when the event type isnt one this class routes to a seat
+bool InputListener::RouteEvent(const SDL_Event& Event, PadId* OutPad,
+                               bool* OutIsPress) {
+  *OutIsPress = false;
   switch (Event.type) {
-    // SDL2 doesnt have any device index for KBM so just use -1
+    // SDL2 doesnt have any device id for KBM, the roster pins it to seat 0
     case SDL_KEYDOWN:
     case SDL_KEYUP:
     case SDL_MOUSEBUTTONDOWN:
     case SDL_MOUSEBUTTONUP:
     case SDL_MOUSEMOTION:
     case SDL_MOUSEWHEEL:
-      *OutDeviceId = KBMDeviceId;
+      *OutPad = kKeyboardPad;
       return true;
 
     // jbutton, not cbutton. SDL_JOYBUTTON* events populate the jbutton member
     // of the union, reading cbutton only worked by accident because the two
     // structs happen to share a layout
     case SDL_JOYBUTTONDOWN:
+      *OutPad = Event.jbutton.which;
+      *OutIsPress = true;
+      return true;
     case SDL_JOYBUTTONUP:
-      *OutDeviceId = Event.jbutton.which;
+      *OutPad = Event.jbutton.which;
       return true;
 
     case SDL_JOYAXISMOTION:
-      *OutDeviceId = Event.jaxis.which;
+      *OutPad = Event.jaxis.which;
       return true;
 
     default:
@@ -190,175 +193,74 @@ void InputListener::PublishEvent(const SDL_Event& Event,
   }
 }
 
-EventQueue* InputListener::FindListenerQueue(InputDevice* Device) {
-  auto QueueIt = ListeningQueues.find(Device);
-  if (QueueIt != ListeningQueues.end() && QueueIt->second != nullptr) {
-    return QueueIt->second;
+void InputListener::OnPadAdded(int DeviceIndex) {
+  OpenPad(DeviceIndex);
+  InputErrorReporter.Report(ErrorDetail::CreateError(
+      ErrorCode::SDL_CONTOLLER_CONNECT,
+      fmt::format("a pad was plugged in (device index {}). it joins, or takes "
+                  "back a parked seat, when it presses a button",
+                  DeviceIndex)));
+}
+
+void InputListener::OnPadRemoved(PadId Pad) {
+  Seat* Parked = Roster.Unplug(Pad);
+
+  // every reference this listener opened, so the pad's slot in SDL is freed.
+  // the parked seat's device stops pointing at it first. bounded, since each
+  // close only drops one reference
+  if (Parked != nullptr) {
+    Parked->Device->Controller = nullptr;
   }
-
-  if (ReportedMissingQueues.insert(Device).second) {
-    InputErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::UNSET_INPUT_LISTENER_QUEUE,
-        fmt::format("an input device of type {} has no listener Queue, its "
-                    "events are being dropped",
-                    static_cast<int>(Device->InputType))));
-  }
-  return nullptr;
-}
-
-void InputListener::AddListenerQueue(InputDevice* DeviceToListen,
-                                     EventQueue* QueueToNotify) {
-  ListeningQueues[DeviceToListen] = QueueToNotify;
-  ReportedMissingQueues.erase(DeviceToListen);
-}
-
-// logged first, so the device's registration message follows the one saying
-// it wasnt known. this used to be a handler the reporter called on the next
-// Update, which put the new device a frame behind the event that found it
-void InputListener::ReportAndRemap(const DeadDeviceIdError& Context) {
-  InputErrorReporter.Report(Context);
-  RemapOrCreateDevice(Context);
-}
-
-void InputListener::RemapOrCreateDevice(DeadDeviceIdError Context) {
-  // seperates by KBM and controller
-  if (Context.SupposedId == KBMDeviceId) {
-    for (const auto& [Key, Value] : Devices) {
-      if (Value->InputType == InputDeviceType::KBM) {
-        // KBM has no GUID and its key never changes, so if one already exists
-        // theres nothing to remap
-        return;
-      }
+  for (int i = 0; i < 4; ++i) {
+    SDL_Joystick* Joystick = SDL_JoystickFromInstanceID(Pad);
+    if (Joystick == nullptr) {
+      break;
     }
+    SDL_JoystickClose(Joystick);
+  }
 
-    // first KBM registration
-    InputDevice* NewDevice = new InputDevice(nullptr, InputDeviceType::KBM);
-    Devices[KBMDeviceId] = NewDevice;
-    PendingUnknownIds.erase(KBMDeviceId);
+  if (Parked == nullptr) {
+    return;  // it never claimed a seat
+  }
+  InputErrorReporter.Report(ErrorDetail::CreateError(
+      ErrorCode::SDL_CONTOLLER_CONNECT,
+      fmt::format("the pad driving seat {} was unplugged. the seat is parked "
+                  "until a pad without a seat presses a button",
+                  Parked->Index)));
+  PromptParkedSeats();
+}
 
+void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
+  Seat* Taken = Routed.Target;
+  InputDevice* Device = Taken->Device.get();
+  Device->Controller = SDL_JoystickFromInstanceID(Pad);
+  ResolveBindings(Device, Pad);
+
+  if (Routed.What == SeatRoster::Change::Joined) {
     InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SDL_HANDLER_NEW_REG,
-        fmt::format("KBM succesfully registered to Device id: {}",
-                    KBMDeviceId)));
+        fmt::format("pad {} joined as seat {}", Pad, Taken->Index)));
     return;
   }
-
-  if (Context.JoyStick == nullptr ||
-      SDL_JoystickGetAttached(Context.JoyStick) == SDL_FALSE) {
-    // if the one being relinked isnt attached then dont bother
-    return;
-  }
-
-  const Sint32 NewKey = SDL_JoystickInstanceID(Context.JoyStick);
-
-  // only add new controllers if all controllers are active
-  if (!ControllersNeedReconnecting) {
-    // alloc to the heap since its a pointer
-    InputDevice* NewDevice =
-        new InputDevice(Context.JoyStick, InputDeviceType::CONTROLLER);
-    ResolveBindings(NewDevice, NewKey);
-    Devices[NewKey] = NewDevice;
-    PendingUnknownIds.erase(NewKey);
-
-    InputErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::SDL_HANDLER_NEW_REG,
-        fmt::format("new controller with device id: {} has been succesfully "
-                    "registered",
-                    NewKey)));
-    return;
-  }
-
-  const Sint32 OldKey = ReconnectionQueue.front();
-  auto OldIt = Devices.find(OldKey);
-  if (OldIt == Devices.end()) {
-    // the slot went away underneath us, drop the request rather than wedging
-    // the queue forever
-    ReconnectionQueue.pop();
-    ReconnectionSet.erase(OldKey);
-    if (ReconnectionSet.empty()) {
-      ControllersNeedReconnecting = false;
-    }
-    return;
-  }
-
-  // reuse the existing InputDevice rather than allocating a replacement.
-  // InputTranslator::ManagedDevice, ViewPortController's registered device and
-  // OverlayController's device->overlay map all hold this exact pointer, so
-  // swapping in a new allocation left all of them pointing at an object that
-  // no longer receives events (and leaked the old one).
-  InputDevice* Device = OldIt->second;
-  Device->Controller = Context.JoyStick;
-  Device->InputType = InputDeviceType::CONTROLLER;
-  ResolveBindings(Device, NewKey);
-
-  Devices.erase(OldIt);
-  Devices[NewKey] = Device;
-  PendingUnknownIds.erase(NewKey);
-  PendingUnknownIds.erase(OldKey);
 
   InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::SDL_HANDLER_ID_SUCCESS,
-      fmt::format("successfully relinked controller, device id {} is now {}",
-                  OldKey, NewKey)));
-
-  // ListeningQueues is keyed by the device pointer, which hasnt changed, so
-  // theres nothing to re-key here
-  if (EventQueue* DeviceQueue = FindListenerQueue(Device)) {
-    DeviceQueue->Enqueue(ReconnectControllerSuccessEvent());
+      fmt::format("pad {} took back parked seat {}", Pad, Taken->Index)));
+  if (Taken->Inbox != nullptr) {
+    Taken->Inbox->Enqueue(ReconnectControllerSuccessEvent());
   }
-
-  ReconnectionQueue.pop();
-  ReconnectionSet.erase(OldKey);
-
-  if (ReconnectionSet.empty()) {
-    ControllersNeedReconnecting = false;
-  }
+  // everyone still waiting has moved up the queue
+  PromptParkedSeats();
 }
 
-bool InputListener::CheckForDisconnectedDevices() {
-  bool MarkedDeviceAsInactive = false;
-
-  for (const auto& [Key, Value] : Devices) {
-    if (Value->InputType != InputDeviceType::CONTROLLER) {
-      continue;
+void InputListener::PromptParkedSeats() {
+  int Position = 1;
+  for (Seat* Waiting : Roster.Parked()) {
+    if (Waiting->Inbox != nullptr) {
+      Waiting->Inbox->Enqueue(ReconnectControllerPromptEvent(Position));
     }
-
-    if (SDL_JoystickGetAttached(Value->Controller) != SDL_FALSE) {
-      continue;
-    }
-
-    if (!ReconnectionSet.contains(Key)) {
-      ReconnectionQueue.push(Key);
-      ReconnectionSet.insert(Key);
-
-      // find, not operator[]. operator[] would insert a null queue for a
-      // device that never had one, which then makes GetUnintegratedDevices
-      // report it as already integrated
-      if (EventQueue* DeviceQueue = FindListenerQueue(Value)) {
-        DeviceQueue->Enqueue(ReconnectControllerPromptEvent(
-            static_cast<int>(ReconnectionQueue.size())));
-      }
-    }
-    MarkedDeviceAsInactive = true;
+    ++Position;
   }
-
-  return MarkedDeviceAsInactive;
-}
-
-InputDevice* InputListener::GetDeviceFromSDLId(Sint32 ID) {
-  auto DeviceIt = Devices.find(ID);
-  if (DeviceIt != Devices.end()) {
-    return DeviceIt->second;
-  }
-
-  InputErrorReporter.Report(ErrorDetail::CreateError(
-      ErrorCode::BAD_SDL_ID_ON_REQUEST,
-      fmt::format("Couldnt retrieve an InputDevice from request asking for "
-                  "Device id: {}",
-                  ID)));
-  // the old version fell off the end of the function here, which is undefined
-  // behaviour, callers now get a null they can check
-  return nullptr;
 }
 
 bool InputListener::IsTriggerAxis(const InputDevice* Device, Uint8 Axis) {
@@ -388,44 +290,36 @@ float InputListener::NormalizeTrigger(Sint16 RawValue) {
 }
 
 void InputListener::DeviceSetup() {
-  NumJoySticks = SDL_NumJoysticks();
-
-  // additional warnings
+  const int NumJoySticks = SDL_NumJoysticks();
   if (NumJoySticks < 1) {
     InputErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_NO_CONNECTED_CONTROLLERS));
   }
-
-  // initialise currently plugged in controllers, if a new one is plugged in
-  // while the game is running then thats handled dynamically.
-  // < rather than <=. the old bound ran one index past the end, so every
-  // rescan tried to open a joystick that doesnt exist and logged a bogus
-  // init failure for it
+  // SDL also sends SDL_JOYDEVICEADDED for these; OpenPad ignores a pad that
+  // is already open
   for (int i = 0; i < NumJoySticks; i++) {
-    if (SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(i)) !=
-        nullptr) {
-      // already open, dont stack another reference on every rescan
-      continue;
-    }
-
-    if (SDL_JoystickOpen(i) == nullptr) {
-      InputErrorReporter.Report(ErrorDetail::CreateError(
-          ErrorCode::SDL_CONTROLLER_FAILED_INIT,
-          fmt::format("controller at device index {} failed to init: {}", i,
-                      SDL_GetError())));
-    }
+    OpenPad(i);
   }
+}
 
-  // force KB creation at device id -1 if it doesnt already exist
-  if (!Devices.contains(KBMDeviceId)) {
-    ReportAndRemap(DeadDeviceIdError{nullptr, KBMDeviceId});
+void InputListener::OpenPad(int DeviceIndex) {
+  if (SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(
+          DeviceIndex)) != nullptr) {
+    // already open, dont stack another reference
+    return;
+  }
+  if (SDL_JoystickOpen(DeviceIndex) == nullptr) {
+    InputErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::SDL_CONTROLLER_FAILED_INIT,
+        fmt::format("controller at device index {} failed to init: {}",
+                    DeviceIndex, SDL_GetError())));
   }
 }
 
 // asks SDL what the raw joystick indices actually are for this specific pad,
 // instead of assuming a layout. bindType tells us whether the control is even
 // wired up the way we expect on this device
-void InputListener::ResolveBindings(InputDevice* Device, Sint32 InstanceId) {
+void InputListener::ResolveBindings(InputDevice* Device, PadId InstanceId) {
   Device->Bindings = ControllerBindings{};
 
   int DeviceIndex = -1;
@@ -512,30 +406,4 @@ void InputListener::ResolveBindings(InputDevice* Device, Sint32 InstanceId) {
                   Binds.FaceButtonX, Binds.FaceButtonY, Binds.LeftTriggerAxis,
                   Binds.RightTriggerAxis, Binds.LeftStickXAxis,
                   Binds.LeftStickYAxis)));
-}
-
-SDL_Joystick* InputListener::JoystickFromInstance(SDL_JoystickID Id) {
-  if (SDL_Joystick* J = SDL_JoystickFromInstanceID(Id)) {
-    return J;  // already open (DeviceSetup opened it)
-  }
-  // fallback: not opened yet - find its device index and open it
-  for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-    if (SDL_JoystickGetDeviceInstanceID(i) == Id) {  // SDL 2.0.6+
-      return SDL_JoystickOpen(i);
-    }
-  }
-  return nullptr;
-}
-
-std::vector<InputDevice*> InputListener::GetUnintegratedDevices() {
-  std::vector<InputDevice*> DeviceList;
-
-  for (const auto& [Key, Value] : Devices) {
-    auto QueueIt = ListeningQueues.find(Value);
-    if (QueueIt == ListeningQueues.end() || QueueIt->second == nullptr) {
-      DeviceList.push_back(Value);
-    }
-  }
-
-  return DeviceList;
 }

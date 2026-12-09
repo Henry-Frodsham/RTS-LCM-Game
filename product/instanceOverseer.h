@@ -51,7 +51,9 @@ class InstanceOverseer {
   ECSHelper* Factory;
   ErrorReporter* InstanceReporter;
 
-  void RegisterNewInstance(InputDevice* Device);
+  // builds the instance for a seat that has just been taken, and points the
+  // seat's input at its inbox
+  void RegisterNewInstance(Seat* NewSeat);
 
   // tell every instance how big its viewport is now
   void RecalculateViewPortSizes();
@@ -61,6 +63,6 @@ class InstanceOverseer {
 
   void ChangeOrbitDepth(ChangeOrbitDepthEvent Event);
 
-  // a new instance is made solely based on a new device being connected
+  // a new instance is made for each new seat the listener reports
   InputListener* DeviceListener;
 };

@@ -32,7 +32,8 @@ void InstanceOverseer::ForwardConfigChange(ConfigAppliedEvent Event) {
   }
 }
 
-void InstanceOverseer::RegisterNewInstance(InputDevice* Device) {
+void InstanceOverseer::RegisterNewInstance(Seat* NewSeat) {
+  InputDevice* Device = NewSeat ? NewSeat->Device.get() : nullptr;
   if (!Device) {
     InstanceReporter->Report(
         ErrorDetail::CreateError(ErrorCode::INSTANCE_REQUEST_NO_DEVICE));
@@ -56,22 +57,24 @@ void InstanceOverseer::RegisterNewInstance(InputDevice* Device) {
   float ViewPortWidth = TotalWindowWidth * RelativeVPDimensions[2];
   float ViewPortHeight = TotalWindowWidth * RelativeVPDimensions[3];
 
+  // the instance is numbered by the seat's player. for local play that is
+  // also its slot plus one, which is what the overlay and config names built
+  // from this number have always assumed
+  const int PlayerId = NewSeat->PlayerId;
   InputTranslator* Translator = new InputTranslator(
-      Device, ViewPortWidth, ViewPortHeight,
-      GameInstances.size() + 1, RS.GetRenderWindowDimensions());
-  Player* InstancePlayer = new Player(GameInstances.size() + 1);
-  InteractionWheel* NewUIInteractionWheel = new InteractionWheel(
-      Translator, GameInstances.size() + 1, Factory, InstancePlayer);
-  PlayerUI* NewPlayerUI =
-      new PlayerUI(InstancePlayer, GameInstances.size() + 1);
+      Device, ViewPortWidth, ViewPortHeight, PlayerId,
+      RS.GetRenderWindowDimensions());
+  Player* InstancePlayer = new Player(PlayerId);
+  InteractionWheel* NewUIInteractionWheel =
+      new InteractionWheel(Translator, PlayerId, Factory, InstancePlayer);
+  PlayerUI* NewPlayerUI = new PlayerUI(InstancePlayer, PlayerId);
   GameInstance* NewInstance =
-      new GameInstance(InstanceReporter, MainInbox, Device,
-                       Translator, NewUIInteractionWheel, NewPlayerUI,
-                       InstancePlayer, Factory, GameInstances.size() + 1);
-  // the device's raw input goes to the instance's one inbox, which hands it
-  // to the translator on the instance's own thread
-  DeviceListener->AddListenerQueue(Device,
-                                   NewInstance->LocalQueue);
+      new GameInstance(InstanceReporter, MainInbox, Device, Translator,
+                       NewUIInteractionWheel, NewPlayerUI, InstancePlayer,
+                       Factory, PlayerId);
+  // the seat's input goes to the instance's one inbox, which hands it to the
+  // translator on the instance's own thread
+  NewSeat->Inbox = NewInstance->LocalQueue;
 
   GameInstances.push_back(NewInstance);
   InstanceViewports.emplace(NewInstance, VP);
@@ -79,8 +82,7 @@ void InstanceOverseer::RegisterNewInstance(InputDevice* Device) {
   // the same number the translator, wheel and player were given above - the
   // viewport needs it too so per player screen space UI drawn over it can
   // name its overlay after the right player
-  VP->RegisterControllingDevice(Device,
-                                static_cast<int>(GameInstances.size()));
+  VP->RegisterControllingDevice(Device, PlayerId);
 }
 
 const std::vector<GameInstance*>& InstanceOverseer::GetInstances() const {
@@ -96,8 +98,7 @@ void InstanceOverseer::RecalculateViewPortSizes() {
 }
 
 void InstanceOverseer::ReviseAndUpdate(float DeltaTime) {
-  std::vector<InputDevice*> NewInstanceDevices =
-      DeviceListener->GetUnintegratedDevices();
+  std::vector<Seat*> NewSeats = DeviceListener->TakeNewSeats();
 
   std::vector<std::future<void>> Futures;
   Futures.reserve(GameInstances.size());
@@ -111,13 +112,13 @@ void InstanceOverseer::ReviseAndUpdate(float DeltaTime) {
     Future.wait();
   }
 
-  // a device plugged in since the last frame gets its instance now, after this
+  // a seat taken since the last frame gets its instance now, after this
   // frame's instances have run, so it runs for the first time next frame
-  for (InputDevice* D : NewInstanceDevices) {
-    RegisterNewInstance(D);
+  for (Seat* NewSeat : NewSeats) {
+    RegisterNewInstance(NewSeat);
   }
   // a new viewport shrinks the others, so every instance hears its new size
-  if (!NewInstanceDevices.empty()) {
+  if (!NewSeats.empty()) {
     RecalculateViewPortSizes();
   }
 }

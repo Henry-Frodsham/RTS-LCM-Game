@@ -13,6 +13,9 @@
     <ClCompile Include="InputListener.cpp">
       <Filter>Source\input</Filter>
     </ClCompile>
+    <ClCompile Include="SeatRoster.cpp">
+      <Filter>Source\input</Filter>
+    </ClCompile>
     <ClCompile Include="Player.cpp">
       <Filter>Source\Player</Filter>
     </ClCompile>
@@ -210,6 +213,9 @@
       <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="InputListener.h">
+      <Filter>Headers\input</Filter>
+    </ClInclude>
+    <ClInclude Include="SeatRoster.h">
       <Filter>Headers\input</Filter>
     </ClInclude>
     <ClInclude Include="InputDevice.h">
