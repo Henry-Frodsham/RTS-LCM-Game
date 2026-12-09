@@ -50,6 +50,9 @@ void WorldManager::Step() {
                     "skipped \n original error: {}",
                     e.what())));
   }
+  // sent even after a tick that threw, so the render side's ticks stay in
+  // step with the simulation's
+  Links.RenderQueue->Enqueue(SimTickEndedEvent{});
 }
 
 void WorldManager::Tick(float DT) {

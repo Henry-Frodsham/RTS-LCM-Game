@@ -22,3 +22,7 @@ int SimClock::Advance(float FrameSeconds) {
   }
   return Ticks;
 }
+
+float SimClock::Alpha() const {
+  return static_cast<float>(Accumulated / kSimTickSeconds);
+}

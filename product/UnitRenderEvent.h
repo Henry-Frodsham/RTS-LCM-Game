@@ -58,11 +58,19 @@ struct CreateOgreEntityEvent {
 // dereferences a render object. an event for a unit the render side has no
 // objects for - one destroyed earlier in the same frame, say - does nothing
 
+// where the unit stands as of the tick under way. the render side doesn't move
+// the node straight there: it draws the unit between the last two ticks'
+// positions, see TickPositions
 struct SetEntPositionEvent {
   entt::entity Unit;
   Vec3 Vec;
   SetEntPositionEvent(entt::entity U, Vec3 P) : Unit(U), Vec(P) {}
 };
+
+// sent by WorldManager::Step after every tick, behind everything the tick
+// sent, so the render side knows the positions it has been given are that
+// tick's. it carries nothing: the render queue's order is all it needs
+struct SimTickEndedEvent {};
 
 struct RotateEntToSurfaceNormalEvent {
   entt::entity Unit;

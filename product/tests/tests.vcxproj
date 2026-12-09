@@ -244,6 +244,7 @@ xcopy "$(SolutionDir)config\*.*" "$(OutDir)config\" /E /Y /I</Command>
     <ClCompile Include="ClickSelectionTests.cpp" />
     <ClCompile Include="SpatialIndexTests.cpp" />
     <ClCompile Include="SimClockTests.cpp" />
+    <ClCompile Include="TickInterpolationTests.cpp" />
     <ClCompile Include="UnitRangeTests.cpp" />
     <ClCompile Include="UnitRenderObjectTests.cpp" />
   </ItemGroup>

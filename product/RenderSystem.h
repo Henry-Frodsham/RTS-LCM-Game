@@ -28,6 +28,7 @@
 #include "RenderEvent.h"
 #include "RenderQueryFlags.h"
 #include "SimulationLinks.h"
+#include "TickInterpolation.h"
 #include "ViewPortController.h"
 #include "ViewPortUpdateEvent.h"
 #include "ViewPortUpdateListener.h"
@@ -40,6 +41,9 @@ struct UnitRenderObjects {
   Ogre::Entity* Mesh = nullptr;
   Ogre::SceneNode* ArrowNode = nullptr;
   Ogre::ManualObject* ArrowObject = nullptr;
+  // where the simulation had the unit at the end of the last two ticks. Node
+  // is placed between them every frame (PlaceUnitsBetweenTicks)
+  TickPositions Motion;
 };
 
 // base rendering system in singleton pattern
@@ -133,6 +137,9 @@ class RenderSystem {
 
   void SetEntPosFromEvent(SetEntPositionEvent Event);
 
+  // every unit's positions move on a tick: see TickPositions
+  void EndUnitTick(SimTickEndedEvent Event);
+
   void ScaleEntityFromEvent(ScaleEntityEvent Event);
 
   void RotateEntityToSurfaceNormal(RotateEntToSurfaceNormalEvent Event);
@@ -153,9 +160,17 @@ class RenderSystem {
 
   void DestroyUnitRenderObjects(DestroyUnitRenderObjectsEvent Event);
 
-  // pins each health bar to the top of its unit's mesh, then hands the
-  // snapshot to the indicator controller
+  // keeps the tick's health bar snapshot. the bars are pinned to their units
+  // every frame, by PlaceUnitsBetweenTicks, since the units move between ticks
   void SyncUnitIndicators(SyncUnitIndicatorsEvent Event);
+
+  // the last tick's health bar snapshot, as the simulation sent it
+  std::vector<UnitIndicatorEntry> IndicatorSnapshot;
+
+  // pins each health bar in IndicatorSnapshot to the top of its unit's mesh,
+  // where the unit is drawn this frame, and hands them to the indicator
+  // controller
+  void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
 
@@ -179,7 +194,16 @@ class RenderSystem {
 
   ViewPortController* CreateViewPort();
 
-  void RenderFrame();
+  // TickAlpha is how far the simulation's clock has got into its next tick
+  // (SimClock::Alpha), which says where between its last two ticks to draw
+  // each unit
+  void RenderFrame(float TickAlpha);
+
+  // moves every unit's node TickAlpha of the way from where it stood the tick
+  // before last to where it stood last tick, and its health bar with it. run
+  // by RenderFrame after the render queue is drained. public for tests, which
+  // never call RenderFrame
+  void PlaceUnitsBetweenTicks(float TickAlpha);
 
   // records every claimed viewport's camera for TryGetCameraSnapshot. run by
   // RenderFrame once the frame is drawn, so the snapshots show the cameras as

@@ -22,6 +22,11 @@ class SimClock {
   // kMaxSimTicksPerFrame. a negative or non-finite frame time adds nothing
   int Advance(float FrameSeconds);
 
+  // how far into the next tick the clock has got, from 0 up to (not
+  // including) 1. the render side draws units this far between the last two
+  // ticks' positions (TickPositions)
+  float Alpha() const;
+
  private:
   // time not yet given to a tick. a double, so a long session doesn't lose
   // the small frame times of a fast renderer to rounding

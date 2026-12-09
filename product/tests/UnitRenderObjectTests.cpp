@@ -245,12 +245,61 @@ TEST_CASE("UnitRenderObjects - a position update addressed to a unit moves "
   F.Render();
 
   const Vec3 Destination(3.f, 2.f, 1.f);
-  RenderSystem::GetInstance().RenderQueue->Enqueue(
-      SetEntPositionEvent(Unit, Destination));
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(SetEntPositionEvent(Unit, Destination));
+  RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
+  RS.PlaceUnitsBetweenTicks(1.f);
 
   CHECK(F.Objects(Unit)->Node->getPosition() == ToOgre(Destination));
   CHECK(F.Objects(Other)->Node->getPosition() == ToOgre(kPosition));
+}
+
+// the simulation ticks 20 times a second, so a node moved straight to each
+// tick's position would jump. it is drawn between the last two ticks instead
+TEST_CASE("UnitRenderObjects - a unit is drawn between where it stood the "
+          "last two ticks") {
+  RenderFixture F;
+  RenderSystem& RS = RenderSystem::GetInstance();
+
+  const entt::entity Unit = F.Request("objects_between");
+  RS.RenderQueue->Enqueue(SimTickEndedEvent{});
+  F.Render();
+
+  const Vec3 Step = kPosition + Vec3(2.f, 0.f, 0.f);
+  RS.RenderQueue->Enqueue(SetEntPositionEvent(Unit, Step));
+  F.Render();
+
+  // the tick that moved it hasn't ended, so it is drawn where it was
+  RS.PlaceUnitsBetweenTicks(0.5f);
+  CHECK(F.Objects(Unit)->Node->getPosition() == ToOgre(kPosition));
+
+  RS.RenderQueue->Enqueue(SimTickEndedEvent{});
+  F.Render();
+  RS.PlaceUnitsBetweenTicks(0.f);
+  CHECK(F.Objects(Unit)->Node->getPosition() == ToOgre(kPosition));
+  RS.PlaceUnitsBetweenTicks(0.5f);
+  CHECK(F.Objects(Unit)->Node->getPosition() ==
+        ToOgre(kPosition + Vec3(1.f, 0.f, 0.f)));
+
+  // a tick that says nothing about it leaves it standing at the step's end,
+  // however far into the next tick the clock is
+  RS.RenderQueue->Enqueue(SimTickEndedEvent{});
+  F.Render();
+  RS.PlaceUnitsBetweenTicks(0.25f);
+  CHECK(F.Objects(Unit)->Node->getPosition() == ToOgre(Step));
+}
+
+TEST_CASE("UnitRenderObjects - a new unit is drawn where it was made, before "
+          "any tick has ended") {
+  RenderFixture F;
+  RenderSystem& RS = RenderSystem::GetInstance();
+
+  const entt::entity Unit = F.Request("objects_new_still");
+  F.Render();
+  RS.PlaceUnitsBetweenTicks(0.75f);
+
+  CHECK(F.Objects(Unit)->Node->getPosition() == ToOgre(kPosition));
 }
 
 TEST_CASE("UnitRenderObjects - an event for a unit that has been destroyed "

@@ -117,8 +117,11 @@ void Application::Loop() {
     std::vector<std::future<void>> Futures;
     Futures.reserve(3);
 
-    RenderSingleton.RenderFrame();  // all interactions with ogre need to be run
-                                    // in the main thread
+    // all interactions with ogre need to be run in the main thread. the
+    // units are drawn as far between the simulation's last two ticks as the
+    // clock has got into the next one. both were last moved on in the
+    // previous frame, and its ticks have all finished by now
+    RenderSingleton.RenderFrame(SimTicks.Alpha());
     float DT = RenderSingleton.GetDeltaTime();
     // the simulation moves in fixed ticks, as many as this frame's time
     // makes due - often none at a high frame rate. the clock is only touched

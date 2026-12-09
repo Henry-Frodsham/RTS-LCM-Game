@@ -181,7 +181,7 @@ RenderSystem::~RenderSystem() {
   // shutdown, destroy root and SceneMgr
 }
 // main render loop, run regardless of state to maintain responsiveness
-void RenderSystem::RenderFrame() {
+void RenderSystem::RenderFrame(float TickAlpha) {
   auto FrameStart = std::chrono::high_resolution_clock::now();
 
   std::chrono::steady_clock::time_point CurrentTime =
@@ -194,6 +194,7 @@ void RenderSystem::RenderFrame() {
   if (PrimaryWindow && !PrimaryWindow->isClosed()) {
     Ogre::WindowEventUtilities::messagePump();
     RenderQueue->Dispatch();
+    PlaceUnitsBetweenTicks(TickAlpha);
     GlobeInt->Update();
     UpdateUnitIndicators();
 
@@ -460,6 +461,8 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::ScaleEntityFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<SetEntPositionEvent>(std::bind(
       &RenderSystem::SetEntPosFromEvent, this, std::placeholders::_1));
+  RenderBus->Subscribe<SimTickEndedEvent>(std::bind(
+      &RenderSystem::EndUnitTick, this, std::placeholders::_1));
   RenderBus->Subscribe<RotateEntToSurfaceNormalEvent>(std::bind(
       &RenderSystem::RotateEntityToSurfaceNormal, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeEntMaterialEvent>(std::bind(
@@ -629,7 +632,9 @@ void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
   // a fresh entry, replacing any left by an earlier owner of this exact
   // entity value (only possible once a registry has been thrown away)
   if (Event.Owner != entt::null) {
-    UnitObjects[Event.Owner] = UnitRenderObjects{Node};
+    UnitObjects[Event.Owner] =
+        UnitRenderObjects{Node, nullptr, nullptr, nullptr,
+                          TickPositions(Event.Position)};
   }
 }
 void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
@@ -672,7 +677,23 @@ void RenderSystem::RotateEntityToSurfaceNormal(
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
   if (!Objects || !Objects->Node) return;
-  Objects->Node->setPosition(ToOgre(Event.Vec));
+  // the node itself is moved each frame, see PlaceUnitsBetweenTicks
+  Objects->Motion.MoveTo(Event.Vec);
+}
+
+void RenderSystem::EndUnitTick(SimTickEndedEvent) {
+  for (auto& [Unit, Objects] : UnitObjects) {
+    Objects.Motion.EndTick();
+  }
+}
+
+void RenderSystem::PlaceUnitsBetweenTicks(float TickAlpha) {
+  for (auto& [Unit, Objects] : UnitObjects) {
+    if (Objects.Node) {
+      Objects.Node->setPosition(ToOgre(Objects.Motion.At(TickAlpha)));
+    }
+  }
+  PinUnitIndicators();
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   Ogre::Entity* Ent = SceneManager->getEntity(Event.EntName);
@@ -697,14 +718,25 @@ void RenderSystem::DestroyUnitRenderObjects(
 }
 
 void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
-  std::vector<UnitIndicatorEntry> Pinned;
-  Pinned.reserve(Event.Entries.size());
+  IndicatorSnapshot = std::move(Event.Entries);
+}
 
-  for (UnitIndicatorEntry& Entry : Event.Entries) {
+void RenderSystem::PinUnitIndicators() {
+  if (!IndicatorControl) {
+    return;
+  }
+  std::vector<UnitIndicatorEntry> Pinned;
+  Pinned.reserve(IndicatorSnapshot.size());
+
+  for (UnitIndicatorEntry Entry : IndicatorSnapshot) {
     // a unit whose mesh hasn't been made yet has nothing to measure, and
     // nothing on screen for a bar to sit over either
     const UnitRenderObjects* Objects = FindUnitObjects(Entry.Unit);
     if (!Objects || !Objects->Mesh) continue;
+
+    // where the unit is drawn this frame rather than where the tick left
+    // it, so the bar stays over the unit as it walks between ticks
+    Entry.Position = ToSim(Objects->Node->getPosition());
 
     // the unit's node turns its local +Y onto the surface normal, so the top
     // of the mesh is its height along Up from where the unit stands.
