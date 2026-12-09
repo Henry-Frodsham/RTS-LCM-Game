@@ -25,6 +25,11 @@ Rml::TextureHandle FromTexture(bgfx::TextureHandle Handle) {
 }
 }  // namespace
 
+std::filesystem::path UiFontPath() {
+  return std::filesystem::current_path() / "resources" / "font" /
+         "DejaVuSans.ttf";
+}
+
 double RmlUiSystem::GetElapsedTime() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() -
                                        Start)
@@ -49,12 +54,15 @@ void RmlUiRenderer::UseProgram(bgfx::ProgramHandle UiProgram,
 }
 
 void RmlUiRenderer::BeginContext(bgfx::ViewId UiView, int Left, int Top,
-                                 int Width, int Height) {
+                                 int Width, int Height, int LaidOutWidth,
+                                 int LaidOutHeight) {
   View = UiView;
   ViewLeft = Left;
   ViewTop = Top;
   ViewWidth = std::max(Width, 1);
   ViewHeight = std::max(Height, 1);
+  LayoutWidth = std::max(LaidOutWidth, 1);
+  LayoutHeight = std::max(LaidOutHeight, 1);
   Scissoring = false;
   HasTransform = false;
   Draws = 0;
@@ -108,19 +116,20 @@ void RmlUiRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle,
   // pixels, moved by Translation and the element's own transform, then
   // scaled down into the view's 0 to 1 space
   Rml::Matrix4f Model =
-      Rml::Matrix4f::Scale(1.f / ViewWidth, 1.f / ViewHeight, 1.f);
+      Rml::Matrix4f::Scale(1.f / LayoutWidth, 1.f / LayoutHeight, 1.f);
   if (HasTransform) Model *= Transform;
   Model *= Rml::Matrix4f::Translate(Translation.x, Translation.y, 0.f);
   bgfx::setTransform(Model.data());
 
   if (Scissoring) {
-    const int Left = std::max(Scissor.Left(), 0);
-    const int Top = std::max(Scissor.Top(), 0);
-    bgfx::setScissor(static_cast<uint16_t>(ViewLeft + Left),
-                     static_cast<uint16_t>(ViewTop + Top),
-                     static_cast<uint16_t>(std::max(Scissor.Right() - Left, 0)),
-                     static_cast<uint16_t>(
-                         std::max(Scissor.Bottom() - Top, 0)));
+    // from the layout's pixels to the viewport's, in the window
+    const float X = static_cast<float>(ViewWidth) / LayoutWidth;
+    const float Y = static_cast<float>(ViewHeight) / LayoutHeight;
+    auto Px = [](float V) { return static_cast<uint16_t>(std::max(V, 0.f)); };
+    bgfx::setScissor(Px(ViewLeft + Scissor.Left() * X),
+                     Px(ViewTop + Scissor.Top() * Y),
+                     Px((Scissor.Right() - Scissor.Left()) * X),
+                     Px((Scissor.Bottom() - Scissor.Top()) * Y));
   }
   bgfx::setVertexBuffer(0, Geometry->Vertices);
   bgfx::setIndexBuffer(Geometry->Indices);

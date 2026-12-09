@@ -1,0 +1,120 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "OverlayMirror.h"
+
+#include <fmt/core.h>
+
+#include <string>
+
+#include "RenderColours.h"
+
+namespace {
+std::string Vw(float Relative) { return fmt::format("{}vw", Relative * 100.f); }
+std::string Vh(float Relative) { return fmt::format("{}vh", Relative * 100.f); }
+
+// a panel's colour: its material's, or nothing for a transparent panel and
+// for a material that isn't a flat colour, which Ogre's overlays left undrawn
+std::string Background(const UiElement& Element) {
+  Rgba Colour;
+  if (Element.Transparent ||
+      !RenderColours::FlatColour(Element.Material, &Colour)) {
+    return "transparent";
+  }
+  auto Byte = [](float C) { return static_cast<int>(C * 255.f + 0.5f); };
+  return fmt::format("rgba({}, {}, {}, {})", Byte(Colour.R), Byte(Colour.G),
+                     Byte(Colour.B), Byte(Colour.A));
+}
+}  // namespace
+
+Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
+  auto Found = Documents.find(Overlay.Name);
+  if (Found != Documents.end()) {
+    return Found->second;
+  }
+  Rml::Context* Context = FindContext(Overlay.Viewport);
+  if (Context == nullptr) {
+    return nullptr;
+  }
+  Rml::ElementDocument* Document = Context->CreateDocument();
+  if (Document == nullptr) {
+    return nullptr;
+  }
+  Document->SetProperty("width", "100%");
+  Document->SetProperty("height", "100%");
+  Document->SetProperty("font-family", "DejaVu Sans");
+  Document->Show();
+  Documents.emplace(Overlay.Name, Document);
+  return Document;
+}
+
+Rml::Element* OverlayMirror::Find(const OverlayModel& Model,
+                                  const std::string& Name) const {
+  const UiElement* Element = Model.Find(Name);
+  if (Element == nullptr) {
+    return nullptr;
+  }
+  auto Found = Documents.find(Element->Overlay);
+  return Found == Documents.end() ? nullptr
+                                  : Found->second->GetElementById(Name);
+}
+
+void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
+  const UiElement* Element = Model.Find(Name);
+  const UiOverlay* Overlay =
+      Element != nullptr ? Model.FindOverlay(Element->Overlay) : nullptr;
+  if (Overlay == nullptr) {
+    return;
+  }
+  Rml::Element* Mirrored = Find(Model, Name);
+  if (Mirrored == nullptr) {
+    Rml::ElementDocument* Document = DocumentFor(*Overlay);
+    if (Document == nullptr) return;
+    Rml::Element* Parent = Element->Parent.empty()
+                               ? Document
+                               : Document->GetElementById(Element->Parent);
+    if (Parent == nullptr) return;
+    Mirrored = Parent->AppendChild(Document->CreateElement("div"));
+    Mirrored->SetId(Name);
+    Mirrored->SetProperty("position", "absolute");
+  }
+
+  // centred text grows either side of Left: it is given its own width and
+  // centred in it
+  const float Left =
+      Element->Centred ? Element->Left - Element->Width * 0.5f : Element->Left;
+  Mirrored->SetProperty("left", Vw(Left));
+  Mirrored->SetProperty("top", Vh(Element->Top));
+  Mirrored->SetProperty("width", Vw(Element->Width));
+  Mirrored->SetProperty("height", Vh(Element->Height));
+  Mirrored->SetProperty("display", Element->Visible ? "block" : "none");
+
+  if (Element->Kind == UiElementKind::Panel) {
+    Mirrored->SetProperty("background-color", Background(*Element));
+    return;
+  }
+  // text is drawn in the font's white whatever its material, as it was
+  Mirrored->SetProperty("color", "white");
+  Mirrored->SetProperty("font-size", Vh(Element->CharHeight));
+  Mirrored->SetProperty("line-height", "1.0");
+  Mirrored->SetProperty("white-space", "nowrap");
+  Mirrored->SetProperty("text-align", Element->Centred ? "center" : "left");
+  Mirrored->SetInnerRML(Rml::StringUtilities::EncodeRml(Element->Caption));
+}
+
+float OverlayMirror::MeasureCaption(const OverlayModel& Model,
+                                    const std::string& Name) {
+  const UiElement* Element = Model.Find(Name);
+  Rml::Element* Mirrored = Find(Model, Name);
+  if (Element == nullptr || Mirrored == nullptr) {
+    return 0.f;
+  }
+  Rml::Context* Context = Mirrored->GetContext();
+  // the font size is a computed value, so the styles have to be current
+  Context->Update();
+  const int Width = Context->GetDimensions().x;
+  if (Width <= 0) {
+    return 0.f;
+  }
+  const int Caption =
+      Rml::ElementUtilities::GetStringWidth(Mirrored, Element->Caption);
+  return static_cast<float>(Caption) / static_cast<float>(Width);
+}

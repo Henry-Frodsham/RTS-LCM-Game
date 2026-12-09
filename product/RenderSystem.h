@@ -190,7 +190,6 @@ class RenderSystem {
   ShaderLibrary Shaders;
   bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
-  bgfx::UniformHandle GlyphSampler = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle RmlSampler = BGFX_INVALID_HANDLE;
 
   // RmlUi, and a context of its own for each viewport, so each player's UI
@@ -199,14 +198,13 @@ class RenderSystem {
   RmlUiRenderer RmlRenderer;
   bool RmlStarted = false;
   std::unordered_map<ViewPortController*, Rml::Context*> UiContexts;
+  // the overlays drawn over every viewport
+  Rml::Context* SharedUiContext = nullptr;
   // starts RmlUi and loads the UI font. false, reported, if it won't
   bool InitRmlUi();
-  bgfx::TextureHandle GlyphAtlas = BGFX_INVALID_HANDLE;
   bgfx::VertexLayout MeshLayout;
   bgfx::VertexLayout GlobeLayout;
   bgfx::VertexLayout PositionLayout;
-  bgfx::VertexLayout UiColourLayout;
-  bgfx::VertexLayout UiTextLayout;
   UnitInstanceBatches InstanceScratch;
   bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
@@ -225,10 +223,9 @@ class RenderSystem {
   // one viewport's scene, then its overlays
   void DrawViewPort(ViewPortController* Controller, bgfx::ViewId SceneView,
                     bgfx::ViewId UiView);
-  void DrawOverlays(ViewPortController* Controller, bgfx::ViewId UiView);
-  // the viewport's RmlUi context, laid out at the viewport's size and drawn
-  // over its overlays
-  void DrawUiContext(ViewPortController* Controller, bgfx::ViewId UiView);
+  // one of the UI's RmlUi contexts, drawn over the viewport
+  void DrawUiContext(Rml::Context* Context, ViewPortController* Controller,
+                     bgfx::ViewId UiView);
 
   // each unit's render objects, by the unit's entity. the only place they are
   // held: events from the world side name the unit, never the objects. only
@@ -395,6 +392,8 @@ class RenderSystem {
   // the RmlUi context drawn over Viewport, or null for a viewport this
   // system didn't make. render thread only
   Rml::Context* GetUiContext(ViewPortController* Viewport) const;
+  // the context of the overlays drawn over every viewport
+  Rml::Context* GetSharedUiContext() const { return SharedUiContext; }
   RmlUiRenderer& GetRmlRenderer() { return RmlRenderer; }
 
   // what the simulation is handed to reach the render side: this system's

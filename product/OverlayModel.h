@@ -9,7 +9,7 @@ class ViewPortController;
 // the screen space UI as plain data: every overlay, and every panel and
 // piece of text in it, where it is, what colour, what it says and whether it
 // shows. OverlayController keeps it and does its layout and hit tests on it,
-// and RenderSystem draws it (UiDrawList.h)
+// and RmlUi draws it (OverlayMirror.h)
 //
 // positions and sizes are in the overlay's viewport's relative space, 0 to 1
 // across and down, origin top left. a child's position is from its parent's

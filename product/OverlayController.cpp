@@ -2,14 +2,14 @@
 #include "OverlayController.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "RenderColours.h"
 #include "RenderSystem.h"
 
-OverlayController::OverlayController() : OverlayErrorReporter() {
-  InitFont();
-}
+OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
+    : Mirror(std::move(Contexts)) {}
 
 bool OverlayController::IsKnownMaterial(const std::string& Material) const {
   // the UI's flat colours, and the other materials Ogre had loaded, which it
@@ -39,11 +39,7 @@ void OverlayController::SetMaterial(const std::string& Name,
     return;
   }
   Element->Material = Material;
-}
-
-void OverlayController::SetMeasuringViewport(int Width, int Height) {
-  MeasureWidth = Width;
-  MeasureHeight = Height;
+  Redraw(Name);
 }
 
 void OverlayController::EnsureOverlay(const std::string& Name,
@@ -60,7 +56,9 @@ bool OverlayController::AddPanel(const UiElement& Panel) {
       Model.FindOverlay(Panel.Overlay) == nullptr) {
     return false;
   }
-  return Model.AddElement(Panel) != nullptr;
+  if (Model.AddElement(Panel) == nullptr) return false;
+  Redraw(Panel.Name);
+  return true;
 }
 
 void OverlayController::PlaceElement(const std::string& Name, float Left,
@@ -70,12 +68,14 @@ void OverlayController::PlaceElement(const std::string& Name, float Left,
     Element->Top = Top;
     Element->Width = Width;
     Element->Height = Height;
+    Redraw(Name);
   }
 }
 
 void OverlayController::SetVisible(const std::string& Name, bool Visible) {
   if (UiElement* Element = Model.Find(Name)) {
     Element->Visible = Visible;
+    Redraw(Name);
   }
 }
 
@@ -136,6 +136,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
   Box.Material = Event.MaterialName;
   Model.AddElement(Box);
   Model.FindOverlay(Event.OverlayToUse)->Visible = true;
+  Redraw(Box.Name);
 }
 
 // add text to scene, standalone by default. attached to a transparent panel
@@ -185,6 +186,8 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
   Model.AddElement(Panel);
   Model.AddElement(Text);
   Model.FindOverlay(Event.OverlayToUse)->Visible = true;
+  Redraw(Panel.Name);
+  Redraw(Text.Name);
 }
 
 void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
@@ -228,6 +231,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   Text.Height = Event.Dimensions[1];
   Text.Caption = Event.Text;
   Model.AddElement(Text);
+  Redraw(Text.Name);
 
   OverlayInfo* Info = new OverlayInfo(false, false, ParentInfo->OwnedByOverlay);
   OverlayInfos.emplace(Event.TextName, Info);
@@ -281,6 +285,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
   Box.Height = Event.Dimensions[1];
   Box.Material = Event.MaterialName;
   Model.AddElement(Box);
+  Redraw(Box.Name);
 
   OverlayInfo* Info = new OverlayInfo(false, false, ParentInfo->OwnedByOverlay);
   OverlayInfos.emplace(Event.BoxName, Info);
@@ -315,18 +320,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
   }
-}
-
-// the caption laid out in the same relative space as the panel holding it,
-// against the viewport the overlays were last drawn on
-float OverlayController::MeasureCaptionWidth(const UiElement& Text) const {
-  // before the first frame is drawn there is no viewport to measure against
-  if (!Font.IsLoaded() || MeasureWidth <= 0 || MeasureHeight <= 0) {
-    return 0.f;
-  }
-  return Font.MeasureWidth(Text.Caption, Text.CharHeight,
-                           static_cast<float>(MeasureWidth) /
-                               static_cast<float>(MeasureHeight));
+  Redraw(Event.NameOfExisting);
 }
 
 void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
@@ -357,8 +351,9 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     return;
   }
 
-  const float PanelWidth =
-      MeasureCaptionWidth(*Text) + (Event.Padding[0] * 2.f);
+  // as RmlUi lays the caption out in the overlay's viewport
+  const float PanelWidth = Mirror.MeasureCaption(Model, Event.TextName) +
+                           (Event.Padding[0] * 2.f);
   const float PanelHeight = Text->CharHeight + (Event.Padding[1] * 2.f);
 
   Panel->Width = PanelWidth;
@@ -374,6 +369,8 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   Text->Top = Event.Padding[1];
   Text->Width = PanelWidth;
   Text->Height = PanelHeight;
+  Redraw(Event.PanelName);
+  Redraw(Event.TextName);
 }
 
 void OverlayController::EditText(OverlayEditTextEvent Event) {
@@ -433,14 +430,8 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
       SetMaterial(PanelName, Event.NewMaterialName);
     }
   }
-}
-
-void OverlayController::InitFont() {
-  std::string Why;
-  if (!Font.Load(UiFont::DefaultPath(), &Why)) {
-    OverlayErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::ELEMENT_NOT_FOUND, Why));
-  }
+  Redraw(Event.NameOfExisting);
+  if (HasOwnPanel) Redraw(PanelName);
 }
 
 void OverlayController::ChangeOverlayVisibility(
@@ -460,6 +451,7 @@ void OverlayController::ChangeOverlayVisibility(
   }
 
   Element->Visible = Event.Visibility;
+  Redraw(Event.ObjectName);
 }
 
 void OverlayController::OverlayHovered(const std::string& Name,

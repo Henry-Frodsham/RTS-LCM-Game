@@ -14,10 +14,6 @@ ShaderProgramSource ShaderLibrary::SourceOf(ShaderProgram Program) {
       return {"vs_unit", "fs_colour"};
     case ShaderProgram::OwnerOnly:
       return {"vs_position", "fs_owner_only"};
-    case ShaderProgram::UiColour:
-      return {"vs_colour", "fs_colour"};
-    case ShaderProgram::UiText:
-      return {"vs_text", "fs_text"};
     case ShaderProgram::Rml:
       return {"vs_rml", "fs_rml"};
     default:

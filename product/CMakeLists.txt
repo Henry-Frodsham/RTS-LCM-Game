@@ -35,7 +35,6 @@ find_package(Eigen3 CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
-find_package(Stb REQUIRED)
 find_path(CGLTF_INCLUDE_DIR cgltf.h REQUIRED)
 find_path(THREAD_POOL_INCLUDE_DIR BS_thread_pool.hpp REQUIRED)
 find_package(Threads REQUIRED)
@@ -112,7 +111,6 @@ add_library(product STATIC ${PRODUCT_SOURCES})
 target_include_directories(product PUBLIC
   ${CMAKE_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/Vendor/FastNoiseLite
-  ${Stb_INCLUDE_DIR}
   ${CGLTF_INCLUDE_DIR}
   ${THREAD_POOL_INCLUDE_DIR})
 target_compile_definitions(product

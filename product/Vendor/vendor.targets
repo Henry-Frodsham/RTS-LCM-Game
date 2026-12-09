@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- the overlay font (UiFont::DefaultPath). licence beside it -->
+    <!-- the UI font (UiFontPath in RmlUiBackend.h). licence beside it -->
     <VendorRuntimeFile Include="$(MSBuildThisFileDirectory)DejaVuFonts\DejaVuSans.ttf">
       <Destination>font\</Destination>
     </VendorRuntimeFile>

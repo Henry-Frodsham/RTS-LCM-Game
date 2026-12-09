@@ -3,6 +3,7 @@
 #include <RmlUi/Core.h>
 
 #include <chrono>
+#include <filesystem>  // NOLINT(build/c++17)
 #include <string>
 
 #include "BgfxInclude.h"
@@ -11,6 +12,10 @@
 // what RmlUi (MIT, https://github.com/mikke89/RmlUi) needs from the game to
 // lay out and draw its documents: the time and a log (RmlUiSystem), and a
 // way to draw triangles (RmlUiRenderer). RmlUi draws nothing itself
+
+// the UI's font: DejaVu Sans, vendored in Vendor/DejaVuFonts with its
+// licence and copied beside the executables by the build
+std::filesystem::path UiFontPath();
 
 // RmlUi's clock and log. its warnings and errors go to the game's reporter
 class RmlUiSystem : public Rml::SystemInterface {
@@ -26,9 +31,10 @@ class RmlUiSystem : public Rml::SystemInterface {
 
 // draws RmlUi's geometry with bgfx: each compiled piece a vertex and index
 // buffer of its own, in a viewport's UI view, through the Rml program
-// (vs_rml + fs_rml). RmlUi's coordinates are the viewport's pixels; the UI
-// view's projection is the viewport's 0 to 1 space (RenderSystem.cpp's
-// UiProjection), so each draw is scaled down by the viewport's size.
+// (vs_rml + fs_rml). RmlUi's coordinates are the pixels of the size the
+// context was laid out at; the UI view's projection is the viewport's 0 to 1
+// space (RenderSystem.cpp's UiProjection), so each draw is scaled down by
+// that size, and a context laid out at one viewport's size fills another.
 //
 // render thread only, like the rest of the renderer
 class RmlUiRenderer : public Rml::RenderInterface {
@@ -37,10 +43,10 @@ class RmlUiRenderer : public Rml::RenderInterface {
   // and with no GPU, geometry is compiled but never drawn
   void UseProgram(bgfx::ProgramHandle Program, bgfx::UniformHandle Sampler);
 
-  // where the next context's Render draws: its UI view and its viewport's
-  // pixel rectangle in the window
+  // where the next context's Render draws: its UI view, its viewport's
+  // pixel rectangle in the window, and the size it was laid out at
   void BeginContext(bgfx::ViewId View, int Left, int Top, int Width,
-                    int Height);
+                    int Height, int LayoutWidth, int LayoutHeight);
 
   // frees the white texture. RmlUi has released everything else by then
   void Destroy();
@@ -76,6 +82,7 @@ class RmlUiRenderer : public Rml::RenderInterface {
 
   bgfx::ViewId View = 0;
   int ViewLeft = 0, ViewTop = 0, ViewWidth = 1, ViewHeight = 1;
+  int LayoutWidth = 1, LayoutHeight = 1;
 
   bool Scissoring = false;
   Rml::Rectanglei Scissor;

@@ -18,7 +18,6 @@
 namespace {
 constexpr ShaderProgram kAllPrograms[] = {
     ShaderProgram::Globe, ShaderProgram::Unit, ShaderProgram::OwnerOnly,
-    ShaderProgram::UiColour, ShaderProgram::UiText,
     ShaderProgram::Rml};  // NOLINT(whitespace/indent_namespace)
 
 // where the build put this platform's shaders: Direct3D 11's on Windows,
@@ -113,7 +112,6 @@ TEST_CASE("ShaderLibrary - bgfx takes every shader, sees the uniforms the "
   const Expected Shaders[] = {
       {"vs_unit", "u_owner"},
       {"fs_owner_only", "u_colour u_owner"},
-      {"fs_text", "s_glyphs"},
       {"fs_colour", ""},
       {"fs_rml", "s_texture"},
   };

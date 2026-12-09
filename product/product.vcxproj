@@ -255,6 +255,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="Pathfinder.cpp" />
     <ClCompile Include="RenderSystem.cpp" />
     <ClCompile Include="RmlUiBackend.cpp" />
+    <ClCompile Include="OverlayMirror.cpp" />
     <ClCompile Include="SelectionBox.cpp" />
     <ClCompile Include="Tile.cpp" />
     <ClCompile Include="TransformationMatrix.cpp" />
@@ -268,8 +269,6 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="OverlayModel.cpp" />
     <ClCompile Include="RenderColours.cpp" />
     <ClCompile Include="ShaderLibrary.cpp" />
-    <ClCompile Include="UiFont.cpp" />
-    <ClCompile Include="UiDrawList.cpp" />
     <ClCompile Include="BgfxDevice.cpp" />
     <ClCompile Include="WorldManager.cpp" />
   </ItemGroup>
@@ -334,12 +333,11 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="OrbitCamera.h" />
     <ClInclude Include="ViewFrustum.h" />
     <ClInclude Include="RmlUiBackend.h" />
+    <ClInclude Include="OverlayMirror.h" />
     <ClInclude Include="OverlayModel.h" />
     <ClInclude Include="BgfxInclude.h" />
     <ClInclude Include="RenderColours.h" />
     <ClInclude Include="ShaderLibrary.h" />
-    <ClInclude Include="UiFont.h" />
-    <ClInclude Include="UiDrawList.h" />
     <ClInclude Include="BgfxDevice.h" />
     <ClInclude Include="CursorRay.h" />
     <ClInclude Include="SpatialIndex.h" />
@@ -365,10 +363,8 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <None Include="shaders\varying.def.sc" />
     <None Include="shaders\vs_colour.sc" />
     <None Include="shaders\vs_position.sc" />
-    <None Include="shaders\vs_text.sc" />
     <None Include="shaders\fs_colour.sc" />
     <None Include="shaders\fs_owner_only.sc" />
-    <None Include="shaders\fs_text.sc" />
     <None Include="shaders\vs_unit.sc" />
     <None Include="shaders\vs_rml.sc" />
     <None Include="shaders\fs_rml.sc" />

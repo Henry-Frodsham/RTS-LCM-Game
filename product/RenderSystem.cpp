@@ -19,7 +19,6 @@
 #include "InstanceInboxEvent.h"
 #include "MeshAsset.h"
 #include "RenderColours.h"
-#include "UiDrawList.h"
 
 namespace {
 // half-width of the path preview ribbon, as a fraction of the globe radius -
@@ -299,6 +298,7 @@ void RenderSystem::Shutdown() {
   if (RmlStarted) {
     Rml::Shutdown();
     UiContexts.clear();
+    SharedUiContext = nullptr;
     RmlRenderer.Destroy();
     RmlStarted = false;
   }
@@ -313,9 +313,8 @@ void RenderSystem::Shutdown() {
     }
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
-    if (bgfx::isValid(GlyphAtlas)) bgfx::destroy(GlyphAtlas);
     for (bgfx::UniformHandle Uniform :
-         {OwnerUniform, ColourUniform, GlyphSampler, RmlSampler}) {
+         {OwnerUniform, ColourUniform, RmlSampler}) {
       if (bgfx::isValid(Uniform)) bgfx::destroy(Uniform);
     }
     Shaders.Destroy();
@@ -523,20 +522,31 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   }
 
   bgfx::setViewRect(UiView, X, Y, W, H);
-  DrawOverlays(Controller, UiView);
-  DrawUiContext(Controller, UiView);
+  bgfx::setViewMode(UiView, bgfx::ViewMode::Sequential);
+  float UiTransform[16];
+  ToBgfx(UiProjection(), UiTransform);
+  bgfx::setViewTransform(UiView, nullptr, UiTransform);
+  // what is drawn over every viewport, then the viewport's own
+  DrawUiContext(SharedUiContext, Controller, UiView);
+  DrawUiContext(GetUiContext(Controller), Controller, UiView);
 }
 
-void RenderSystem::DrawUiContext(ViewPortController* Controller,
+void RenderSystem::DrawUiContext(Rml::Context* Context,
+                                 ViewPortController* Controller,
                                  bgfx::ViewId UiView) {
-  Rml::Context* Context = GetUiContext(Controller);
   if (Context == nullptr) return;
   const PixelRect Rect = Controller->GetPixelRect();
-  Context->SetDimensions(
-      Rml::Vector2i(std::max(Rect.Width, 1), std::max(Rect.Height, 1)));
-  Context->Update();
+  // a viewport's own context is laid out at its size. the shared one is laid
+  // out at the first viewport's and drawn over each in the same proportions,
+  // as an overlay drawn over every viewport always was
+  if (Context != SharedUiContext || Controller == ViewPorts.front()) {
+    Context->SetDimensions(
+        Rml::Vector2i(std::max(Rect.Width, 1), std::max(Rect.Height, 1)));
+    Context->Update();
+  }
+  const Rml::Vector2i Layout = Context->GetDimensions();
   RmlRenderer.BeginContext(UiView, Rect.Left, Rect.Top, Rect.Width,
-                           Rect.Height);
+                           Rect.Height, Layout.x, Layout.y);
   Context->Render();
 }
 
@@ -553,59 +563,16 @@ bool RenderSystem::InitRmlUi() {
         ErrorCode::UI_LIBRARY_MESSAGE, "RmlUi would not start"));
     return false;
   }
-  // the overlays' font, as the fallback for any family a document names
-  if (!Rml::LoadFontFace(UiFont::DefaultPath().string(), true)) {
+  // the UI's font, and the fallback for any family a document names
+  if (!Rml::LoadFontFace(UiFontPath().string(), true)) {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::UI_LIBRARY_MESSAGE,
-        "no UI font at " + UiFont::DefaultPath().string()));
+        "no UI font at " + UiFontPath().string()));
   }
+  SharedUiContext = Rml::CreateContext(
+      "shared", Rml::Vector2i(std::max(BackbufferWidth, 1),
+                              std::max(BackbufferHeight, 1)));
   return true;
-}
-
-void RenderSystem::DrawOverlays(ViewPortController* Controller,
-                                bgfx::ViewId UiView) {
-  bgfx::setViewMode(UiView, bgfx::ViewMode::Sequential);
-  float Projection[16];
-  ToBgfx(UiProjection(), Projection);
-  bgfx::setViewTransform(UiView, nullptr, Projection);
-
-  const PixelRect Rect = Controller->GetPixelRect();
-  OverlayControl->SetMeasuringViewport(Rect.Width, Rect.Height);
-
-  const UiDrawList List =
-      BuildUiDrawList(OverlayControl->GetModel(), Controller,
-                      OverlayControl->GetFont(), Controller->Aspect());
-  const uint32_t ColourCount = static_cast<uint32_t>(List.Colour.size());
-  const uint32_t TextCount = static_cast<uint32_t>(List.Text.size());
-  if (bgfx::getAvailTransientVertexBuffer(ColourCount, UiColourLayout) <
-          ColourCount ||
-      bgfx::getAvailTransientVertexBuffer(TextCount, UiTextLayout) <
-          TextCount) {
-    return;
-  }
-
-  bgfx::TransientVertexBuffer Colour, Text;
-  if (ColourCount > 0) {
-    bgfx::allocTransientVertexBuffer(&Colour, ColourCount, UiColourLayout);
-    std::memcpy(Colour.data, List.Colour.data(),
-                ColourCount * sizeof(UiColourVertex));
-  }
-  if (TextCount > 0) {
-    bgfx::allocTransientVertexBuffer(&Text, TextCount, UiTextLayout);
-    std::memcpy(Text.data, List.Text.data(), TextCount * sizeof(UiTextVertex));
-  }
-
-  for (const UiBatch& Batch : List.Batches) {
-    bgfx::setState(kUiState);
-    if (Batch.Kind == UiBatchKind::Colour) {
-      bgfx::setVertexBuffer(0, &Colour, Batch.First, Batch.Count);
-      bgfx::submit(UiView, Shaders.Get(ShaderProgram::UiColour));
-    } else {
-      bgfx::setVertexBuffer(0, &Text, Batch.First, Batch.Count);
-      bgfx::setTexture(0, GlyphSampler, GlyphAtlas);
-      bgfx::submit(UiView, Shaders.Get(ShaderProgram::UiText));
-    }
-  }
 }
 
 void RenderSystem::PublishCameraSnapshots() {
@@ -711,22 +678,12 @@ void RenderSystem::Init() {
   // options page at this point, so it is built when the game is entered
   GlobeInt->Initialise();
 
-  OverlayControl = new OverlayController();
   RmlStarted = InitRmlUi();
+  OverlayControl = new OverlayController([this](ViewPortController* Viewport) {
+    return Viewport != nullptr ? GetUiContext(Viewport) : SharedUiContext;
+  });
 
   IndicatorControl = new UnitIndicatorController(OverlayControl, GlobeInt);
-
-  if (Gpu) {
-    const UiFont& Font = OverlayControl->GetFont();
-    if (Font.IsLoaded()) {
-      GlyphAtlas = bgfx::createTexture2D(
-          static_cast<uint16_t>(Font.AtlasWidth()),
-          static_cast<uint16_t>(Font.AtlasHeight()), false, 1,
-          bgfx::TextureFormat::R8, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
-          bgfx::copy(Font.AtlasPixels().data(),
-                     static_cast<uint32_t>(Font.AtlasPixels().size())));
-    }
-  }
 
   DefaultViewPort = CreateViewPort();
 
@@ -780,7 +737,6 @@ bool RenderSystem::InitGpu() {
   }
   OwnerUniform = bgfx::createUniform("u_owner", bgfx::UniformType::Vec4);
   ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
-  GlyphSampler = bgfx::createUniform("s_glyphs", bgfx::UniformType::Sampler);
   RmlSampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
   RmlRenderer.UseProgram(Shaders.Get(ShaderProgram::Rml), RmlSampler);
 
@@ -798,15 +754,6 @@ bool RenderSystem::InitGpu() {
       .end();
   PositionLayout.begin()
       .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-      .end();
-  UiColourLayout.begin()
-      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-      .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
-      .end();
-  UiTextLayout.begin()
-      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-      .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
-      .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
       .end();
   return true;
 }

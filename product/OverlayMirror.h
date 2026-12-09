@@ -1,0 +1,45 @@
+// Copyright (c) 2026 Henry Frodsham
+#pragma once
+#include <RmlUi/Core.h>
+
+#include <functional>
+#include <string>
+#include <unordered_map>
+
+#include "OverlayModel.h"
+
+// draws an OverlayModel with RmlUi. each overlay is a document in the RmlUi
+// context of the viewport it belongs to (or the shared one, for an overlay
+// drawn over every viewport), and each of its panels and pieces of text an
+// element in that document, placed in viewport units (vw, vh), so the model's
+// 0 to 1 space is the viewport's whatever its size.
+//
+// the model stays what the UI is: hit tests and layout numbers are its own,
+// and nothing here is read back but the width of a caption, which only the
+// font can say. render thread only, as RmlUi is
+class OverlayMirror {
+ public:
+  // the context an overlay drawn over Viewport goes in; Viewport is null for
+  // one drawn over every viewport. may give null, and then nothing is drawn
+  using ContextFinder = std::function<Rml::Context*(ViewPortController*)>;
+
+  explicit OverlayMirror(ContextFinder Finder) : FindContext(Finder) {}
+
+  // writes the element as the model has it, making it (and its overlay's
+  // document) the first time. an element whose parent isn't mirrored, or
+  // whose overlay has no context, is left out
+  void Sync(const OverlayModel& Model, const std::string& Name);
+
+  // how wide the text element's caption is laid out, in its viewport's
+  // relative space. 0 for an element that isn't mirrored
+  float MeasureCaption(const OverlayModel& Model, const std::string& Name);
+
+  // the element mirroring Name, or null
+  Rml::Element* Find(const OverlayModel& Model, const std::string& Name) const;
+
+ private:
+  ContextFinder FindContext;
+  std::unordered_map<std::string, Rml::ElementDocument*> Documents;
+
+  Rml::ElementDocument* DocumentFor(const UiOverlay& Overlay);
+};

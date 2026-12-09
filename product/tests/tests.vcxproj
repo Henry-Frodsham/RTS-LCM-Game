@@ -248,7 +248,6 @@ xcopy "$(SolutionDir)config\*.*" "$(OutDir)config\" /E /Y /I</Command>
     <ClCompile Include="ShaderLibraryTests.cpp" />
     <ClCompile Include="TickInterpolationTests.cpp" />
     <ClCompile Include="UnitRangeTests.cpp" />
-    <ClCompile Include="UiDrawListTests.cpp" />
     <ClCompile Include="UnitRenderObjectTests.cpp" />
   </ItemGroup>
   <ItemGroup>

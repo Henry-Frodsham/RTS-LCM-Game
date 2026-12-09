@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <RmlUi/Core.h>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -10,20 +12,18 @@
 #include "EventQueue.h"
 #include "OverlayController.h"
 #include "OverlayModel.h"
-#include "OgreReference.h"
 #include "RenderSystem.h"
 #include "RenderColours.h"
 #include "SharedInputEvent.h"
-#include "UiDrawList.h"
-#include "UiFont.h"
 #include "UnitIndicatorController.h"
 #include "UnitRenderEvent.h"
 #include "ViewPortController.h"
 
-// the overlays are kept as plain data, laid out, measured and hit tested in
-// the model, which is drawn as it is (UiDrawList.h). these check the model on
-// its own, the font measuring against Ogre's own font, what is drawn of it,
-// and that the controller's handlers change it as they should
+// the overlays are kept as plain data, laid out and hit tested in the model,
+// which RmlUi draws as it is (OverlayMirror.h) and measures captions for.
+// these check the model on its own, the captions RmlUi measures, that what
+// RmlUi lays out is what the model says, and that the controller's handlers
+// change the model as they should
 
 namespace {
 UiElement Panel(const std::string& Name, const std::string& Overlay,
@@ -103,137 +103,87 @@ TEST_CASE("OverlayModel - a child is placed from its parent's corner, and a "
   CHECK_FALSE(Model.Contains("Outer", 0.4f, 0.5f));
 }
 
-// each printable ASCII glyph's advance in DejaVu Sans, codes 33 to 126, in
-// whole pixels at the 32 pixels to the em UiFont renders at (24 pt, 96 dpi):
-// the font's own advance in its 2048 units to the em, scaled and rounded as
-// hinting rounds it. a zero is 1303 units, 20.4 pixels, so 20
-constexpr int kDejaVuAdvancePixels[94] = {
-    13, 15, 27, 20, 30, 25, 9,  12, 12, 16, 27, 10, 12, 10, 11, 20,
-    20, 20, 20, 20, 20, 20, 20, 20, 20, 11, 11, 27, 27, 27, 17, 32,
-    22, 22, 22, 25, 20, 18, 25, 24, 9,  9,  21, 18, 28, 24, 25, 19,
-    25, 22, 20, 20, 23, 22, 32, 22, 20, 22, 12, 11, 12, 27, 16, 16,
-    20, 20, 18, 20, 20, 11, 20, 20, 9,  9,  19, 9,  31, 20, 20, 20,
-    20, 13, 17, 13, 20, 19, 26, 19, 19, 17, 20, 11, 20, 27};
-
-// Ogre's "tallest glyph" for DejaVu Sans at that size, in pixels, which
-// every advance is a fraction of (see UiFont.h)
-constexpr float kDejaVuMaxHeightPixels = 40.f;
-
-static float DejaVuAdvance(char Character) {
-  return static_cast<float>(kDejaVuAdvancePixels[Character - 33]) /
-         kDejaVuMaxHeightPixels;
-}
-
-TEST_CASE("UiFont - every glyph is its hinted width over the tallest glyph, "
-         "as Ogre measured a font") {
-  UiFont Font;
-  std::string Why;
-  REQUIRE_MESSAGE(Font.Load(UiFont::DefaultPath(), &Why), Why);
-
-  for (int Code = 33; Code <= 126; ++Code) {
-    CAPTURE(Code);
-    CHECK(Font.Advance(static_cast<unsigned char>(Code)) ==
-          doctest::Approx(DejaVuAdvance(static_cast<char>(Code))));
-  }
-  // a space, and anything past ASCII, is as wide as a zero
-  CHECK(Font.Advance(' ') == Font.Advance('0'));
-  CHECK(Font.Advance(0xE9) == Font.Advance('0'));
-  CHECK(Font.Advance('\t') == Font.Advance('0'));
-}
-
-TEST_CASE("UiFont - the digits are all one width, so a changing number "
-         "doesn't shift the text after it") {
-  UiFont Font;
-  REQUIRE(Font.Load(UiFont::DefaultPath(), nullptr));
-  for (char Digit = '1'; Digit <= '9'; ++Digit) {
-    CAPTURE(Digit);
-    CHECK_EQ(Font.Advance(Digit), Font.Advance('0'));
-  }
-  CHECK_GT(Font.Advance('W'), Font.Advance('i'));
-}
-
-TEST_CASE("UiFont - a caption is as wide as Ogre's text area laid it out") {
-  UiFont Font;
-  REQUIRE(Font.Load(UiFont::DefaultPath(), nullptr));
-
-  // what OverlayController measured with Ogre: advances, a space taking a
-  // zero's, times the character height and the viewport's height over width
-  const std::string Caption = "Play Game 1234";
-  const float CharHeight = 0.025f;
-  for (float Aspect : {16.f / 9.f, 8.f / 9.f, 1.f}) {
-    CAPTURE(Aspect);
-    float Advance = 0.f;
-    for (char Character : Caption) {
-      Advance += DejaVuAdvance(Character == ' ' ? '0' : Character);
-    }
-    CHECK(Font.MeasureWidth(Caption, CharHeight, Aspect) ==
-          doctest::Approx(Advance * CharHeight / Aspect));
-  }
-  CHECK(Font.MeasureWidth("", CharHeight, 1.f) == 0.f);
-  CHECK(UiFont().MeasureWidth(Caption, CharHeight, 1.f) == 0.f);
+TEST_CASE("OverlayMirror - a caption is measured as RmlUi lays it out: "
+          "longer is wider, and the digits are one width") {
+  OverlayController& Control = Controller();
+  const std::string Overlay = "T905_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  auto Measure = [&](const std::string& Name, const std::string& Caption) {
+    Control.AddBox(OverlayAddBoxEvent({0.f, 0.f}, {0.f, 0.f}, Name + "_Box",
+                                      "RED", Overlay));
+    Control.AddTextToPanel(OverlayAddTextToPanelEvent(
+        Name + "_Box", Name + "_Fit", Caption, "WHITE", {0.f, 0.f},
+        {0.f, 0.f}));
+    Control.FitPanelToText(OverlayFitPanelToTextEvent(
+        Name + "_Box", Name + "_Fit", Overlay, {0.5f, 0.5f}, {0.f, 0.f}));
+    return Control.GetModel().Find(Name + "_Box")->Width;
+  };
+  const float Play = Measure("T905_Play", "Play");
+  CHECK_GT(Play, 0.f);
+  CHECK_GT(Measure("T905_PlayGame", "Play Game"), Play);
+  CHECK_EQ(Measure("T905_Ones", "1111"),
+           doctest::Approx(Measure("T905_Eights", "8888")));
+  CHECK_EQ(Measure("T905_Empty", ""), 0.f);
 }
 
 namespace {
-// what is drawn of an element over Viewport is what the model says: shown or
-// not as it says, a panel's quad over its box in its material's colour, and
-// text from its corner
+// what RmlUi draws of an element is what the model says: in the context of
+// its overlay's viewport (or the shared one), shown or not as it and its
+// parents are, over its box, a panel in its material's colour and text in
+// white with its caption
 void CheckDrawn(const OverlayController& Control, const std::string& Name,
-                const ViewPortController* Viewport = nullptr) {
+                ViewPortController* Viewport = nullptr) {
   CAPTURE(Name);
+  RenderSystem& RS = RenderSystem::GetInstance();
   const OverlayModel& Model = Control.GetModel();
   const UiElement* Element = Model.Find(Name);
   REQUIRE(Element != nullptr);
-  const UiDrawList List =
-      BuildUiDrawList(Model, Viewport, Control.GetFont(), 1.5f);
-  const auto At = std::find(List.Drawn.begin(), List.Drawn.end(), Name);
+  Rml::Element* Drawn = Control.FindDrawn(Name);
+  REQUIRE(Drawn != nullptr);
+  Rml::Context* Context = Drawn->GetContext();
+  CHECK_EQ(Context, Viewport != nullptr ? RS.GetUiContext(Viewport)
+                                        : RS.GetSharedUiContext());
+  Context->Update();
 
   bool Shows = true;
   for (const UiElement* Up = Element; Up != nullptr;
        Up = Up->Parent.empty() ? nullptr : Model.Find(Up->Parent)) {
     Shows = Shows && Up->Visible;
   }
-  Rgba Colour;
-  const bool IsPanel = Element->Kind == UiElementKind::Panel;
-  if (IsPanel && (Element->Transparent ||
-                  !RenderColours::FlatColour(Element->Material, &Colour))) {
-    Shows = false;
-  }
-  REQUIRE((At != List.Drawn.end()) == Shows);
+  CHECK_EQ(Drawn->IsVisible(true), Shows);
   if (!Shows) {
     return;
   }
 
-  // the elements drawn before it of the same kind say where its first
-  // vertex is: six to a quad, a quad to a panel or a glyph
+  // within a pixel, as RmlUi rounds the layout to them
+  const Rml::Vector2i Size = Context->GetDimensions();
   const UiBox Box = Model.DerivedBox(Name);
-  size_t Before = 0;
-  for (auto It = List.Drawn.begin(); It != At; ++It) {
-    const UiElement* Other = Model.Find(*It);
-    if (Other->Kind != Element->Kind) continue;
-    if (IsPanel) {
-      ++Before;
-      continue;
+  const float Left = Element->Centred ? Box.Left - Box.Width * 0.5f : Box.Left;
+  const Rml::Vector2f Offset = Drawn->GetAbsoluteOffset(Rml::BoxArea::Border);
+  const Rml::Vector2f Extent = Drawn->GetBox().GetSize(Rml::BoxArea::Border);
+  CHECK(std::abs(Offset.x - Left * Size.x) <= 1.f);
+  CHECK(std::abs(Offset.y - Box.Top * Size.y) <= 1.f);
+  CHECK(std::abs(Extent.x - Box.Width * Size.x) <= 1.f);
+  CHECK(std::abs(Extent.y - Box.Height * Size.y) <= 1.f);
+
+  if (Element->Kind == UiElementKind::Panel) {
+    Rgba Colour;
+    const Rml::Colourb Background =
+        Drawn->GetProperty<Rml::Colourb>("background-color");
+    if (Element->Transparent ||
+        !RenderColours::FlatColour(Element->Material, &Colour)) {
+      CHECK_EQ(Background.alpha, 0);
+    } else {
+      CHECK_EQ(Background.red, static_cast<int>(Colour.R * 255.f + 0.5f));
+      CHECK_EQ(Background.green, static_cast<int>(Colour.G * 255.f + 0.5f));
+      CHECK_EQ(Background.blue, static_cast<int>(Colour.B * 255.f + 0.5f));
+      CHECK_EQ(Background.alpha, 255);
     }
-    for (char Character : Other->Caption) {
-      Before += Control.GetFont().Glyph(static_cast<unsigned char>(Character),
-                                        nullptr)
-                    ? 1
-                    : 0;
-    }
-  }
-  if (IsPanel) {
-    const UiColourVertex& TopLeft = List.Colour.at(Before * 6);
-    const UiColourVertex& BottomRight = List.Colour.at(Before * 6 + 2);
-    CHECK(TopLeft.X == Box.Left);
-    CHECK(TopLeft.Y == Box.Top);
-    CHECK(BottomRight.X == doctest::Approx(Box.Left + Box.Width));
-    CHECK(BottomRight.Y == doctest::Approx(Box.Top + Box.Height));
-    CHECK(TopLeft.Abgr == PackAbgr(Colour.R, Colour.G, Colour.B, Colour.A));
-  } else if (!Element->Centred) {
-    const UiTextVertex& TopLeft = List.Text.at(Before * 6);
-    CHECK(TopLeft.X == Box.Left);
-    CHECK(TopLeft.Y == Box.Top);
-    CHECK(TopLeft.Abgr == PackAbgr(1.f, 1.f, 1.f, 1.f));
+  } else {
+    CHECK_EQ(Drawn->GetInnerRML(),
+             Rml::StringUtilities::EncodeRml(Element->Caption));
+    CHECK(Drawn->GetProperty<Rml::Colourb>("color") ==
+          Rml::Colourb(255, 255, 255, 255));
   }
 }
 
@@ -243,7 +193,7 @@ ActionContext At(float X, float Y, int Thread) {
 }  // namespace
 
 TEST_CASE("OverlayController - a button is laid out in the model, drawn "
-          "from it, and pressed by the model's hit test") {
+          "from it by RmlUi, and pressed by the model's hit test") {
   OverlayController& Control = Controller();
   const int Thread = 901;
   const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
@@ -439,10 +389,8 @@ TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
   CheckDrawn(Control, Track->Name, ViewPort);
   CheckDrawn(Control, Fill->Name, ViewPort);
   // over its own viewport and no other
-  const UiDrawList Elsewhere =
-      BuildUiDrawList(Model, nullptr, Control.GetFont(), 1.5f);
-  CHECK(std::find(Elsewhere.Drawn.begin(), Elsewhere.Drawn.end(),
-                  Track->Name) == Elsewhere.Drawn.end());
+  CHECK_NE(Control.FindDrawn(Track->Name)->GetContext(),
+           RS.GetSharedUiContext());
 
   // a pool of tracks, made once. the overlay isn't a player's UI_Overlay_,
   // so no hit test visits it and a press never lands on a bar

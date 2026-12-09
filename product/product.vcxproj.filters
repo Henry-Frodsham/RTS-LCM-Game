@@ -4,6 +4,9 @@
     <ClCompile Include="EventQueue.cpp">
       <Filter>Source\Event</Filter>
     </ClCompile>
+    <ClCompile Include="OverlayMirror.cpp">
+      <Filter>Source\Render</Filter>
+    </ClCompile>
     <ClCompile Include="RmlUiBackend.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
@@ -29,12 +32,6 @@
       <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="OverlayModel.cpp">
-      <Filter>Source\Render</Filter>
-    </ClCompile>
-    <ClCompile Include="UiFont.cpp">
-      <Filter>Source\Render</Filter>
-    </ClCompile>
-    <ClCompile Include="UiDrawList.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="BgfxDevice.cpp">
@@ -419,17 +416,14 @@
     <ClInclude Include="OverlayModel.h">
       <Filter>Headers\Render</Filter>
     </ClInclude>
-    <ClInclude Include="UiFont.h">
-      <Filter>Headers\Render</Filter>
-    </ClInclude>
-    <ClInclude Include="UiDrawList.h">
-      <Filter>Headers\Render</Filter>
-    </ClInclude>
     <ClInclude Include="BgfxDevice.h">
       <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="OrbitCamera.h">
       <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="OverlayMirror.h">
+      <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="RmlUiBackend.h">
       <Filter>Headers\Render</Filter>

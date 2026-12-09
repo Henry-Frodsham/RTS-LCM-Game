@@ -91,7 +91,8 @@ TEST_CASE("RmlUiSystem - its warnings and errors are reported, the rest are "
   CHECK_GE(System.GetElapsedTime(), First);
 }
 
-TEST_CASE("RenderSystem - each viewport has a UI context of its own") {
+TEST_CASE("RenderSystem - each viewport has a UI context of its own, and "
+          "there is one shared by them all") {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
   Rml::Context* Primary = RS.GetUiContext(RS.GetPrimaryViewport());
@@ -104,20 +105,23 @@ TEST_CASE("RenderSystem - each viewport has a UI context of its own") {
   CHECK_NE(SecondContext->GetName(), Primary->GetName());
 
   CHECK_EQ(RS.GetUiContext(nullptr), nullptr);
+  // and the overlays drawn over every viewport have one of their own
+  REQUIRE(RS.GetSharedUiContext() != nullptr);
+  CHECK_NE(RS.GetSharedUiContext(), Primary);
 }
 
 TEST_CASE("RmlUiRenderer - a document is laid out and drawn through bgfx") {
   UiFixture F;
   RmlUiRenderer& Renderer = F.RS.GetRmlRenderer();
 
-  Renderer.BeginContext(1, 0, 0, 800, 600);
+  Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
   CHECK_EQ(Renderer.DrawsThisContext(), 0);
   F.Context->Render();
   // the box, and its caption's glyphs
   CHECK_GE(Renderer.DrawsThisContext(), 2);
 
   // a new context starts its count again
-  Renderer.BeginContext(1, 0, 0, 800, 600);
+  Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
   CHECK_EQ(Renderer.DrawsThisContext(), 0);
 }
 
