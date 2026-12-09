@@ -285,13 +285,18 @@ void RenderSystem::Init() {
 
   OgreRoot->initialise(false);
 
-  RenderWindowSettings = Ogre::RenderWindowDescription(
-      RenderConfig->GetValueOrDefault<std::string>("WindowName"),
-      RenderConfig->GetValueOrDefault<unsigned int>("WindowWidth"),
-      RenderConfig->GetValueOrDefault<unsigned int>("WindowHeight"),
-      RenderConfig->GetValueOrDefault<bool>("FullScreen"));
+  RenderWindowSettings.Name =
+      RenderConfig->GetValueOrDefault<std::string>("WindowName");
+  RenderWindowSettings.Width =
+      RenderConfig->GetValueOrDefault<unsigned int>("WindowWidth");
+  RenderWindowSettings.Height =
+      RenderConfig->GetValueOrDefault<unsigned int>("WindowHeight");
+  RenderWindowSettings.FullScreen =
+      RenderConfig->GetValueOrDefault<bool>("FullScreen");
 
-  PrimaryWindow = OgreRoot->createRenderWindow(RenderWindowSettings);
+  PrimaryWindow = OgreRoot->createRenderWindow(
+      RenderWindowSettings.Name, RenderWindowSettings.Width,
+      RenderWindowSettings.Height, RenderWindowSettings.FullScreen);
 
   ViewPortListener = new ViewPortUpdateListener();
 
@@ -593,7 +598,7 @@ void RenderSystem::UpdateUnitIndicators() {
 float RenderSystem::GetDeltaTime() { return DeltaTime; }
 SDL_Window* RenderSystem::GetSDLWindow() { return SDLWindow; }
 
-Ogre::RenderWindowDescription RenderSystem::GetPrimaryWindowInformation() {
+WindowDescription RenderSystem::GetPrimaryWindowInformation() {
   return RenderWindowSettings;
 }
 
@@ -1011,8 +1016,8 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   for (const Vec3& Point : Event.Points) {
     Points.push_back(ToOgre(Point));
   }
-  AppendPathPreviewRibbon(PathPreviewLine, Points, GlobeInt->GetGlobeCentre(),
-                          HalfWidth);
+  AppendPathPreviewRibbon(PathPreviewLine, Points,
+                          ToOgre(GlobeInt->GetGlobeCentre()), HalfWidth);
   PathPreviewLine->end();
 
   // same per-section custom param unit materials read off SubEntity (see

@@ -75,11 +75,9 @@ class InteractionWheel {
   UnitSelection Selection;
 
   // the ground last found under the cursor: by a click on open ground, or
-  // by the hold-to-preview gesture. only meaningful once HasGround is set -
-  // Ogre's vectors start out holding whatever was in memory, so they are
-  // given values here rather than tested for NaN
-  Ogre::Vector3f Position = Ogre::Vector3f::ZERO;
-  Ogre::Vector3f SurfaceNormal = Ogre::Vector3f::UNIT_Y;
+  // by the hold-to-preview gesture. only meaningful once HasGround is set
+  Vec3 Position = Vec3::Zero();
+  Vec3 SurfaceNormal = Vec3::UnitY();
   BiomeType SelectedBiome = BiomeType::Ocean;
   bool HasGround = false;
 

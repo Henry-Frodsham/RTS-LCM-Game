@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "OgreConversions.h"
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play) {
   DeviceState = Device;
@@ -113,8 +112,8 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
 
   // a click on open ground is also where the wheel puts a new city or unit
   if (Result.Ground.DidHit) {
-    Position = ToOgre(Result.Ground.HitPoint);
-    SurfaceNormal = ToOgre(Result.Ground.SurfaceNormal);
+    Position = Result.Ground.HitPoint;
+    SurfaceNormal = Result.Ground.SurfaceNormal;
     SelectedBiome = Result.Ground.HitBiome;
     HasGround = true;
   }
@@ -127,8 +126,8 @@ void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
 }
 
 void InteractionWheel::PreviewGround(const GlobeRayHit& Hit) {
-  Position = ToOgre(Hit.HitPoint);
-  SurfaceNormal = ToOgre(Hit.SurfaceNormal);
+  Position = Hit.HitPoint;
+  SurfaceNormal = Hit.SurfaceNormal;
   SelectedBiome = Hit.HitBiome;
   HasGround = true;
 
@@ -155,7 +154,7 @@ void InteractionWheel::PreviewGround(const GlobeRayHit& Hit) {
   LastPreviewedTile = HoveredTile;
 
   Factory->CommandQueue->Enqueue(PreviewPathCommand(
-      PreviewFor, ToSim(Position), SelectedBiome, ThreadID));
+      PreviewFor, Position, SelectedBiome, ThreadID));
 }
 
 void InteractionWheel::SetPreviewActive(bool Active) {
@@ -192,7 +191,7 @@ void InteractionWheel::CommitPathPreview() {
 
   for (entt::entity Selected : Selection.Entities()) {
     Factory->CommandQueue->Enqueue(
-        MoveUnitCommand(Selected, ToSim(Position), ToSim(SurfaceNormal),
+        MoveUnitCommand(Selected, Position, SurfaceNormal,
                            SelectedBiome, ThreadID));
   }
 }
@@ -294,7 +293,7 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
 
       Factory->CommandQueue->Enqueue(SpawnCityCommand(
           Info.NodeName, "city.gltf", Info.EntName,
-          ToSim(Position), ToSim(SurfaceNormal),
+          Position, SurfaceNormal,
           {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
            BiomeType::Tundra},
           30, ThreadID));
@@ -322,7 +321,7 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
       Factory->CommandQueue->Enqueue(SpawnUnitCommand(
           Info.NodeName, "unit.gltf", Info.EntName,
-          ToSim(Position), ToSim(SurfaceNormal), {BiomeType::Ocean},
+          Position, SurfaceNormal, {BiomeType::Ocean},
           100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
     }
@@ -339,7 +338,7 @@ void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
       Factory->CommandQueue->Enqueue(SpawnUnitCommand(
           Info.NodeName, "unit.gltf", Info.EntName,
-          ToSim(Position), ToSim(SurfaceNormal),
+          Position, SurfaceNormal,
           {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
            BiomeType::Tundra},
           100.f, 0.1f, 25.f, ThreadID, 0.3f));

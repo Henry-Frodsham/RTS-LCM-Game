@@ -1,17 +1,17 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
 
 #include "GameInstance.h"
 #include "InputDevice.h"
+#include "SimMath.h"
 
 // for events such as an instance needing to control a viewport or another non
 // thread safe request
 struct UpstreamOrbitViewport2DEvent {
-  Ogre::Vector2f RelativeMotion;
+  Vec2 RelativeMotion;
   GameInstance* InstanceRequesting;
 
-  UpstreamOrbitViewport2DEvent(Ogre::Vector2f RM, GameInstance* IR)
+  UpstreamOrbitViewport2DEvent(Vec2 RM, GameInstance* IR)
       : RelativeMotion(RM), InstanceRequesting(IR) {}
 };
 

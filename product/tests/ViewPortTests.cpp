@@ -9,11 +9,10 @@ TEST_CASE("ViewPortController - constructor") {
   CHECK_NOTHROW(ViewPortController Obj{nullptr});
 }
 
-TEST_CASE("ViewPortController - move camera") {
+TEST_CASE("ViewPortController - a new camera faces its point square on") {
   RenderSystem* RS = &RenderSystem::GetInstance();
   RS->Init();
   ViewPortController* Obj = RS->CreateViewPort();
-  Obj->MoveCamera(0.f, 0.f);
   CHECK(Obj->GetCameraAngle() == std::vector<float>{0.f, 0.f, 0.f});
 }
 

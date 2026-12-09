@@ -88,6 +88,18 @@ constexpr float kPi = 3.14159265358979323846f;
 
 // a half line from Origin along Direction. Direction need not be unit length,
 // but distances along the ray are then in multiples of its length
+// a 2D vector: how far a cursor or stick moved across the screen
+struct Vec2 {
+  float x = 0.f;
+  float y = 0.f;
+
+  constexpr Vec2() = default;
+  constexpr Vec2(float X, float Y) : x(X), y(Y) {}
+
+  constexpr bool operator==(const Vec2& O) const { return x == O.x && y == O.y; }
+  constexpr bool operator!=(const Vec2& O) const { return !(*this == O); }
+};
+
 struct SimRay {
   Vec3 Origin;
   Vec3 Direction;

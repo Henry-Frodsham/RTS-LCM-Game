@@ -116,9 +116,9 @@ struct CameraSnapshot {
 // the drawn globe sits one Center further out than Globe's own frame: its
 // vertices already include Center and GlobeInterface moves its scene node to
 // Center as well (see step 2 commit 7 in documents/SoftRestartPlan.md). this
-// undoes that offset the way GlobeInterface::CastRayFromWorld does, so a
-// cursor ray agrees with what is on screen, without reading the scene node
-// from a thread that doesn't own it. Center is always zero today
+// undoes that offset, so a cursor ray agrees with what is on screen, without
+// reading the scene node from a thread that doesn't own it. Center is always
+// zero today
 inline GlobeRayHit CastWorldRayAtGlobe(const Globe& G, const SimRay& WorldRay) {
   GlobeRayHit Hit =
       G.CastRay(SimRay(WorldRay.Origin - G.GetCenter(), WorldRay.Direction));

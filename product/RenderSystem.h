@@ -33,6 +33,14 @@
 #include "ViewPortUpdateListener.h"
 #include "WorldEvent.h"
 
+// the window the game asked for, as VideoSettings has it
+struct WindowDescription {
+  std::string Name;
+  unsigned int Width = 0;
+  unsigned int Height = 0;
+  bool FullScreen = false;
+};
+
 // everything the render side has made for one unit. the facing arrow hangs
 // off Node, and Mesh is attached to it, so destroying Node takes all of it
 struct UnitRenderObjects {
@@ -89,7 +97,7 @@ class RenderSystem {
   // selection highlight (see AddOwnerShipToEnt)
   std::unordered_map<int, Ogre::ManualObject*> PathPreviewLines;
 
-  Ogre::RenderWindowDescription RenderWindowSettings;
+  WindowDescription RenderWindowSettings;
 
   EventBus* RenderBus;
 
@@ -228,7 +236,7 @@ class RenderSystem {
 
   SDL_Window* GetSDLWindow();
 
-  Ogre::RenderWindowDescription GetPrimaryWindowInformation();
+  WindowDescription GetPrimaryWindowInformation();
 
   Ogre::SceneNode* CreateSceneNode(std::string Name);
   Ogre::SceneNode* GetSceneNodeFromName(std::string Name);

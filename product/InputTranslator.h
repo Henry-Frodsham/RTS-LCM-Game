@@ -1,6 +1,5 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
 #include <SDL3/SDL.h>
 
 #include <array>
@@ -65,7 +64,7 @@ class InputTranslator {
   int GetNumPressedKeys();
 
   std::vector<float> GetCurrentAxis();
-  Ogre::Vector2f GetRelativeMotion();
+  Vec2 GetRelativeMotion();
 
   bool HasRelativeMotion();
 
@@ -231,7 +230,7 @@ class InputTranslator {
   int ThreadNumber;
 
   std::vector<float> CursorPos{0.f, 0.f};
-  Ogre::Vector2f RelativeMotion{0.f, 0.f};
+  Vec2 RelativeMotion{0.f, 0.f};
 
   std::vector<float> JoyStickStates{0.f, 0.f};
 

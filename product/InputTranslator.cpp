@@ -567,7 +567,7 @@ void InputTranslator::TranslateRawCursor(RawCursorEvent Event) {
   CursorVec[1] = std::clamp(CursorVec[1], 0.f, ViewPortHeight);
 
   RelativeMotion =
-      Ogre::Vector2f((CursorVec[0] - CursorPos[0]) / RelativeMotionScale,
+      Vec2((CursorVec[0] - CursorPos[0]) / RelativeMotionScale,
                      (CursorVec[1] - CursorPos[1]) / RelativeMotionScale);
 
   CursorPos = CursorVec;
@@ -702,7 +702,7 @@ void InputTranslator::HideReconnectPrompt(
 void InputTranslator::BeginFrame() {
   // reset relative motion before events are processed, so if theres a tick
   // without motion then its cleared
-  RelativeMotion = Ogre::Vector2f(0.f, 0.f);
+  RelativeMotion = Vec2(0.f, 0.f);
   ScrollWheelY = 0.f;
 }
 
@@ -750,7 +750,7 @@ void InputTranslator::Update(float DeltaTime) {
     // InputTranslator.h for why those were the wrong source for this)
     if (StickX != 0.f || StickY != 0.f) {
       RelativeMotion =
-          Ogre::Vector2f(StickX * ControllerOrbitSensitivity * DeltaTime,
+          Vec2(StickX * ControllerOrbitSensitivity * DeltaTime,
                          StickY * ControllerOrbitSensitivity * DeltaTime);
     }
   }
@@ -759,10 +759,10 @@ void InputTranslator::Update(float DeltaTime) {
   CursorPos[1] = std::clamp(CursorPos[1], 0.f, ViewPortHeight);
 }
 
-Ogre::Vector2f InputTranslator::GetRelativeMotion() { return RelativeMotion; }
+Vec2 InputTranslator::GetRelativeMotion() { return RelativeMotion; }
 
 bool InputTranslator::HasRelativeMotion() {
-  return RelativeMotion != Ogre::Vector2f(0.f, 0.f);
+  return RelativeMotion != Vec2(0.f, 0.f);
 }
 
 bool InputTranslator::IsMouseButtonDown(Uint8 SdlButton) const {

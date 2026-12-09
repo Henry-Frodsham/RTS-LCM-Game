@@ -50,11 +50,9 @@ class GlobeInterface {
   // the globe's own transform if there is a globe, and the transform one would
   // be built with if there is not, so a camera built before the world can
   // still be given sensible clip planes and orbit distances
-  Ogre::Vector3f GetGlobeCentre() const;
+  Vec3 GetGlobeCentre() const;
 
   float GetGlobeRadius() const;
-
-  GlobeRayHit CastRayFromWorld(const Ogre::Ray& WorldRay) const;
 
   // whether the planet itself stands between Viewer and Point. the horizon
   // test for a sphere: a point is visible from a viewer outside the sphere
@@ -66,8 +64,7 @@ class GlobeInterface {
   // select drawn near the limb would otherwise reach through the planet, and
   // a screen space health bar would float over the horizon attached to a unit
   // nobody can see. answers false when there is no globe to be hidden behind
-  bool IsPointBeyondHorizon(const Ogre::Vector3& Viewer,
-                            const Ogre::Vector3& Point) const;
+  bool IsPointBeyondHorizon(const Vec3& Viewer, const Vec3& Point) const;
 
   const Globe* GetGlobe() const { return CGlobe; }
 

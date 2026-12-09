@@ -116,16 +116,16 @@ TEST_CASE("ViewPortController - a point the orbit camera looks at projects "
   RS.Init();
   ViewPortController* Viewport = RS.CreateViewPort();
   Viewport->SetOrbitDistanceLimits(1.f, 100.f);
-  Viewport->InitOrbitCamera(Ogre::Vector3::ZERO, 5.f);
-  Viewport->MoveCameraOrbitingPoint2DMotion(Ogre::Vector2f(0.8f, -0.3f),
-                                            Ogre::Vector3f::ZERO);
+  Viewport->InitOrbitCamera(Vec3::Zero(), 5.f);
+  Viewport->MoveCameraOrbitingPoint2DMotion(Vec2(0.8f, -0.3f),
+                                            Vec3::Zero());
 
-  CHECK(ToSim(Viewport->GetCameraPosition()) ==
+  CHECK(Viewport->GetCameraPosition() ==
         Viewport->GetCamera().Position());
 
   float X = -1.f;
   float Y = -1.f;
-  REQUIRE(Viewport->ProjectToViewport(Ogre::Vector3::ZERO, &X, &Y));
+  REQUIRE(Viewport->ProjectToViewport(Vec3::Zero(), &X, &Y));
   CHECK(X == doctest::Approx(0.5f));
   CHECK(Y == doctest::Approx(0.5f));
 

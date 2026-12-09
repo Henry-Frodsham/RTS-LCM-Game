@@ -30,40 +30,14 @@ bool ViewPortController::Equals(Ogre::Viewport* OtherViewport) {
   return OtherViewport == ViewPort;
 }
 
-// adjust camera viewing angle
-void ViewPortController::MoveCamera(float Pitch, float Yaw) {
-  ViewPort->getCamera();
-}
-
 // change the size of a split screen portion
 void ViewPortController::ChangeViewPortDimensions(float Left, float Top,
                                                   float Width, float Height) {
   ViewPort->setDimensions(Left, Top, Width, Height);
 }
 
-// set the mask used by the camera, controls visibility of meshes with certain
-// masks
-void ViewPortController::setVisibilityMask(Ogre::uint32 Mask) {}
-
-// toggle whether a camera is automatically included in the renderOneFrame()
-// function if untoggled then Update() needs to be called to render a viewPort
-bool ViewPortController::ToggleAutomaticRendering(bool Val) { return false; }
-
-// update a specific camera when its not included in renderOneFrame()
-void ViewPortController::Update() {}
-
-// clear the render queue of this viewPort (Ogres queue)
-void ViewPortController::Clear() {}
-
-// get the view angles of a specific camera
 std::vector<float> ViewPortController::GetCameraAngle() {
-  Ogre::Camera* OgreCamera = ViewPort->getCamera();
-  const Ogre::Quaternion& Q = OgreCamera->getDerivedOrientation();
-
-  std::vector<float> Angles = {Q.getPitch().valueRadians(),
-                               Q.getYaw().valueRadians(),
-                               Q.getRoll().valueRadians()};
-  return Angles;
+  return {Camera.Pitch(), Camera.Yaw(), 0.f};
 }
 
 // the inverse of the matrix the camera draws with, so a ray built from the
@@ -86,32 +60,15 @@ CameraSnapshot ViewPortController::SnapshotOf(const OrbitCamera& Camera,
   return Snapshot;
 }
 
-Ogre::Ray ViewPortController::CameraRay(float ScreenX, float ScreenY) const {
-  return ViewPort->getCamera()->getCameraToViewportRay(ScreenX, ScreenY);
-}
-
-// the four planes enclosing what the rectangle covers, left open ended at the
-// far end so distance never silently drops a unit out of a box the player
-// clearly drew around it. corners are normalised here rather than by the
-// caller, so a drag in any direction works without every call site
-// remembering to sort them
-Ogre::PlaneBoundedVolume ViewPortController::GetWorldVolumeForRect(
-    float Left, float Top, float Right, float Bottom) {
-  Ogre::Camera* RectC = ViewPort->getCamera();
-  return RectC->getCameraToViewportBoxVolume(
-      std::min(Left, Right), std::min(Top, Bottom), std::max(Left, Right),
-      std::max(Top, Bottom), false);
-}
-
-Ogre::Vector3 ViewPortController::GetCameraPosition() const {
-  return ToOgre(Camera.Position());
+Vec3 ViewPortController::GetCameraPosition() const {
+  return Camera.Position();
 }
 
 // the inverse of CameraSnapshot::RayThrough - a point in the world turned
 // back into the place on screen it appears at, so screen space UI can be
 // pinned to something in the scene
-bool ViewPortController::ProjectToViewport(const Ogre::Vector3& WorldPos,
-                                           float* OutX, float* OutY) const {
+bool ViewPortController::ProjectToViewport(const Vec3& WorldPos, float* OutX,
+                                           float* OutY) const {
   if (!OutX || !OutY) {
     return false;
   }
@@ -120,7 +77,7 @@ bool ViewPortController::ProjectToViewport(const Ogre::Vector3& WorldPos,
   // behind the viewer. this has to be caught before the projection: the
   // perspective divide flips the sign of a point behind the camera and lands
   // it back on screen, mirrored, looking perfectly valid
-  const Vec3 EyeSpace = Camera.View().TransformPoint(ToSim(WorldPos));
+  const Vec3 EyeSpace = Camera.View().TransformPoint(WorldPos);
   if (EyeSpace.z >= 0.f) {
     return false;
   }
@@ -149,36 +106,36 @@ std::vector<int> ViewPortController::GetActualDimensions() {
                             ViewPort->getActualHeight()};
 }
 
-void ViewPortController::SetClipDistances(Ogre::Real NearDistance,
-                                          Ogre::Real FarDistance) {
+void ViewPortController::SetClipDistances(float NearDistance,
+                                          float FarDistance) {
   Camera.SetClipDistances(NearDistance, FarDistance);
   ApplyCamera();
 }
 
-void ViewPortController::SetOrbitDistanceLimits(Ogre::Real MinDistance,
-                                                Ogre::Real MaxDistance) {
+void ViewPortController::SetOrbitDistanceLimits(float MinDistance,
+                                                float MaxDistance) {
   Camera.SetDistanceLimits(MinDistance, MaxDistance);
 }
 
-void ViewPortController::InitOrbitCamera(const Ogre::Vector3& OrbitPoint,
-                                         Ogre::Real Distance) {
-  Camera.Init(ToSim(OrbitPoint), Distance);
+void ViewPortController::InitOrbitCamera(const Vec3& OrbitPoint,
+                                         float Distance) {
+  Camera.Init(OrbitPoint, Distance);
   ApplyCamera();
 }
 
-void ViewPortController::ZoomOrbitingPoint(Ogre::Real Delta) {
+void ViewPortController::ZoomOrbitingPoint(float Delta) {
   Camera.Zoom(Delta);
 }
 
 void ViewPortController::MoveCameraOrbitingPoint2DMotion(
-    Ogre::Vector2f RelativeMotion, Ogre::Vector3f OrbitPoint) {
-  Camera.Orbit(RelativeMotion.x, RelativeMotion.y, ToSim(OrbitPoint));
+    Vec2 RelativeMotion, const Vec3& OrbitPoint) {
+  Camera.Orbit(RelativeMotion.x, RelativeMotion.y, OrbitPoint);
   ApplyCamera();
 }
 
 void ViewPortController::MoveCameraDepth(float WheelDelta,
-                                         Ogre::Vector3f OrbitPoint) {
-  Camera.Dolly(WheelDelta, ToSim(OrbitPoint));
+                                         const Vec3& OrbitPoint) {
+  Camera.Dolly(WheelDelta, OrbitPoint);
   ApplyCamera();
 }
 

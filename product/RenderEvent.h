@@ -1,7 +1,5 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
-
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -11,6 +9,7 @@
 #include <entt/entt.hpp>
 
 #include "CommonGameObjectComponents.h"
+#include "SimMath.h"
 #include "UnitRenderEvent.h"
 
 // only used here as a pointer type - previously relied on whichever
@@ -37,8 +36,8 @@ struct ScaleEntityEvent {
 
 struct ChangeCameraOrbitAngleEvent {
   ViewPortController* ViewportToControl;
-  Ogre::Vector2f RelativeMotion;
-  ChangeCameraOrbitAngleEvent(Ogre::Vector2f RelMotion, ViewPortController* VPC)
+  Vec2 RelativeMotion;
+  ChangeCameraOrbitAngleEvent(Vec2 RelMotion, ViewPortController* VPC)
       : RelativeMotion(RelMotion), ViewportToControl(VPC) {}
 };
 

@@ -220,40 +220,16 @@ void GlobeInterface::ChangeGlobeVisibility(ChangeGlobeVisibilityEvent Event) {
   }
 }
 
-Ogre::Vector3f GlobeInterface::GetGlobeCentre() const {
-  return CGlobe ? ToOgre(CGlobe->GetCenter()) : Ogre::Vector3::ZERO;
+Vec3 GlobeInterface::GetGlobeCentre() const {
+  return CGlobe ? CGlobe->GetCenter() : Vec3::Zero();
 }
 
 float GlobeInterface::GetGlobeRadius() const {
   return CGlobe ? CGlobe->GetRadius() : DefaultRadius;
 }
 
-bool GlobeInterface::IsPointBeyondHorizon(const Ogre::Vector3& Viewer,
-                                          const Ogre::Vector3& Point) const {
+bool GlobeInterface::IsPointBeyondHorizon(const Vec3& Viewer,
+                                          const Vec3& Point) const {
   // the same test the simulation's box select uses (SimMath.h)
-  return IsBeyondHorizon(ToSim(Viewer), ToSim(Point), ToSim(GetGlobeCentre()),
-                         GetGlobeRadius());
-}
-
-GlobeRayHit GlobeInterface::CastRayFromWorld(const Ogre::Ray& WorldRay) const {
-  if (!CGlobe) {
-    return GlobeRayHit();
-  }
-
-  // GlobeSceneNode is translated to CGlobe->GetCenter() in world space, and
-  // Globe's own vertex positions are already generated in that same
-  // Center-relative space (see Globe::BuildVisualMeshData) - so we only need to
-  // undo the node's world translation to get into the globe's local space.
-  // Using _getDerivedPosition() rather than getPosition() so this still
-  // works if the node is ever parented under something else later.
-  const Ogre::Vector3 NodeWorldPos = GlobeSceneNode->_getDerivedPosition();
-
-  const SimRay LocalRay(ToSim(WorldRay.getOrigin() - NodeWorldPos),
-                        ToSim(WorldRay.getDirection()));
-
-  GlobeRayHit Hit = CGlobe->CastRay(LocalRay);
-  if (Hit.DidHit) {
-    Hit.HitPoint += ToSim(NodeWorldPos);  // back to world space for the caller
-  }
-  return Hit;
+  return IsBeyondHorizon(Viewer, Point, GetGlobeCentre(), GetGlobeRadius());
 }

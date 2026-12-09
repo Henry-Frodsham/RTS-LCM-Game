@@ -37,7 +37,7 @@ TEST_CASE("ViewPortController - InitOrbitCamera clamps the starting "
 
   Obj->SetOrbitDistanceLimits(2.f, 10.f);
   CHECK_NOTHROW(
-      Obj->InitOrbitCamera(Ogre::Vector3(0.f, 0.f, 0.f), 999.f));
+      Obj->InitOrbitCamera(Vec3::Zero(), 999.f));
 }
 
 TEST_CASE("ViewPortController - ZoomOrbitingPoint respects the configured "
@@ -47,7 +47,7 @@ TEST_CASE("ViewPortController - ZoomOrbitingPoint respects the configured "
   ViewPortController* Obj = RS->CreateViewPort();
 
   Obj->SetOrbitDistanceLimits(2.f, 10.f);
-  Obj->InitOrbitCamera(Ogre::Vector3(0.f, 0.f, 0.f), 5.f);
+  Obj->InitOrbitCamera(Vec3::Zero(), 5.f);
 
   CHECK_NOTHROW(Obj->ZoomOrbitingPoint(-1000.f));
   CHECK_NOTHROW(Obj->ZoomOrbitingPoint(1000.f));

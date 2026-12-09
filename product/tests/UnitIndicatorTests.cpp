@@ -1,8 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
 #include "GlobeInterface.h"
 #include "RenderSystem.h"
 #include "ViewPortController.h"
@@ -22,14 +20,14 @@ TEST_CASE("GlobeInterface - a point on the near side of the globe is not "
   GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
-  const Ogre::Vector3 Centre(Globe->GetGlobeCentre());
+  const Vec3 Centre = Globe->GetGlobeCentre();
   const float Radius = Globe->GetGlobeRadius();
   REQUIRE(Radius > 0.f);
 
   // camera backed off along +Z, unit standing on the point of the globe
   // directly underneath it
-  const Ogre::Vector3 Camera = Centre + Ogre::Vector3(0.f, 0.f, Radius * 5.f);
-  const Ogre::Vector3 NearSide = Centre + Ogre::Vector3(0.f, 0.f, Radius);
+  const Vec3 Camera = Centre + Vec3(0.f, 0.f, Radius * 5.f);
+  const Vec3 NearSide = Centre + Vec3(0.f, 0.f, Radius);
 
   CHECK_FALSE(Globe->IsPointBeyondHorizon(Camera, NearSide));
 }
@@ -40,11 +38,11 @@ TEST_CASE("GlobeInterface - a point on the far side of the globe is beyond "
   GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
-  const Ogre::Vector3 Centre(Globe->GetGlobeCentre());
+  const Vec3 Centre = Globe->GetGlobeCentre();
   const float Radius = Globe->GetGlobeRadius();
 
-  const Ogre::Vector3 Camera = Centre + Ogre::Vector3(0.f, 0.f, Radius * 5.f);
-  const Ogre::Vector3 FarSide = Centre - Ogre::Vector3(0.f, 0.f, Radius);
+  const Vec3 Camera = Centre + Vec3(0.f, 0.f, Radius * 5.f);
+  const Vec3 FarSide = Centre - Vec3(0.f, 0.f, Radius);
 
   CHECK(Globe->IsPointBeyondHorizon(Camera, FarSide));
 }
@@ -55,19 +53,19 @@ TEST_CASE("GlobeInterface - a point exactly on the horizon ring is treated as "
   GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
-  const Ogre::Vector3 Centre(Globe->GetGlobeCentre());
+  const Vec3 Centre = Globe->GetGlobeCentre();
   const float Radius = Globe->GetGlobeRadius();
   const float Distance = Radius * 5.f;
 
-  const Ogre::Vector3 Camera = Centre + Ogre::Vector3(0.f, 0.f, Distance);
+  const Vec3 Camera = Centre + Vec3(0.f, 0.f, Distance);
 
   // the horizon ring for a viewer at Distance sits at z == R*R/Distance, so
   // the test is an exact equality there and must not reject it
   const float HorizonZ = (Radius * Radius) / Distance;
   const float HorizonRadius =
       std::sqrt(std::max(0.f, (Radius * Radius) - (HorizonZ * HorizonZ)));
-  const Ogre::Vector3 OnHorizon =
-      Centre + Ogre::Vector3(HorizonRadius, 0.f, HorizonZ);
+  const Vec3 OnHorizon =
+      Centre + Vec3(HorizonRadius, 0.f, HorizonZ);
 
   CHECK_FALSE(Globe->IsPointBeyondHorizon(Camera, OnHorizon));
 }
@@ -78,11 +76,11 @@ TEST_CASE("GlobeInterface - a viewer inside the globe has no horizon to be "
   GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
-  const Ogre::Vector3 Centre(Globe->GetGlobeCentre());
+  const Vec3 Centre = Globe->GetGlobeCentre();
   const float Radius = Globe->GetGlobeRadius();
 
-  const Ogre::Vector3 Inside = Centre + Ogre::Vector3(0.f, 0.f, Radius * 0.1f);
-  const Ogre::Vector3 FarSide = Centre - Ogre::Vector3(0.f, 0.f, Radius);
+  const Vec3 Inside = Centre + Vec3(0.f, 0.f, Radius * 0.1f);
+  const Vec3 FarSide = Centre - Vec3(0.f, 0.f, Radius);
 
   CHECK_FALSE(Globe->IsPointBeyondHorizon(Inside, FarSide));
 }
@@ -96,10 +94,10 @@ TEST_CASE("ViewPortController - a point in front of the camera projects "
 
   // straight down the camera's own forward axis, so it must land at the
   // centre of the screen whatever the camera happens to be pointing at
-  const Ogre::Vector3 CameraPos = ViewPort->GetCameraPosition();
-  const Ogre::Vector3 Forward =
+  const Vec3 CameraPos = ViewPort->GetCameraPosition();
+  const Vec3 Forward =
       RenderSystem::GetInstance().GetGlobeInterface()->GetGlobeCentre();
-  const Ogre::Vector3 Ahead = CameraPos + ((Forward - CameraPos) * 0.5f);
+  const Vec3 Ahead = CameraPos + ((Forward - CameraPos) * 0.5f);
 
   float X = -1.f;
   float Y = -1.f;
@@ -122,10 +120,10 @@ TEST_CASE("ViewPortController - a point behind the camera never projects") {
   // the camera orbits looking towards the globe centre, so stepping away from
   // the centre past the camera itself puts a point squarely behind it. this
   // is the case the perspective divide would otherwise mirror back on screen
-  const Ogre::Vector3 CameraPos = ViewPort->GetCameraPosition();
-  const Ogre::Vector3 Centre(
-      RenderSystem::GetInstance().GetGlobeInterface()->GetGlobeCentre());
-  const Ogre::Vector3 Behind = CameraPos + (CameraPos - Centre);
+  const Vec3 CameraPos = ViewPort->GetCameraPosition();
+  const Vec3 Centre =
+      RenderSystem::GetInstance().GetGlobeInterface()->GetGlobeCentre();
+  const Vec3 Behind = CameraPos + (CameraPos - Centre);
 
   float X = -99.f;
   float Y = -99.f;
@@ -143,8 +141,8 @@ TEST_CASE("ViewPortController - projecting with null outputs is refused "
   REQUIRE(ViewPort != nullptr);
 
   float X = 0.f;
-  CHECK_FALSE(ViewPort->ProjectToViewport(Ogre::Vector3::ZERO, nullptr, &X));
-  CHECK_FALSE(ViewPort->ProjectToViewport(Ogre::Vector3::ZERO, &X, nullptr));
+  CHECK_FALSE(ViewPort->ProjectToViewport(Vec3::Zero(), nullptr, &X));
+  CHECK_FALSE(ViewPort->ProjectToViewport(Vec3::Zero(), &X, nullptr));
 }
 
 TEST_CASE("ViewPortController - an unclaimed viewport reports instance 0 so "

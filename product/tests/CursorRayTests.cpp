@@ -44,10 +44,10 @@ ViewPortController* OrbitingViewport(float Distance) {
   RS->Init();
   ViewPortController* Viewport = RS->CreateViewPort();
   Viewport->SetOrbitDistanceLimits(1.f, 100.f);
-  Viewport->InitOrbitCamera(Ogre::Vector3(0.f, 0.f, 0.f), Distance);
+  Viewport->InitOrbitCamera(Vec3::Zero(), Distance);
   // turned off the axes, so every entry of the matrix plays a part
-  Viewport->MoveCameraOrbitingPoint2DMotion(Ogre::Vector2f(0.8f, -0.3f),
-                                            Ogre::Vector3f(0.f, 0.f, 0.f));
+  Viewport->MoveCameraOrbitingPoint2DMotion(Vec2(0.8f, -0.3f),
+                                            Vec3::Zero());
   return Viewport;
 }
 
@@ -81,7 +81,7 @@ TEST_CASE("CameraSnapshot - records where the camera is") {
   ViewPortController* Viewport = OrbitingViewport(5.f);
   const CameraSnapshot Snapshot = Viewport->TakeCameraSnapshot();
 
-  CHECK(Snapshot.Position == ToSim(Viewport->GetCameraPosition()));
+  CHECK(Snapshot.Position == Viewport->GetCameraPosition());
 }
 
 TEST_CASE("CameraSnapshot - a box's volume has the planes the Ogre camera "
@@ -152,8 +152,8 @@ TEST_CASE("RenderSystem - a camera that moves keeps its last published "
   RS.PublishCameraSnapshots();
   const SimRay Drawn = Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f);
 
-  Viewport->MoveCameraOrbitingPoint2DMotion(Ogre::Vector2f(0.4f, 0.4f),
-                                            Ogre::Vector3f(0.f, 0.f, 0.f));
+  Viewport->MoveCameraOrbitingPoint2DMotion(Vec2(0.4f, 0.4f),
+                                            Vec3::Zero());
   REQUIRE(Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f).Origin !=
           Drawn.Origin);
 

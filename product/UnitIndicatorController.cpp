@@ -6,7 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include "OgreConversions.h"
 #include "OverlayController.h"
 #include "RenderSystem.h"
 
@@ -187,7 +186,7 @@ void UnitIndicatorController::Update(
       continue;
     }
 
-    const Ogre::Vector3 CameraPos = ViewPort->GetCameraPosition();
+    const Vec3 CameraPos = ViewPort->GetCameraPosition();
 
     Candidates.clear();
     for (const UnitIndicatorEntry& Entry : Snapshot) {
@@ -201,12 +200,12 @@ void UnitIndicatorController::Update(
 
       // a unit round the back of the planet must not leave a bar hanging over
       // the horizon, where the player can see the bar but not the unit
-      const Ogre::Vector3 Anchor = ToOgre(Entry.WorldAnchor);
+      const Vec3& Anchor = Entry.WorldAnchor;
       if (GlobeInt && GlobeInt->IsPointBeyondHorizon(CameraPos, Anchor)) {
         continue;
       }
 
-      Candidates.emplace_back((Anchor - CameraPos).squaredLength(), &Entry);
+      Candidates.emplace_back((Anchor - CameraPos).SquaredLength(), &Entry);
     }
 
     // more units in combat at once than there are slots is the only case
@@ -224,7 +223,7 @@ void UnitIndicatorController::Update(
     for (const auto& Candidate : Candidates) {
       float ScreenX = 0.f;
       float ScreenY = 0.f;
-      if (!ViewPort->ProjectToViewport(ToOgre(Candidate.second->WorldAnchor),
+      if (!ViewPort->ProjectToViewport(Candidate.second->WorldAnchor,
                                        &ScreenX, &ScreenY)) {
         // off screen entirely - costs no slot, so a unit fighting just past
         // the edge of the view cannot starve one that is in shot

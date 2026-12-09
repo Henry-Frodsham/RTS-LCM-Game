@@ -332,7 +332,7 @@ TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
   ViewPortController* ViewPort = RS.CreateViewPort();
   ViewPort->RegisterControllingDevice(nullptr, 97);
   ViewPort->SetOrbitDistanceLimits(1.f, 100.f);
-  ViewPort->InitOrbitCamera(Ogre::Vector3(0.f, 0.f, 0.f), 5.f);
+  ViewPort->InitOrbitCamera(Vec3::Zero(), 5.f);
 
   UnitIndicatorController Bars(&Control, nullptr);
   UnitIndicatorEntry Hurt(entt::entity{1}, Vec3{0.f, 0.f, 0.f},

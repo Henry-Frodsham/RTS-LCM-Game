@@ -50,9 +50,9 @@ void InstanceOverseer::RegisterNewInstance(Seat* NewSeat) {
     VP = RS.CreateViewPort();
   }
   std::vector<float> RelativeVPDimensions = VP->GetViewPortDimensions();
-  Ogre::RenderWindowDescription WindowInfo = RS.GetPrimaryWindowInformation();
-  float TotalWindowWidth = static_cast<float>(WindowInfo.width);
-  float TotalWindowHeight = static_cast<float>(WindowInfo.height);
+  const WindowDescription WindowInfo = RS.GetPrimaryWindowInformation();
+  float TotalWindowWidth = static_cast<float>(WindowInfo.Width);
+  float TotalWindowHeight = static_cast<float>(WindowInfo.Height);
 
   float ViewPortWidth = TotalWindowWidth * RelativeVPDimensions[2];
   float ViewPortHeight = TotalWindowWidth * RelativeVPDimensions[3];
