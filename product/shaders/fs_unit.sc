@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Henry Frodsham
 // a unit or city: u_ownedColour on its owner's viewport (white, or red
 // while selected), the same dark red on everyone else's. was unit_fp.glsl
 // and unit_selected_fp.glsl, whose only difference was the owned colour

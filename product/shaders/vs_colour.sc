@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Henry Frodsham
 $input a_position, a_color0
 $output v_color0
 

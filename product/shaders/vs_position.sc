@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Henry Frodsham
 $input a_position
 
 // position only, for the meshes coloured by a uniform: units and cities,

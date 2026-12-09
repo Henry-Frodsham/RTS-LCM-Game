@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Henry Frodsham
 $input v_color0, v_texcoord0
 
 // the atlas holds each glyph's coverage in its one channel

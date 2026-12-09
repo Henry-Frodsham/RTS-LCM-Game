@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Henry Frodsham -->
 <!--
   compiles the bgfx shaders in this folder with shaderc, from vcpkg's bgfx[tools]
   (a host dependency), before product's C++ is compiled. each vs_*.sc and fs_*.sc
