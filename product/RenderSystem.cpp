@@ -197,6 +197,10 @@ void RenderSystem::RenderFrame(float TickAlpha) {
     RenderQueue->Dispatch();
     PlaceUnitsBetweenTicks(TickAlpha);
     GlobeInt->Update();
+    // a resized window changes a camera's aspect ratio without moving it
+    for (ViewPortController* Controller : ViewPorts) {
+      Controller->ApplyCamera();
+    }
     UpdateUnitIndicators();
 
     OgreRoot->renderOneFrame();

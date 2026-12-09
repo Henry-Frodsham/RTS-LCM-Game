@@ -7,6 +7,7 @@
 
 #include "CursorRay.h"
 #include "InputDevice.h"
+#include "OrbitCamera.h"
 
 // view port (camera) for each split screen instance
 class ViewPortController {
@@ -14,11 +15,14 @@ class ViewPortController {
   Ogre::Viewport* ViewPort;
   InputDevice* ControllingDevice;
 
-  Ogre::Real mOrbitYawRad = 0.f;
-  Ogre::Real mOrbitPitchRad = 0.f;
-  Ogre::Real mOrbitDistance = 0.f;
-  Ogre::Real mMinOrbitDistance = 0.f;
-  Ogre::Real mMaxOrbitDistance = 0.f;
+  // the camera itself. the Ogre camera is handed its matrices (see
+  // ApplyCamera) rather than working them out, so what is drawn and what a
+  // cursor ray or a health bar is built from are the same numbers
+  OrbitCamera Camera;
+
+  // the viewport's width over its height, in pixels, as Ogre's automatic
+  // aspect ratio worked it out. 1 for a viewport with no size yet
+  float Aspect() const;
 
   int ControllingInstanceNumber = 0;
  public:
@@ -39,6 +43,14 @@ class ViewPortController {
   // only required when viewport is set to not automatically update in the main
   // render loop
   void Update();
+
+  // hands the camera to Ogre: its node's position and orientation, and the
+  // view and projection matrices. called whenever the camera moves, and by
+  // RenderSystem before every frame, since a resized window changes the
+  // aspect ratio without the camera moving
+  void ApplyCamera();
+
+  const OrbitCamera& GetCamera() const { return Camera; }
 
   // destroys the frame buffer
   void Clear();

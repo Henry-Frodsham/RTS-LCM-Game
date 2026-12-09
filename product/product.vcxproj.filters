@@ -19,6 +19,9 @@
     <ClCompile Include="MeshAsset.cpp">
       <Filter>Source\input</Filter>
     </ClCompile>
+    <ClCompile Include="OrbitCamera.cpp">
+      <Filter>Source\input</Filter>
+    </ClCompile>
     <ClCompile Include="Player.cpp">
       <Filter>Source\Player</Filter>
     </ClCompile>
@@ -387,6 +390,9 @@
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="MeshAsset.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="OrbitCamera.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="CursorRay.h">

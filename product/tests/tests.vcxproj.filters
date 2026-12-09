@@ -143,6 +143,9 @@
     <ClCompile Include="MeshAssetTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="OrbitCameraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="TickInterpolationTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
