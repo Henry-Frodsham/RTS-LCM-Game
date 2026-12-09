@@ -22,6 +22,19 @@ struct TickBundle {
   bool HasHash = false;
 };
 
+// the terms of a match, which the host sends each machine as it starts: the
+// peers are numbered 0 (the host) to Peers - 1, and every one builds its globe
+// from the same settings, so the simulations start the same
+struct MatchSettings {
+  int LocalPeer = 0;
+  int Peers = 1;
+  uint32_t Seed = 0;
+  uint32_t Subdivisions = 0;
+  float Radius = 0.f;
+  // in ticks: 3 is 150 ms, time enough for a command to cross the internet
+  uint64_t InputDelay = 3;
+};
+
 // deterministic lockstep: every peer runs the whole simulation, and only
 // commands go between them. a command given on tick T is applied on tick
 // T + InputDelay by every peer, which gives it that long to arrive, and no
@@ -50,6 +63,10 @@ class Lockstep {
   // every peer's commands for a ready tick, in (tick, player, sequence)
   // order, which is the same on every peer. the tick is forgotten after
   std::vector<QueuedCommand> Take(uint64_t Tick);
+
+  // a peer has left: no tick waits for its bundles from now on. bundles of
+  // its that already arrived are still applied
+  void Drop(int Peer);
 
   // the earliest tick whose hash a peer sent that isn't this peer's own
   std::optional<uint64_t> DesyncedAt() const { return Desync; }

@@ -4,7 +4,7 @@
 #include <memory>
 #include <utility>
 #include <vector>
-Application::Application()
+Application::Application(NetSession* Session)
     : IndependantThreads(std::thread::hardware_concurrency()),
       RenderSingleton(RenderSystem::GetInstance()),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
@@ -23,6 +23,14 @@ Application::Application()
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
   RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+
+  if (Session != nullptr) {
+    const MatchSettings& Terms = Session->Settings();
+    Match = std::make_unique<NetMatch>(Terms, Session->Incoming(),
+                                       Session->Outgoing());
+    RenderSingleton.GetGlobeInterface()->FixSettings(
+        Terms.Seed, Terms.Subdivisions, Terms.Radius);
+  }
 }
 
 std::vector<BaseState*> Application::AllStates() {
@@ -88,7 +96,8 @@ void Application::SyncInstanceStates() {
     }
     InstancesWithPages.insert(Instance->InstanceNumber);
 
-    if (Instance->InstanceNumber == 1 || Instance->InstanceDevice == nullptr ||
+    if (Instance->InstanceNumber == PrimaryStateOwner() ||
+        Instance->InstanceDevice == nullptr ||
         Instance->InstanceDevice->InputType != InputDeviceType::CONTROLLER) {
       continue;
     }
@@ -125,7 +134,7 @@ void Application::Loop() {
     std::vector<std::future<void>> Futures;
     Futures.reserve(3);
 
-    // all interactions with ogre need to be run in the main thread. the
+    // all drawing needs to be run on the main thread. the
     // units are drawn as far between the simulation's last two ticks as the
     // clock has got into the next one. both were last moved on in the
     // previous frame, and its ticks have all finished by now
@@ -138,7 +147,11 @@ void Application::Loop() {
     if (Ticks > 0) {
       Futures.push_back(IndependantThreads.submit_task([this, Ticks]() {
         for (int i = 0; i < Ticks; ++i) {
-          WM.Step();
+          if (!Match) {
+            WM.Step();
+          } else if (!Match->TryStep(&WM)) {
+            break;  // waiting on another machine: the frame goes on
+          }
         }
       }));
     }

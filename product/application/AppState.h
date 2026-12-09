@@ -1,5 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include "PlayerNumbering.h"
 // the different states the game can be in, used to prevent too much logic being
 // processed when unnecessary
 // LOADING is the gap between pressing play and the game being playable - the
@@ -23,5 +24,6 @@ constexpr int StateOwnerAll = 0;
 
 // the first instance registered, which is the keyboard and mouse. it owns the
 // main menu and main options pages, and is the only instance that can start the
-// game, so it is the only one whose menu offers play rather than ready
-constexpr int PrimaryStateOwner = 1;
+// game, so it is the only one whose menu offers play rather than ready. 1
+// offline; online, this machine's first player id (PlayerNumbering.h)
+inline int PrimaryStateOwner() { return FirstLocalPlayerId(); }

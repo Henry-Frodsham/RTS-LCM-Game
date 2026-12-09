@@ -32,6 +32,7 @@ enum ErrorCode : uint32_t {
   SDL_CONTROLLER_DISCONNECT = 2006,
   SDL_CONTOLLER_CONNECT = 2007,
   NO_CUSTOM_JSON = 2008,
+  NET_LOBBY_PROGRESS = 2009,
   // warning
   BAD_SDL_ID_ON_REQUEST = 3001,
   // error
@@ -64,6 +65,12 @@ enum ErrorCode : uint32_t {
   BLUEPRINTS_FAILED_LOAD = 4031,
   UNKNOWN_BLUEPRINT = 4032,
   UI_LIBRARY_MESSAGE = 4033,
+  NET_START_FAILED = 4034,
+  NET_LOBBY_FAILED = 4035,
+  NET_BAD_MESSAGE = 4036,
+  NET_PEER_LEFT = 4037,
+  NET_DESYNC = 4038,
+  NET_BAD_OPTIONS = 4039,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -125,6 +132,9 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::NO_CUSTOM_JSON, ErrorLevel::INFO,
       "no custom config was found, continuing and using default",
       "ConfigManager"}},
+    {ErrorCode::NET_LOBBY_PROGRESS,
+     {ErrorCode::NET_LOBBY_PROGRESS, ErrorLevel::INFO,
+      "setting up the match", "Network"}},
 
     // warning
     {ErrorCode::BAD_SDL_ID_ON_REQUEST,
@@ -262,6 +272,26 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
     {ErrorCode::UI_LIBRARY_MESSAGE,
      {ErrorCode::UI_LIBRARY_MESSAGE, ErrorLevel::ERR,
       "RmlUi reported a problem", "RmlUi"}},
+    {ErrorCode::NET_START_FAILED,
+     {ErrorCode::NET_START_FAILED, ErrorLevel::ERR,
+      "the network could not be started", "Network"}},
+    {ErrorCode::NET_LOBBY_FAILED,
+     {ErrorCode::NET_LOBBY_FAILED, ErrorLevel::ERR,
+      "the match could not be joined or filled", "Network"}},
+    {ErrorCode::NET_BAD_MESSAGE,
+     {ErrorCode::NET_BAD_MESSAGE, ErrorLevel::ERR,
+      "a network message could not be read, and was dropped", "Network"}},
+    {ErrorCode::NET_PEER_LEFT,
+     {ErrorCode::NET_PEER_LEFT, ErrorLevel::ERR,
+      "a machine left the match, and the game goes on without it",
+      "Network"}},
+    {ErrorCode::NET_DESYNC,
+     {ErrorCode::NET_DESYNC, ErrorLevel::ERR,
+      "this game has fallen out of step with another machine's", "Network"}},
+    {ErrorCode::NET_BAD_OPTIONS,
+     {ErrorCode::NET_BAD_OPTIONS, ErrorLevel::ERR,
+      "the network options on the command line could not be read",
+      "Network"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

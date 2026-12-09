@@ -36,6 +36,9 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
 find_path(CGLTF_INCLUDE_DIR cgltf.h REQUIRED)
+# the enet port has no CMake config of its own
+find_path(ENET_INCLUDE_DIR enet/enet.h REQUIRED)
+find_library(ENET_LIBRARY enet REQUIRED)
 find_path(THREAD_POOL_INCLUDE_DIR BS_thread_pool.hpp REQUIRED)
 find_package(Threads REQUIRED)
 
@@ -112,13 +115,18 @@ target_include_directories(product PUBLIC
   ${CMAKE_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/Vendor/FastNoiseLite
   ${CGLTF_INCLUDE_DIR}
+  ${ENET_INCLUDE_DIR}
   ${THREAD_POOL_INCLUDE_DIR})
 target_compile_definitions(product
   PUBLIC ENTT_USE_ATOMIC NOMINMAX _CRT_SECURE_NO_WARNINGS
   PRIVATE DOCTEST_CONFIG_DISABLE)
 target_link_libraries(product PUBLIC
   nlohmann_json::nlohmann_json EnTT::EnTT fmt::fmt Eigen3::Eigen
-  SDL3::SDL3 RmlUi::RmlUi bgfx::bgfx bgfx::bimg bgfx::bx Threads::Threads)
+  SDL3::SDL3 RmlUi::RmlUi bgfx::bgfx bgfx::bimg bgfx::bx Threads::Threads
+  ${ENET_LIBRARY})
+if(WIN32)
+  target_link_libraries(product PUBLIC ws2_32 winmm)
+endif()
 if(MSVC)
   target_compile_options(product PUBLIC /utf-8)
 endif()

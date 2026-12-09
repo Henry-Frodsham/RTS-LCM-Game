@@ -62,11 +62,14 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
   }
 
   const unsigned int NumSubdivisions =
-      GlobeConfig->GetValueOrDefault<unsigned int>("NumSubdivisions");
+      Fixed ? Fixed->Subdivisions
+            : GlobeConfig->GetValueOrDefault<unsigned int>("NumSubdivisions");
   const unsigned int CreationSeed =
-      GlobeConfig->GetValueOrDefault<unsigned int>("CreationSeed");
+      Fixed ? Fixed->Seed
+            : GlobeConfig->GetValueOrDefault<unsigned int>("CreationSeed");
   const float PlanetRadius =
-      GlobeConfig->GetValueOrDefault<float>("PlanetRadius");
+      Fixed ? Fixed->Radius
+            : GlobeConfig->GetValueOrDefault<float>("PlanetRadius");
 
   PendingGlobe = new Globe();
   PendingGlobe->SetTransform(Vec3::Zero(), PlanetRadius);
@@ -152,6 +155,11 @@ void GlobeInterface::ChangeGlobeVisibility(ChangeGlobeVisibilityEvent Event) {
 
 Vec3 GlobeInterface::GetGlobeCentre() const {
   return CGlobe ? CGlobe->GetCenter() : Vec3::Zero();
+}
+
+void GlobeInterface::FixSettings(uint32_t Seed, uint32_t Subdivisions,
+                                 float Radius) {
+  Fixed = FixedSettings{Seed, Subdivisions, Radius};
 }
 
 float GlobeInterface::GetGlobeRadius() const {

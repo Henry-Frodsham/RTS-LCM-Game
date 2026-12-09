@@ -10,6 +10,7 @@
 
 #include "EventQueue.h"
 #include "InputDevice.h"
+#include "PlayerNumbering.h"
 
 // the pad an input event came from: SDL's joystick instance id (an unsigned
 // SDL_JoystickID, which counts up from 1, so it fits), or kKeyboardPad for
@@ -26,8 +27,8 @@ struct Seat {
   // joined
   int Index;
 
-  // the match participant this seat plays as. kept apart from Index because
-  // online the two differ; for local play it is Index + 1
+  // the match participant this seat plays as: FirstLocalPlayerId() + Index
+  // (PlayerNumbering.h), which offline is Index + 1
   int PlayerId;
 
   // the handle everything per seat keys on (the translator, viewport,

@@ -233,7 +233,7 @@ void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
   InputDevice* Device = Taken->Device.get();
   Device->Controller = PadFor(Pad);
   // player 1 is the keyboard, so the first pad's LED shows player 2
-  ShowPlayerOnPad(Device->Controller, Taken->PlayerId - 1);
+  ShowPlayerOnPad(Device->Controller, Taken->Index);
 
   if (Routed.What == SeatRoster::Change::Joined) {
     InputErrorReporter.Report(ErrorDetail::CreateError(

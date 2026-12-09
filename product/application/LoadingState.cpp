@@ -22,7 +22,7 @@ void LoadingState::OnInit() {
   // player's - the world being built is the whole application's
   ProgressBar = CreateElement<GenericLoadingProgress>(
       "loading_globe", std::vector<float>{BarX, BarY},
-      std::vector<float>{BarWidth, BarHeight}, nullptr, PrimaryStateOwner);
+      std::vector<float>{BarWidth, BarHeight}, nullptr, PrimaryStateOwner());
 }
 
 void LoadingState::OnEnter() {

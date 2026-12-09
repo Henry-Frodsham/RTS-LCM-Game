@@ -3,7 +3,7 @@
 
 GlobeOptionState::GlobeOptionState(EventQueue* CallBacksQueue)
     : BaseOptionState(CallBacksQueue, AppState::GLOBE_OPTION, nullptr,
-                      PrimaryStateOwner, "globe_options") {}
+                      PrimaryStateOwner(), "globe_options") {}
 
 void GlobeOptionState::OnPageEnter() {
   RenderSystem& Rs = RenderSystem::GetInstance();

@@ -5,7 +5,7 @@
 
 MainOptionState::MainOptionState(EventQueue* CallBacksQueue)
     : BaseOptionState(CallBacksQueue, AppState::MAIN_OPTION, nullptr,
-                      PrimaryStateOwner, "main_options") {}
+                      PrimaryStateOwner(), "main_options") {}
 
 void MainOptionState::OnPageEnter() {
   RenderSystem& Rs = RenderSystem::GetInstance();
@@ -35,7 +35,7 @@ void MainOptionState::OnBindSettings() {
   // file named after it, so this page reaches for that one by name rather than
   // the shared file the settings above live in
   ConfigManager* Input =
-      Config("InputSettings", std::to_string(PrimaryStateOwner));
+      Config("InputSettings", std::to_string(PrimaryStateOwner()));
 
   BindSlider<float>("cursor_sensitivity", "Cursor Sensitivity", Input,
                     "CursorSensitivity", 100.f, 3000.f);

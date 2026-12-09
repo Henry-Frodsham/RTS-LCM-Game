@@ -161,6 +161,15 @@
     <ClCompile Include="RmlUiBackendTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="NetSessionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="NetMatchTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="NetOptionsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="StateHashTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

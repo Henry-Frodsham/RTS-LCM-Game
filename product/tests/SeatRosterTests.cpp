@@ -156,3 +156,30 @@ TEST_CASE("SeatRoster - a pad whose serial matches no parked seat, or that "
   Roster.Unplug(kPadA);
   CHECK(Roster.Route(kPadB, true).Target == First);
 }
+
+TEST_CASE("SeatRoster - a machine that joined a match numbers its players "
+          "from its own block, and has kSeatsPerPeer seats at most") {
+  // back to offline however the test ends, for the tests after it
+  struct BackToOffline {
+    ~BackToOffline() { SetLocalPeer(0); }
+  } Reset;
+  SetLocalPeer(2);
+  SeatRoster Roster;
+  CHECK_EQ(Roster.Seats()[0]->PlayerId, 2 * kSeatsPerPeer + 1);
+  const Seat* Pad = Roster.Route(kPadA, true).Target;
+  REQUIRE(Pad != nullptr);
+  CHECK_EQ(Pad->Index, 1);
+  CHECK_EQ(Pad->PlayerId, 2 * kSeatsPerPeer + 2);
+  SetLocalPeer(0);
+
+  // the seats run out where the next machine's ids would start
+  SeatRoster Full;
+  const size_t Most = kSeatsPerPeer;
+  for (PadId Next = 100; Full.Seats().size() < Most; ++Next) {
+    REQUIRE(Full.Route(Next, true).Target != nullptr);
+  }
+  CHECK_EQ(Full.Seats().back()->PlayerId, kSeatsPerPeer);
+  const SeatRoster::Routing Refused = Full.Route(999, true);
+  CHECK(Refused.Target == nullptr);
+  CHECK(Refused.What == SeatRoster::Change::None);
+}

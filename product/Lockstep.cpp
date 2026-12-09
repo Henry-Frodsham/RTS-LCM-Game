@@ -64,12 +64,25 @@ void Lockstep::Receive(TickBundle Bundle) {
   Waiting[Tick][Peer] = std::move(Bundle);
 }
 
+void Lockstep::Drop(int Peer) {
+  if (Peer != Local) {
+    Everyone.erase(Peer);
+  }
+}
+
 bool Lockstep::Ready(uint64_t Tick) const {
   if (Tick < Delay) {
     return true;
   }
   auto Found = Waiting.find(Tick);
-  return Found != Waiting.end() && Found->second.size() == Everyone.size();
+  if (Found == Waiting.end()) {
+    return false;
+  }
+  // every peer still in the game, which a dropped peer's bundle doesn't count
+  // towards
+  return std::all_of(Everyone.begin(), Everyone.end(), [&Found](int Peer) {
+    return Found->second.contains(Peer);
+  });
 }
 
 std::vector<QueuedCommand> Lockstep::Take(uint64_t Tick) {

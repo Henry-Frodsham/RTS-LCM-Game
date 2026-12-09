@@ -255,6 +255,10 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="Pathfinder.cpp" />
     <ClCompile Include="RenderSystem.cpp" />
     <ClCompile Include="RmlUiBackend.cpp" />
+    <ClCompile Include="NetOptions.cpp" />
+    <ClCompile Include="NetMatch.cpp" />
+    <ClCompile Include="NetSession.cpp" />
+    <ClCompile Include="PlayerNumbering.cpp" />
     <ClCompile Include="Lockstep.cpp" />
     <ClCompile Include="StateHash.cpp" />
     <ClCompile Include="CommandCodec.cpp" />
@@ -336,6 +340,10 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="OrbitCamera.h" />
     <ClInclude Include="ViewFrustum.h" />
     <ClInclude Include="RmlUiBackend.h" />
+    <ClInclude Include="NetOptions.h" />
+    <ClInclude Include="NetMatch.h" />
+    <ClInclude Include="NetSession.h" />
+    <ClInclude Include="PlayerNumbering.h" />
     <ClInclude Include="Lockstep.h" />
     <ClInclude Include="StateHash.h" />
     <ClInclude Include="CommandCodec.h" />

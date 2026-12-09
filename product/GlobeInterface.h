@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <atomic>
+#include <cstdint>
 #include <future>  // NOLINT(build/c++11)
+#include <optional>
 
 #include "ConfigManager.h"
 #include "EventBus.h"
@@ -42,6 +44,11 @@ class GlobeInterface {
   // stops there - the new numbers are used by the next BeginGeneration
   void ReloadConfiguration();
 
+  // in a match every machine must build the same globe, so the host's
+  // settings are used in place of GlobeSettings.json's, whatever the options
+  // pages say. before the game starts
+  void FixSettings(uint32_t Seed, uint32_t Subdivisions, float Radius);
+
   void ChangeGlobeVisibility(ChangeGlobeVisibilityEvent Event);
 
   // the globe's own transform if there is a globe, and the transform one would
@@ -75,6 +82,13 @@ class GlobeInterface {
 
  private:
   Globe* CGlobe;
+
+  struct FixedSettings {
+    uint32_t Seed;
+    uint32_t Subdivisions;
+    float Radius;
+  };
+  std::optional<FixedSettings> Fixed;
 
   ErrorReporter* GlobeReporter;
 

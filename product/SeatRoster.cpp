@@ -38,6 +38,10 @@ SeatRoster::Routing SeatRoster::Route(PadId Pad, bool IsPress,
     return {Reclaimed, Change::Reclaimed};
   }
 
+  // each machine has kSeatsPerPeer player ids to give out
+  if (AllSeats.size() >= static_cast<size_t>(kSeatsPerPeer)) {
+    return {};
+  }
   return {AddSeat(Pad, InputDeviceType::CONTROLLER, Serial), Change::Joined};
 }
 
@@ -71,7 +75,7 @@ Seat* SeatRoster::AddSeat(PadId Pad, InputDeviceType Type,
                           const std::string& Serial) {
   auto Made = std::make_unique<Seat>();
   Made->Index = static_cast<int>(AllSeats.size());
-  Made->PlayerId = Made->Index + 1;
+  Made->PlayerId = FirstLocalPlayerId() + Made->Index;
   Made->Device = std::make_unique<InputDevice>(nullptr, Type);
   Made->Pad = Pad;
   Made->Serial = Serial;

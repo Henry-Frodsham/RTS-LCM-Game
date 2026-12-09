@@ -4,8 +4,10 @@
 #include <vector>
 
 MenuState::MenuState(EventQueue* CallBacksQueue)
-    : BaseState(CallBacksQueue, AppState::MENU, PrimaryStateOwner),
-      PlayButton(nullptr), OptionButton(nullptr), WorldGenerationButton(nullptr) {}
+    : BaseState(CallBacksQueue, AppState::MENU, PrimaryStateOwner()),
+      PlayButton(nullptr),
+      OptionButton(nullptr),
+      WorldGenerationButton(nullptr) {}
 
 void MenuState::OnInit() {
   // starting the game is the one thing here that is not just this instance's,
@@ -17,21 +19,21 @@ void MenuState::OnInit() {
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(ChangeStateEvent{AppState::LOADING});
       },
-      AppQueue, PrimaryStateOwner);
+      AppQueue, PrimaryStateOwner());
   OptionButton = CreateElement<GenericButton>(
       "menu_option", "options", std::vector<float>{0.5f, 0.56f}, nullptr,
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(ChangeStateEvent{AppState::MAIN_OPTION,
-                                       PrimaryStateOwner});
+                                       PrimaryStateOwner()});
       },
-      AppQueue, PrimaryStateOwner);
+      AppQueue, PrimaryStateOwner());
 
   WorldGenerationButton = CreateElement<GenericButton>(
       "world_generation", "world generation", std::vector<float>{0.5f, 0.62f},
       nullptr,
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(
-            ChangeStateEvent{AppState::GLOBE_OPTION, PrimaryStateOwner});
+            ChangeStateEvent{AppState::GLOBE_OPTION, PrimaryStateOwner()});
       },
-      AppQueue, PrimaryStateOwner);
+      AppQueue, PrimaryStateOwner());
 }

@@ -289,4 +289,68 @@ std::optional<QueuedCommand> Decode(const std::vector<uint8_t>& Bytes,
   return QueuedCommand{Tick, PlayerId, Sequence, std::move(*Command)};
 }
 
+void EncodeBundle(const TickBundle& Bundle, std::vector<uint8_t>* Out) {
+  Writer W(Out);
+  W.Bits(Bundle.Tick);
+  W.Bits<int32_t>(Bundle.Peer);
+  W.Bits<uint8_t>(Bundle.HasHash);
+  W.Bits(Bundle.HashedTick);
+  W.Bits(Bundle.Hash);
+  W.Bits(static_cast<uint32_t>(Bundle.Commands.size()));
+  for (const QueuedCommand& Command : Bundle.Commands) {
+    Encode(Command, Out);
+  }
+}
+
+std::optional<TickBundle> DecodeBundle(const std::vector<uint8_t>& Bytes,
+                                       size_t* Offset) {
+  Reader R(Bytes, *Offset);
+  TickBundle Bundle;
+  Bundle.Tick = R.Bits<uint64_t>();
+  Bundle.Peer = R.Bits<int32_t>();
+  Bundle.HasHash = R.Bits<uint8_t>() != 0;
+  Bundle.HashedTick = R.Bits<uint64_t>();
+  Bundle.Hash = R.Bits<uint64_t>();
+  const uint32_t Count = R.Bits<uint32_t>();
+  // every command takes more than a byte, so a count larger than what is
+  // left can't be real
+  if (!R.Ok() || Count > Bytes.size() - R.Offset()) return std::nullopt;
+  size_t At = R.Offset();
+  for (uint32_t Index = 0; Index < Count; ++Index) {
+    std::optional<QueuedCommand> Command = Decode(Bytes, &At);
+    if (!Command) return std::nullopt;
+    Bundle.Commands.push_back(std::move(*Command));
+  }
+  *Offset = At;
+  return Bundle;
+}
+
+void EncodeMatch(const MatchSettings& Match, std::vector<uint8_t>* Out) {
+  Writer W(Out);
+  W.Bits<int32_t>(Match.LocalPeer);
+  W.Bits<int32_t>(Match.Peers);
+  W.Bits(Match.Seed);
+  W.Bits(Match.Subdivisions);
+  W.Bits(Match.Radius);
+  W.Bits(Match.InputDelay);
+}
+
+std::optional<MatchSettings> DecodeMatch(const std::vector<uint8_t>& Bytes,
+                                         size_t* Offset) {
+  Reader R(Bytes, *Offset);
+  MatchSettings Match;
+  Match.LocalPeer = R.Bits<int32_t>();
+  Match.Peers = R.Bits<int32_t>();
+  Match.Seed = R.Bits<uint32_t>();
+  Match.Subdivisions = R.Bits<uint32_t>();
+  Match.Radius = R.Bits<float>();
+  Match.InputDelay = R.Bits<uint64_t>();
+  // a peer outside the match can't be this machine
+  if (!R.Ok() || Match.LocalPeer < 0 || Match.LocalPeer >= Match.Peers) {
+    return std::nullopt;
+  }
+  *Offset = R.Offset();
+  return Match;
+}
+
 }  // namespace CommandCodec

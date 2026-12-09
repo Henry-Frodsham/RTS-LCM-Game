@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 
+#include "Lockstep.h"
 #include "SimCommand.h"
 
 // the simulation's commands as bytes, for the wire and for replays. every
@@ -21,5 +22,16 @@ void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out);
 // command that doesn't exist
 std::optional<QueuedCommand> Decode(const std::vector<uint8_t>& Bytes,
                                     size_t* Offset);
+
+// the same for a whole tick's bundle (Lockstep.h): its tick, peer and hash,
+// then its commands
+void EncodeBundle(const TickBundle& Bundle, std::vector<uint8_t>* Out);
+std::optional<TickBundle> DecodeBundle(const std::vector<uint8_t>& Bytes,
+                                       size_t* Offset);
+
+// and for a match's terms
+void EncodeMatch(const MatchSettings& Match, std::vector<uint8_t>* Out);
+std::optional<MatchSettings> DecodeMatch(const std::vector<uint8_t>& Bytes,
+                                         size_t* Offset);
 
 }  // namespace CommandCodec

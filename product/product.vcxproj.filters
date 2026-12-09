@@ -10,6 +10,18 @@
     <ClCompile Include="RmlUiBackend.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
+    <ClCompile Include="NetOptions.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
+    <ClCompile Include="NetMatch.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
+    <ClCompile Include="NetSession.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
+    <ClCompile Include="PlayerNumbering.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
     <ClCompile Include="Lockstep.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
@@ -436,6 +448,18 @@
     </ClInclude>
     <ClInclude Include="RmlUiBackend.h">
       <Filter>Headers\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="NetOptions.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="NetMatch.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="NetSession.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="PlayerNumbering.h">
+      <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="Lockstep.h">
       <Filter>Headers\World</Filter>

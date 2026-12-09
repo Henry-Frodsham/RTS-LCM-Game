@@ -22,6 +22,8 @@
 #include "LoadingState.h"
 #include "MainOptionState.h"
 #include "MenuState.h"
+#include "NetMatch.h"
+#include "NetSession.h"
 #include "PausedState.h"
 #include "RenderSystem.h"
 #include "SimClock.h"
@@ -30,7 +32,9 @@
 #include "instanceOverseer.h"
 class Application {
  public:
-  Application();
+  // Session is the match this machine plays in, or null to play offline.
+  // it must outlive the application
+  explicit Application(NetSession* Session = nullptr);
   ~Application() {}
   void Start();
 
@@ -56,6 +60,8 @@ class Application {
   // how many of the simulation's fixed ticks each frame runs
   SimClock SimTicks;
   InstanceOverseer Instances;
+  // the match the simulation steps in, or null offline (NetMatch.h)
+  std::unique_ptr<NetMatch> Match;
   MenuState Menu;
   LoadingState Loading;
   GameState Game;
