@@ -4,6 +4,7 @@
 #include <deque>          // NOLINT(build/include_order)
 #include <memory>         // NOLINT(build/include_order)
 #include <optional>       // NOLINT(build/include_order)
+#include <string>         // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
@@ -37,6 +38,12 @@ struct Seat {
   // the pad driving the seat, or none while it is parked
   std::optional<PadId> Pad;
 
+  // the serial the seat's last pad reported, empty if it reported none.
+  // pads of the same model share everything else SDL can tell apart, and a
+  // pad's id changes when it is plugged back in, so this is the only way to
+  // know it is the same pad. most Xbox pads report none
+  std::string Serial;
+
   // the instance's inbox, once the overseer has built the seat's instance.
   // input that arrives before then is dropped
   EventQueue* Inbox = nullptr;
@@ -55,7 +62,9 @@ struct Seat {
 //   its sticks drifting, joins nothing
 // - a pad that is unplugged parks its seat, and its player is told
 // - while any seat is parked, the next pad without a seat to press a button
-//   takes the one parked longest, instead of joining a new one
+//   takes a parked seat instead of joining a new one: the one its serial says
+//   it last drove, if it reports one and that seat is parked, otherwise the
+//   one parked longest
 class SeatRoster {
  public:
   SeatRoster();
@@ -70,8 +79,9 @@ class SeatRoster {
   };
 
   // the seat Pad's event belongs to. IsPress says whether it was a button
-  // going down, the only kind of event that claims a seat
-  Routing Route(PadId Pad, bool IsPress);
+  // going down, the only kind of event that claims a seat. Serial is the
+  // pad's, if it reports one; it is only read when the press claims a seat
+  Routing Route(PadId Pad, bool IsPress, const std::string& Serial = "");
 
   // Pad has been unplugged. its seat, if it had one, is parked and returned
   Seat* Unplug(PadId Pad);
@@ -89,7 +99,7 @@ class SeatRoster {
   const std::vector<std::unique_ptr<Seat>>& Seats() const { return AllSeats; }
 
  private:
-  Seat* AddSeat(PadId Pad, InputDeviceType Type);
+  Seat* AddSeat(PadId Pad, InputDeviceType Type, const std::string& Serial);
 
   std::vector<std::unique_ptr<Seat>> AllSeats;
   // looked up, never walked, so hash order never decides anything

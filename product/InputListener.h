@@ -2,6 +2,7 @@
 #pragma once
 #include <SDL2/SDL.h>
 
+#include <string>
 #include <vector>
 
 #include "ErrorReporter.h"
@@ -50,6 +51,14 @@ class InputListener {
   // a pad pressed its way into a seat, new or parked: point the seat's device
   // at the pad and read its bindings. a reclaimed seat's player is told
   void TakeSeat(const SeatRoster::Routing& Routed, PadId Pad);
+
+  // the serial a pad reports, or empty. SDL only has one for some pads,
+  // usually PlayStation and Switch Pro ones
+  static std::string PadSerial(PadId Pad);
+
+  // lights the pad's player LED, on pads that have one: the seat's player,
+  // or none (-1) for a pad without a seat
+  static void ShowPlayerOnPad(SDL_Joystick* Joystick, int PlayerIndex);
 
   // tells every parked seat's player where they are in the queue
   void PromptParkedSeats();

@@ -6,9 +6,10 @@
 #include <utility>
 #include <vector>
 
-SeatRoster::SeatRoster() { AddSeat(kKeyboardPad, InputDeviceType::KBM); }
+SeatRoster::SeatRoster() { AddSeat(kKeyboardPad, InputDeviceType::KBM, ""); }
 
-SeatRoster::Routing SeatRoster::Route(PadId Pad, bool IsPress) {
+SeatRoster::Routing SeatRoster::Route(PadId Pad, bool IsPress,
+                                      const std::string& Serial) {
   if (Seat* Held = SeatOf(Pad)) {
     return {Held, Change::None};
   }
@@ -17,14 +18,26 @@ SeatRoster::Routing SeatRoster::Route(PadId Pad, bool IsPress) {
   }
 
   if (!ParkedSeats.empty()) {
-    Seat* Reclaimed = ParkedSeats.front();
-    ParkedSeats.pop_front();
+    // a pad that says which it is goes back to its own seat. one that says
+    // nothing, or whose seat isn't parked, is offered the longest parked
+    auto Chosen = ParkedSeats.begin();
+    if (!Serial.empty()) {
+      const auto Own = std::find_if(
+          ParkedSeats.begin(), ParkedSeats.end(),
+          [&Serial](const Seat* Waiting) { return Waiting->Serial == Serial; });
+      if (Own != ParkedSeats.end()) {
+        Chosen = Own;
+      }
+    }
+    Seat* Reclaimed = *Chosen;
+    ParkedSeats.erase(Chosen);
     Reclaimed->Pad = Pad;
+    Reclaimed->Serial = Serial;
     SeatsByPad[Pad] = Reclaimed;
     return {Reclaimed, Change::Reclaimed};
   }
 
-  return {AddSeat(Pad, InputDeviceType::CONTROLLER), Change::Joined};
+  return {AddSeat(Pad, InputDeviceType::CONTROLLER, Serial), Change::Joined};
 }
 
 Seat* SeatRoster::Unplug(PadId Pad) {
@@ -53,12 +66,14 @@ std::vector<Seat*> SeatRoster::TakeNewSeats() {
   return Taken;
 }
 
-Seat* SeatRoster::AddSeat(PadId Pad, InputDeviceType Type) {
+Seat* SeatRoster::AddSeat(PadId Pad, InputDeviceType Type,
+                          const std::string& Serial) {
   auto Made = std::make_unique<Seat>();
   Made->Index = static_cast<int>(AllSeats.size());
   Made->PlayerId = Made->Index + 1;
   Made->Device = std::make_unique<InputDevice>(nullptr, Type);
   Made->Pad = Pad;
+  Made->Serial = Serial;
 
   Seat* Added = Made.get();
   AllSeats.push_back(std::move(Made));

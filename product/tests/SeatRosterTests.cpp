@@ -121,3 +121,38 @@ TEST_CASE("SeatRoster - unplugging a pad without a seat, or the keyboard, "
   CHECK(Roster.Parked().empty());
   CHECK(Roster.Route(kKeyboardPad, false).Target != nullptr);
 }
+
+TEST_CASE("SeatRoster - a pad that reports a serial goes back to the parked "
+         "seat it last drove, ahead of the one parked longest") {
+  SeatRoster Roster;
+  Seat* First = Roster.Route(kPadA, true, "serial-a").Target;
+  Seat* Second = Roster.Route(kPadB, true, "serial-b").Target;
+  CHECK(First->Serial == "serial-a");
+  Roster.Unplug(kPadA);
+  Roster.Unplug(kPadB);
+
+  // pad B comes back with a new id, and finds its own seat
+  const SeatRoster::Routing Back = Roster.Route(kPadC, true, "serial-b");
+  CHECK(Back.Target == Second);
+  CHECK(Back.What == SeatRoster::Change::Reclaimed);
+  REQUIRE(Roster.Parked().size() == 1);
+  CHECK(Roster.Parked().front() == First);
+}
+
+TEST_CASE("SeatRoster - a pad whose serial matches no parked seat, or that "
+         "reports none, is offered the one parked longest") {
+  SeatRoster Roster;
+  Seat* First = Roster.Route(kPadA, true, "serial-a").Target;
+  Seat* Second = Roster.Route(kPadB, true).Target;
+  Roster.Unplug(kPadA);
+  Roster.Unplug(kPadB);
+
+  CHECK(Roster.Route(kPadC, true, "someone-else").Target == First);
+  CHECK(First->Serial == "someone-else");  // it's that pad's seat now
+  CHECK(Roster.Route(kPadA, true).Target == Second);
+
+  // and an empty serial never matches a seat whose pad reported none
+  Roster.Unplug(kPadC);
+  Roster.Unplug(kPadA);
+  CHECK(Roster.Route(kPadB, true).Target == First);
+}

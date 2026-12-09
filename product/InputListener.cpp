@@ -57,7 +57,10 @@ void InputListener::HandleEvent(const SDL_Event& Event) {
     return;
   }
 
-  const SeatRoster::Routing Routed = Roster.Route(Pad, IsPress);
+  // the serial is only worth asking SDL for when the press may claim a seat
+  const bool MayClaim = IsPress && Roster.SeatOf(Pad) == nullptr;
+  const SeatRoster::Routing Routed =
+      Roster.Route(Pad, IsPress, MayClaim ? PadSerial(Pad) : std::string());
   if (Routed.Target == nullptr) {
     return;  // a pad without a seat that isn't pressing to join one
   }
@@ -195,6 +198,10 @@ void InputListener::PublishEvent(const SDL_Event& Event,
 
 void InputListener::OnPadAdded(int DeviceIndex) {
   OpenPad(DeviceIndex);
+  // a pad without a seat shows no player, whatever it showed last time
+  ShowPlayerOnPad(
+      SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(DeviceIndex)),
+      -1);
   InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::SDL_CONTOLLER_CONNECT,
       fmt::format("a pad was plugged in (device index {}). it joins, or takes "
@@ -235,6 +242,8 @@ void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
   InputDevice* Device = Taken->Device.get();
   Device->Controller = SDL_JoystickFromInstanceID(Pad);
   ResolveBindings(Device, Pad);
+  // player 1 is the keyboard, so the first pad's LED shows player 2
+  ShowPlayerOnPad(Device->Controller, Taken->PlayerId - 1);
 
   if (Routed.What == SeatRoster::Change::Joined) {
     InputErrorReporter.Report(ErrorDetail::CreateError(
@@ -251,6 +260,19 @@ void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
   }
   // everyone still waiting has moved up the queue
   PromptParkedSeats();
+}
+
+std::string InputListener::PadSerial(PadId Pad) {
+  SDL_Joystick* Joystick = SDL_JoystickFromInstanceID(Pad);
+  const char* Serial =
+      Joystick != nullptr ? SDL_JoystickGetSerial(Joystick) : nullptr;
+  return Serial != nullptr ? std::string(Serial) : std::string();
+}
+
+void InputListener::ShowPlayerOnPad(SDL_Joystick* Joystick, int PlayerIndex) {
+  if (Joystick != nullptr) {
+    SDL_JoystickSetPlayerIndex(Joystick, PlayerIndex);
+  }
 }
 
 void InputListener::PromptParkedSeats() {
