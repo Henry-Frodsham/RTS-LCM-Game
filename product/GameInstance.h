@@ -19,15 +19,17 @@ class GameInstance {
   GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ, InputDevice* Device,
                InputTranslator* DeviceTranslator, InteractionWheel* UIWheel,
                PlayerUI* PlayerInterface, Player* InstancePlayer,
-               ECSHelper* Simulation, int ThreadNumber);
+               int ThreadNumber);
 
   void Run(float DT);
 
   // the instance thread's one inbox. every other thread sends an instance
   // what it has for it here: raw input from InputListener, viewport resizes
-  // and config reloads from the main thread, the wheel's button presses from
-  // the render thread. Run dispatches it once a frame, first. anything
-  // already on the instance thread calls the class it wants directly
+  // and config reloads from the main thread, the wheel's button presses and
+  // the camera (CameraFrameEvent) from the render thread, and selection
+  // results and production from the world thread (InstanceInboxEvent.h).
+  // Run dispatches it once a frame, first. anything already on the instance
+  // thread calls the class it wants directly
   EventQueue* LocalQueue;
 
   InputDevice* InstanceDevice;
@@ -47,9 +49,6 @@ class GameInstance {
 
   // what LocalQueue's events are published on, on this instance's thread
   EventBus* LocalBus;
-
-  // the simulation, for the results it keeps for this player
-  ECSHelper* SimulationResults;
 
   Cursor* InstanceCursor;
 

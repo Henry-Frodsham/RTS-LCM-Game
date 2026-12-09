@@ -11,5 +11,5 @@ struct DetachedRenderQueue {
   EventBus Bus;
   EventQueue Queue{&Bus};
 
-  SimulationLinks Links() { return {&Queue, {}}; }
+  SimulationLinks Links() { return {&Queue, nullptr}; }
 };

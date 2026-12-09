@@ -12,8 +12,8 @@
 #include "UnitRenderEvent.h"
 #include "WorldManager.h"
 
-// the simulation reaches its globe only through SimulationLinks::GlobeSource.
-// these check both sides of that: with no globe the move and preview paths do
+// the simulation reaches its globe only through SimulationLinks::World, or a
+// GlobeBuiltEvent on its link inbox. these check both sides of that: with no globe the move and preview paths do
 // nothing rather than dereference null, and with one a unit walks the globe's
 // own tiles and ends up exactly where the globe says the tile is
 
@@ -130,7 +130,7 @@ TEST_CASE("Simulation with a globe - a move order walks the unit to the goal "
          "tile's surface, standing on its normal") {
   DetachedRenderQueue NoRenderer;
   SimulationLinks Links = NoRenderer.Links();
-  Links.GlobeSource = [] { return &TestGlobe(); };
+  Links.World = &TestGlobe();
   WorldManager WM(Links);
   const Globe& G = TestGlobe();
 
@@ -160,7 +160,7 @@ TEST_CASE("Simulation with a globe - a move or preview from a player who "
          "doesn't own the unit is ignored") {
   DetachedRenderQueue NoRenderer;
   SimulationLinks Links = NoRenderer.Links();
-  Links.GlobeSource = [] { return &TestGlobe(); };
+  Links.World = &TestGlobe();
   WorldManager WM(Links);
   const Globe& G = TestGlobe();
 
@@ -191,7 +191,7 @@ TEST_CASE("Simulation with a globe - a path preview sends the route from the "
          "unit to the goal tile and leaves the unit where it is") {
   DetachedRenderQueue NoRenderer;
   SimulationLinks Links = NoRenderer.Links();
-  Links.GlobeSource = [] { return &TestGlobe(); };
+  Links.World = &TestGlobe();
   WorldManager WM(Links);
   const Globe& G = TestGlobe();
 
@@ -226,7 +226,7 @@ TEST_CASE("Simulation with a globe - a cancelled preview draws nothing, even "
          "when its search had been asked for in the same tick") {
   DetachedRenderQueue NoRenderer;
   SimulationLinks Links = NoRenderer.Links();
-  Links.GlobeSource = [] { return &TestGlobe(); };
+  Links.World = &TestGlobe();
   WorldManager WM(Links);
   const Globe& G = TestGlobe();
 

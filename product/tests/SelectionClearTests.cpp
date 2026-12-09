@@ -10,6 +10,7 @@
 #include "ErrorReporter.h"
 #include "InteractionWheel.h"
 #include "InputTranslator.h"
+#include "InstanceInboxEvent.h"
 #include "Player.h"
 #include "RenderSystem.h"
 #include "TestGlobe.h"
@@ -40,6 +41,10 @@ struct WheelFixture {
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
 
+  // the instance's inbox, which the simulation sends the wheel's results to
+  EventBus InstanceBus;
+  EventQueue InstanceInbox{&InstanceBus};
+
   // the wheel's thread number is also its player's id in the simulation
   int PlayerId;
   Player* Owner;
@@ -53,6 +58,12 @@ struct WheelFixture {
     Translator = new InputTranslator(&Device, 800.f, 600.f, PlayerId,
                                      {800.f, 600.f});
     Wheel = new InteractionWheel(Translator, PlayerId, &Factory, Owner);
+    InstanceBus.Subscribe<SelectionResultEvent>(
+        [this](const SelectionResultEvent& Event) {
+          Wheel->ApplySelectionResult(Event.Result);
+        });
+    Factory.LinkInbox->Enqueue(
+        RegisterPlayerInboxEvent(PlayerId, &InstanceInbox));
   }
 
   ~WheelFixture() {
@@ -61,13 +72,16 @@ struct WheelFixture {
     delete Owner;
   }
 
+  // the start of an instance frame: whatever has reached its inbox
+  void InstanceFrame() { InstanceInbox.Dispatch(); }
+
   // one frame of the instance, then one tick of the simulation, then the
   // next frame of the instance: the wheel sends whatever it was asked, the
   // simulation answers, and the wheel takes the answer
   void RoundTrip() {
-    Wheel->TakeSelectionResults();
+    InstanceFrame();
     Factory.ApplyQueuedCommands();
-    Wheel->TakeSelectionResults();
+    InstanceFrame();
   }
 
   // each unit a little further along x than the last, so a click can tell
@@ -122,11 +136,11 @@ TEST_CASE("Selection - a click only changes the wheel's selection once the "
   const entt::entity Unit = Fixture.MakeUnit(Fixture.PlayerId);
 
   Fixture.Click(Unit, false);
-  Fixture.Wheel->TakeSelectionResults();
+  Fixture.InstanceFrame();
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 
   Fixture.Factory.ApplyQueuedCommands();
-  Fixture.Wheel->TakeSelectionResults();
+  Fixture.InstanceFrame();
   CHECK(Fixture.Wheel->HasSelection());
 }
 
@@ -199,10 +213,13 @@ struct PreviewFixture {
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory{&Registry, &Reporter, [this] {
                       SimulationLinks Links = NoRenderer.Links();
-                      Links.GlobeSource = [] { return &TestGlobe(); };
+                      Links.World = &TestGlobe();
                       return Links;
                     }()};
   const Globe& G = TestGlobe();
+  // the instance's inbox, which the simulation sends the wheel's results to
+  EventBus InstanceBus;
+  EventQueue InstanceInbox{&InstanceBus};
 
   int PlayerId;
   Player* Owner;
@@ -217,6 +234,12 @@ struct PreviewFixture {
     Translator = new InputTranslator(&Device, 800.f, 600.f, PlayerId,
                                      {800.f, 600.f});
     Wheel = new InteractionWheel(Translator, PlayerId, &Factory, Owner);
+    InstanceBus.Subscribe<SelectionResultEvent>(
+        [this](const SelectionResultEvent& Event) {
+          Wheel->ApplySelectionResult(Event.Result);
+        });
+    Factory.LinkInbox->Enqueue(
+        RegisterPlayerInboxEvent(PlayerId, &InstanceInbox));
 
     Unit = Factory.SpawnUnit(SpawnUnitCommand(
         "walker", "unit.gltf", "walker_ent", G.GetTileSurfacePosition(0),
@@ -237,10 +260,12 @@ struct PreviewFixture {
     delete Owner;
   }
 
+  void InstanceFrame() { InstanceInbox.Dispatch(); }
+
   void RoundTrip() {
-    Wheel->TakeSelectionResults();
+    InstanceFrame();
     Factory.ApplyQueuedCommands();
-    Wheel->TakeSelectionResults();
+    InstanceFrame();
   }
 
   // what PlayerGeneralControl tells the wheel while the cursor is over Tile

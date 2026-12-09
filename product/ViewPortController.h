@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "CursorRay.h"
+#include "EventQueue.h"
 #include "InputDevice.h"
 #include "OrbitCamera.h"
 
@@ -35,6 +36,10 @@ class ViewPortController {
   int WindowHeight = 0;
 
   int ControllingInstanceNumber = 0;
+
+  // the inbox of the instance this viewport is drawn for, or null
+  EventQueue* CameraInbox = nullptr;
+
  public:
   // change portion of the screen taken up by split screen
   void ChangeViewPortDimensions(float Left, float Top, float Width,
@@ -74,6 +79,12 @@ class ViewPortController {
   // the camera as plain data, for building cursor rays off the render
   // thread. see RenderSystem::PublishCameraSnapshots
   CameraSnapshot TakeCameraSnapshot() const;
+
+  // where RenderSystem::PublishCameraSnapshots sends this viewport's camera
+  // each frame: the inbox of the instance it is drawn for. null sends it
+  // nowhere
+  void SendCameraTo(EventQueue* Inbox) { CameraInbox = Inbox; }
+  EventQueue* GetCameraInbox() const { return CameraInbox; }
 
   // the snapshot of Camera drawn Aspect (width over height) wide
   static CameraSnapshot SnapshotOf(const OrbitCamera& Camera, float Aspect);

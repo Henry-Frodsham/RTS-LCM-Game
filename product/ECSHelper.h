@@ -2,7 +2,6 @@
 #pragma once
 #include <entt/entt.hpp>
 #include <memory>         // NOLINT
-#include <mutex>          // NOLINT
 #include <optional>       // NOLINT(build/include_order)
 #include <string>         // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
@@ -58,18 +57,16 @@ class ECSHelper {
   // registry which of its handles are still alive. world thread only
   void DestroyEntity(entt::entity Entity);
 
-  // the selection results (WorldEvent.h) posted for PlayerId since this was
-  // last called, oldest first. the only way a player hears back from the
-  // select commands, and safe to call from any thread: each instance calls
-  // it for its own player every frame
-  std::vector<SelectionResult> TakeSelectionResults(int PlayerId);
-
-  // unit production for PlayerId: the world thread adds to it every tick,
-  // and the player's instance takes the total each frame (0 if nothing was
-  // added since). replaces the UpdateUnitProgressEvent the world thread used
-  // to queue on the Player itself
+  // unit production for PlayerId: the world thread adds to it as cities
+  // produce, and SendUnitProgress sends each player their total at the end
+  // of the tick (UnitProgressEvent, InstanceInboxEvent.h). world thread only
   void PostUnitProgress(int PlayerId, float Progress);
-  float TakeUnitProgress(int PlayerId);
+  void SendUnitProgress();
+
+  // the globe the simulation works on: SimulationLinks::World until a
+  // GlobeBuiltEvent arrives on LinkInbox. null before there is one. world
+  // thread only
+  const Globe* CurrentGlobe() const { return Links.World; }
 
   // PlayerId's selection as the simulation holds it, the longest selected
   // first. world thread only, like everything else that reads the registry
@@ -81,8 +78,14 @@ class ECSHelper {
   // world thread calls the handlers' public counterparts directly instead
   std::unique_ptr<CommandInbox> CommandQueue;
 
-  // takes everything queued on CommandQueue so far and applies it, sorted
-  // by (tick, player, sequence) - see CommandInbox. world thread only
+  // how the simulation is wired to the rest of the game (SimulationLinks.h):
+  // the built globe, and each player's inbox. any thread may queue here;
+  // ApplyQueuedCommands dispatches it first, on the world thread
+  std::unique_ptr<EventQueue> LinkInbox;
+
+  // dispatches LinkInbox, then takes everything queued on CommandQueue so far
+  // and applies it, sorted by (tick, player, sequence) - see CommandInbox.
+  // world thread only
   void ApplyQueuedCommands();
 
   // applies one command now, on this thread. world thread only
@@ -105,19 +108,26 @@ class ECSHelper {
   // drops PlayerId's preview searches and hides their preview line
   void CancelPathPreview(const CancelPathPreviewCommand& Command);
 
-  // results waiting for each player to take them. written on the world
-  // thread, taken on the players' own, hence the lock
-  std::mutex ResultsMutex;
-  std::unordered_map<int, std::vector<SelectionResult>> PendingResults;
-  // the most results kept for a player who isn't taking them. each carries
-  // the whole selection, so only the oldest click's ground is lost when one
-  // is dropped
-  static constexpr std::size_t kMaxPendingResults = 32;
-  void PostSelectionResult(int PlayerId, SelectionResult Result);
+  // what LinkInbox's events are published on, on the world thread
+  std::unique_ptr<EventBus> LinkBus;
+  void OnGlobeBuilt(const GlobeBuiltEvent& Event);
+  void OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event);
 
-  // summed rather than kept one per tick, so a player nobody takes it for
-  // (no instance yet) costs one float, not a list that only grows. guarded
-  // by ResultsMutex
+  // each player's instance inbox, from RegisterPlayerInboxEvent. world
+  // thread only, like everything below
+  std::unordered_map<int, EventQueue*> PlayerInboxes;
+
+  // sends PlayerId a SelectionResultEvent, or holds it until their inbox is
+  // registered
+  void PostSelectionResult(int PlayerId, SelectionResult Result);
+  // results for players with no inbox yet, oldest first
+  std::unordered_map<int, std::vector<SelectionResult>> HeldResults;
+  // the most results held for a player with no inbox. each carries the whole
+  // selection, so only the oldest click's ground is lost when one is dropped
+  static constexpr std::size_t kMaxHeldResults = 32;
+
+  // this tick's production, by player, until SendUnitProgress. a player with
+  // no inbox yet keeps theirs summed here, one float however long it waits
   std::unordered_map<int, float> PendingUnitProgress;
 
   // hands out SelectedComponent::Order

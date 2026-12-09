@@ -5,6 +5,7 @@
 #include <variant>
 
 #include "InstanceEvent.h"
+#include "InstanceInboxEvent.h"
 
 // a game instance class, a self contained class responsible for coordinating
 // and running an instance thread
@@ -13,13 +14,12 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
                            InputTranslator* DeviceTranslator,
                            InteractionWheel* NewUIInteractionWheel,
                            PlayerUI* PlayerInterface, Player* InstancePlayer,
-                           ECSHelper* Simulation, int ThreadNumber)
+                           int ThreadNumber)
     : ParentReporter(ParentR),
       UpstreamQueue(ParentQ),
       InstanceDevice(Device),
       InstanceTranslator(DeviceTranslator),
       InstanceNumber(ThreadNumber),
-      SimulationResults(Simulation),
       PlayerUIOverlay(PlayerInterface),
       InstanceUIWheel(NewUIInteractionWheel),
       GamePlayer(InstancePlayer) {
@@ -35,6 +35,20 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
 
   PlayerControl = new PlayerGeneralControl(InstanceTranslator, UpstreamQueue,
                                            InstanceUIWheel);
+
+  // what the render and world threads send about the game
+  LocalBus->Subscribe<CameraFrameEvent>(
+      [this](const CameraFrameEvent& Event) {
+        PlayerControl->OnCameraFrame(Event);
+      });
+  LocalBus->Subscribe<SelectionResultEvent>(
+      [this](const SelectionResultEvent& Event) {
+        InstanceUIWheel->ApplySelectionResult(Event.Result);
+      });
+  LocalBus->Subscribe<UnitProgressEvent>(
+      [this](const UnitProgressEvent& Event) {
+        GamePlayer->AddUnitProgress(Event.Progress);
+      });
 }
 
 void GameInstance::Run(float DT) {
@@ -45,11 +59,6 @@ void GameInstance::Run(float DT) {
   for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
     HandleAction(Action);
   }
-
-  // what the simulation has for this player since the last frame
-  InstanceUIWheel->TakeSelectionResults();
-  GamePlayer->AddUnitProgress(SimulationResults->TakeUnitProgress(
-      InstanceUIWheel->PlayerId()));
 
   PlayerUIOverlay->Update();
   ApplyControlFrame(PlayerControl->Update(DT));

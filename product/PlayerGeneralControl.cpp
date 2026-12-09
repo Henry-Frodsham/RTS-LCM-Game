@@ -90,9 +90,17 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
   }
 }
 
+void PlayerGeneralControl::OnCameraFrame(const CameraFrameEvent& Frame) {
+  LatestCamera = Frame.Camera;
+  LatestGlobe = Frame.World;
+}
+
 bool PlayerGeneralControl::Camera(CameraSnapshot* Out) const {
-  return RenderSystem::GetInstance().TryGetCameraSnapshot(
-      PlayerTranslator->ManagedDevice, Out);
+  if (!LatestCamera) {
+    return false;
+  }
+  *Out = *LatestCamera;
+  return true;
 }
 
 bool PlayerGeneralControl::CursorRay(float ScreenX, float ScreenY,
@@ -150,11 +158,9 @@ void PlayerGeneralControl::TriggerPreviewRayTrace() {
     return;
   }
 
-  // the same globe the simulation reads through SimulationLinks: published
-  // by the render thread once it is built (which never runs alongside the
-  // instances) and never changed after
-  const Globe* World =
-      RenderSystem::GetInstance().LinksForSimulation().CurrentGlobe();
+  // the globe the camera was drawn over, sent with it. never changed once
+  // built, so it can be read here
+  const Globe* World = LatestGlobe;
   if (!World) {
     return;
   }

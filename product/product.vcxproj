@@ -344,6 +344,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="SimCommand.h" />
     <ClInclude Include="TickInterpolation.h" />
     <ClInclude Include="UnitPicking.h" />
+    <ClInclude Include="InstanceInboxEvent.h" />
     <ClInclude Include="SimulationLinks.h" />
     <ClInclude Include="UIEvent.h" />
     <ClInclude Include="UnitComponents.h" />

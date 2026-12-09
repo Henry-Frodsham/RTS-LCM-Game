@@ -1,7 +1,5 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include <functional>
-
 #include "EventQueue.h"
 #include "Globe.h"
 
@@ -14,12 +12,31 @@ struct SimulationLinks {
   // has no renderer passes a queue of its own and never dispatches it
   EventQueue* RenderQueue = nullptr;
 
-  // the built globe, or nullptr before there is one. a function rather than a
-  // pointer because the globe is built on a worker after the simulation
-  // exists, and only published once complete (see GlobeInterface)
-  std::function<const Globe*()> GlobeSource;
+  // the globe the simulation starts with. the game starts with none: the
+  // globe is built on a worker after the simulation exists, and the render
+  // side sends it, once complete, as a GlobeBuiltEvent on
+  // ECSHelper::LinkInbox. a test can hand one in here instead
+  const Globe* World = nullptr;
+};
 
-  const Globe* CurrentGlobe() const {
-    return GlobeSource ? GlobeSource() : nullptr;
-  }
+// what other threads send the simulation on ECSHelper::LinkInbox: how it is
+// wired to the rest of the game, rather than anything a player asked for
+// (those are SimCommands, on ECSHelper::CommandQueue). applied at the start
+// of a tick, before that tick's commands
+
+// the globe has been built. it is never changed after, so the simulation may
+// keep the pointer and read it on its own thread
+struct GlobeBuiltEvent {
+  const Globe* World;
+  explicit GlobeBuiltEvent(const Globe* Built) : World(Built) {}
+};
+
+// where the simulation sends what it has for PlayerId (InstanceInboxEvent.h):
+// their instance's one inbox. results for a player whose inbox it doesn't
+// know yet are held until it does. a null Inbox forgets the player's inbox
+struct RegisterPlayerInboxEvent {
+  int PlayerId;
+  EventQueue* Inbox;
+  RegisterPlayerInboxEvent(int Id, EventQueue* PlayerInbox)
+      : PlayerId(Id), Inbox(PlayerInbox) {}
 };

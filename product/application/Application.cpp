@@ -18,7 +18,12 @@ Application::Application()
       Game(AppQueue),
       Pause(AppQueue),
       Options(AppQueue),
-      GlobeOptions(AppQueue) {}
+      GlobeOptions(AppQueue) {
+  // the globe is built after the simulation exists. the render side sends
+  // it to the simulation's inbox once it is, rather than the world thread
+  // reading it from the render side
+  RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+}
 
 std::vector<BaseState*> Application::AllStates() {
   return {&Menu, &Loading, &Game, &Pause, &Options, &GlobeOptions};

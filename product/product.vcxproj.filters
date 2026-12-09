@@ -443,6 +443,9 @@
     <ClInclude Include="UnitPicking.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
+    <ClInclude Include="InstanceInboxEvent.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
     <ClInclude Include="SimulationLinks.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

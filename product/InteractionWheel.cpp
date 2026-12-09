@@ -99,14 +99,6 @@ void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
       &InteractionWheel::CallBackButtonD, this, std::placeholders::_1));
 }
 
-void InteractionWheel::TakeSelectionResults() {
-  // whatever the simulation made of this player's select commands since the
-  // last frame, in the order it handled them
-  for (SelectionResult& Result : Factory->TakeSelectionResults(ThreadID)) {
-    ApplySelectionResult(std::move(Result));
-  }
-}
-
 void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
   Selection.ReplaceWith(std::move(Result.Selection));
 

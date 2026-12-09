@@ -14,6 +14,7 @@
 #include "SimulationLinks.h"
 #include "TestCamera.h"
 #include "TestGlobe.h"
+#include "TestPlayerInbox.h"
 #include "TraversalComponents.h"
 #include "UnitPicking.h"
 #include "WorldEvent.h"
@@ -40,7 +41,19 @@ struct ClickWorld {
   ErrorReporter Reporter;
   const Globe& G = TestGlobe();
   ECSHelper Factory{&Registry, &Reporter,
-                    SimulationLinks{&RenderQueue, [] { return &TestGlobe(); }}};
+                    SimulationLinks{&RenderQueue, &TestGlobe()}};
+  TestPlayerInbox MyInbox;
+  TestPlayerInbox RivalInbox;
+
+  ClickWorld() {
+    MyInbox.RegisterWith(&Factory, kMe);
+    RivalInbox.RegisterWith(&Factory, kRival);
+  }
+
+  // what has reached Player's inbox since this was last asked
+  std::vector<SelectionResult> TakeResults(int Player) {
+    return (Player == kMe ? MyInbox : RivalInbox).TakeSelectionResults();
+  }
 
   entt::entity UnitOn(uint32_t Tile, int Owner) {
     return Factory.SpawnUnit(SpawnUnitCommand(
@@ -67,7 +80,7 @@ struct ClickWorld {
                                     int Player = kMe) {
     Factory.CommandQueue->Enqueue(Command);
     Factory.ApplyQueuedCommands();
-    return Factory.TakeSelectionResults(Player);
+    return TakeResults(Player);
   }
 
   std::vector<SelectionResult> Click(uint32_t Tile, bool Additive = false) {
@@ -236,9 +249,9 @@ TEST_CASE("Click - each player hears only about their own clicks") {
 
   World.Click(0);
 
-  CHECK(World.Factory.TakeSelectionResults(kRival).empty());
-  // and taking empties the mailbox
-  CHECK(World.Factory.TakeSelectionResults(kMe).empty());
+  CHECK(World.TakeResults(kRival).empty());
+  // and each result is sent once
+  CHECK(World.TakeResults(kMe).empty());
 }
 
 TEST_CASE("Click - one player's click never touches another's selection") {
@@ -277,6 +290,8 @@ TEST_CASE("Click - with no globe yet a unit can still be picked, and a click "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
+  TestPlayerInbox MyInbox;
+  MyInbox.RegisterWith(&Factory, kMe);
   const entt::entity Unit = Factory.SpawnUnit(SpawnUnitCommand(
       "unit", "unit.gltf", "unit_ent", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
       kEveryBiome, 100.f, 0.1f, 25.f, kMe, 0.3f));
@@ -291,8 +306,7 @@ TEST_CASE("Click - with no globe yet a unit can still be picked, and a click "
   Factory.ApplyQueuedCommands();
   CHECK(Factory.SelectionOf(kMe) == Entities{Unit});
 
-  const std::vector<SelectionResult> Results =
-      Factory.TakeSelectionResults(kMe);
+  const std::vector<SelectionResult> Results = MyInbox.TakeSelectionResults();
   REQUIRE(Results.size() == 2);
   CHECK_FALSE(Results[1].Ground.DidHit);
 }
@@ -311,6 +325,17 @@ struct BoxWorld {
   ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
   const CameraSnapshot Camera = CameraLookingAt(
       Vec3(0.f, 1.f, 0.f), Vec3::Zero(), Vec3(0.f, 0.f, -1.f));
+  TestPlayerInbox MyInbox;
+  TestPlayerInbox RivalInbox;
+
+  BoxWorld() {
+    MyInbox.RegisterWith(&Factory, kMe);
+    RivalInbox.RegisterWith(&Factory, kRival);
+  }
+
+  std::vector<SelectionResult> TakeResults(int Player) {
+    return (Player == kMe ? MyInbox : RivalInbox).TakeSelectionResults();
+  }
 
   entt::entity UnitAt(float X, int Owner = kMe) {
     return Factory.SpawnUnit(SpawnUnitCommand(
@@ -324,7 +349,7 @@ struct BoxWorld {
     Factory.CommandQueue->Enqueue(
         SelectInBoxCommand(kMe, Camera, X0, Y0, X1, Y1, Additive));
     Factory.ApplyQueuedCommands();
-    return Factory.TakeSelectionResults(kMe);
+    return TakeResults(kMe);
   }
 
   // thirds of the screen, each around one of the units placed at -0.3, 0
@@ -493,7 +518,7 @@ TEST_CASE("BACK - empties the selection and says so") {
   const entt::entity B = World.UnitOn(World.Beside(0), kMe);
   World.Click(0);
   World.Click(World.Beside(0), true);
-  World.Factory.TakeSelectionResults(kMe);
+  World.TakeResults(kMe);
 
   World.Factory.CommandQueue->Enqueue(ClearSelectionCommand(kMe));
   World.Factory.ApplyQueuedCommands();
@@ -502,7 +527,7 @@ TEST_CASE("BACK - empties the selection and says so") {
   CHECK_FALSE(World.Registry.all_of<SelectedComponent>(A));
   CHECK_FALSE(World.Registry.all_of<SelectedComponent>(B));
   const std::vector<SelectionResult> Results =
-      World.Factory.TakeSelectionResults(kMe);
+      World.TakeResults(kMe);
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection.empty());
 }
@@ -528,7 +553,7 @@ TEST_CASE("Deaths - destroying a selected unit tells its player the "
   CHECK_FALSE(World.Registry.valid(Doomed));
   CHECK(World.Selection() == Entities{Survivor});
   const std::vector<SelectionResult> Results =
-      World.Factory.TakeSelectionResults(kMe);
+      World.TakeResults(kMe);
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection == Entities{Survivor});
   CHECK_FALSE(Results[0].Ground.DidHit);
@@ -553,7 +578,7 @@ TEST_CASE("Deaths - the last selected unit dying leaves an empty "
   World.Factory.DestroyEntity(Unit);
 
   const std::vector<SelectionResult> Results =
-      World.Factory.TakeSelectionResults(kMe);
+      World.TakeResults(kMe);
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection.empty());
 }
@@ -564,12 +589,12 @@ TEST_CASE("Deaths - a unit nobody had selected dies without a word to "
   const entt::entity Selected = World.UnitAt(-0.3f);
   const entt::entity Unselected = World.UnitAt(0.3f);
   World.LeftBox();
-  World.Factory.TakeSelectionResults(kMe);
+  World.TakeResults(kMe);
 
   World.Factory.DestroyEntity(Unselected);
 
-  CHECK(World.Factory.TakeSelectionResults(kMe).empty());
-  CHECK(World.Factory.TakeSelectionResults(kRival).empty());
+  CHECK(World.TakeResults(kMe).empty());
+  CHECK(World.TakeResults(kRival).empty());
   CHECK(World.Selection() == Entities{Selected});
 }
 
@@ -582,14 +607,14 @@ TEST_CASE("Deaths - only the player who had the unit selected hears of "
   World.Factory.CommandQueue->Enqueue(SelectInBoxCommand(
       kRival, World.Camera, 0.7f, 0.f, 1.f, 1.f, false));
   World.Factory.ApplyQueuedCommands();
-  World.Factory.TakeSelectionResults(kMe);
-  World.Factory.TakeSelectionResults(kRival);
+  World.TakeResults(kMe);
+  World.TakeResults(kRival);
 
   World.Factory.DestroyEntity(Theirs);
 
-  CHECK(World.Factory.TakeSelectionResults(kMe).empty());
+  CHECK(World.TakeResults(kMe).empty());
   const std::vector<SelectionResult> RivalResults =
-      World.Factory.TakeSelectionResults(kRival);
+      World.TakeResults(kRival);
   REQUIRE(RivalResults.size() == 1);
   CHECK(RivalResults[0].Selection.empty());
   CHECK(World.Selection() == Entities{Mine});
@@ -615,20 +640,99 @@ TEST_CASE("Click - a click on somebody else's unit turns the selection to "
   CHECK(Forward.Dot(Vec3::UnitX()) == doctest::Approx(1.f));
 }
 
-// ---------------------------------------------------- pending results
+// ---------------------------------------------------- held results
 
-TEST_CASE("Results - a player who never takes their results doesn't make "
-         "them pile up without end") {
+// a player's results go to their instance's inbox (InstanceInboxEvent.h).
+// one whose instance doesn't exist yet has them held by the simulation until
+// it does
+
+TEST_CASE("Results - a player with no inbox yet is sent what was held for "
+         "them, in order, once it is registered") {
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
+  const entt::entity Unit = Factory.SpawnUnit(SpawnUnitCommand(
+      "unit", "unit.gltf", "unit_ent", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+      kEveryBiome, 100.f, 0.1f, 25.f, kMe, 0.3f));
+  Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
+      kMe, SimRay(Vec3(0.f, 5.f, 0.f), -Vec3::UnitY()), false));
+  Factory.CommandQueue->Enqueue(ClearSelectionCommand(kMe));
+  Factory.ApplyQueuedCommands();
+
+  TestPlayerInbox MyInbox;
+  MyInbox.RegisterWith(&Factory, kMe);
+
+  const std::vector<SelectionResult> Results = MyInbox.TakeSelectionResults();
+  REQUIRE(Results.size() == 2);
+  CHECK(Results[0].Selection == Entities{Unit});
+  CHECK(Results[1].Selection.empty());
+  // sent once: nothing is held for them any more
+  MyInbox.RegisterWith(&Factory, kMe);
+  CHECK(MyInbox.TakeSelectionResults().empty());
+}
+
+TEST_CASE("Results - a player with no inbox doesn't make them pile up "
+         "without end: the newest 32 are kept") {
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
+  Factory.SpawnUnit(SpawnUnitCommand(
+      "unit", "unit.gltf", "unit_ent", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+      kEveryBiome, 100.f, 0.1f, 25.f, kMe, 0.3f));
+  // 99 clicks on the unit, then one on nothing: the last result is the
+  // only one with an empty selection
+  for (int i = 0; i < 99; ++i) {
+    Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
+        kMe, SimRay(Vec3(0.f, 5.f, 0.f), -Vec3::UnitY()), false));
+  }
+  Factory.CommandQueue->Enqueue(ClearSelectionCommand(kMe));
+  Factory.ApplyQueuedCommands();
+
+  TestPlayerInbox MyInbox;
+  MyInbox.RegisterWith(&Factory, kMe);
+
+  const std::vector<SelectionResult> Results = MyInbox.TakeSelectionResults();
+  CHECK(Results.size() == 32);
+  CHECK(Results.back().Selection.empty());
+  CHECK_FALSE(Results.front().Selection.empty());
+}
+
+TEST_CASE("Results - a player whose inbox is taken away is held for again, "
+         "and nothing goes to the old inbox") {
   BoxWorld World;
   World.UnitAt(0.f);
-  for (int i = 0; i < 100; ++i) {
-    World.Factory.CommandQueue->Enqueue(
-        SelectInBoxCommand(kMe, World.Camera, 0.4f, 0.f, 0.6f, 1.f, false));
-  }
-  World.Factory.ApplyQueuedCommands();
+  World.Factory.LinkInbox->Enqueue(RegisterPlayerInboxEvent(kMe, nullptr));
 
-  const std::vector<SelectionResult> Results =
-      World.Factory.TakeSelectionResults(kMe);
-  CHECK(Results.size() == 32);
-  CHECK_FALSE(Results.back().Selection.empty());
+  World.Factory.CommandQueue->Enqueue(
+      SelectInBoxCommand(kMe, World.Camera, 0.4f, 0.f, 0.6f, 1.f, false));
+  World.Factory.ApplyQueuedCommands();
+  CHECK(World.TakeResults(kMe).empty());
+
+  TestPlayerInbox Replacement;
+  Replacement.RegisterWith(&World.Factory, kMe);
+  CHECK(Replacement.TakeSelectionResults().size() == 1);
+  CHECK(World.TakeResults(kMe).empty());
+}
+
+TEST_CASE("Results - an inbox registered on the link inbox only counts from "
+         "the next ApplyQueuedCommands") {
+  BoxWorld World;
+  World.UnitAt(0.f);
+  TestPlayerInbox Late;
+  World.Factory.LinkInbox->Enqueue(
+      RegisterPlayerInboxEvent(kMe, Late.Inbox()));
+
+  // applied directly, as code on the world thread does, before the link
+  // inbox is dispatched: the old inbox still gets it
+  World.Factory.Apply(
+      SelectInBoxCommand(kMe, World.Camera, 0.4f, 0.f, 0.6f, 1.f, false));
+  CHECK(World.TakeResults(kMe).size() == 1);
+  CHECK(Late.TakeSelectionResults().empty());
+
+  World.Factory.ApplyQueuedCommands();
+  World.Factory.Apply(ClearSelectionCommand(kMe));
+  CHECK(Late.TakeSelectionResults().size() == 1);
+  CHECK(World.TakeResults(kMe).empty());
 }

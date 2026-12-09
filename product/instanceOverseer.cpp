@@ -71,7 +71,7 @@ void InstanceOverseer::RegisterNewInstance(Seat* NewSeat) {
   GameInstance* NewInstance =
       new GameInstance(InstanceReporter, MainInbox, Device, Translator,
                        NewUIInteractionWheel, NewPlayerUI, InstancePlayer,
-                       Factory, PlayerId);
+                       PlayerId);
   // the seat's input goes to the instance's one inbox, which hands it to the
   // translator on the instance's own thread
   NewSeat->Inbox = NewInstance->LocalQueue;
@@ -83,6 +83,12 @@ void InstanceOverseer::RegisterNewInstance(Seat* NewSeat) {
   // viewport needs it too so per player screen space UI drawn over it can
   // name its overlay after the right player
   VP->RegisterControllingDevice(Device, PlayerId);
+
+  // the render side sends the instance its camera each frame, and the
+  // simulation its selection results and production, all on its one inbox
+  VP->SendCameraTo(NewInstance->LocalQueue);
+  Factory->LinkInbox->Enqueue(
+      RegisterPlayerInboxEvent(PlayerId, NewInstance->LocalQueue));
 }
 
 const std::vector<GameInstance*>& InstanceOverseer::GetInstances() const {

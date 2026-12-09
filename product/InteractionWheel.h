@@ -24,9 +24,10 @@ class InteractionWheel {
   // the wheel's buttons do nothing
   void Listen(EventBus& InstanceBus, EventQueue* Inbox);
 
-  // mirrors any selection results the simulation has posted for this player
-  // since the last call
-  void TakeSelectionResults();
+  // what the simulation made of one of this player's select commands, from
+  // a SelectionResultEvent on the instance's inbox: the selection to mirror,
+  // and for a click on open ground, where it landed
+  void ApplySelectionResult(SelectionResult Result);
 
   // the id this player's units and commands carry in the simulation
   int PlayerId() const { return ThreadID; }
@@ -89,9 +90,6 @@ class InteractionWheel {
   bool PreviewActive = false;
   uint32_t LastPreviewedTile = InvalidTileID;
 
-  // what the simulation made of one of this player's select commands: the
-  // selection to mirror, and for a click on open ground, where it landed
-  void ApplySelectionResult(SelectionResult Result);
   void CallBackButtonA(CallBackACommand Cmd);
   void CallBackButtonB(CallBackBCommand Cmd);
   void CallBackButtonC(CallBackCCommand Cmd);

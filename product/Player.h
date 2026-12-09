@@ -13,9 +13,9 @@ class Player {
   CityConstructionInfo PreCityPlace();
   UnitConstructionInfo PreUnitPlace();
 
-  // unit production the simulation has credited this player with since the
-  // instance last asked (ECSHelper::TakeUnitProgress). it used to arrive as
-  // an event the world thread queued on this player directly
+  // unit production the simulation has credited this player with, from a
+  // UnitProgressEvent on the instance's inbox. called on the instance's
+  // thread, never the world's
   void AddUnitProgress(float Progress);
 
   int Cities = 0;

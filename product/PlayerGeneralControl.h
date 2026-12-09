@@ -1,9 +1,11 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <optional>  // NOLINT(build/include_order)
 
 #include "EventQueue.h"
 #include "InputTranslator.h"
+#include "InstanceInboxEvent.h"
 #include "InteractionWheel.h"
 #include "RenderSystem.h"
 #include "SelectionBox.h"
@@ -38,15 +40,22 @@ class PlayerGeneralControl {
   // the only place that decides which - see DragSelectCommand
   void OnSelectDrag(DragSelectCommand Cmd);
 
+  // the camera and globe the render side last drew for this player, from a
+  // CameraFrameEvent on the instance's inbox. kept until the next one
+  void OnCameraFrame(const CameraFrameEvent& Frame);
+
  private:
   // the rubber band on screen while a box is being dragged. owned here rather
   // than by the interaction wheel because it belongs to the gesture, and the
   // gesture is this class's business - the wheel only ever hears the result
   SelectionBox* SelectionRectangle;
 
-  // this player's camera as RenderSystem last published it. false before a
-  // viewport answers to this player's device
+  // this player's camera as the render side last sent it. false before the
+  // first CameraFrameEvent
   bool Camera(CameraSnapshot* Out) const;
+  std::optional<CameraSnapshot> LatestCamera;
+  // the globe that camera was drawn over, or null before there is one
+  const Globe* LatestGlobe = nullptr;
 
   // the ray from this player's camera through a point on their viewport,
   // built on this thread from that snapshot

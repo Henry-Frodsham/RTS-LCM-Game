@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "BgfxDevice.h"
+#include "InstanceInboxEvent.h"
 #include "MeshAsset.h"
 #include "RenderColours.h"
 #include "UiDrawList.h"
@@ -539,40 +540,42 @@ void RenderSystem::DrawOverlays(ViewPortController* Controller,
 }
 
 void RenderSystem::PublishCameraSnapshots() {
-  // taken without the lock, since only this thread changes cameras, then
-  // swapped in whole so a reader never sees half a frame's worth. a viewport
-  // whose device has gone drops out here rather than lingering
-  std::unordered_map<const InputDevice*, CameraSnapshot> Taken;
+  // a copy goes to each instance, which keeps the latest on its own thread,
+  // so nothing here is read from another thread. a viewport no instance
+  // drives yet is skipped
+  const Globe* Drawn = GlobeInt ? GlobeInt->GetGlobe() : nullptr;
   for (const ViewPortController* Controller : ViewPorts) {
-    if (const InputDevice* Device = Controller->GetControllingDevice()) {
-      Taken[Device] = Controller->TakeCameraSnapshot();
+    EventQueue* Inbox = Controller->GetCameraInbox();
+    if (Controller->GetControllingDevice() && Inbox) {
+      Inbox->Enqueue(
+          CameraFrameEvent(Controller->TakeCameraSnapshot(), Drawn));
     }
   }
-
-  std::lock_guard<std::mutex> Lock(CameraSnapshotMutex);
-  CameraSnapshots = std::move(Taken);
 }
 
-bool RenderSystem::TryGetCameraSnapshot(const InputDevice* Device,
-                                        CameraSnapshot* Out) const {
-  if (!Device || !Out) {
-    return false;
+void RenderSystem::SendGlobeTo(EventQueue* Inbox) {
+  if (Inbox == nullptr) {
+    return;
   }
-  std::lock_guard<std::mutex> Lock(CameraSnapshotMutex);
-  const auto Found = CameraSnapshots.find(Device);
-  if (Found == CameraSnapshots.end()) {
-    return false;
+  GlobeListeners.push_back(Inbox);
+  if (const Globe* Built = GlobeInt ? GlobeInt->GetGlobe() : nullptr) {
+    Inbox->Enqueue(GlobeBuiltEvent(Built));
   }
-  *Out = Found->second;
-  return true;
+}
+
+void RenderSystem::AnnounceGlobe(const Globe* Built) {
+  for (EventQueue* Inbox : GlobeListeners) {
+    Inbox->Enqueue(GlobeBuiltEvent(Built));
+  }
 }
 
 SimulationLinks RenderSystem::LinksForSimulation() {
-  // GlobeInt is only made in Init, and the globe later still, so both are
-  // looked up each time rather than captured now
-  return {RenderQueue, [this]() -> const Globe* {
-            return GlobeInt ? GlobeInt->GetGlobe() : nullptr;
-          }};
+  // GlobeInt is only made in Init. a globe built after this is sent to the
+  // simulation's LinkInbox, which Application hands to SendGlobeTo
+  SimulationLinks Links;
+  Links.RenderQueue = RenderQueue;
+  Links.World = GlobeInt ? GlobeInt->GetGlobe() : nullptr;
+  return Links;
 }
 
 // makes the window and starts bgfx on it

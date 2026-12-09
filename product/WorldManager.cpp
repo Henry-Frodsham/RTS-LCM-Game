@@ -66,12 +66,14 @@ void WorldManager::Tick(float DT) {
   AdvanceMovingEntities(DT);
   TurnUnitsToFaceAttackers(DT);
   RefreshUnitIndicators(DT);
+  // last, so a player hears one total for the tick
+  CompFactory->SendUnitProgress();
 }
 
 void WorldManager::AdvancePathRequests() {
   // a search is only ever started against a globe (ECSHelper::ResolveMoveTiles)
   // but there is nothing to step without one
-  const Globe* WorldGlobe = Links.CurrentGlobe();
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
   if (!WorldGlobe) {
     return;
   }
@@ -104,7 +106,7 @@ void WorldManager::AdvancePathRequests() {
 }
 
 void WorldManager::AdvancePathPreviewRequests() {
-  const Globe* WorldGlobe = Links.CurrentGlobe();
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
   if (!WorldGlobe) {
     return;
   }
@@ -149,7 +151,7 @@ void WorldManager::AdvancePathPreviewRequests() {
 
 void WorldManager::AdvanceMovingEntities(float DT) {
   // a path is made of the globe's tiles, so no globe means nothing is moving
-  const Globe* WorldGlobe = Links.CurrentGlobe();
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
   if (!WorldGlobe) {
     return;
   }

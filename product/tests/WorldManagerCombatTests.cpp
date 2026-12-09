@@ -4,6 +4,7 @@
 #include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
+#include "TestPlayerInbox.h"
 #include "Player.h"
 #include "SimMath.h"
 #include "TraversalComponents.h"
@@ -298,21 +299,23 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
   Player Producer(1);
+  TestPlayerInbox Inbox;
+  Inbox.RegisterWith(WM.CompFactory, 1);
 
   WM.CompFactory->SpawnCity(SpawnCityCommand(
       "wm_producer", "unit.gltf", "wm_producer_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 60, 1));
 
   WM.Step();  // (60 unit/min / 60) * 100 progress a second, for one tick
-  Producer.AddUnitProgress(WM.CompFactory->TakeUnitProgress(1));
+  Producer.AddUnitProgress(Inbox.TakeUnitProgress());
 
   CHECK(Producer.UnitProdProg == doctest::Approx(100.f * kSimTickSeconds));
 }
 
-// the progress waits in the simulation until the player's instance takes it,
-// summed across the ticks in between, and is only handed out once
-TEST_CASE("WorldManager - unit progress waits per player until taken, "
-         "summed across ticks") {
+// a player with no inbox yet has their progress summed in the simulation, and
+// sent as one total once their inbox is registered. it is only sent once
+TEST_CASE("WorldManager - unit progress waits per player until they have an "
+         "inbox, summed across ticks") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
 
@@ -323,10 +326,16 @@ TEST_CASE("WorldManager - unit progress waits per player until taken, "
   WM.Step();
   WM.Step();  // two ticks of 100 progress a second
 
-  CHECK(WM.CompFactory->TakeUnitProgress(2) == 0.f);  // nobody else's
-  CHECK(WM.CompFactory->TakeUnitProgress(1) ==
-        doctest::Approx(2.f * 100.f * kSimTickSeconds));
-  CHECK(WM.CompFactory->TakeUnitProgress(1) == 0.f);  // already taken
+  TestPlayerInbox Mine;
+  TestPlayerInbox Theirs;
+  Mine.RegisterWith(WM.CompFactory, 1);
+  Theirs.RegisterWith(WM.CompFactory, 2);
+  WM.Step();  // sent at the end of the next tick, with that tick's own
+
+  CHECK(Theirs.TakeUnitProgress() == 0.f);  // nobody else's
+  CHECK(Mine.TakeUnitProgress() ==
+        doctest::Approx(3.f * 100.f * kSimTickSeconds));
+  CHECK(Mine.TakeUnitProgress() == 0.f);  // already sent
 }
 
 // a unit killed in combat leaves the simulation the same way as one destroyed
@@ -336,6 +345,10 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
          "the player who selected it") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
+  TestPlayerInbox Killer;
+  TestPlayerInbox Owner;
+  Killer.RegisterWith(WM.CompFactory, 1);
+  Owner.RegisterWith(WM.CompFactory, 2);
 
   const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_selected_victim", "unit.gltf", "wm_selected_victim_ent",
@@ -354,14 +367,13 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
   // click leaves the victim standing, and the next kills it
   WM.Step();
   REQUIRE(WM.CompFactory->SelectionOf(2) == std::vector<entt::entity>{Victim});
-  WM.CompFactory->TakeSelectionResults(2);
+  Owner.TakeSelectionResults();
 
   WM.Step();
 
   REQUIRE_FALSE(WM.CompFactory->IsValidEntity(Victim));
-  const std::vector<SelectionResult> Results =
-      WM.CompFactory->TakeSelectionResults(2);
+  const std::vector<SelectionResult> Results = Owner.TakeSelectionResults();
   REQUIRE(Results.size() == 1);
   CHECK(Results[0].Selection.empty());
-  CHECK(WM.CompFactory->TakeSelectionResults(1).empty());
+  CHECK(Killer.TakeSelectionResults().empty());
 }

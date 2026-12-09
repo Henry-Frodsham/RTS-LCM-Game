@@ -132,6 +132,8 @@ void GlobeInterface::FinaliseGeneration() {
   GenerationState.store(GlobeGenerationState::Built);
 
   RS.RenderQueue->Enqueue(GlobeGeneratedEvent());
+  // the simulation is sent it on its own inbox, rather than reading CGlobe
+  RS.AnnounceGlobe(CGlobe);
 }
 
 bool GlobeInterface::TakeMeshData(VisualMeshBufferData* Out) {

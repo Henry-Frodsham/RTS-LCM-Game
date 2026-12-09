@@ -135,8 +135,8 @@ struct CancelPathPreviewCommand {
 
 // what the simulation tells a player after one of the commands above, or
 // when a unit in their selection is destroyed (ECSHelper::DestroyEntity), as
-// data rather than through a callback. collected with
-// ECSHelper::TakeSelectionResults on the player's own thread
+// data rather than through a callback. sent to the player's instance inbox
+// as a SelectionResultEvent (InstanceInboxEvent.h)
 struct SelectionResult {
   // the player's whole selection afterwards, the longest selected first
   std::vector<entt::entity> Selection;

@@ -10,6 +10,7 @@
 
 #include "CursorRay.h"
 #include "EntityConstructionTemplates.h"
+#include "InstanceInboxEvent.h"
 #include "UnitPicking.h"
 #include "UnitRenderEvent.h"
 
@@ -22,6 +23,14 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       ParentReporter(Reporter),
       Links(std::move(WorldLinks)) {
   CommandQueue = std::make_unique<CommandInbox>();
+  LinkBus = std::make_unique<EventBus>();
+  LinkInbox = std::make_unique<EventQueue>(LinkBus.get());
+  LinkBus->Subscribe<GlobeBuiltEvent>(
+      [this](const GlobeBuiltEvent& Event) { OnGlobeBuilt(Event); });
+  LinkBus->Subscribe<RegisterPlayerInboxEvent>(
+      [this](const RegisterPlayerInboxEvent& Event) {
+        OnRegisterPlayerInbox(Event);
+      });
 }
 
 namespace {
@@ -35,6 +44,8 @@ Overloaded(Handlers...) -> Overloaded<Handlers...>;
 }  // namespace
 
 void ECSHelper::ApplyQueuedCommands() {
+  // first, so a tick's commands see the globe and inboxes sent before it
+  LinkInbox->Dispatch();
   for (const QueuedCommand& Queued : CommandQueue->Take()) {
     Apply(Queued.Command);
   }
@@ -75,7 +86,7 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
   // the ground first, since it limits how far the ray can reach a unit: one
   // on the far side of the globe is behind it
   GlobeRayHit Ground;
-  if (const Globe* WorldGlobe = Links.CurrentGlobe()) {
+  if (const Globe* WorldGlobe = CurrentGlobe()) {
     Ground = CastWorldRayAtGlobe(*WorldGlobe, Command.Ray);
   }
   const float Reach =
@@ -134,7 +145,7 @@ void ECSHelper::SelectInBox(const SelectInBoxCommand& Command) {
       Command.X0, Command.Y0, Command.X1, Command.Y1);
   for (const entt::entity Entity :
        SelectablesInBox(*RegistryToUse, Volume, Command.Camera.Position,
-                        Links.CurrentGlobe())) {
+                        CurrentGlobe())) {
     const OwnershipComponent* Owner =
         RegistryToUse->try_get<OwnershipComponent>(Entity);
     if (!Owner || Owner->PlayerID != Command.PlayerId) {
@@ -185,40 +196,55 @@ void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
                                                     Command.PlayerId));
 }
 
-std::vector<SelectionResult> ECSHelper::TakeSelectionResults(int PlayerId) {
-  std::lock_guard<std::mutex> Lock(ResultsMutex);
-  std::vector<SelectionResult> Taken;
-  const auto Found = PendingResults.find(PlayerId);
-  if (Found != PendingResults.end()) {
-    Taken = std::move(Found->second);
-    PendingResults.erase(Found);
+void ECSHelper::OnGlobeBuilt(const GlobeBuiltEvent& Event) {
+  Links.World = Event.World;
+}
+
+void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
+  if (Event.Inbox == nullptr) {
+    PlayerInboxes.erase(Event.PlayerId);
+    return;
   }
-  return Taken;
+  PlayerInboxes[Event.PlayerId] = Event.Inbox;
+
+  // whatever was held for them, in the order it happened
+  const auto Held = HeldResults.find(Event.PlayerId);
+  if (Held != HeldResults.end()) {
+    for (SelectionResult& Result : Held->second) {
+      Event.Inbox->Enqueue(SelectionResultEvent(std::move(Result)));
+    }
+    HeldResults.erase(Held);
+  }
 }
 
 void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
-  std::lock_guard<std::mutex> Lock(ResultsMutex);
-  std::vector<SelectionResult>& Pending = PendingResults[PlayerId];
-  if (Pending.size() >= kMaxPendingResults) {
-    Pending.erase(Pending.begin());
+  const auto Inbox = PlayerInboxes.find(PlayerId);
+  if (Inbox != PlayerInboxes.end()) {
+    Inbox->second->Enqueue(SelectionResultEvent(std::move(Result)));
+    return;
   }
-  Pending.push_back(std::move(Result));
+  std::vector<SelectionResult>& Held = HeldResults[PlayerId];
+  if (Held.size() >= kMaxHeldResults) {
+    Held.erase(Held.begin());
+  }
+  Held.push_back(std::move(Result));
 }
 
 void ECSHelper::PostUnitProgress(int PlayerId, float Progress) {
-  std::lock_guard<std::mutex> Lock(ResultsMutex);
   PendingUnitProgress[PlayerId] += Progress;
 }
 
-float ECSHelper::TakeUnitProgress(int PlayerId) {
-  std::lock_guard<std::mutex> Lock(ResultsMutex);
-  const auto Found = PendingUnitProgress.find(PlayerId);
-  if (Found == PendingUnitProgress.end()) {
-    return 0.f;
+void ECSHelper::SendUnitProgress() {
+  for (auto Pending = PendingUnitProgress.begin();
+       Pending != PendingUnitProgress.end();) {
+    const auto Inbox = PlayerInboxes.find(Pending->first);
+    if (Inbox == PlayerInboxes.end()) {
+      ++Pending;  // kept, summed, until they have an inbox
+      continue;
+    }
+    Inbox->second->Enqueue(UnitProgressEvent(Pending->second));
+    Pending = PendingUnitProgress.erase(Pending);
   }
-  const float Taken = Found->second;
-  PendingUnitProgress.erase(Found);
-  return Taken;
 }
 
 void ECSHelper::Select(entt::entity Entity, int PlayerId) {
@@ -334,7 +360,7 @@ void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
 
     RegistryToUse->emplace_or_replace<PathRequestComponent>(
         Event.Entity, GoalTile,
-        Pathfinder::BeginSearch(*Links.CurrentGlobe(), StartTile, GoalTile));
+        Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
   }
 }
 
@@ -368,14 +394,14 @@ void ECSHelper::PreviewPath(const PreviewPathCommand& Event) {
 
   RegistryToUse->emplace_or_replace<PathPreviewRequestComponent>(
       Event.Entity, GoalTile,
-      Pathfinder::BeginSearch(*Links.CurrentGlobe(), StartTile, GoalTile));
+      Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
 }
 
 std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
     const Vec3& StartWorldPos, const Vec3& DestinationWorldPos) {
   // no globe yet means no tiles to walk between. the callers then go no
   // further, so neither reaches the pathfinder without a globe
-  const Globe* WorldGlobe = Links.CurrentGlobe();
+  const Globe* WorldGlobe = CurrentGlobe();
   if (!WorldGlobe) {
     return std::nullopt;
   }

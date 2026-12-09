@@ -4,6 +4,7 @@
 #include "CursorRay.h"
 #include "Globe.h"
 #include "InputDevice.h"
+#include "InstanceInboxEvent.h"
 #include "OgreReference.h"
 #include "OrbitCamera.h"
 #include "RenderSystem.h"
@@ -112,55 +113,76 @@ TEST_CASE("CameraSnapshot - a box's volume has the planes the Ogre camera "
   }
 }
 
-TEST_CASE("RenderSystem - a published camera is found by the device that "
-         "controls its viewport, and builds that camera's rays") {
+namespace {
+// stands in for an instance's inbox: keeps the last camera it was sent
+struct CameraInbox {
+  EventBus Bus;
+  EventQueue Queue{&Bus};
+  int Received = 0;
+  CameraSnapshot Last;
+  CameraInbox() {
+    Bus.Subscribe<CameraFrameEvent>([this](const CameraFrameEvent& Frame) {
+      ++Received;
+      Last = Frame.Camera;
+    });
+  }
+};
+}  // namespace
+
+TEST_CASE("RenderSystem - a published camera is sent to the inbox of the "
+         "instance its viewport is drawn for, and builds that camera's "
+         "rays") {
   ViewPortController* Viewport = OrbitingViewport(6.f);
-  // static, so no earlier test's device can have had the same address
   static InputDevice Controlling(nullptr, InputDeviceType::KBM);
   Viewport->RegisterControllingDevice(&Controlling);
+  CameraInbox Inbox;
+  Viewport->SendCameraTo(&Inbox.Queue);
 
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.PublishCameraSnapshots();
+  RenderSystem::GetInstance().PublishCameraSnapshots();
+  Inbox.Queue.Dispatch();
+  Viewport->SendCameraTo(nullptr);
 
-  CameraSnapshot Snapshot;
-  REQUIRE(RS.TryGetCameraSnapshot(&Controlling, &Snapshot));
-  CheckSameRay(Snapshot.RayThrough(0.3f, 0.6f),
+  REQUIRE(Inbox.Received == 1);
+  CheckSameRay(Inbox.Last.RayThrough(0.3f, 0.6f),
                Viewport->TakeCameraSnapshot().RayThrough(0.3f, 0.6f));
 }
 
-TEST_CASE("RenderSystem - a device no viewport answers to has no camera") {
-  RenderSystem& RS = RenderSystem::GetInstance();
-  RS.Init();
-  static InputDevice Nobody(nullptr, InputDeviceType::CONTROLLER);
-  RS.PublishCameraSnapshots();
+TEST_CASE("RenderSystem - a viewport no device controls sends nothing, even "
+         "with an inbox") {
+  ViewPortController* Viewport = OrbitingViewport(6.f);
+  CameraInbox Inbox;
+  Viewport->RegisterControllingDevice(nullptr);
+  Viewport->SendCameraTo(&Inbox.Queue);
 
-  CameraSnapshot Snapshot;
-  CHECK_FALSE(RS.TryGetCameraSnapshot(&Nobody, &Snapshot));
-  CHECK_FALSE(RS.TryGetCameraSnapshot(nullptr, &Snapshot));
+  RenderSystem::GetInstance().PublishCameraSnapshots();
+  Inbox.Queue.Dispatch();
+  Viewport->SendCameraTo(nullptr);
+
+  CHECK(Inbox.Received == 0);
 }
 
-TEST_CASE("RenderSystem - a camera that moves keeps its last published "
-         "snapshot until the next one, so a ray matches what was drawn") {
+TEST_CASE("RenderSystem - a camera that moves after it was sent doesn't "
+         "change what was sent, so a ray matches what was drawn") {
   ViewPortController* Viewport = OrbitingViewport(6.f);
   static InputDevice Mover(nullptr, InputDeviceType::KBM);
   Viewport->RegisterControllingDevice(&Mover);
+  CameraInbox Inbox;
+  Viewport->SendCameraTo(&Inbox.Queue);
 
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.PublishCameraSnapshots();
   const SimRay Drawn = Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f);
-
-  Viewport->MoveCameraOrbitingPoint2DMotion(Vec2(0.4f, 0.4f),
-                                            Vec3::Zero());
+  Viewport->MoveCameraOrbitingPoint2DMotion(Vec2(0.4f, 0.4f), Vec3::Zero());
   REQUIRE(Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f).Origin !=
           Drawn.Origin);
 
-  CameraSnapshot Snapshot;
-  REQUIRE(RS.TryGetCameraSnapshot(&Mover, &Snapshot));
-  CheckSameRay(Snapshot.RayThrough(0.5f, 0.5f), Drawn);
+  Inbox.Queue.Dispatch();
+  CheckSameRay(Inbox.Last.RayThrough(0.5f, 0.5f), Drawn);
 
   RS.PublishCameraSnapshots();
-  REQUIRE(RS.TryGetCameraSnapshot(&Mover, &Snapshot));
-  CheckSameRay(Snapshot.RayThrough(0.5f, 0.5f),
+  Inbox.Queue.Dispatch();
+  Viewport->SendCameraTo(nullptr);
+  CheckSameRay(Inbox.Last.RayThrough(0.5f, 0.5f),
                Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f));
 }
 
