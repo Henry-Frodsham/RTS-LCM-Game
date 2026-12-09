@@ -7,8 +7,9 @@
 
 #include "BgfxInclude.h"
 
-// the shader programs the renderer draws with, compiled from shaders\*.sc by
-// the build (shaders\shaders.targets) into resources\shaders\<backend>\.
+// the shader programs the renderer draws with, compiled from shaders/*.sc by
+// the build (shaders/shaders.targets in Visual Studio, CMakeLists.txt
+// elsewhere) into resources/shaders/<backend>/.
 //
 //   Globe      vs_colour + fs_colour      the globe's vertex colours
 //   Unit       vs_position + fs_unit      units and cities, by owner
@@ -26,8 +27,12 @@ class ShaderLibrary {
  public:
   static ShaderProgramSource SourceOf(ShaderProgram Program);
 
+  // the backend this platform draws with, and so the one its build compiles
+  // the shaders for: Direct3D 11 on Windows, OpenGL everywhere else
+  static bgfx::RendererType::Enum NativeBackend();
+
   // where a backend's compiled shaders are, or empty for a backend nothing
-  // is compiled for. only Direct3D 11 is for now
+  // is compiled for: Direct3D 11's in dx11, OpenGL's in glsl
   static std::filesystem::path Directory(bgfx::RendererType::Enum Backend);
 
   // reads a compiled shader from Directory, or an empty vector and Error

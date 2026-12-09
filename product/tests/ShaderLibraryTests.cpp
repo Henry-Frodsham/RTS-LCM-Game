@@ -21,8 +21,10 @@ constexpr ShaderProgram kAllPrograms[] = {
     ShaderProgram::UiColour,
     ShaderProgram::UiText};  // NOLINT(whitespace/indent_namespace)
 
-std::filesystem::path Dx11() {
-  return ShaderLibrary::Directory(bgfx::RendererType::Direct3D11);
+// where the build put this platform's shaders: Direct3D 11's on Windows,
+// OpenGL's elsewhere
+std::filesystem::path Native() {
+  return ShaderLibrary::Directory(ShaderLibrary::NativeBackend());
 }
 
 // bgfx running on its backend that draws nothing, which still reads every
@@ -66,9 +68,9 @@ std::string UniformNames(bgfx::ShaderHandle Shader) {
 }
 }  // namespace
 
-TEST_CASE("ShaderLibrary - every program's shaders were compiled for "
-          "Direct3D 11") {
-  REQUIRE_FALSE(Dx11().empty());
+TEST_CASE("ShaderLibrary - every program's shaders were compiled for this "
+          "platform's backend") {
+  REQUIRE_FALSE(Native().empty());
   CHECK(ShaderLibrary::Directory(bgfx::RendererType::Vulkan).empty());
 
   for (ShaderProgram Program : kAllPrograms) {
@@ -77,7 +79,7 @@ TEST_CASE("ShaderLibrary - every program's shaders were compiled for "
       CAPTURE(Name);
       std::string Why;
       const std::vector<unsigned char> Bytes =
-          ShaderLibrary::ReadBinary(Dx11(), Name, &Why);
+          ShaderLibrary::ReadBinary(Native(), Name, &Why);
       REQUIRE_MESSAGE(Bytes.size() > 4, Why);
       // bgfx's header: VSH or FSH, then the format's version
       const char Kind = Name[0] == 'v' ? 'V' : 'F';
@@ -88,7 +90,7 @@ TEST_CASE("ShaderLibrary - every program's shaders were compiled for "
   }
 
   std::string Why;
-  CHECK(ShaderLibrary::ReadBinary(Dx11(), "vs_missing", &Why).empty());
+  CHECK(ShaderLibrary::ReadBinary(Native(), "vs_missing", &Why).empty());
   CHECK(Why.find("vs_missing.bin") != std::string::npos);
 }
 
@@ -99,7 +101,7 @@ TEST_CASE("ShaderLibrary - bgfx takes every shader, sees the uniforms the "
 
   auto Load = [](const char* Name) {
     std::vector<unsigned char> Bytes =
-        ShaderLibrary::ReadBinary(Dx11(), Name, nullptr);
+        ShaderLibrary::ReadBinary(Native(), Name, nullptr);
     return bgfx::createShader(
         bgfx::copy(Bytes.data(), static_cast<uint32_t>(Bytes.size())));
   };
@@ -124,7 +126,7 @@ TEST_CASE("ShaderLibrary - bgfx takes every shader, sees the uniforms the "
 
   ShaderLibrary Library;
   std::string Why;
-  CHECK_MESSAGE(Library.Load(bgfx::RendererType::Direct3D11, &Why), Why);
+  CHECK_MESSAGE(Library.Load(ShaderLibrary::NativeBackend(), &Why), Why);
   for (ShaderProgram Program : kAllPrograms) {
     CHECK(bgfx::isValid(Library.Get(Program)));
   }
@@ -209,10 +211,10 @@ TEST_CASE("BgfxDevice - releasing with nobody using it does nothing") {
 TEST_CASE("ShaderLibrary - a missing shader file, a backend with no shaders "
          "and a program past the end all fail plainly") {
   std::string Error;
-  CHECK(ShaderLibrary::ReadBinary(Dx11(), "no_such_shader", &Error).empty());
+  CHECK(ShaderLibrary::ReadBinary(Native(), "no_such_shader", &Error).empty());
   CHECK(Error.find("no_such_shader.bin") != std::string::npos);
   // a null Error is allowed
-  CHECK(ShaderLibrary::ReadBinary(Dx11(), "no_such_shader", nullptr).empty());
+  CHECK(ShaderLibrary::ReadBinary(Native(), "no_such_shader", nullptr).empty());
 
   CHECK(ShaderLibrary::Directory(bgfx::RendererType::Vulkan).empty());
   const ShaderProgramSource None =

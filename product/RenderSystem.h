@@ -1,7 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <SDL3/SDL.h>
-#include <Windows.h>
 
 #include <filesystem>  // NOLINT(build/c++17)
 #include <iostream>

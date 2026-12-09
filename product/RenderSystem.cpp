@@ -1,7 +1,13 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "RenderSystem.h"
 
+#ifdef _WIN32
+// only for showing the arrow cursor over a fullscreen window
+#include <Windows.h>
+#endif
+
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -662,10 +668,27 @@ void RenderSystem::Init() {
 
 bool RenderSystem::InitGpu() {
   bgfx::Init Setup;
-  Setup.type = bgfx::RendererType::Direct3D11;
+  Setup.type = ShaderLibrary::NativeBackend();
+  const SDL_PropertiesID Window = SDL_GetWindowProperties(SDLWindow);
+#if defined(_WIN32)
   Setup.platformData.nwh = SDL_GetPointerProperty(
-      SDL_GetWindowProperties(SDLWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
-      nullptr);
+      Window, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#elif defined(__linux__)
+  // whichever of X11 and Wayland SDL opened the window with
+  const char* Driver = SDL_GetCurrentVideoDriver();
+  if (Driver != nullptr && SDL_strcmp(Driver, "wayland") == 0) {
+    Setup.platformData.type = bgfx::NativeWindowHandleType::Wayland;
+    Setup.platformData.ndt = SDL_GetPointerProperty(
+        Window, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+    Setup.platformData.nwh = SDL_GetPointerProperty(
+        Window, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+  } else {
+    Setup.platformData.ndt = SDL_GetPointerProperty(
+        Window, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+    Setup.platformData.nwh = reinterpret_cast<void*>(static_cast<uintptr_t>(
+        SDL_GetNumberProperty(Window, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)));
+  }
+#endif
   Setup.resolution.width = static_cast<uint32_t>(std::max(BackbufferWidth, 1));
   Setup.resolution.height =
       static_cast<uint32_t>(std::max(BackbufferHeight, 1));

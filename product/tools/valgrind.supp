@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Henry Frodsham
+#
+# memcheck findings that are not this game's to fix: one-off allocations
+# made by the system libraries SDL and the GL driver load, which they keep
+# for the life of the process. add one only with a note saying whose it is
+# and why it is not a leak of ours; tools/valgrind.sh prints a ready-made
+# entry (--gen-suppressions is off by default, run valgrind by hand with
+# --gen-suppressions=all to get one).
+#
+# none yet: the tests run bgfx's Noop backend and SDL without a window.

@@ -23,6 +23,14 @@ ShaderProgramSource ShaderLibrary::SourceOf(ShaderProgram Program) {
   }
 }
 
+bgfx::RendererType::Enum ShaderLibrary::NativeBackend() {
+#ifdef _WIN32
+  return bgfx::RendererType::Direct3D11;
+#else
+  return bgfx::RendererType::OpenGL;
+#endif
+}
+
 std::filesystem::path ShaderLibrary::Directory(
     bgfx::RendererType::Enum Backend) {
   const std::filesystem::path Root =
@@ -30,6 +38,8 @@ std::filesystem::path ShaderLibrary::Directory(
   switch (Backend) {
     case bgfx::RendererType::Direct3D11:
       return Root / "dx11";
+    case bgfx::RendererType::OpenGL:
+      return Root / "glsl";
     default:
       return {};
   }
