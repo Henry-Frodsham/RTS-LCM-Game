@@ -113,11 +113,14 @@ InputListener& Application::UpdateAndReturn() {
   Input.Update();
   return Input;
 }
-// state reactive loop
+// state reactive loop, until the game window is closed. every frame's work
+// has finished by the end of its iteration, so leaving between two leaves
+// nothing running, and main shuts the rest down: closing the window ends the
+// process, console and all
 void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
-  while (true) {
+  while (!RenderSingleton.IsWindowClosed()) {
     AppQueue->Dispatch();
     std::vector<std::future<void>> Futures;
     Futures.reserve(3);

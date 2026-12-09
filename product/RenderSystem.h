@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <filesystem>  // NOLINT(build/c++17)
+#include <utility>
 #include <iostream>
 #include <string>
 #include <unordered_map>
@@ -101,6 +102,13 @@ struct PathPreviewObject {
   bool Visible = false;
 };
 
+// the game window's close button, as SDL reports it while its events are
+// pumped (on the main thread, in InputListener::Update). User is a
+// std::pair<SDL_WindowID, bool*>: the bool is set when the window with that id
+// asks to close, and nothing else touches it. RenderSystem watches its window
+// with this; it is here so it can be tested without closing that window
+bool SDLCALL WatchForClose(void* User, SDL_Event* Event);
+
 // base rendering system in singleton pattern
 // SDL makes the window and bgfx draws into it: each viewport's share of the
 // window gets the globe, the units, their facing arrows and the path previews
@@ -118,8 +126,8 @@ class RenderSystem {
 
   SDL_Window* SDLWindow;
 
-  // set when the window's close button is pressed. the window is hidden and
-  // nothing more is drawn
+  // set when the window's close button is pressed. the window is hidden,
+  // nothing more is drawn, and the app leaves its loop (IsWindowClosed)
   bool WindowClosed = false;
 
   OverlayController* OverlayControl;
@@ -314,6 +322,12 @@ class RenderSystem {
   const PathPreviewObject* GetPathPreview(int OwnerId) const;
 
   SDL_Window* GetSDLWindow();
+
+  // whether the game window's close button has been pressed. the app stops
+  // its loop and exits when it has, so the console goes with the window.
+  // false before Init and when there never was a window: then there was no
+  // close button to press
+  bool IsWindowClosed() const { return WindowClosed; }
 
   WindowDescription GetPrimaryWindowInformation();
 

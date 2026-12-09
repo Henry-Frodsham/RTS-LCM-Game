@@ -6,9 +6,10 @@ These steps are for Ubuntu 24.04, natively or under WSL.
 
 ## Once per machine
 
-1. Install the system packages. vcpkg builds every library the game uses, but it does not build compilers or windowing. SDL3 and bgfx need the X11, Wayland and OpenGL headers from the system:
+1. Install the system packages. vcpkg builds every library the game uses, but it does not build compilers or windowing. SDL3 and bgfx need the X11, Wayland and OpenGL headers from the system. Update the package lists first: stale lists ask the mirror for versions it has since replaced, and the install stops partway through:
 
    ```sh
+   sudo apt update
    sudo apt install build-essential cmake ninja-build pkg-config git curl zip unzip tar \
      autoconf automake libtool python3 valgrind \
      libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \

@@ -5,10 +5,46 @@
 #include <Windows.h>
 #endif
 
+#include <utility>
+
 #include "RenderSystem.h"
 
 TEST_CASE("RenderSystem - singleton behaviour") {
   CHECK_NOTHROW(RenderSystem::GetInstance());
+}
+
+TEST_CASE("RenderSystem - the window isn't closed until its close button is "
+         "pressed") {
+  RenderSystem::GetInstance().Init();
+  CHECK_FALSE(RenderSystem::GetInstance().IsWindowClosed());
+}
+
+TEST_CASE("RenderSystem - only a close request for the watched window "
+         "closes it") {
+  bool Closed = false;
+  std::pair<SDL_WindowID, bool*> Watch{42, &Closed};
+
+  SDL_Event Event{};
+  Event.type = SDL_EVENT_WINDOW_RESIZED;
+  Event.window.windowID = 42;
+  CHECK(WatchForClose(&Watch, &Event));
+  CHECK_FALSE(Closed);
+
+  // another window's close button is somebody else's business
+  Event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+  Event.window.windowID = 7;
+  CHECK(WatchForClose(&Watch, &Event));
+  CHECK_FALSE(Closed);
+
+  // the watcher never swallows an event: SDL keeps it for everyone else
+  Event.window.windowID = 42;
+  CHECK(WatchForClose(&Watch, &Event));
+  CHECK(Closed);
+
+  // and once closed it stays closed
+  Event.type = SDL_EVENT_WINDOW_SHOWN;
+  WatchForClose(&Watch, &Event);
+  CHECK(Closed);
 }
 
 TEST_CASE("RenderSystem - new viewport") {

@@ -245,7 +245,9 @@ constexpr uint64_t kBlended = kWriteColour | BGFX_STATE_BLEND_ALPHA;
 constexpr uint64_t kOverlaidState = kBlended | BGFX_STATE_MSAA;
 constexpr uint64_t kUiState = kBlended;
 
-// the window's close button, as SDL reports it while its events are pumped
+std::pair<SDL_WindowID, bool*> CloseWatch;
+}  // namespace
+
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
   if (Event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
     auto* Closed = static_cast<std::pair<SDL_WindowID, bool*>*>(User);
@@ -255,8 +257,6 @@ bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
   }
   return true;
 }
-std::pair<SDL_WindowID, bool*> CloseWatch;
-}  // namespace
 
 Mat4 UnitRenderObjects::Transform() const {
   return Mat4::FromTransform(Position, Orientation, Scale);
