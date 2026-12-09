@@ -7,6 +7,8 @@
 #include "Globe.h"
 #include "InputDevice.h"
 #include "OgreConversions.h"
+#include "OgreReference.h"
+#include "OrbitCamera.h"
 #include "RenderSystem.h"
 #include "ViewPortController.h"
 
@@ -21,9 +23,20 @@ const float kScreenPoints[][2] = {{0.5f, 0.5f}, {0.f, 0.f}, {1.f, 1.f},
                                   {0.f, 1.f},   {1.f, 0.f}, {0.23f, 0.71f}};
 
 // the same ray, to the bit
-void CheckSameRay(const SimRay& Ours, const Ogre::Ray& Ogres) {
-  CHECK(Ours.Origin == ToSim(Ogres.getOrigin()));
-  CHECK(Ours.Direction == ToSim(Ogres.getDirection()));
+void CheckSameRay(const SimRay& Ours, const SimRay& Theirs) {
+  CHECK(Ours.Origin == Theirs.Origin);
+  CHECK(Ours.Direction == Theirs.Direction);
+}
+
+// the camera OgreReference.h's rays and box planes were taken from, drawn
+// at the same aspect ratio
+CameraSnapshot ReferenceSnapshot() {
+  OrbitCamera Camera;
+  Camera.SetClipDistances(0.1f, 1000.f);
+  Camera.SetDistanceLimits(1.f, 100.f);
+  Camera.Init(Vec3::Zero(), 5.f);
+  Camera.Orbit(0.8f, -0.3f, Vec3::Zero());
+  return ViewPortController::SnapshotOf(Camera, 1.5f);
 }
 
 ViewPortController* OrbitingViewport(float Distance) {
@@ -49,15 +62,18 @@ const Globe& SmallGlobe() {
 }  // namespace
 
 TEST_CASE("CameraSnapshot - a ray through the viewport is the one the Ogre "
-         "camera builds, bit for bit") {
-  ViewPortController* Viewport = OrbitingViewport(5.f);
-  const CameraSnapshot Snapshot = Viewport->TakeCameraSnapshot();
-
-  for (const auto& Point : kScreenPoints) {
+         "camera built, bit for bit") {
+  const CameraSnapshot Snapshot = ReferenceSnapshot();
+  for (int Index = 0; Index < 6; ++Index) {
+    const float* Point = kScreenPoints[Index];
     CAPTURE(Point[0]);
     CAPTURE(Point[1]);
+    const OgreReference::Ray& Theirs = OgreReference::kRays[Index];
     CheckSameRay(Snapshot.RayThrough(Point[0], Point[1]),
-                 Viewport->CameraRay(Point[0], Point[1]));
+                 SimRay(Vec3(Theirs.Origin[0], Theirs.Origin[1],
+                             Theirs.Origin[2]),
+                        Vec3(Theirs.Direction[0], Theirs.Direction[1],
+                             Theirs.Direction[2])));
   }
 }
 
@@ -69,34 +85,32 @@ TEST_CASE("CameraSnapshot - records where the camera is") {
 }
 
 TEST_CASE("CameraSnapshot - a box's volume has the planes the Ogre camera "
-         "gives it") {
-  ViewPortController* Viewport = OrbitingViewport(5.f);
-  const CameraSnapshot Snapshot = Viewport->TakeCameraSnapshot();
+         "gave it") {
+  const CameraSnapshot Snapshot = ReferenceSnapshot();
 
   // corners in each order a drag can sweep them
   const float Boxes[][4] = {{0.2f, 0.3f, 0.7f, 0.9f},
                             {0.7f, 0.9f, 0.2f, 0.3f},
                             {0.f, 0.f, 1.f, 1.f},
                             {0.45f, 0.1f, 0.5f, 0.15f}};
-  for (const auto& Box : Boxes) {
+  for (int BoxIndex = 0; BoxIndex < 4; ++BoxIndex) {
+    const float* Box = Boxes[BoxIndex];
     const ScreenBoxVolume Ours =
         Snapshot.BoxVolume(Box[0], Box[1], Box[2], Box[3]);
-    const Ogre::PlaneBoundedVolume Ogres =
-        Viewport->GetWorldVolumeForRect(Box[0], Box[1], Box[2], Box[3]);
-    REQUIRE(Ogres.planes.size() == 5);
     for (size_t Index = 0; Index < 5; ++Index) {
       CAPTURE(Box[0]);
       CAPTURE(Box[1]);
       CAPTURE(Index);
-      // not to the bit: Ogre's side planes go through the camera's position
-      // as it holds it, ours through the snapshot's copy, and the near plane
-      // comes from a different route to the same place
-      const Ogre::Plane& Theirs = Ogres.planes[Index];
+      // not to the bit: Ogre's side planes went through the camera's
+      // position as it held it, ours through the snapshot's copy, and the
+      // near plane comes from a different route to the same place
+      const OgreReference::Plane& Theirs =
+          OgreReference::kBoxPlanes[BoxIndex][Index];
       const SimPlane& Plane = Ours.Planes[Index];
-      CHECK(Plane.Normal.x == doctest::Approx(Theirs.normal.x).epsilon(1e-4));
-      CHECK(Plane.Normal.y == doctest::Approx(Theirs.normal.y).epsilon(1e-4));
-      CHECK(Plane.Normal.z == doctest::Approx(Theirs.normal.z).epsilon(1e-4));
-      CHECK(Plane.D == doctest::Approx(Theirs.d).epsilon(1e-4));
+      CHECK(Plane.Normal.x == doctest::Approx(Theirs.Normal[0]).epsilon(1e-4));
+      CHECK(Plane.Normal.y == doctest::Approx(Theirs.Normal[1]).epsilon(1e-4));
+      CHECK(Plane.Normal.z == doctest::Approx(Theirs.Normal[2]).epsilon(1e-4));
+      CHECK(Plane.D == doctest::Approx(Theirs.D).epsilon(1e-4));
     }
   }
 }
@@ -114,7 +128,7 @@ TEST_CASE("RenderSystem - a published camera is found by the device that "
   CameraSnapshot Snapshot;
   REQUIRE(RS.TryGetCameraSnapshot(&Controlling, &Snapshot));
   CheckSameRay(Snapshot.RayThrough(0.3f, 0.6f),
-               Viewport->CameraRay(0.3f, 0.6f));
+               Viewport->TakeCameraSnapshot().RayThrough(0.3f, 0.6f));
 }
 
 TEST_CASE("RenderSystem - a device no viewport answers to has no camera") {
@@ -136,12 +150,12 @@ TEST_CASE("RenderSystem - a camera that moves keeps its last published "
 
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.PublishCameraSnapshots();
-  const Ogre::Ray Drawn = Viewport->CameraRay(0.5f, 0.5f);
+  const SimRay Drawn = Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f);
 
   Viewport->MoveCameraOrbitingPoint2DMotion(Ogre::Vector2f(0.4f, 0.4f),
                                             Ogre::Vector3f(0.f, 0.f, 0.f));
-  REQUIRE(ToSim(Viewport->CameraRay(0.5f, 0.5f).getOrigin()) !=
-          ToSim(Drawn.getOrigin()));
+  REQUIRE(Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f).Origin !=
+          Drawn.Origin);
 
   CameraSnapshot Snapshot;
   REQUIRE(RS.TryGetCameraSnapshot(&Mover, &Snapshot));
@@ -150,7 +164,7 @@ TEST_CASE("RenderSystem - a camera that moves keeps its last published "
   RS.PublishCameraSnapshots();
   REQUIRE(RS.TryGetCameraSnapshot(&Mover, &Snapshot));
   CheckSameRay(Snapshot.RayThrough(0.5f, 0.5f),
-               Viewport->CameraRay(0.5f, 0.5f));
+               Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f));
 }
 
 TEST_CASE("CastWorldRayAtGlobe - with the globe at the origin, the same hit "

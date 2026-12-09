@@ -2,8 +2,6 @@
 #include <doctest/doctest.h>
 
 #include <OGRE/Ogre.h>
-#include <OGRE/Overlay/OgreFont.h>
-#include <OGRE/Overlay/OgreFontManager.h>
 #include <OGRE/Overlay/OgreOverlayManager.h>
 
 #include <algorithm>
@@ -14,6 +12,7 @@
 #include "EventQueue.h"
 #include "OverlayController.h"
 #include "OverlayModel.h"
+#include "OgreReference.h"
 #include "RenderSystem.h"
 #include "SharedInputEvent.h"
 #include "UiFont.h"
@@ -104,23 +103,17 @@ TEST_CASE("OverlayModel - a child is placed from its parent's corner, and a "
   CHECK_FALSE(Model.Contains("Outer", 0.4f, 0.5f));
 }
 
-TEST_CASE("UiFont - every glyph is as wide as Ogre's font makes it") {
-  Controller();
+TEST_CASE("UiFont - every glyph is as wide as Ogre's font made it") {
   UiFont Font;
   std::string Why;
   REQUIRE_MESSAGE(Font.Load(UiFont::DefaultPath(), &Why), Why);
-
-  Ogre::FontPtr OgreFont =
-      Ogre::FontManager::getSingleton().getByName("OverlayFont");
-  REQUIRE(OgreFont);
-  OgreFont->load();
 
   // the printable ASCII captions are written in. each is a whole number of
   // pixels over the same height, so they match to float rounding
   for (int Code = 33; Code <= 126; ++Code) {
     CAPTURE(Code);
     CHECK(Font.Advance(static_cast<unsigned char>(Code)) ==
-          doctest::Approx(OgreFont->getGlyphInfo(Code).advance));
+          doctest::Approx(OgreReference::kGlyphAdvances[Code - 33]));
   }
   // a space, and anything past ASCII, is as wide as a zero
   CHECK(Font.Advance(' ') == Font.Advance('0'));
@@ -128,15 +121,9 @@ TEST_CASE("UiFont - every glyph is as wide as Ogre's font makes it") {
   CHECK(Font.Advance('	') == Font.Advance('0'));
 }
 
-
-TEST_CASE("UiFont - a caption is as wide as Ogre's text area lays it out") {
-  Controller();
+TEST_CASE("UiFont - a caption is as wide as Ogre's text area laid it out") {
   UiFont Font;
   REQUIRE(Font.Load(UiFont::DefaultPath(), nullptr));
-  Ogre::FontPtr OgreFont =
-      Ogre::FontManager::getSingleton().getByName("OverlayFont");
-  REQUIRE(OgreFont);
-  OgreFont->load();
 
   // what OverlayController measured with Ogre: advances, a space taking a
   // zero's, times the character height and the viewport's height over width
@@ -146,8 +133,9 @@ TEST_CASE("UiFont - a caption is as wide as Ogre's text area lays it out") {
     CAPTURE(Aspect);
     float Advance = 0.f;
     for (char Character : Caption) {
-      Advance += OgreFont->getGlyphInfo(Character == ' ' ? '0' : Character)
-                     .advance;
+      Advance += OgreReference::kGlyphAdvances[(Character == ' ' ? '0'
+                                                                 : Character) -
+                                               33];
     }
     CHECK(Font.MeasureWidth(Caption, CharHeight, Aspect) ==
           doctest::Approx(Advance * CharHeight / Aspect));

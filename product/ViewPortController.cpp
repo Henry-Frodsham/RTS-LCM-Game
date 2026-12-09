@@ -69,7 +69,12 @@ std::vector<float> ViewPortController::GetCameraAngle() {
 // the inverse of the matrix the camera draws with, so a ray built from the
 // snapshot goes through the scene as it is drawn
 CameraSnapshot ViewPortController::TakeCameraSnapshot() const {
-  const Mat4 Inverse = Camera.ViewProjection(Aspect()).Inverse();
+  return SnapshotOf(Camera, Aspect());
+}
+
+CameraSnapshot ViewPortController::SnapshotOf(const OrbitCamera& Camera,
+                                              float Aspect) {
+  const Mat4 Inverse = Camera.ViewProjection(Aspect).Inverse();
 
   CameraSnapshot Snapshot;
   for (int Row = 0; Row < 4; ++Row) {

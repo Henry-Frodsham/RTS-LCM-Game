@@ -6,11 +6,13 @@
 #include <cmath>
 
 #include "OgreConversions.h"
+#include "OgreReference.h"
 #include "SimMath.h"
 
 // the simulation's Vec3 replaced Ogre::Vector3 in components. these check it
 // gives the same answers where the old code relied on Ogre's - most of all
-// Perpendicular, which decides which way a freshly placed unit faces
+// Perpendicular, which decides which way a freshly placed unit faces. what
+// Ogre answered is kept in OgreReference.h
 
 TEST_CASE("Vec3 - dot and cross products") {
   const Vec3 X = Vec3::UnitX();
@@ -32,13 +34,14 @@ TEST_CASE("Vec3 - Perpendicular picks the same direction Ogre does") {
       -Vec3::UnitY(),         Vec3(1.f, 2.f, 3.f),    Vec3(-4.f, 0.5f, 0.2f),
       Vec3(0.3f, -0.9f, 0.1f)};
 
-  for (const Vec3& Normal : Normals) {
+  for (int Index = 0; Index < 7; ++Index) {
+    CAPTURE(Index);
+    const Vec3& Normal = Normals[Index];
     const Vec3 Ours = Normal.Normalised().Perpendicular();
-    const Ogre::Vector3 Theirs =
-        ToOgre(Normal).normalisedCopy().perpendicular();
-    CHECK(Ours.x == doctest::Approx(Theirs.x));
-    CHECK(Ours.y == doctest::Approx(Theirs.y));
-    CHECK(Ours.z == doctest::Approx(Theirs.z));
+    const float* Theirs = OgreReference::kPerpendicular[Index];
+    CHECK(Ours.x == doctest::Approx(Theirs[0]));
+    CHECK(Ours.y == doctest::Approx(Theirs[1]));
+    CHECK(Ours.z == doctest::Approx(Theirs[2]));
     CHECK(Ours.Dot(Normal) == doctest::Approx(0.f));
   }
 }
@@ -54,9 +57,13 @@ TEST_CASE("Vec3 - Normalised and division round the way Ogre does") {
   // seed generates
   const Vec3 Samples[] = {Vec3(1.f, 2.f, 3.f), Vec3(-0.3f, 0.7f, 11.f),
                           Vec3(1e-3f, -5.f, 0.25f)};
-  for (const Vec3& V : Samples) {
-    CHECK(V.Normalised() == ToSim(ToOgre(V).normalisedCopy()));
-    CHECK(V / 3.f == ToSim(ToOgre(V) / 3.f));
+  for (int Index = 0; Index < 3; ++Index) {
+    CAPTURE(Index);
+    const Vec3& V = Samples[Index];
+    const float* Normalised = OgreReference::kNormalised[Index];
+    const float* Divided = OgreReference::kDividedBy3[Index];
+    CHECK(V.Normalised() == Vec3(Normalised[0], Normalised[1], Normalised[2]));
+    CHECK(V / 3.f == Vec3(Divided[0], Divided[1], Divided[2]));
   }
 }
 
@@ -100,9 +107,8 @@ TEST_CASE("IntersectRaySphere - agrees with Ogre's ray-sphere test") {
     const SimRay Ray(Origin, Direction);
 
     const RaySphereResult Ours = IntersectRaySphere(Ray, Centre, Radius);
-    const Ogre::RayTestResult Theirs = Ogre::Math::intersects(
-        ToOgre(Ray), Ogre::Sphere(ToOgre(Centre), Radius));
-    CHECK(Ours.Hit == Theirs.first);
-    CHECK(Ours.Distance == Theirs.second);
+    CAPTURE(i);
+    CHECK(Ours.Hit == OgreReference::kRaySphere[i].Hit);
+    CHECK(Ours.Distance == OgreReference::kRaySphere[i].Distance);
   }
 }

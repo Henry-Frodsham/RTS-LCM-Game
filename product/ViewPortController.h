@@ -82,6 +82,9 @@ class ViewPortController {
   // thread. see RenderSystem::PublishCameraSnapshots
   CameraSnapshot TakeCameraSnapshot() const;
 
+  // the snapshot of Camera drawn Aspect (width over height) wide
+  static CameraSnapshot SnapshotOf(const OrbitCamera& Camera, float Aspect);
+
   // the Ogre camera's own ray through a point on the viewport. for the render
   // thread and tests: anywhere else builds it from a snapshot
   Ogre::Ray CameraRay(float ScreenX, float ScreenY) const;

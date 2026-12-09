@@ -4,52 +4,26 @@
 #include <OGRE/Ogre.h>
 
 #include "OgreConversions.h"
+#include "OgreReference.h"
 #include "OrbitCamera.h"
 #include "RenderSystem.h"
 #include "ViewPortController.h"
 
 // the camera's matrices are what Ogre drew with before: an Ogre camera on a
 // scene node turned by yaw then pitch, with Ogre's own field of view and the
-// same clip planes and aspect ratio. bgfx draws with these same matrices once
-// Ogre is gone, so these pin them to what the game has always looked like
+// same clip planes and aspect ratio (kept in OgreReference.h). bgfx draws
+// with these same matrices, so these pin them to what the game has always
+// looked like
 
 namespace {
-// an Ogre camera set up the way ViewPortController set it up before it had
-// its own camera: no custom matrices, the orientation on the node
-struct OgreReference {
-  Ogre::SceneManager* Scene;
-  Ogre::Camera* Camera;
-  Ogre::SceneNode* Node;
-
-  OgreReference() {
-    RenderSystem::GetInstance().Init();
-    Scene = Ogre::Root::getSingleton().createSceneManager();
-    Camera = Scene->createCamera("orbit_reference");
-    Node = Scene->getRootSceneNode()->createChildSceneNode();
-    Node->attachObject(Camera);
-  }
-  ~OgreReference() { Ogre::Root::getSingleton().destroySceneManager(Scene); }
-
-  void Match(const OrbitCamera& Ours, float Aspect) {
-    Camera->setNearClipDistance(Ours.NearClip());
-    Camera->setFarClipDistance(Ours.FarClip());
-    Camera->setAspectRatio(Aspect);
-    const Ogre::Quaternion Orientation =
-        Ogre::Quaternion(Ogre::Radian(Ours.Yaw()), Ogre::Vector3::UNIT_Y) *
-        Ogre::Quaternion(Ogre::Radian(Ours.Pitch()), Ogre::Vector3::UNIT_X);
-    Node->setOrientation(Orientation);
-    Node->setPosition(Ogre::Vector3::ZERO +
-                      Orientation * Ogre::Vector3(0, 0, Ours.Distance()));
-  }
-};
-
-void CheckSameMatrix(const Mat4& Ours, const Ogre::Matrix4& Theirs) {
+// a matrix from OgreReference.h, row by row, against one of ours
+void CheckSameMatrix(const Mat4& Ours, const float (&Theirs)[16]) {
   for (int Row = 0; Row < 4; ++Row) {
     for (int Column = 0; Column < 4; ++Column) {
       CAPTURE(Row);
       CAPTURE(Column);
       CHECK(Ours.M[Row][Column] ==
-            doctest::Approx(Theirs[Row][Column]).epsilon(1e-5));
+            doctest::Approx(Theirs[Row * 4 + Column]).epsilon(1e-5));
     }
   }
 }
@@ -65,24 +39,22 @@ OrbitCamera Orbiting(float Yaw, float Pitch) {
 }  // namespace
 
 TEST_CASE("OrbitCamera - its view and projection are the ones an Ogre "
-         "camera at the same place builds") {
-  OgreReference Reference;
+         "camera at the same place built") {
   const float Turns[][2] = {{0.f, 0.f}, {0.8f, -0.3f}, {-2.4f, 1.2f},
                             {3.9f, 0.7f}};
+  int Case = 0;
   for (const auto& Turn : Turns) {
     for (float Aspect : {16.f / 9.f, 0.75f, 1.f}) {
       CAPTURE(Turn[0]);
       CAPTURE(Turn[1]);
       CAPTURE(Aspect);
       const OrbitCamera Ours = Orbiting(Turn[0], Turn[1]);
-      Reference.Match(Ours, Aspect);
-      CheckSameMatrix(Ours.View(), Reference.Camera->getViewMatrix(true));
-      CheckSameMatrix(Ours.Projection(Aspect),
-                      Reference.Camera->getProjectionMatrix());
-      CHECK(Ours.Position().x ==
-            doctest::Approx(Reference.Camera->getDerivedPosition().x));
-      CHECK(Ours.Position().z ==
-            doctest::Approx(Reference.Camera->getDerivedPosition().z));
+      const OgreReference::Camera& Theirs = OgreReference::kCameras[Case++];
+      CheckSameMatrix(Ours.View(), Theirs.View);
+      CheckSameMatrix(Ours.Projection(Aspect), Theirs.Projection);
+      CHECK(Ours.Position().x == doctest::Approx(Theirs.Position[0]));
+      CHECK(Ours.Position().y == doctest::Approx(Theirs.Position[1]));
+      CHECK(Ours.Position().z == doctest::Approx(Theirs.Position[2]));
     }
   }
 }
@@ -138,8 +110,8 @@ TEST_CASE("Mat4 - a matrix times its inverse is the identity") {
   }
 }
 
-TEST_CASE("ViewPortController - Ogre draws with the orbit camera's "
-         "matrices, and a point it looks at projects to the centre") {
+TEST_CASE("ViewPortController - a point the orbit camera looks at projects "
+         "to the centre, and the centre's cursor ray goes through it") {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
   ViewPortController* Viewport = RS.CreateViewPort();
@@ -157,9 +129,9 @@ TEST_CASE("ViewPortController - Ogre draws with the orbit camera's "
   CHECK(X == doctest::Approx(0.5f));
   CHECK(Y == doctest::Approx(0.5f));
 
-  // the ray Ogre builds through the centre goes through the orbit point
-  const Ogre::Ray Centre = Viewport->CameraRay(0.5f, 0.5f);
-  const Vec3 ToPoint = (Vec3::Zero() - ToSim(Centre.getOrigin())).Normalised();
-  CHECK(ToPoint.Dot(ToSim(Centre.getDirection())) ==
+  // the cursor ray through the centre goes through the orbit point
+  const SimRay Centre = Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f);
+  const Vec3 ToPoint = (Vec3::Zero() - Centre.Origin).Normalised();
+  CHECK(ToPoint.Dot(Centre.Direction.Normalised()) ==
         doctest::Approx(1.f).epsilon(1e-5));
 }
