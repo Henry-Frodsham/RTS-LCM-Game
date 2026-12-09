@@ -13,7 +13,8 @@
 #include "InputEvent.h"
 
 // reads input states, dispatches events to seperate game instances on a per
-// device basis
+// device basis. main thread only: Application::Loop polls it there, and the
+// instance overseer reads and registers its devices on the same thread
 class InputListener {
  public:
   explicit InputListener(SDL_Window* Window);

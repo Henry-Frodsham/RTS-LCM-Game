@@ -135,8 +135,13 @@ void Application::Loop() {
       }));
     }
 
-    Futures.push_back(
-        IndependantThreads.submit_task([this]() { Input.Update(); }));
+    // on this thread, before the instances run. SDL wants its events pumped
+    // on the thread that owns the window, and the overseer reads and writes
+    // the listener's devices and queues below - it used to run on a pool
+    // thread alongside ReviseAndUpdate, so the two could touch them at once.
+    // input polled here also reaches the instances this frame rather than
+    // the next
+    Input.Update();
 
     Instances.ReviseAndUpdate(DT);
 
