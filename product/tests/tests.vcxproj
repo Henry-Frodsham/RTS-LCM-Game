@@ -244,6 +244,9 @@ xcopy "$(SolutionDir)config\*.*" "$(OutDir)config\" /E /Y /I</Command>
     <ClCompile Include="OrbitCameraTests.cpp" />
     <ClCompile Include="UnitInstancingTests.cpp" />
     <ClCompile Include="RmlUiBackendTests.cpp" />
+    <ClCompile Include="StateHashTests.cpp" />
+    <ClCompile Include="LockstepTests.cpp" />
+    <ClCompile Include="CommandCodecTests.cpp" />
     <ClCompile Include="OverlayModelTests.cpp" />
     <ClCompile Include="ShaderLibraryTests.cpp" />
     <ClCompile Include="TickInterpolationTests.cpp" />

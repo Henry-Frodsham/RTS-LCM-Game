@@ -1,0 +1,292 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "CommandCodec.h"
+
+#include <algorithm>
+#include <bit>
+#include <cstring>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace {
+class Writer {
+ public:
+  explicit Writer(std::vector<uint8_t>* Bytes) : Out(Bytes) {}
+
+  template <typename T>
+  void Bits(T Value) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    uint8_t Raw[sizeof(T)];
+    std::memcpy(Raw, &Value, sizeof(T));
+    // little endian whatever the machine
+    if constexpr (std::endian::native == std::endian::big) {
+      std::reverse(std::begin(Raw), std::end(Raw));
+    }
+    Out->insert(Out->end(), std::begin(Raw), std::end(Raw));
+  }
+  void Vec(const Vec3& V) {
+    Bits(V.x);
+    Bits(V.y);
+    Bits(V.z);
+  }
+  void Text(const std::string& S) {
+    Bits(static_cast<uint32_t>(S.size()));
+    Out->insert(Out->end(), S.begin(), S.end());
+  }
+  void Biomes(const std::vector<BiomeType>& List) {
+    Bits(static_cast<uint32_t>(List.size()));
+    for (BiomeType Biome : List) Bits(Biome);
+  }
+  void Entity(entt::entity E) { Bits(static_cast<uint32_t>(E)); }
+
+ private:
+  std::vector<uint8_t>* Out;
+};
+
+// reads in step with Writer. once a read runs past the end every later read
+// gives zero and Ok() is false
+class Reader {
+ public:
+  Reader(const std::vector<uint8_t>& Bytes, size_t Offset)
+      : In(Bytes), At(Offset) {}
+
+  template <typename T>
+  T Bits() {
+    T Value{};
+    if (!Ok() || In.size() - At < sizeof(T)) {
+      Failed = true;
+      return Value;
+    }
+    uint8_t Raw[sizeof(T)];
+    std::memcpy(Raw, In.data() + At, sizeof(T));
+    if constexpr (std::endian::native == std::endian::big) {
+      std::reverse(std::begin(Raw), std::end(Raw));
+    }
+    std::memcpy(&Value, Raw, sizeof(T));
+    At += sizeof(T);
+    return Value;
+  }
+  Vec3 Vec() {
+    const float X = Bits<float>(), Y = Bits<float>(), Z = Bits<float>();
+    return Vec3(X, Y, Z);
+  }
+  std::string Text() {
+    const uint32_t Size = Bits<uint32_t>();
+    if (!Ok() || In.size() - At < Size) {
+      Failed = true;
+      return {};
+    }
+    std::string S(In.begin() + At, In.begin() + At + Size);
+    At += Size;
+    return S;
+  }
+  std::vector<BiomeType> Biomes() {
+    const uint32_t Count = Bits<uint32_t>();
+    std::vector<BiomeType> List;
+    // a count larger than what is left can't be real
+    if (!Ok() || In.size() - At < Count) {
+      Failed = true;
+      return List;
+    }
+    for (uint32_t Index = 0; Index < Count; ++Index) {
+      List.push_back(Bits<BiomeType>());
+    }
+    return List;
+  }
+  entt::entity Entity() { return static_cast<entt::entity>(Bits<uint32_t>()); }
+
+  bool Ok() const { return !Failed; }
+  size_t Offset() const { return At; }
+
+ private:
+  const std::vector<uint8_t>& In;
+  size_t At;
+  bool Failed = false;
+};
+
+void Write(Writer& W, const SpawnCityCommand& C) {
+  W.Text(C.NodeName);
+  W.Text(C.MeshName);
+  W.Text(C.EntityName);
+  W.Vec(C.InitialPosition);
+  W.Vec(C.SurfaceNormal);
+  W.Biomes(C.AllowedBiomes);
+  W.Bits<int32_t>(C.UnitProdPerM);
+  W.Bits<int32_t>(C.PlayerId);
+}
+void Write(Writer& W, const SpawnUnitCommand& C) {
+  W.Text(C.NodeName);
+  W.Text(C.MeshName);
+  W.Text(C.EntityName);
+  W.Vec(C.InitialPosition);
+  W.Vec(C.SurfaceNormal);
+  W.Biomes(C.AllowedBiomes);
+  W.Bits(C.Health);
+  W.Bits(C.Radius);
+  W.Bits(C.Power);
+  W.Bits<int32_t>(C.PlayerId);
+  W.Bits(C.MoveSpeed);
+}
+void Write(Writer& W, const SpawnBlueprintCommand& C) {
+  W.Text(C.Blueprint);
+  W.Text(C.NodeName);
+  W.Text(C.EntityName);
+  W.Vec(C.Position);
+  W.Vec(C.SurfaceNormal);
+  W.Bits(C.Biome);
+  W.Bits<int32_t>(C.PlayerId);
+}
+void Write(Writer& W, const SelectAtCursorCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Vec(C.Ray.Origin);
+  W.Vec(C.Ray.Direction);
+  W.Bits<uint8_t>(C.Additive);
+}
+void Write(Writer& W, const SelectInBoxCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  for (const auto& Row : C.Camera.InverseViewProjection) {
+    for (float Value : Row) W.Bits(Value);
+  }
+  W.Vec(C.Camera.Position);
+  W.Bits(C.X0);
+  W.Bits(C.Y0);
+  W.Bits(C.X1);
+  W.Bits(C.Y1);
+  W.Bits<uint8_t>(C.Additive);
+}
+void Write(Writer& W, const ClearSelectionCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+}
+void Write(Writer& W, const CancelPathPreviewCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+}
+void Write(Writer& W, const MoveUnitCommand& C) {
+  W.Entity(C.Entity);
+  W.Vec(C.Position);
+  W.Vec(C.SurfaceNormal);
+  W.Bits(C.SelectedBiome);
+  W.Bits<int32_t>(C.PlayerId);
+}
+void Write(Writer& W, const PreviewPathCommand& C) {
+  W.Entity(C.Entity);
+  W.Vec(C.Position);
+  W.Bits(C.SelectedBiome);
+  W.Bits<int32_t>(C.PlayerId);
+}
+void Write(Writer& W, const DestroyEntityCommand& C) {
+  W.Entity(C.Entity);
+  W.Bits<int32_t>(C.PlayerId);
+}
+
+// the variant's alternatives, by index, read in the order Write wrote them.
+// a function's arguments are evaluated in no fixed order, so each value is
+// read into a local first
+std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
+  switch (Index) {
+    case 0: {
+      std::string Node = R.Text(), Mesh = R.Text(), Name = R.Text();
+      const Vec3 At = R.Vec(), Up = R.Vec();
+      std::vector<BiomeType> Biomes = R.Biomes();
+      const int Rate = R.Bits<int32_t>(), Id = R.Bits<int32_t>();
+      return SpawnCityCommand(std::move(Node), std::move(Mesh),
+                              std::move(Name), At, Up, std::move(Biomes),
+                              Rate, Id);
+    }
+    case 1: {
+      std::string Node = R.Text(), Mesh = R.Text(), Name = R.Text();
+      const Vec3 At = R.Vec(), Up = R.Vec();
+      std::vector<BiomeType> Biomes = R.Biomes();
+      const float Health = R.Bits<float>(), Radius = R.Bits<float>(),
+                  Power = R.Bits<float>();
+      const int Id = R.Bits<int32_t>();
+      const float Speed = R.Bits<float>();
+      return SpawnUnitCommand(std::move(Node), std::move(Mesh),
+                              std::move(Name), At, Up, std::move(Biomes),
+                              Health, Radius, Power, Id, Speed);
+    }
+    case 2: {
+      std::string Blueprint = R.Text(), Node = R.Text(), Name = R.Text();
+      const Vec3 At = R.Vec(), Up = R.Vec();
+      const BiomeType Biome = R.Bits<BiomeType>();
+      const int Id = R.Bits<int32_t>();
+      return SpawnBlueprintCommand(std::move(Blueprint), std::move(Node),
+                                   std::move(Name), At, Up, Biome, Id);
+    }
+    case 3: {
+      const int Id = R.Bits<int32_t>();
+      SimRay Ray;
+      Ray.Origin = R.Vec();
+      Ray.Direction = R.Vec();
+      const bool Additive = R.Bits<uint8_t>() != 0;
+      return SelectAtCursorCommand(Id, Ray, Additive);
+    }
+    case 4: {
+      const int Id = R.Bits<int32_t>();
+      CameraSnapshot Camera;
+      for (auto& Row : Camera.InverseViewProjection) {
+        for (float& Value : Row) Value = R.Bits<float>();
+      }
+      Camera.Position = R.Vec();
+      const float X0 = R.Bits<float>(), Y0 = R.Bits<float>(),
+                  X1 = R.Bits<float>(), Y1 = R.Bits<float>();
+      const bool Additive = R.Bits<uint8_t>() != 0;
+      return SelectInBoxCommand(Id, Camera, X0, Y0, X1, Y1, Additive);
+    }
+    case 5:
+      return ClearSelectionCommand(R.Bits<int32_t>());
+    case 6:
+      return CancelPathPreviewCommand(R.Bits<int32_t>());
+    case 7: {
+      const entt::entity Unit = R.Entity();
+      const Vec3 At = R.Vec(), Up = R.Vec();
+      const BiomeType Biome = R.Bits<BiomeType>();
+      const int Id = R.Bits<int32_t>();
+      return MoveUnitCommand(Unit, At, Up, Biome, Id);
+    }
+    case 8: {
+      const entt::entity Unit = R.Entity();
+      const Vec3 At = R.Vec();
+      const BiomeType Biome = R.Bits<BiomeType>();
+      const int Id = R.Bits<int32_t>();
+      return PreviewPathCommand(Unit, At, Biome, Id);
+    }
+    case 9: {
+      const entt::entity Unit = R.Entity();
+      return DestroyEntityCommand(Unit, R.Bits<int32_t>());
+    }
+    default:
+      return std::nullopt;
+  }
+}
+}  // namespace
+
+namespace CommandCodec {
+
+void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
+  static_assert(std::variant_size_v<SimCommand> == 10,
+                "a new command needs writing and reading here");
+  Writer W(Out);
+  W.Bits(Command.Tick);
+  W.Bits<int32_t>(Command.PlayerId);
+  W.Bits(Command.Sequence);
+  W.Bits(static_cast<uint8_t>(Command.Command.index()));
+  std::visit([&W](const auto& C) { Write(W, C); }, Command.Command);
+}
+
+std::optional<QueuedCommand> Decode(const std::vector<uint8_t>& Bytes,
+                                    size_t* Offset) {
+  Reader R(Bytes, *Offset);
+  const uint64_t Tick = R.Bits<uint64_t>();
+  const int PlayerId = R.Bits<int32_t>();
+  const uint32_t Sequence = R.Bits<uint32_t>();
+  const uint8_t Index = R.Bits<uint8_t>();
+  if (!R.Ok()) return std::nullopt;
+  std::optional<SimCommand> Command = Read(R, Index);
+  if (!Command || !R.Ok()) return std::nullopt;
+  *Offset = R.Offset();
+  return QueuedCommand{Tick, PlayerId, Sequence, std::move(*Command)};
+}
+
+}  // namespace CommandCodec

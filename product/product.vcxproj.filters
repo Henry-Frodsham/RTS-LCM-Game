@@ -10,6 +10,15 @@
     <ClCompile Include="RmlUiBackend.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
+    <ClCompile Include="Lockstep.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
+    <ClCompile Include="StateHash.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
+    <ClCompile Include="CommandCodec.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
     <ClCompile Include="RenderSystem.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
@@ -427,6 +436,15 @@
     </ClInclude>
     <ClInclude Include="RmlUiBackend.h">
       <Filter>Headers\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Lockstep.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="StateHash.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="CommandCodec.h">
+      <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="ViewFrustum.h">
       <Filter>Headers\Render</Filter>

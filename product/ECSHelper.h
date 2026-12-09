@@ -111,6 +111,11 @@ class ECSHelper {
   // world thread only
   void ApplyQueuedCommands();
 
+  // dispatches LinkInbox, then applies Commands in the order given. how a
+  // tick runs in lockstep, where the commands are every peer's (Lockstep.h)
+  // rather than this inbox's. world thread only
+  void ApplyCommands(const std::vector<QueuedCommand>& Commands);
+
   // applies one command now, on this thread. world thread only
   void Apply(const SimCommand& Command);
 

@@ -255,6 +255,9 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="Pathfinder.cpp" />
     <ClCompile Include="RenderSystem.cpp" />
     <ClCompile Include="RmlUiBackend.cpp" />
+    <ClCompile Include="Lockstep.cpp" />
+    <ClCompile Include="StateHash.cpp" />
+    <ClCompile Include="CommandCodec.cpp" />
     <ClCompile Include="OverlayMirror.cpp" />
     <ClCompile Include="SelectionBox.cpp" />
     <ClCompile Include="Tile.cpp" />
@@ -333,6 +336,9 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="OrbitCamera.h" />
     <ClInclude Include="ViewFrustum.h" />
     <ClInclude Include="RmlUiBackend.h" />
+    <ClInclude Include="Lockstep.h" />
+    <ClInclude Include="StateHash.h" />
+    <ClInclude Include="CommandCodec.h" />
     <ClInclude Include="OverlayMirror.h" />
     <ClInclude Include="OverlayModel.h" />
     <ClInclude Include="BgfxInclude.h" />

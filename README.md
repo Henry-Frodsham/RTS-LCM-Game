@@ -1,65 +1,55 @@
 PROJECT GENERAL DESCRIPTION
 
-A real time strategy game supporting local multiplayer (via splitscreen). 
-The game map is a geosadic sphere with varying biomes and terrain, procedurally generated using FastNoise.
-In its current prototype state the game has cities and generic units, multiple local player support, units can be moved (continously using A* pathing algorithm), units can attack, and some prototyped ui (healthbars, unit direction, interaction wheel, play button etc).
+A real time strategy game for several players on one machine: split screen, a seat per keyboard and mouse or gamepad. Online play is on the way: the simulation is deterministic, and the lockstep that keeps peers in step is written and tested, but there is no network transport yet (see step 10 of documents/SoftRestartPlan.md).
+The map is a geodesic sphere of varying biomes and terrain, procedurally generated with FastNoise Lite.
+In its current prototype state the game has cities and generic units: cities produce units, units are moved along A* paths and fight, and the UI shows health bars, unit facing, an interaction wheel and the menus.
 
 TECHNICAL OVERVIEW
 
-This project aims to maintain low latency throughout operation, targeting scenarios with high player and entity counts. ECS and REA are used to achieve this end, significantly reducing the processing cost of one entity (ECS) and multi entity interactions (REA).
+The game is built to keep latency low with many players and entities. The simulation is an entity component system (EnTT) stepped on a fixed tick on its own thread, and it changes only through commands (product/SimCommand.h), applied in one fixed order. That makes it deterministic: the same commands from the same start give the same state, which is what will let peers run it in lockstep and compare hashes of it to catch a desync (product/Lockstep.h, product/StateHash.h). Threads talk only through event queues (product/EventQueue.h). Game logic knows nothing of the renderer, the platform or the input devices.
 
-TECHNOLOGIES (all managed and version stamped via vcpkg, see vcpkg.json)
+See documents/SoftRestartPlan.md for how the game got to its current shape, and AGENTS.md for the rules code in this repository follows.
 
-- OGRE3D (non ogre-next), lightweight and supports multiple viewport
+TECHNOLOGIES (all installed and version pinned by vcpkg, see product/vcpkg.json)
 
-- SDL2, industry standard input library
+- SDL3: windows, input and gamepads
+- bgfx: rendering, Direct3D 11 on Windows and OpenGL on Linux, with shaders compiled by its shaderc at build time
+- RmlUi: UI layout and drawing, with FreeType for text
+- cgltf: glTF meshes
+- EnTT: entity component system
+- Eigen: the matrices of the resource entity action pattern
+- doctest: unit tests
+- fmt: string formatting
+- nlohmann json: config files
+- bshoshany thread pool: the worker threads
 
-- Entt, Entity component system using sparse set
+FastNoise Lite and the DejaVu fonts are in product/Vendor/.
 
-- Eigen (required for resource matrixes in documented resource entity action pattern), industry standard for matrix calculations
+DIRECTORY STRUCTURE
 
-- doctest (required for unit tests and test driven development methodology)
+documents/ - project documents: reports, the soft restart plan, the Linux build and profiling guides
 
-- fmt, convenient string formatting library
+product/ - the code (product.sln, and CMakeLists.txt for Linux)
+product/application/ - the executable
+product/tests/ - the doctest unit tests
+product/shaders/ - bgfx shader sources, compiled into resources/shaders/ by the build
+product/resources/ - entity and globe assets, copied beside the executable
+product/config/default - the default config files, used when a player has no config of their own
+product/config/custom - player specific config files, named InputSettings{PlayerID} and so on
+product/tools/ - Valgrind and profiling scripts
+product/Vendor/ - third party code that isn't in vcpkg, each with its licence
 
-- nlhomann json, json parsing library
+BUILDING ON WINDOWS
 
-- bshoshanny thread pool, used for thread pooling pattern
+* Install Visual Studio 2022 with the C++ workload, and vcpkg integrated with it (vcpkg integrate install).
+* Install cpplint: pip install cpplint. The prebuild step lints the code.
+* Open product/product.sln. "product" is a static library, "application" the game and "tests" the unit tests.
+* Build. vcpkg installs every dependency the first time, which takes a while.
+* Run application or tests from the output directory (x64/Debug or x64/Release): set each project's debugging working directory to $(OutDir). The build copies the resources, config and compiled shaders there.
 
-DIRECTORY STRUCTURE:
-documents/ - project documents including reports
+BUILDING ON LINUX
 
-product/ - the code directory for the product project (product.sln)
-
-application/ - the executable code directory (the code that runs not the directory storing built exes)
-
-tests/ - the visual studio project used exclusively for unit tests via doctest
-
-resources/font - contains true type fonts for rendering text
-
-resources/simple/mat - contains simplistic materials denoting solid flat colours
-resources/simple/mesh - contains basic meshes, mainly for testing purposes
-resources/globe/mat - contains materials used on the globes surface, along with any glsl shaders
-resources/globe/mesh - contains complex meshes used on the globes surface
-
-config/default - the default config files, used as a fallback if a specific config file doesnt exist
-config/custom - player specific config files, denoted as InputSettings{PlayerID} etc
-
-Vendor/ - single header third party dependancies, along with their license
-
-
-DEPLOYMENT INSTRUCTIONS (for more guidance, see the youtube video link in documents/Deployment video link.txt):
-
-* Open product.sln (if a retarget prompt appears then refer to deployment perquisites) \newline
-* This project uses cpplint in pre build events, run "pip install cpplint" (important that this is done in the vs python command prompt and not a regular command prompt) \newline
-* You'll be presented with 3 different projects in visual studio, "product" is a static lib and "tests" + "application" is an exe \newline
-* Before compiling, configure "multiple startup projects" and make sure that the static lib isn't run but the other 2 are \newline
-* Clean then rebuild all using visual studio, vcpkg will download and install dependencies (usually takes ~2-~3 hours) \newline
-* Please note that if the first run fails it means that vcpkg automatic linking failed. as a fallback, post build events will copy all required DLLs to the output dir meaning the second run wont fail. \newline
-* Please note that this project requires OpenGL to be installed, the glsl shader will not function when this project is used with DirectX
-* *VERY IMPORTANT* if you are running my project from inside visual studio you must change the debugging directory (working directory in the debugging section) for each individual project (application, product, tests)  to \$(OutDir) (must be uniform between projects), prebuild events will copy the right ogre config to the outdir so please keep in mind if you decide to build my project to a different directory (outside of visual studio) then you need to recreate this behaviour.\newline
-
-* *VERY IMPORTANT* you must ensure that the pre and post build events have been preserved after cloning this repository. Without these, the dependancy DLLs and resource folders wont be copied to the output directory.
+See documents/LinuxBuild.md: cmake --preset linux-debug, then cmake --build --preset linux-debug, from product/. tools/valgrind.sh runs the tests under Valgrind.
 
 THIRD PARTY LIBRARIES
 

@@ -3,6 +3,7 @@
 #include <entt/entt.hpp>
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
+#include <vector>  // NOLINT(build/include_order)
 
 #include "CityComponents.h"
 #include "ECSHelper.h"
@@ -33,14 +34,25 @@ class WorldManager {
   // than lost on the pool thread
   void Step();
 
+  // the same, but applying Commands, already in order, in place of what is
+  // on the inbox: a tick in lockstep (Lockstep.h), whose commands are every
+  // peer's. the inbox is left for the lockstep to take from
+  void Step(const std::vector<QueuedCommand>& Commands);
+
   // the simulation's one inbox is CompFactory->CommandQueue: every command
   // from another thread goes there, and Tick applies them first
   ECSHelper* CompFactory;
 
+  // the simulation's state, to read: for its hash (StateHash.h). world
+  // thread only
+  const entt::registry& GetRegistry() const { return Registry; }
 
  private:
-  // one tick of the simulation. Step runs it and reports anything it throws
-  void Tick(float DT);
+  // what both Steps run: Tick, with anything it throws reported
+  void RunTick(const std::vector<QueuedCommand>* Commands);
+  // one tick of the simulation. Commands are what it applies, or null for
+  // what is on the inbox
+  void Tick(float DT, const std::vector<QueuedCommand>* Commands = nullptr);
 
   SimulationLinks Links;
 

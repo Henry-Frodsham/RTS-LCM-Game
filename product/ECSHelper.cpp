@@ -44,10 +44,12 @@ template <typename... Handlers>
 Overloaded(Handlers...) -> Overloaded<Handlers...>;
 }  // namespace
 
-void ECSHelper::ApplyQueuedCommands() {
+void ECSHelper::ApplyQueuedCommands() { ApplyCommands(CommandQueue->Take()); }
+
+void ECSHelper::ApplyCommands(const std::vector<QueuedCommand>& Commands) {
   // first, so a tick's commands see the globe and inboxes sent before it
   LinkInbox->Dispatch();
-  for (const QueuedCommand& Queued : CommandQueue->Take()) {
+  for (const QueuedCommand& Queued : Commands) {
     Apply(Queued.Command);
   }
 }

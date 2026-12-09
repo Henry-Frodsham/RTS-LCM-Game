@@ -56,13 +56,19 @@ WorldManager::~WorldManager() {
   delete ECSReporter;
 }
 
-void WorldManager::Step() {
+void WorldManager::Step() { RunTick(nullptr); }
+
+void WorldManager::Step(const std::vector<QueuedCommand>& Commands) {
+  RunTick(&Commands);
+}
+
+void WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
   // the tick runs on a pool thread whose future is only waited on, never
   // read, so anything thrown here would vanish without a word. it is
   // reported instead, and the next tick starts afresh. whatever was left of
   // the commands being applied when it threw is lost
   try {
-    Tick(kSimTickSeconds);
+    Tick(kSimTickSeconds, Commands);
   } catch (const std::exception& e) {
     ECSReporter->Report(ErrorDetail::CreateError(
         ErrorCode::WORLD_TICK_FAILED,
@@ -75,8 +81,12 @@ void WorldManager::Step() {
   Links.RenderQueue->Enqueue(SimTickEndedEvent{});
 }
 
-void WorldManager::Tick(float DT) {
-  CompFactory->ApplyQueuedCommands();
+void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
+  if (Commands != nullptr) {
+    CompFactory->ApplyCommands(*Commands);
+  } else {
+    CompFactory->ApplyQueuedCommands();
+  }
   // after spawns, so a unit placed this tick can fight in it, and before
   // combat, which only reads the ranges
   RefreshUnitRanges();
