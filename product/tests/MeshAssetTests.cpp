@@ -16,8 +16,8 @@ TEST_CASE("MeshAsset - the unit loads as the box it was drawn as") {
   std::string Why;
   REQUIRE(LoadGltfMesh(MeshAssetPath("unit.gltf"), &Unit, &Why));
 
-  CHECK(Unit.VertexCount() == 24);
-  CHECK(Unit.Indices.size() == 36);
+  CHECK_EQ(Unit.VertexCount(), 24);
+  CHECK_EQ(Unit.Indices.size(), 36);
   CHECK(Unit.BoundsMin.x == doctest::Approx(-0.0125f));
   CHECK(Unit.BoundsMin.y == doctest::Approx(0.f));
   CHECK(Unit.BoundsMin.z == doctest::Approx(-0.0125f));
@@ -37,8 +37,8 @@ TEST_CASE("MeshAsset - the city loads, standing on its base") {
   std::string Why;
   REQUIRE(LoadGltfMesh(MeshAssetPath("city.gltf"), &City, &Why));
 
-  CHECK(City.VertexCount() == 132);
-  CHECK(City.Indices.size() == 180);
+  CHECK_EQ(City.VertexCount(), 132);
+  CHECK_EQ(City.Indices.size(), 180);
   CHECK(City.BoundsMin.y == doctest::Approx(0.f));
   CHECK(City.BoundsMax.x == doctest::Approx(0.0225f));
   CHECK(City.BoundsMax.y == doctest::Approx(0.027f));

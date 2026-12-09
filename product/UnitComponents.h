@@ -54,7 +54,7 @@ inline bool ShouldFaceNewAttacker(const AttackedByComponent* Current,
 // attacker unit behaviour definer
 struct MeleeAttackComponent {
   float Damage;
-  MeleeAttackComponent(float D) : Damage(D) {}
+  explicit MeleeAttackComponent(float D) : Damage(D) {}
 };
 
 // entities in range

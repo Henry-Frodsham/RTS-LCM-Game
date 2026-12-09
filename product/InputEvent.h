@@ -63,12 +63,14 @@ struct RawTriggerEvent {
 
 struct RawMouseWheelEvent {
   SDL_MouseWheelEvent WheelEvent;
-  RawMouseWheelEvent(SDL_MouseWheelEvent WheelEv) : WheelEvent(WheelEv) {}
+  explicit RawMouseWheelEvent(SDL_MouseWheelEvent WheelEv)
+      : WheelEvent(WheelEv) {}
 };
 
 struct ReconnectControllerPromptEvent {
   int PositionInQueue;
-  ReconnectControllerPromptEvent(int PosInQ) : PositionInQueue(PosInQ) {}
+  explicit ReconnectControllerPromptEvent(int PosInQ)
+      : PositionInQueue(PosInQ) {}
 };
 
 struct ReconnectControllerSuccessEvent {

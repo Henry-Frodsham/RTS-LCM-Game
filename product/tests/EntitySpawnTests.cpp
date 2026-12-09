@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <entt/entt.hpp>
 #include <string>
 #include <vector>
+
+#include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
@@ -102,7 +103,7 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
   CHECK(Transform.Up == kSurfaceNormal);
 
   const auto& Ownership = Registry.get<OwnershipComponent>(Unit);
-  CHECK(Ownership.PlayerID == 4);
+  CHECK_EQ(Ownership.PlayerID, 4);
 
   const auto& Health = Registry.get<HealthComponent>(Unit);
   CHECK(Health.Health == 80.f);
@@ -175,8 +176,8 @@ TEST_CASE("Spawn - a unit destroyed in the same pass it was made in has its "
 
   CHECK_FALSE(Registry.valid(Unit));
   REQUIRE_FALSE(Log.Names.empty());
-  CHECK(Log.Names.back() == "destroy");
-  CHECK(Log.Names.size() == 6);
+  CHECK_EQ(Log.Names.back(), "destroy");
+  CHECK_EQ(Log.Names.size(), 6);
 }
 
 // --------------------------------------------------------------- cities

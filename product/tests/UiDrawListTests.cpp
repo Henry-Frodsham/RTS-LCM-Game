@@ -149,7 +149,7 @@ TEST_CASE("UiFont - the glyph atlas holds every printable character, each "
   REQUIRE(Loaded.AtlasWidth() == 512);
   REQUIRE(Loaded.AtlasHeight() > 0);
   // a power of two tall, which every backend can sample
-  CHECK((Loaded.AtlasHeight() & (Loaded.AtlasHeight() - 1)) == 0);
+  CHECK_EQ((Loaded.AtlasHeight() & (Loaded.AtlasHeight() - 1)), 0);
   CHECK(Loaded.AtlasPixels().size() ==
         static_cast<size_t>(Loaded.AtlasWidth()) * Loaded.AtlasHeight());
 
@@ -173,7 +173,7 @@ TEST_CASE("UiFont - the glyph atlas holds every printable character, each "
         Ink += Loaded.AtlasPixels()[Y * Loaded.AtlasWidth() + X];
       }
     }
-    CHECK(Ink > 0);
+    CHECK_GT(Ink, 0);
   }
 
   // a space has nothing to draw, nor has anything past ASCII

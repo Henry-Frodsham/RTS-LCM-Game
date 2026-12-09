@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <deque>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "Biome.h"
 #include "Pathfinder.h"

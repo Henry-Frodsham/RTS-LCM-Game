@@ -105,9 +105,10 @@ struct CameraSnapshot {
     const auto& M = InverseViewProjection;
     const float InvW =
         1.0f / (M[3][0] * V.x + M[3][1] * V.y + M[3][2] * V.z + M[3][3]);
-    return Vec3((M[0][0] * V.x + M[0][1] * V.y + M[0][2] * V.z + M[0][3]) * InvW,
-                (M[1][0] * V.x + M[1][1] * V.y + M[1][2] * V.z + M[1][3]) * InvW,
-                (M[2][0] * V.x + M[2][1] * V.y + M[2][2] * V.z + M[2][3]) * InvW);
+    auto Row = [&](int R) {
+      return (M[R][0] * V.x + M[R][1] * V.y + M[R][2] * V.z + M[R][3]) * InvW;
+    };
+    return Vec3(Row(0), Row(1), Row(2));
   }
 };
 

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 SpatialIndex::SpatialIndex(float Size) { Reset(Size); }
 

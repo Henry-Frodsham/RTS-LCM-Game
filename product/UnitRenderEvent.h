@@ -11,8 +11,8 @@
 
 // the events the simulation sends to the render side. they carry the
 // simulation's own math (SimMath.h) and no renderer types, so the simulation
-// can send them without depending on the renderer. events only the render side and the UI send stay in
-// RenderEvent.h
+// can send them without depending on the renderer. events only the render
+// side and the UI send stay in RenderEvent.h
 
 // creating render objects for an ECS entity.
 //

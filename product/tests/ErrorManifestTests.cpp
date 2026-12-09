@@ -8,7 +8,7 @@ TEST_CASE("ErrorManifest - CreateError returns the manifest entry for an "
   Error E = ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND);
   CHECK(E.Code == ErrorCode::MATERIAL_NOT_FOUND);
   CHECK(E.Level == ErrorLevel::ERR);
-  CHECK(E.Origin == "Generic");
+  CHECK_EQ(E.Origin, "Generic");
 }
 
 TEST_CASE("ErrorManifest - CreateError with a custom message overrides the "
@@ -17,7 +17,7 @@ TEST_CASE("ErrorManifest - CreateError with a custom message overrides the "
   Error Custom =
       ErrorDetail::CreateError(ErrorCode::OVERLAY_NOT_FOUND, "custom text");
 
-  CHECK(Custom.Message == "custom text");
+  CHECK_EQ(Custom.Message, "custom text");
   CHECK(Custom.Code == Default.Code);
   CHECK(Custom.Level == Default.Level);
   CHECK(Custom.Origin == Default.Origin);
@@ -26,7 +26,7 @@ TEST_CASE("ErrorManifest - CreateError with a custom message overrides the "
 TEST_CASE("ErrorManifest - an INFO level code resolves correctly") {
   Error E = ErrorDetail::CreateError(ErrorCode::RENDER_WINDOW_CLOSED);
   CHECK(E.Level == ErrorLevel::INFO);
-  CHECK(E.Origin == "RenderSystem");
+  CHECK_EQ(E.Origin, "RenderSystem");
 }
 
 TEST_CASE("ErrorManifest - a WARNING level code resolves correctly") {
@@ -37,7 +37,7 @@ TEST_CASE("ErrorManifest - a WARNING level code resolves correctly") {
 TEST_CASE("ErrorManifest - a FATAL level code resolves correctly") {
   Error E = ErrorDetail::CreateError(ErrorCode::RENDERER_FAILED_INIT);
   CHECK(E.Level == ErrorLevel::FATAL);
-  CHECK(E.Origin == "RenderSystem");
+  CHECK_EQ(E.Origin, "RenderSystem");
 }
 
 TEST_CASE("ErrorManifest - DeadDeviceIdError defaults to the manifest's "
@@ -45,5 +45,5 @@ TEST_CASE("ErrorManifest - DeadDeviceIdError defaults to the manifest's "
   DeadDeviceIdError E(nullptr, 42);
   CHECK(E.Code == ErrorCode::SDL_DEAD_DEVICE_ID);
   CHECK(E.Level == ErrorLevel::WARNING);
-  CHECK(E.SupposedId == 42);
+  CHECK_EQ(E.SupposedId, 42);
 }

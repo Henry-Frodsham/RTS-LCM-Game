@@ -13,14 +13,16 @@
 #include "WorldManager.h"
 
 // the simulation reaches its globe only through SimulationLinks::World, or a
-// GlobeBuiltEvent on its link inbox. these check both sides of that: with no globe the move and preview paths do
-// nothing rather than dereference null, and with one a unit walks the globe's
-// own tiles and ends up exactly where the globe says the tile is
+// GlobeBuiltEvent on its link inbox. these check both sides of that: with no
+// globe the move and preview paths do nothing rather than dereference null,
+// and with one a unit walks the globe's own tiles and ends up exactly where
+// the globe says the tile is
 
 namespace {
 const std::vector<BiomeType> kEveryBiome = {
     BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain};
+    BiomeType::Desert, BiomeType::Tundra,
+    BiomeType::Mountain};  // NOLINT(whitespace/indent_namespace)
 
 // a tile two steps from Start, so a walk to it passes through another tile
 uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {
@@ -214,7 +216,7 @@ TEST_CASE("Simulation with a globe - a path preview sends the route from the "
   REQUIRE_FALSE(Sent.empty());
   const UpdatePathPreviewEvent& Last = Sent.back();
   CHECK(Last.Visible);
-  CHECK(Last.OwnerID == 3);
+  CHECK_EQ(Last.OwnerID, 3);
   REQUIRE(Last.Points.size() >= 3);  // the unit, a tile between, the goal
   CHECK(Last.Points.front() == Start);
   CHECK(Last.Points.back() == G.GetTileSurfacePosition(Goal));
@@ -250,6 +252,6 @@ TEST_CASE("Simulation with a globe - a cancelled preview draws nothing, even "
   REQUIRE_FALSE(Sent.empty());
   for (const UpdatePathPreviewEvent& Event : Sent) {
     CHECK_FALSE(Event.Visible);
-    CHECK(Event.OwnerID == 3);
+    CHECK_EQ(Event.OwnerID, 3);
   }
 }

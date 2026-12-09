@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
+
 #include "GlobeInterface.h"
 #include "RenderSystem.h"
 #include "ViewPortController.h"
@@ -154,5 +156,5 @@ TEST_CASE("ViewPortController - an unclaimed viewport reports instance 0 so "
 
   // the menu viewport belongs to no player until an instance claims it, and
   // UnitIndicatorController::EnsurePoolFor keys off exactly this
-  CHECK(ViewPort->GetInstanceNumber() == 0);
+  CHECK_EQ(ViewPort->GetInstanceNumber(), 0);
 }

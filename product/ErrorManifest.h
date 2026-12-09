@@ -291,7 +291,8 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
 
     {ErrorCode::UNRECOGNISED,
      {ErrorCode::UNRECOGNISED, ErrorLevel::FATAL,
-      "an unrecognised error has occured", "APPLICATION PANIC"}}};
+      "an unrecognised error has occured",
+      "APPLICATION PANIC"}}};  // NOLINT(whitespace/indent_namespace)
 
 // get default error from manifest
 inline Error CreateError(ErrorCode ECode) { return ErrorManifest.at(ECode); }

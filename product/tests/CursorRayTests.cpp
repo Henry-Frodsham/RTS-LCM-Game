@@ -17,8 +17,9 @@
 
 namespace {
 // points across the viewport: centre, corners, and somewhere off-centre
-const float kScreenPoints[][2] = {{0.5f, 0.5f}, {0.f, 0.f}, {1.f, 1.f},
-                                  {0.f, 1.f},   {1.f, 0.f}, {0.23f, 0.71f}};
+const float kScreenPoints[][2] = {
+    {0.5f, 0.5f}, {0.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}, {1.f, 0.f},
+    {0.23f, 0.71f}};  // NOLINT(whitespace/indent_namespace)
 
 // the same ray, to the bit
 void CheckSameRay(const SimRay& Ours, const SimRay& Theirs) {
@@ -158,7 +159,7 @@ TEST_CASE("RenderSystem - a viewport no device controls sends nothing, even "
   Inbox.Queue.Dispatch();
   Viewport->SendCameraTo(nullptr);
 
-  CHECK(Inbox.Received == 0);
+  CHECK_EQ(Inbox.Received, 0);
 }
 
 TEST_CASE("RenderSystem - a camera that moves after it was sent doesn't "

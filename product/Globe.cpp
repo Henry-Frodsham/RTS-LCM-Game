@@ -7,6 +7,8 @@
 #include <functional>
 #include <limits>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "FastNoiseLite.h"
 
@@ -34,8 +36,7 @@ struct Vec3Equal {
   }
 };
 
-using VertexCache =
-    std::unordered_map<Vec3, uint32_t, Vec3Hasher, Vec3Equal>;
+using VertexCache = std::unordered_map<Vec3, uint32_t, Vec3Hasher, Vec3Equal>;
 
 uint32_t GetOrAddVertex(GeodesicMesh& mesh, VertexCache& cache,
                         Vec3 direction) {
@@ -73,8 +74,8 @@ Colour BiomeToColour(BiomeType biome) {
   }
 }
 
-constexpr float kHeightScale =
-    0.05f;  // max visual displacement, as a fraction of Radius
+// max visual displacement, as a fraction of Radius
+constexpr float kHeightScale = 0.05f;
 
 // a build reports its progress in stages, and a caller that does not care
 // hands in nothing at all, so every report goes through here rather than each
@@ -222,10 +223,6 @@ void Globe::BuildTilesFromMesh(const GeodesicMesh& mesh) {
     Tiles[i].SetCenter(mesh.Vertices[i]);
     for (uint32_t neighbor : adjacency[i]) {
       Tiles[i].AddNeighbor(neighbor);
-    }
-
-    const uint8_t count = Tiles[i].GetNeighborCount();
-    if (count != 5 && count != 6) {
     }
   }
 }

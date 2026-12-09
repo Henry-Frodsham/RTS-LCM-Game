@@ -245,7 +245,8 @@ void OrbitCamera::Dolly(float WheelDelta, const Vec3& OrbitPoint) {
   // RenderSystem::ConfigureViewPortForGlobe) rather than a flat number, so a
   // notch is the same share of the range on any size of planet
   constexpr float kZoomSensitivityFraction = 0.1f;
-  const float Sensitivity = (MaxDistance - MinDistance) * kZoomSensitivityFraction;
+  const float Sensitivity =
+      (MaxDistance - MinDistance) * kZoomSensitivityFraction;
   Zoom(-WheelDelta * Sensitivity);
   Place(OrbitPoint);
 }

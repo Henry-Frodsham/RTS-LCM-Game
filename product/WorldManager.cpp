@@ -165,7 +165,8 @@ void WorldManager::AdvanceMovingEntities(float DT) {
     }
 
     FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
-    FacingArrowComponent* Arrow = Registry.try_get<FacingArrowComponent>(Entity);
+    FacingArrowComponent* Arrow =
+        Registry.try_get<FacingArrowComponent>(Entity);
 
     // the walk happens on the transform. the render side is only told the
     // result, and ignores it for a unit whose objects it hasn't made yet
@@ -270,9 +271,10 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   // finished: destroying one mid-loop removes its components by moving the
   // last component of each type into the freed slot, which can be the current
   // attacker's - leaving Range (and the set being walked), Attack, Health and
-  // Transform below pointing at freed storage. it also shuffles the view under the
-  // loop, so an attacker could be visited twice. until then a unit with no
-  // health left counts as dead: it neither attacks nor is attacked again
+  // Transform below pointing at freed storage. it also shuffles the view
+  // under the loop, so an attacker could be visited twice. until then a unit
+  // with no health left counts as dead: it neither attacks nor is attacked
+  // again
   std::vector<entt::entity> Killed;
 
   for (auto Entity : AttackView) {
@@ -376,7 +378,6 @@ void WorldManager::EvaluateTickerComponents(float DT) {
 }
 
 void WorldManager::RefreshUnitIndicators(float DT) {
-
   // age out the combat windows first, so a unit whose window closed this tick
   // is already gone by the time the snapshot below is built
   std::vector<entt::entity> Expired;
@@ -440,7 +441,6 @@ void WorldManager::RefreshUnitIndicators(float DT) {
 }
 
 void WorldManager::TurnUnitsToFaceAttackers(float DT) {
-
   // how nearly parallel two forward vectors have to be before the turn is
   // treated as having already happened. without it a defender under sustained
   // attack would push a render event every single tick to say it is still

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <vector>
+
 #include "InputDevice.h"
 #include "RenderSystem.h"
 #include "ViewPortController.h"
@@ -26,10 +28,10 @@ TEST_CASE("ViewPortController - its share of the window, in whole pixels") {
   ViewPortController Obj(1001, 600);
   Obj.ChangeViewPortDimensions(0.5f, 0.f, 0.5f, 1.f);
   const PixelRect Rect = Obj.GetPixelRect();
-  CHECK(Rect.Left == 500);
-  CHECK(Rect.Top == 0);
-  CHECK(Rect.Width == 500);
-  CHECK(Rect.Height == 600);
+  CHECK_EQ(Rect.Left, 500);
+  CHECK_EQ(Rect.Top, 0);
+  CHECK_EQ(Rect.Width, 500);
+  CHECK_EQ(Rect.Height, 600);
   CHECK(Obj.Aspect() == doctest::Approx(500.f / 600.f));
 
   Obj.SetWindowSize(1920, 1080);
@@ -72,6 +74,6 @@ TEST_CASE("ViewPortController - GetActualDimensions returns non-negative "
 
   std::vector<int> Dims = Obj->GetActualDimensions();
   REQUIRE(Dims.size() == 2);
-  CHECK(Dims[0] >= 0);
-  CHECK(Dims[1] >= 0);
+  CHECK_GE(Dims[0], 0);
+  CHECK_GE(Dims[1], 0);
 }

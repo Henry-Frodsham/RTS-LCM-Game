@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <entt/entt.hpp>
 #include <string>
+
+#include <entt/entt.hpp>
 
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
@@ -85,11 +86,11 @@ TEST_CASE("UnitRenderObjects - the render side keeps a unit's objects and "
   const UnitRenderObjects* Objects = F.Objects(Unit);
   REQUIRE(Objects != nullptr);
   REQUIRE(Objects->HasMesh());
-  CHECK(Objects->NodeName == "objects_table_node");
-  CHECK(Objects->MeshName == "unit.gltf");
+  CHECK_EQ(Objects->NodeName, "objects_table_node");
+  CHECK_EQ(Objects->MeshName, "unit.gltf");
   // the unit's owner and colour, which the unit shader is handed
   CHECK(Objects->OwnerId == 1.f);
-  CHECK(Objects->Material == "WHITE");
+  CHECK_EQ(Objects->Material, "WHITE");
   // and its top, which the health bar and the facing arrow are placed by
   CHECK(Objects->MeshTop == doctest::Approx(0.1f));
 }
@@ -108,8 +109,8 @@ TEST_CASE("UnitRenderObjects - a unit made after another unit died gets its "
   const UnitRenderObjects* Objects = F.Objects(Survivor);
   REQUIRE(Objects != nullptr);
   REQUIRE(Objects->HasMesh());
-  CHECK(Objects->NodeName == "objects_survivor_node");
-  CHECK(Objects->MeshLabel == "objects_survivor_ent");
+  CHECK_EQ(Objects->NodeName, "objects_survivor_node");
+  CHECK_EQ(Objects->MeshLabel, "objects_survivor_ent");
 }
 
 TEST_CASE("UnitRenderObjects - a unit that dies before its objects are made "
@@ -145,7 +146,7 @@ TEST_CASE("UnitRenderObjects - a new unit given a dead unit's entity id gets "
   CHECK(F.Objects(Doomed) == nullptr);
   const UnitRenderObjects* Objects = F.Objects(Reused);
   REQUIRE(Objects != nullptr);
-  CHECK(Objects->NodeName == "objects_recycled_new_node");
+  CHECK_EQ(Objects->NodeName, "objects_recycled_new_node");
 }
 
 // names are labels only. a clash used to hand the second unit the first
@@ -221,7 +222,7 @@ TEST_CASE("UnitRenderObjects - destroying a unit removes it from the "
   F.Render();
   CHECK(F.Objects(Doomed) == nullptr);
   REQUIRE(F.Objects(Witness) != nullptr);
-  CHECK(F.Objects(Witness)->NodeName == "objects_destroyed_witness_node");
+  CHECK_EQ(F.Objects(Witness)->NodeName, "objects_destroyed_witness_node");
 }
 
 TEST_CASE("UnitRenderObjects - a position update addressed to a unit moves "
@@ -319,11 +320,11 @@ TEST_CASE("UnitRenderObjects - a selected unit is drawn red to its owner, "
   const entt::entity Unit = F.Request("objects_selected");
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(Unit, "RED_UNIT"));
   F.Render();
-  CHECK(F.Objects(Unit)->Material == "RED_UNIT");
+  CHECK_EQ(F.Objects(Unit)->Material, "RED_UNIT");
 
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(Unit, "BLUE"));
   F.Render();
-  CHECK(F.Objects(Unit)->Material == "RED_UNIT");
+  CHECK_EQ(F.Objects(Unit)->Material, "RED_UNIT");
 }
 
 TEST_CASE("UnitRenderObjects - an event for a unit that has been destroyed "

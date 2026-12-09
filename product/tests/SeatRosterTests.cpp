@@ -20,8 +20,8 @@ TEST_CASE("SeatRoster - the keyboard and mouse hold seat 0 from the start") {
 
   const std::vector<Seat*> New = Roster.TakeNewSeats();
   REQUIRE(New.size() == 1);
-  CHECK(New[0]->Index == 0);
-  CHECK(New[0]->PlayerId == 1);
+  CHECK_EQ(New[0]->Index, 0);
+  CHECK_EQ(New[0]->PlayerId, 1);
   CHECK(New[0]->Device->InputType == InputDeviceType::KBM);
   CHECK(New[0]->Pad == kKeyboardPad);
   CHECK_FALSE(New[0]->IsParked());
@@ -41,13 +41,13 @@ TEST_CASE("SeatRoster - a pad without a seat joins nothing until it presses "
   // its sticks drifting, or a button coming up, belong to nobody
   CHECK(Roster.Route(kPadA, false).Target == nullptr);
   CHECK(Roster.TakeNewSeats().empty());
-  CHECK(Roster.Seats().size() == 1);
+  CHECK_EQ(Roster.Seats().size(), 1);
 
   const SeatRoster::Routing Joined = Roster.Route(kPadA, true);
   REQUIRE(Joined.Target != nullptr);
   CHECK(Joined.What == SeatRoster::Change::Joined);
-  CHECK(Joined.Target->Index == 1);
-  CHECK(Joined.Target->PlayerId == 2);
+  CHECK_EQ(Joined.Target->Index, 1);
+  CHECK_EQ(Joined.Target->PlayerId, 2);
   CHECK(Joined.Target->Device->InputType == InputDeviceType::CONTROLLER);
   CHECK(Joined.Target->Pad == kPadA);
 
@@ -87,7 +87,7 @@ TEST_CASE("SeatRoster - an unplugged pad parks its seat, and the next free "
 
   // no seat was made: the player is the same one
   CHECK(Roster.TakeNewSeats().empty());
-  CHECK(Roster.Seats().size() == 2);
+  CHECK_EQ(Roster.Seats().size(), 2);
 }
 
 TEST_CASE("SeatRoster - a free pad takes a parked seat rather than joining, "
@@ -110,7 +110,7 @@ TEST_CASE("SeatRoster - a free pad takes a parked seat rather than joining, "
   Roster.Route(kPadC, true);  // takes Second back
   const SeatRoster::Routing Joined = Roster.Route(kPadA, true);
   CHECK(Joined.What == SeatRoster::Change::Joined);
-  CHECK(Joined.Target->Index == 3);
+  CHECK_EQ(Joined.Target->Index, 3);
 }
 
 TEST_CASE("SeatRoster - unplugging a pad without a seat, or the keyboard, "
@@ -127,7 +127,7 @@ TEST_CASE("SeatRoster - a pad that reports a serial goes back to the parked "
   SeatRoster Roster;
   Seat* First = Roster.Route(kPadA, true, "serial-a").Target;
   Seat* Second = Roster.Route(kPadB, true, "serial-b").Target;
-  CHECK(First->Serial == "serial-a");
+  CHECK_EQ(First->Serial, "serial-a");
   Roster.Unplug(kPadA);
   Roster.Unplug(kPadB);
 
@@ -148,7 +148,7 @@ TEST_CASE("SeatRoster - a pad whose serial matches no parked seat, or that "
   Roster.Unplug(kPadB);
 
   CHECK(Roster.Route(kPadC, true, "someone-else").Target == First);
-  CHECK(First->Serial == "someone-else");  // it's that pad's seat now
+  CHECK_EQ(First->Serial, "someone-else");  // it's that pad's seat now
   CHECK(Roster.Route(kPadA, true).Target == Second);
 
   // and an empty serial never matches a seat whose pad reported none

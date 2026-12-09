@@ -11,6 +11,5 @@ EntityInteractionEvaluator::EntityInteractionEvaluator() {
 
 // evaluate an attack event using the predefined matrix
 void EntityInteractionEvaluator::ProcessAttackEvent(AttackEvent Event) {
-
   *Event.DefendingEntityHP -= Event.AttackPower * Event.DeltaTime;
 }

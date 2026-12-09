@@ -1,4 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
+#include <deque>
+
+#include <unordered_map>
 #include "Pathfinder.h"
 
 AStarState Pathfinder::BeginSearch(const Globe& G, uint32_t Start,

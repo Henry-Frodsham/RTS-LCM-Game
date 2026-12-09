@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <entt/entt.hpp>
 #include <set>
+
+#include <entt/entt.hpp>
 
 #include "CityComponents.h"
 #include "CommonGameObjectComponents.h"
@@ -59,8 +60,8 @@ TEST_CASE("RangeCacheComponent - stores range and starts with the given "
   RangeCacheComponent Comp(Initial, 8.f);
 
   CHECK(Comp.Range == 8.f);
-  CHECK(Comp.EntitiesInRange.count(Foe) == 1);
-  CHECK(Comp.EntitiesInRange.size() == 1);
+  CHECK_EQ(Comp.EntitiesInRange.count(Foe), 1);
+  CHECK_EQ(Comp.EntitiesInRange.size(), 1);
 }
 
 TEST_CASE("FacingComponent - stores the initial forward vector") {
@@ -71,5 +72,5 @@ TEST_CASE("FacingComponent - stores the initial forward vector") {
 
 TEST_CASE("OwnershipComponent - stores the player id") {
   OwnershipComponent Comp(9);
-  CHECK(Comp.PlayerID == 9);
+  CHECK_EQ(Comp.PlayerID, 9);
 }

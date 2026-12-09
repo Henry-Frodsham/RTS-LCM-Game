@@ -24,7 +24,7 @@ TEST_CASE("UnitSelection - a fresh selection is empty and has no lead") {
   const UnitSelection& Selection = Fixture.Selection;
 
   CHECK(Selection.IsEmpty());
-  CHECK(Selection.Size() == 0);
+  CHECK_EQ(Selection.Size(), 0);
   // compared into a bool first - doctest's expression decomposition cannot
   // pick between entt::null's comparison operators on its own
   const bool HasNoLead = (Selection.Lead() == entt::null);
@@ -40,7 +40,7 @@ TEST_CASE("UnitSelection - ReplaceWith takes the reported selection, and the "
 
   Fixture.Selection.ReplaceWith({Second, First});
 
-  CHECK(Fixture.Selection.Size() == 2);
+  CHECK_EQ(Fixture.Selection.Size(), 2);
   CHECK(Fixture.Selection.Contains(First));
   CHECK(Fixture.Selection.Contains(Second));
   CHECK(Fixture.Selection.Lead() == Second);
@@ -56,7 +56,7 @@ TEST_CASE("UnitSelection - ReplaceWith replaces rather than adds") {
   Fixture.Selection.ReplaceWith({Old});
   Fixture.Selection.ReplaceWith({New});
 
-  CHECK(Fixture.Selection.Size() == 1);
+  CHECK_EQ(Fixture.Selection.Size(), 1);
   CHECK_FALSE(Fixture.Selection.Contains(Old));
   CHECK(Fixture.Selection.Lead() == New);
 

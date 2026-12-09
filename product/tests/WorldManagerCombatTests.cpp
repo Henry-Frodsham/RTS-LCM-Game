@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <string>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
@@ -35,7 +36,8 @@ TEST_CASE("WorldManager - SpawnUnit gives a unit its combat components "
       100.f, 10.f, 5.f, 1, 3.f));
   WM.Step();
 
-  HealthComponent* HC = WM.CompFactory->TryGetComponent<HealthComponent>(Entity);
+  HealthComponent* HC =
+      WM.CompFactory->TryGetComponent<HealthComponent>(Entity);
   MeleeAttackComponent* AC =
       WM.CompFactory->TryGetComponent<MeleeAttackComponent>(Entity);
   RangeCacheComponent* RC =
@@ -91,7 +93,7 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
+  CHECK_EQ(AttackerRange->EntitiesInRange.count(Defender), 1);
 
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
@@ -101,10 +103,11 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
 
 namespace {
 // one attacker facing +Z at kSharedPosition, one defender a unit away at
-// Offset, well inside both their ranges of 10. returns the defender's health after a single tick. the
-// front-arc check reads the simulation's own transforms, so this needs no
-// scene nodes - before units had a TransformComponent the check was skipped
-// whenever a node was missing, which in these tests was always
+// Offset, well inside both their ranges of 10. returns the defender's health
+// after a single tick. the front-arc check reads the simulation's own
+// transforms, so this needs no scene nodes - before units had a
+// TransformComponent the check was skipped whenever a node was missing,
+// which in these tests was always
 float DefenderHealthAfterOneTick(const std::string& Name,
                                  const Vec3& Offset) {
   DetachedRenderQueue NoRenderer;
@@ -133,7 +136,7 @@ float DefenderHealthAfterOneTick(const std::string& Name,
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
+  CHECK_EQ(AttackerRange->EntitiesInRange.count(Defender), 1);
 
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);

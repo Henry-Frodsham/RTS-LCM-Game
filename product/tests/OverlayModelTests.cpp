@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "ActionCommand.h"
 #include "EventQueue.h"
@@ -117,7 +118,7 @@ TEST_CASE("UiFont - every glyph is as wide as Ogre's font made it") {
   // a space, and anything past ASCII, is as wide as a zero
   CHECK(Font.Advance(' ') == Font.Advance('0'));
   CHECK(Font.Advance(0xE9) == Font.Advance('0'));
-  CHECK(Font.Advance('	') == Font.Advance('0'));
+  CHECK(Font.Advance('\t') == Font.Advance('0'));
 }
 
 TEST_CASE("UiFont - a caption is as wide as Ogre's text area laid it out") {
@@ -246,29 +247,29 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
   // a cursor over it highlights it, off it puts the colour back
   Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.2f, 0.15f},
                                                  Thread, nullptr));
-  CHECK(Control.GetModel().Find("T901_Button")->Material == "BLUE");
+  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material, "BLUE");
   CheckDrawn(Control, "T901_Button");
   Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.5f, 0.5f}, Thread,
                                                  nullptr));
-  CHECK(Control.GetModel().Find("T901_Button")->Material == "RED");
+  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material, "RED");
 
   // pressed inside, and on the edge, but not outside, or by another player
   Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
                                                  false));
-  CHECK(Presses == 1);
+  CHECK_EQ(Presses, 1);
   CHECK(PressX == 0.25f);
-  CHECK(Control.GetModel().Find("T901_Button")->Material == "PURPLE");
+  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material, "PURPLE");
   CheckDrawn(Control, "T901_Button");
   Control.OverlayPressedCheck(PressActionCommand(At(0.3f, 0.2f, Thread),
                                                  false));
-  CHECK(Presses == 2);
+  CHECK_EQ(Presses, 2);
   Control.OverlayPressedCheck(PressActionCommand(At(0.31f, 0.15f, Thread),
                                                  false));
   Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, 902),
                                                  false));
   Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
                                                  true));
-  CHECK(Presses == 2);
+  CHECK_EQ(Presses, 2);
 
   // hidden, it can't be pressed
   Control.ChangeOverlayVisibility(
@@ -276,7 +277,7 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
   CheckDrawn(Control, "T901_Button");
   Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
                                                  false));
-  CHECK(Presses == 2);
+  CHECK_EQ(Presses, 2);
   Control.ChangeOverlayVisibility(
       ChangeOverlayVisibilityEvent(Overlay, "T901_Button", true));
 
@@ -286,10 +287,10 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
   CheckDrawn(Control, "T901_Button");
   Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
                                                  false));
-  CHECK(Presses == 2);
+  CHECK_EQ(Presses, 2);
   Control.OverlayPressedCheck(PressActionCommand(At(0.7f, 0.65f, Thread),
                                                  false));
-  CHECK(Presses == 3);
+  CHECK_EQ(Presses, 3);
 }
 
 TEST_CASE("OverlayController - text keeps its caption and its own panel in "
@@ -305,7 +306,7 @@ TEST_CASE("OverlayController - text keeps its caption and its own panel in "
   Control.EditText(OverlayEditTextEvent("T903_Label", Overlay, {0.1f, 0.2f},
                                         {-1.f, -1.f}, "USE_OLD", "FPS - 60"));
   const UiElement* Label = Control.GetModel().Find("T903_Label");
-  CHECK(Label->Caption == "FPS - 60");
+  CHECK_EQ(Label->Caption, "FPS - 60");
   // drawn in the font's colour, white, so it has no material of its own
   CHECK(Label->Material.empty());
   CHECK(Control.GetModel().Find("T903_Label_Panel")->Left == 0.1f);
@@ -354,9 +355,9 @@ TEST_CASE("OverlayController - a box inside a panel is drawn but never "
       &Queue, /*HighlightOnPress=*/false));
   Control.OverlayPressedCheck(PressActionCommand(At(0.15f, 0.12f, Thread),
                                                  false));
-  CHECK(Presses == 1);
+  CHECK_EQ(Presses, 1);
   // no highlight asked for, so the track keeps its colour
-  CHECK(Control.GetModel().Find("T904_Track")->Material == "BLACK");
+  CHECK_EQ(Control.GetModel().Find("T904_Track")->Material, "BLACK");
 
   Control.EditPanel(OverlayEditPanelEvent("T904_Fill", Overlay,
                                           {0.3f, 0.05f}));
@@ -404,7 +405,7 @@ TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
   CHECK(FillBox.Left > Track->Left);
   CHECK(Fill->Width == doctest::Approx((Track->Width - 2.f * Fill->Left) *
                                        0.5f));
-  CHECK(Fill->Material == "ORANGE");
+  CHECK_EQ(Fill->Material, "ORANGE");
   CHECK_FALSE(Model.Find("UNIT_BAR_TRACK_97_1")->Visible);
   CheckDrawn(Control, Track->Name, ViewPort);
   CheckDrawn(Control, Fill->Name, ViewPort);
@@ -416,7 +417,7 @@ TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
 
   // a pool of tracks, made once. the overlay isn't a player's UI_Overlay_,
   // so no hit test visits it and a press never lands on a bar
-  CHECK(Overlay->Elements.size() == 32);
+  CHECK_EQ(Overlay->Elements.size(), 32);
 
   Bars.SyncIndicators(SyncUnitIndicatorsEvent({}));
   Bars.Update({ViewPort});

@@ -108,7 +108,7 @@ TEST_CASE("InputListener - keyboard input reaches seat 0's inbox once it has "
   Keyboard->Inbox = &Inbox.Queue;
   Obj.HandleEvent(Key());
   Inbox.Queue.Dispatch();
-  CHECK(Inbox.Keys == 1);
+  CHECK_EQ(Inbox.Keys, 1);
 }
 
 TEST_CASE("InputListener - a pad joins by pressing, and after being "
@@ -133,7 +133,7 @@ TEST_CASE("InputListener - a pad joins by pressing, and after being "
 
   Obj.HandleEvent(PadButton(kFakePadA, true));
   Inbox.Queue.Dispatch();
-  CHECK(Inbox.Buttons == 1);
+  CHECK_EQ(Inbox.Buttons, 1);
 
   // unplugged: parked, and its player is told they're first in the queue
   Obj.HandleEvent(PadRemoved(kFakePadA));
@@ -146,8 +146,8 @@ TEST_CASE("InputListener - a pad joins by pressing, and after being "
   Inbox.Queue.Dispatch();
   CHECK(Obj.TakeNewSeats().empty());
   CHECK(PadSeat->Pad == kFakePadB);
-  CHECK(Inbox.Reconnected == 1);
-  CHECK(Inbox.Buttons == 1);
+  CHECK_EQ(Inbox.Reconnected, 1);
+  CHECK_EQ(Inbox.Buttons, 1);
 }
 
 // sticks and triggers arrive as the same SDL event, and the mapping says
@@ -172,7 +172,7 @@ TEST_CASE("InputListener - a pad's triggers reach its seat as trigger "
   Inbox.Queue.Dispatch();
 
   CHECK(Inbox.Triggers == std::vector<float>{0.f, 1.f});
-  CHECK(Inbox.Sticks == 2);
+  CHECK_EQ(Inbox.Sticks, 2);
   CHECK(InputListener::NormalizeTrigger(SDL_JOYSTICK_AXIS_MAX / 2) ==
         doctest::Approx(0.5f).epsilon(0.001));
 }

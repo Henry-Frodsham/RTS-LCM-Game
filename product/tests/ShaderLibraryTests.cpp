@@ -18,7 +18,8 @@
 namespace {
 constexpr ShaderProgram kAllPrograms[] = {
     ShaderProgram::Globe, ShaderProgram::Unit, ShaderProgram::OwnerOnly,
-    ShaderProgram::UiColour, ShaderProgram::UiText};
+    ShaderProgram::UiColour,
+    ShaderProgram::UiText};  // NOLINT(whitespace/indent_namespace)
 
 std::filesystem::path Dx11() {
   return ShaderLibrary::Directory(bgfx::RendererType::Direct3D11);
@@ -81,8 +82,8 @@ TEST_CASE("ShaderLibrary - every program's shaders were compiled for "
       // bgfx's header: VSH or FSH, then the format's version
       const char Kind = Name[0] == 'v' ? 'V' : 'F';
       CHECK(Bytes[0] == Kind);
-      CHECK(Bytes[1] == 'S');
-      CHECK(Bytes[2] == 'H');
+      CHECK_EQ(Bytes[1], 'S');
+      CHECK_EQ(Bytes[2], 'H');
     }
   }
 
@@ -214,7 +215,8 @@ TEST_CASE("ShaderLibrary - a missing shader file, a backend with no shaders "
   CHECK(ShaderLibrary::ReadBinary(Dx11(), "no_such_shader", nullptr).empty());
 
   CHECK(ShaderLibrary::Directory(bgfx::RendererType::Vulkan).empty());
-  const ShaderProgramSource None = ShaderLibrary::SourceOf(ShaderProgram::Count);
+  const ShaderProgramSource None =
+      ShaderLibrary::SourceOf(ShaderProgram::Count);
   CHECK(std::string(None.Vertex).empty());
   CHECK(std::string(None.Fragment).empty());
 

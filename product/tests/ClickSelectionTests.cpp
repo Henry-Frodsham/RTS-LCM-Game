@@ -28,7 +28,8 @@
 namespace {
 const std::vector<BiomeType> kEveryBiome = {
     BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain};
+    BiomeType::Desert, BiomeType::Tundra,
+    BiomeType::Mountain};  // NOLINT(whitespace/indent_namespace)
 
 constexpr int kMe = 1;
 constexpr int kRival = 2;
@@ -694,7 +695,7 @@ TEST_CASE("Results - a player with no inbox doesn't make them pile up "
   MyInbox.RegisterWith(&Factory, kMe);
 
   const std::vector<SelectionResult> Results = MyInbox.TakeSelectionResults();
-  CHECK(Results.size() == 32);
+  CHECK_EQ(Results.size(), 32);
   CHECK(Results.back().Selection.empty());
   CHECK_FALSE(Results.front().Selection.empty());
 }
@@ -712,7 +713,7 @@ TEST_CASE("Results - a player whose inbox is taken away is held for again, "
 
   TestPlayerInbox Replacement;
   Replacement.RegisterWith(&World.Factory, kMe);
-  CHECK(Replacement.TakeSelectionResults().size() == 1);
+  CHECK_EQ(Replacement.TakeSelectionResults().size(), 1);
   CHECK(World.TakeResults(kMe).empty());
 }
 
@@ -728,11 +729,11 @@ TEST_CASE("Results - an inbox registered on the link inbox only counts from "
   // inbox is dispatched: the old inbox still gets it
   World.Factory.Apply(
       SelectInBoxCommand(kMe, World.Camera, 0.4f, 0.f, 0.6f, 1.f, false));
-  CHECK(World.TakeResults(kMe).size() == 1);
+  CHECK_EQ(World.TakeResults(kMe).size(), 1);
   CHECK(Late.TakeSelectionResults().empty());
 
   World.Factory.ApplyQueuedCommands();
   World.Factory.Apply(ClearSelectionCommand(kMe));
-  CHECK(Late.TakeSelectionResults().size() == 1);
+  CHECK_EQ(Late.TakeSelectionResults().size(), 1);
   CHECK(World.TakeResults(kMe).empty());
 }

@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <memory>
 #include <string>
+#include <utility>
 
 std::filesystem::path MeshAssetPath(const std::string& MeshName) {
   return std::filesystem::current_path() / "resources" / "globe" / "mesh" /
@@ -97,8 +98,8 @@ bool LoadGltfMesh(const std::filesystem::path& Path, MeshData* Out,
   if (Primitive.indices != nullptr) {
     Mesh.Indices.resize(Primitive.indices->count);
     for (cgltf_size i = 0; i < Primitive.indices->count; ++i) {
-      Mesh.Indices[i] =
-          static_cast<uint32_t>(cgltf_accessor_read_index(Primitive.indices, i));
+      Mesh.Indices[i] = static_cast<uint32_t>(
+          cgltf_accessor_read_index(Primitive.indices, i));
     }
   } else {
     Mesh.Indices.resize(Count);

@@ -248,7 +248,9 @@ void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
   RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
       "UI_Overlay_" + std::to_string(ThreadID),
       "interaction_wheel_A" + std::to_string(ThreadID),
-      [](EventQueue& queue,float x, float y) { queue.Enqueue(CallBackACommand{}); },
+      [](EventQueue& queue, float x, float y) {
+        queue.Enqueue(CallBackACommand{});
+      },
       ButtonInbox));
   RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
       "UI_Overlay_" + std::to_string(ThreadID),

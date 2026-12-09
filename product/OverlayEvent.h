@@ -163,9 +163,10 @@ struct RegisterOnPressCallBackEvent {
   // whose colour already means something (a slider track)
   bool Highlight;
 
-  RegisterOnPressCallBackEvent(std::string Overlay, std::string Object,
-                               std::function<void(EventQueue&, float, float)> Call,
-                               EventQueue* Queue, bool HighlightOnPress = true)
+  RegisterOnPressCallBackEvent(
+      std::string Overlay, std::string Object,
+      std::function<void(EventQueue&, float, float)> Call, EventQueue* Queue,
+      bool HighlightOnPress = true)
       : OverlayName(Overlay),
         ObjectName(Object),
         Callback(Call),

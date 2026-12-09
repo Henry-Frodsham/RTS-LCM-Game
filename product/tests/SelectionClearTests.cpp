@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <entt/entt.hpp>
 #include <string>
 #include <vector>
+
+#include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
 #include "ECSHelper.h"

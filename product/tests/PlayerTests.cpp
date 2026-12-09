@@ -5,11 +5,11 @@
 
 TEST_CASE("Player - initial state defaults") {
   Player P(1);
-  CHECK(P.Cities == 0);
-  CHECK(P.Units == 0);
-  CHECK(P.AvailableCities == 1);
-  CHECK(P.AvailableUnits == 1);
-  CHECK(P.UnitProduction == 0);
+  CHECK_EQ(P.Cities, 0);
+  CHECK_EQ(P.Units, 0);
+  CHECK_EQ(P.AvailableCities, 1);
+  CHECK_EQ(P.AvailableUnits, 1);
+  CHECK_EQ(P.UnitProduction, 0);
   CHECK(P.UnitProdProg == 0.f);
 }
 
@@ -17,9 +17,9 @@ TEST_CASE("Player - PreCityPlace returns the expected first name and "
          "increments Cities") {
   Player P(7);
   CityConstructionInfo Info = P.PreCityPlace();
-  CHECK(Info.NodeName == "CityNode_7_0");
-  CHECK(Info.EntName == "CityEntity_7_0");
-  CHECK(P.Cities == 1);
+  CHECK_EQ(Info.NodeName, "CityNode_7_0");
+  CHECK_EQ(Info.EntName, "CityEntity_7_0");
+  CHECK_EQ(P.Cities, 1);
 }
 
 TEST_CASE("Player - PreCityPlace names are unique across repeated calls") {
@@ -27,17 +27,17 @@ TEST_CASE("Player - PreCityPlace names are unique across repeated calls") {
   CityConstructionInfo First = P.PreCityPlace();
   CityConstructionInfo Second = P.PreCityPlace();
   CHECK(First.NodeName != Second.NodeName);
-  CHECK(Second.NodeName == "CityNode_2_1");
-  CHECK(P.Cities == 2);
+  CHECK_EQ(Second.NodeName, "CityNode_2_1");
+  CHECK_EQ(P.Cities, 2);
 }
 
 TEST_CASE("Player - PreUnitPlace returns the expected first name and "
          "increments Units") {
   Player P(3);
   UnitConstructionInfo Info = P.PreUnitPlace();
-  CHECK(Info.NodeName == "UnitNode_3_0");
-  CHECK(Info.EntName == "UnitEntity_3_0");
-  CHECK(P.Units == 1);
+  CHECK_EQ(Info.NodeName, "UnitNode_3_0");
+  CHECK_EQ(Info.EntName, "UnitEntity_3_0");
+  CHECK_EQ(P.Units, 1);
 }
 
 TEST_CASE("Player - AddUnitProgress increases UnitProdProg without "
@@ -45,7 +45,7 @@ TEST_CASE("Player - AddUnitProgress increases UnitProdProg without "
   Player P(4);
   P.AddUnitProgress(60.f);
   CHECK(P.UnitProdProg == 60.f);
-  CHECK(P.AvailableUnits == 1);
+  CHECK_EQ(P.AvailableUnits, 1);
 }
 
 TEST_CASE("Player - UnitProdProg carries into AvailableUnits once it "
@@ -53,7 +53,7 @@ TEST_CASE("Player - UnitProdProg carries into AvailableUnits once it "
   Player P(5);
   P.AddUnitProgress(100.f);
   CHECK(P.UnitProdProg == 0.f);
-  CHECK(P.AvailableUnits == 2);
+  CHECK_EQ(P.AvailableUnits, 2);
 }
 
 TEST_CASE("Player - a single large progress update can grant more than one "
@@ -61,5 +61,5 @@ TEST_CASE("Player - a single large progress update can grant more than one "
   Player P(6);
   P.AddUnitProgress(250.f);
   CHECK(P.UnitProdProg == 50.f);
-  CHECK(P.AvailableUnits == 3);
+  CHECK_EQ(P.AvailableUnits, 3);
 }

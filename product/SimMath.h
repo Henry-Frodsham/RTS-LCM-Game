@@ -95,7 +95,9 @@ struct Vec2 {
   constexpr Vec2() = default;
   constexpr Vec2(float X, float Y) : x(X), y(Y) {}
 
-  constexpr bool operator==(const Vec2& O) const { return x == O.x && y == O.y; }
+  constexpr bool operator==(const Vec2& O) const {
+    return x == O.x && y == O.y;
+  }
   constexpr bool operator!=(const Vec2& O) const { return !(*this == O); }
 };
 

@@ -13,7 +13,7 @@ TEST_CASE("Globe - default center is origin and radius is one before "
 TEST_CASE("Globe - Generate produces a non-zero tile count") {
   Globe G;
   G.Generate(2, 1234);
-  CHECK(G.GetTileCount() > 0);
+  CHECK_GT(G.GetTileCount(), 0);
 }
 
 TEST_CASE("Globe - every tile has either 5 or 6 neighbors") {
@@ -56,8 +56,8 @@ TEST_CASE("Globe - BuildVisualMeshData index count is three times the face "
   VisualMeshBufferData Data = G.BuildVisualMeshData();
   // an icosphere's face count is always a multiple of 20 (base faces) times
   // freq^2, so it should never be empty
-  CHECK(Data.IndexData.size() > 0);
-  CHECK(Data.IndexData.size() % 3 == 0);
+  CHECK_GT(Data.IndexData.size(), 0);
+  CHECK_EQ(Data.IndexData.size() % 3, 0);
 }
 
 TEST_CASE("Globe - CastRay hits a tile aimed at directly from outside") {

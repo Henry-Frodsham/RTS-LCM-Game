@@ -59,7 +59,7 @@ TEST_CASE("Indicator policy - selecting a unit records who selected it") {
   REQUIRE(Selected != nullptr);
   // the player id, not a bare tag - a bar held open by a selection is private
   // to the player who made it
-  CHECK(Selected->PlayerID == 4);
+  CHECK_EQ(Selected->PlayerID, 4);
 }
 
 TEST_CASE("Indicator policy - deselecting a unit takes the record away "
@@ -112,7 +112,7 @@ TEST_CASE("Indicator policy - selecting an already selected unit leaves one "
   SelectedComponent* Selected =
       Factory.TryGetComponent<SelectedComponent>(Entity);
   REQUIRE(Selected != nullptr);
-  CHECK(Selected->PlayerID == 3);
+  CHECK_EQ(Selected->PlayerID, 3);
   CHECK(Factory.SelectionOf(3) == std::vector<entt::entity>{Entity});
 }
 

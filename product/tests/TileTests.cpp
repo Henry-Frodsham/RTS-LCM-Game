@@ -6,7 +6,7 @@
 TEST_CASE("Tile - default state") {
   Tile T;
   CHECK(T.GetCenter() == Vec3::Zero());
-  CHECK(T.GetNeighborCount() == 0);
+  CHECK_EQ(T.GetNeighborCount(), 0);
   CHECK(T.GetElevation() == 0.f);
   CHECK(T.GetBiome() == BiomeType::Ocean);
   CHECK_FALSE(T.IsLand());
@@ -26,9 +26,9 @@ TEST_CASE("Tile - AddNeighbor increments count and preserves insertion "
   Tile T;
   T.AddNeighbor(5);
   T.AddNeighbor(9);
-  CHECK(T.GetNeighborCount() == 2);
-  CHECK(T.GetNeighbor(0) == 5);
-  CHECK(T.GetNeighbor(1) == 9);
+  CHECK_EQ(T.GetNeighborCount(), 2);
+  CHECK_EQ(T.GetNeighbor(0), 5);
+  CHECK_EQ(T.GetNeighbor(1), 9);
 }
 
 TEST_CASE("Tile - AddNeighbor is capped at 6 neighbors") {
@@ -36,15 +36,15 @@ TEST_CASE("Tile - AddNeighbor is capped at 6 neighbors") {
   for (uint32_t i = 0; i < 10; ++i) {
     T.AddNeighbor(i);
   }
-  CHECK(T.GetNeighborCount() == 6);
-  CHECK(T.GetNeighbor(5) == 5);
+  CHECK_EQ(T.GetNeighborCount(), 6);
+  CHECK_EQ(T.GetNeighbor(5), 5);
 }
 
 TEST_CASE("Tile - GetNeighbors exposes the full backing array") {
   Tile T;
   T.AddNeighbor(42);
   const std::array<uint32_t, 6>& Neighbors = T.GetNeighbors();
-  CHECK(Neighbors[0] == 42);
+  CHECK_EQ(Neighbors[0], 42);
   CHECK(Neighbors[1] == InvalidTileID);
 }
 
@@ -69,11 +69,11 @@ TEST_CASE("Tile - a non-Ocean biome makes IsLand true") {
 TEST_CASE("Tile - SetOwnerCountryID and GetOwnerCountryID round trip") {
   Tile T;
   T.SetOwnerCountryID(17);
-  CHECK(T.GetOwnerCountryID() == 17);
+  CHECK_EQ(T.GetOwnerCountryID(), 17);
 }
 
 TEST_CASE("Tile - SetLocalDetailID and GetLocalDetailID round trip") {
   Tile T;
   T.SetLocalDetailID(99);
-  CHECK(T.GetLocalDetailID() == 99);
+  CHECK_EQ(T.GetLocalDetailID(), 99);
 }

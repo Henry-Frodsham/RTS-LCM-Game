@@ -93,7 +93,7 @@ TEST_CASE("FacingArrow - the arrow is built with extent on all three axes, "
       "arrow_solid", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f));
   REQUIRE(Built != nullptr);
   REQUIRE_FALSE(Built->Arrow.Triangles.empty());
-  CHECK(Built->Arrow.Triangles.size() % 3 == 0);
+  CHECK_EQ(Built->Arrow.Triangles.size() % 3, 0);
 
   const Vec3 Size = BoundsOf(Built->Arrow).Size();
 
@@ -226,7 +226,8 @@ TEST_CASE("FacingArrow - the arrow turns local +Z onto the direction the "
 
   for (const Case& Current : Cases) {
     CAPTURE(Current.Name);
-    const UnitRenderObjects* Built = BuildArrow(Current.Name, Current.Forward, Up);
+    const UnitRenderObjects* Built =
+        BuildArrow(Current.Name, Current.Forward, Up);
     REQUIRE(Built != nullptr);
     CheckSame(Turned(*Built, Vec3::UnitZ()), Current.Forward);
   }

@@ -2,11 +2,12 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <entt/entt.hpp>
 #include <random>
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
 #include "ECSHelper.h"
@@ -34,12 +35,12 @@ TEST_CASE("CommandInbox - hands over what was queued once, stamped with "
         entt::entity{7});
 
   for (const QueuedCommand& Queued : Taken) {
-    CHECK(Queued.Tick == 0);
+    CHECK_EQ(Queued.Tick, 0);
     CHECK(Queued.PlayerId == PlayerOf(Queued.Command));
   }
-  CHECK(Taken[0].Sequence == 0);
-  CHECK(Taken[1].Sequence == 1);
-  CHECK(Taken[2].Sequence == 0);  // player 3's first
+  CHECK_EQ(Taken[0].Sequence, 0);
+  CHECK_EQ(Taken[1].Sequence, 1);
+  CHECK_EQ(Taken[2].Sequence, 0);  // player 3's first
 
   CHECK(Inbox.Take().empty());
 }
@@ -54,22 +55,22 @@ TEST_CASE("CommandInbox - a command queued after a take is for the next "
   const std::vector<QueuedCommand> Second = Inbox.Take();
 
   REQUIRE(First.size() == 1);
-  CHECK(First[0].Tick == 0);
-  CHECK(First[0].Sequence == 0);
+  CHECK_EQ(First[0].Tick, 0);
+  CHECK_EQ(First[0].Sequence, 0);
   REQUIRE(Second.size() == 2);
-  CHECK(Second[0].Tick == 1);
-  CHECK(Second[0].PlayerId == 1);
-  CHECK(Second[0].Sequence == 1);
-  CHECK(Second[1].Tick == 1);
-  CHECK(Second[1].PlayerId == 2);
-  CHECK(Second[1].Sequence == 0);
+  CHECK_EQ(Second[0].Tick, 1);
+  CHECK_EQ(Second[0].PlayerId, 1);
+  CHECK_EQ(Second[0].Sequence, 1);
+  CHECK_EQ(Second[1].Tick, 1);
+  CHECK_EQ(Second[1].PlayerId, 2);
+  CHECK_EQ(Second[1].Sequence, 0);
 
   // an empty tick still counts
   CHECK(Inbox.Take().empty());
   Inbox.Enqueue(ClearSelectionCommand(1));
   const std::vector<QueuedCommand> Fourth = Inbox.Take();
   REQUIRE(Fourth.size() == 1);
-  CHECK(Fourth[0].Tick == 3);
+  CHECK_EQ(Fourth[0].Tick, 3);
 }
 
 TEST_CASE("CommandInbox - a tick's commands come out by player, then in the "
@@ -181,8 +182,8 @@ TEST_CASE("ECSHelper - two players' spawns in one tick are built in player "
   const auto InOrder = BuildBoth(false);
   const auto Reversed = BuildBoth(true);
   REQUIRE(InOrder.size() == 2);
-  CHECK(InOrder[0].second == 1);  // the first entity made is player 1's
-  CHECK(InOrder[1].second == 2);
+  CHECK_EQ(InOrder[0].second, 1);  // the first entity made is player 1's
+  CHECK_EQ(InOrder[1].second, 2);
   CHECK(InOrder == Reversed);
 }
 

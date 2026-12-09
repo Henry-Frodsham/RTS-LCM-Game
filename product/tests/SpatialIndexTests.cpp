@@ -2,9 +2,10 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
-#include <entt/entt.hpp>
 #include <limits>
 #include <vector>
+
+#include <entt/entt.hpp>
 
 #include "SimMath.h"
 #include "SpatialIndex.h"
@@ -22,7 +23,7 @@ std::vector<entt::entity> Query(const SpatialIndex& Index, const Vec3& Centre,
 
 TEST_CASE("SpatialIndex - an empty index finds nothing") {
   SpatialIndex Index(1.f);
-  CHECK(Index.Size() == 0);
+  CHECK_EQ(Index.Size(), 0);
   CHECK(Query(Index, Vec3::Zero(), 100.f).empty());
 }
 
@@ -100,7 +101,7 @@ TEST_CASE("SpatialIndex - Reset empties the index and changes the cell "
   REQUIRE(Index.Size() == 1);
 
   Index.Reset(4.f);
-  CHECK(Index.Size() == 0);
+  CHECK_EQ(Index.Size(), 0);
   CHECK(Index.GetCellSize() == 4.f);
   CHECK(Query(Index, Vec3::Zero(), 10.f).empty());
 }

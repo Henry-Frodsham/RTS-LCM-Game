@@ -229,16 +229,15 @@ constexpr bgfx::ViewId kViewsPerViewPort = 2;
 
 // opaque, depth tested and culled the way Ogre's default pass was: clockwise
 // faces, as seen, are the back
-constexpr uint64_t kSolidState =
-    BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
-    BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA;
+constexpr uint64_t kWriteColour = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A;
+constexpr uint64_t kDepth = BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL;
+constexpr uint64_t kCulled = BGFX_STATE_CULL_CW | BGFX_STATE_MSAA;
+constexpr uint64_t kSolidState = kWriteColour | kDepth | kCulled;
 // drawn over everything, whatever is in front of it, as FACING_ARROW and
 // PATH_PREVIEW were: depth neither tested nor written, blended, no culling
-constexpr uint64_t kOverlaidState =
-    BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-    BGFX_STATE_MSAA;
-constexpr uint64_t kUiState =
-    BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA;
+constexpr uint64_t kBlended = kWriteColour | BGFX_STATE_BLEND_ALPHA;
+constexpr uint64_t kOverlaidState = kBlended | BGFX_STATE_MSAA;
+constexpr uint64_t kUiState = kBlended;
 
 // the window's close button, as SDL reports it while its events are pumped
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
@@ -771,8 +770,8 @@ void RenderSystem::ScaleViewPorts() {
     float SizePerVP =
         1.f / float(NumberToScale);  // NOLINT [readability/casting]
 
-    VPC->ChangeViewPortDimensions(SizePerVP * float(I), 0.f, SizePerVP,
-                                  1.f);  // NOLINT [readability/casting]
+    VPC->ChangeViewPortDimensions(SizePerVP * static_cast<float>(I), 0.f,
+                                  SizePerVP, 1.f);
   }
 }
 
