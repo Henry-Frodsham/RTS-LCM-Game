@@ -11,9 +11,12 @@
 #include <string>
 #include <vector>
 
+// DejaVu Sans, vendored in Vendor/DejaVuFonts with its licence and copied
+// here by the build. a placeholder until the UI gets a font chosen for it:
+// it is free to ship in a commercial game, which Verdana was not
 std::filesystem::path UiFont::DefaultPath() {
   return std::filesystem::current_path() / "resources" / "font" /
-         "verdana.ttf";
+         "DejaVuSans.ttf";
 }
 
 bool UiFont::Load(const std::filesystem::path& TtfFile, std::string* Error) {

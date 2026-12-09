@@ -358,6 +358,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
   </ItemGroup>
   <ItemGroup>
     <None Include="shaders\shaders.targets" />
+    <None Include="Vendor\vendor.targets" />
     <None Include="shaders\varying.def.sc" />
     <None Include="shaders\vs_colour.sc" />
     <None Include="shaders\vs_position.sc" />
@@ -369,6 +370,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="shaders\shaders.targets" />
+  <Import Project="Vendor\vendor.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

@@ -103,22 +103,53 @@ TEST_CASE("OverlayModel - a child is placed from its parent's corner, and a "
   CHECK_FALSE(Model.Contains("Outer", 0.4f, 0.5f));
 }
 
-TEST_CASE("UiFont - every glyph is as wide as Ogre's font made it") {
+// each printable ASCII glyph's advance in DejaVu Sans, codes 33 to 126, in
+// whole pixels at the 32 pixels to the em UiFont renders at (24 pt, 96 dpi):
+// the font's own advance in its 2048 units to the em, scaled and rounded as
+// hinting rounds it. a zero is 1303 units, 20.4 pixels, so 20
+constexpr int kDejaVuAdvancePixels[94] = {
+    13, 15, 27, 20, 30, 25, 9,  12, 12, 16, 27, 10, 12, 10, 11, 20,
+    20, 20, 20, 20, 20, 20, 20, 20, 20, 11, 11, 27, 27, 27, 17, 32,
+    22, 22, 22, 25, 20, 18, 25, 24, 9,  9,  21, 18, 28, 24, 25, 19,
+    25, 22, 20, 20, 23, 22, 32, 22, 20, 22, 12, 11, 12, 27, 16, 16,
+    20, 20, 18, 20, 20, 11, 20, 20, 9,  9,  19, 9,  31, 20, 20, 20,
+    20, 13, 17, 13, 20, 19, 26, 19, 19, 17, 20, 11, 20, 27};
+
+// Ogre's "tallest glyph" for DejaVu Sans at that size, in pixels, which
+// every advance is a fraction of (see UiFont.h)
+constexpr float kDejaVuMaxHeightPixels = 40.f;
+
+static float DejaVuAdvance(char Character) {
+  return static_cast<float>(kDejaVuAdvancePixels[Character - 33]) /
+         kDejaVuMaxHeightPixels;
+}
+
+TEST_CASE("UiFont - every glyph is its hinted width over the tallest glyph, "
+         "as Ogre measured a font") {
   UiFont Font;
   std::string Why;
   REQUIRE_MESSAGE(Font.Load(UiFont::DefaultPath(), &Why), Why);
 
-  // the printable ASCII captions are written in. each is a whole number of
-  // pixels over the same height, so they match to float rounding
   for (int Code = 33; Code <= 126; ++Code) {
     CAPTURE(Code);
     CHECK(Font.Advance(static_cast<unsigned char>(Code)) ==
-          doctest::Approx(OgreReference::kGlyphAdvances[Code - 33]));
+          doctest::Approx(DejaVuAdvance(static_cast<char>(Code))));
   }
   // a space, and anything past ASCII, is as wide as a zero
   CHECK(Font.Advance(' ') == Font.Advance('0'));
   CHECK(Font.Advance(0xE9) == Font.Advance('0'));
   CHECK(Font.Advance('\t') == Font.Advance('0'));
+}
+
+TEST_CASE("UiFont - the digits are all one width, so a changing number "
+         "doesn't shift the text after it") {
+  UiFont Font;
+  REQUIRE(Font.Load(UiFont::DefaultPath(), nullptr));
+  for (char Digit = '1'; Digit <= '9'; ++Digit) {
+    CAPTURE(Digit);
+    CHECK_EQ(Font.Advance(Digit), Font.Advance('0'));
+  }
+  CHECK_GT(Font.Advance('W'), Font.Advance('i'));
 }
 
 TEST_CASE("UiFont - a caption is as wide as Ogre's text area laid it out") {
@@ -133,9 +164,7 @@ TEST_CASE("UiFont - a caption is as wide as Ogre's text area laid it out") {
     CAPTURE(Aspect);
     float Advance = 0.f;
     for (char Character : Caption) {
-      Advance += OgreReference::kGlyphAdvances[(Character == ' ' ? '0'
-                                                                 : Character) -
-                                               33];
+      Advance += DejaVuAdvance(Character == ' ' ? '0' : Character);
     }
     CHECK(Font.MeasureWidth(Caption, CharHeight, Aspect) ==
           doctest::Approx(Advance * CharHeight / Aspect));
