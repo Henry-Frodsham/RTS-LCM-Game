@@ -10,5 +10,5 @@ TEST_CASE("RenderSystem - singleton behaviour") {
 TEST_CASE("RenderSystem - new viewport") {
   RenderSystem* Obj = &RenderSystem::GetInstance();
   Obj->Init();
-  CHECK(Obj->CreateViewPort() != NULL);
+  CHECK(Obj->CreateViewPort() != nullptr);
 }

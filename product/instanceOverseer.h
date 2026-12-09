@@ -44,7 +44,7 @@ class InstanceOverseer {
 
   // viewports need to be stored
   std::unordered_map<GameInstance*, ViewPortController*> InstanceViewports;
-  BS::thread_pool InstanceThreadPool;
+  BS::thread_pool<> InstanceThreadPool;
 
   // the main thread's inbox, handed to every instance for its requests
   EventQueue* MainInbox;

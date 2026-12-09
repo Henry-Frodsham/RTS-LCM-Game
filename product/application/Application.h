@@ -47,7 +47,7 @@ class Application {
   void Loop();
   SDL_Window* InitAndGetWindow(RenderSystem& Render);
   InputListener& UpdateAndReturn();
-  BS::thread_pool IndependantThreads;
+  BS::thread_pool<> IndependantThreads;
   ApplicationStateManager StateManager;
   RenderSystem& RenderSingleton;
 
