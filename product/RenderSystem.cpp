@@ -284,11 +284,17 @@ RenderSystem::RenderSystem()
 
   DeltaTime = 1.f;
 
-  LastFrameTime = std::chrono::high_resolution_clock::now();
+  LastFrameTime = std::chrono::steady_clock::now();
 
   RenderConfig = new ConfigManager("VideoSettings", &RenderErrorReporter);
 }
-RenderSystem::~RenderSystem() {
+RenderSystem::~RenderSystem() { Shutdown(); }
+
+void RenderSystem::Shutdown() {
+  if (HasShutDown) {
+    return;
+  }
+  HasShutDown = true;
   if (Gpu) {
     for (auto& [Name, Mesh] : Meshes) {
       if (bgfx::isValid(Mesh.Vertices)) bgfx::destroy(Mesh.Vertices);
@@ -303,16 +309,18 @@ RenderSystem::~RenderSystem() {
     }
     Shaders.Destroy();
     BgfxDevice::Release();
+    Gpu = false;
   }
   if (SDLWindow) {
     SDL_RemoveEventWatch(WatchForClose, &CloseWatch);
     SDL_DestroyWindow(SDLWindow);
+    SDLWindow = nullptr;
   }
   SDL_Quit();
 }
 // main render loop, run regardless of state to maintain responsiveness
 void RenderSystem::RenderFrame(float TickAlpha) {
-  auto FrameStart = std::chrono::high_resolution_clock::now();
+  auto FrameStart = std::chrono::steady_clock::now();
 
   DeltaTime = std::chrono::duration<float>(FrameStart - LastFrameTime).count();
 

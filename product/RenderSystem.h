@@ -120,6 +120,9 @@ class RenderSystem {
 
   bool IsInit = false;
 
+  // set by Shutdown, so it only ever runs once
+  bool HasShutDown = false;
+
   float DeltaTime;
 
   std::chrono::steady_clock::time_point LastFrameTime;
@@ -272,6 +275,13 @@ class RenderSystem {
   // RenderSystem& operator=(const RenderSystem&) = delete;
 
   void Init();
+
+  // frees the GPU's resources, closes the window and quits SDL. main calls
+  // this before it returns: left to the singleton's destructor, it would run
+  // among the exit handlers, after the OpenGL driver's own have freed the
+  // state bgfx needs to finish its last frame, and crash on Linux. calling it
+  // again, or destroying the singleton after it, does nothing more
+  void Shutdown();
 
   RenderSystem(const RenderSystem&) = delete;
   RenderSystem& operator=(const RenderSystem&) = delete;

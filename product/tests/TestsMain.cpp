@@ -1,5 +1,15 @@
 // Copyright (c) 2025 Henry Frodsham
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
-// doctest handles main automatically, no need for a dedicated main here
+#include "RenderSystem.h"
+
+// doctest's own main, but for the renderer: the tests that draw share its
+// singleton, which is shut down here once they have all run, as the game's
+// main does, rather than among the exit handlers (RenderSystem::Shutdown)
+int main(int argc, char** argv) {
+  doctest::Context Context(argc, argv);
+  const int Result = Context.run();
+  RenderSystem::GetInstance().Shutdown();
+  return Result;
+}

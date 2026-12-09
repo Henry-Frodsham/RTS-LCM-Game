@@ -12,7 +12,9 @@ int main(int argc, char** argv) {
 
   MainApp->Start();
 
-  // shutdown
+  // shutdown. the renderer goes last, once nothing is left to draw with it,
+  // and before main returns rather than among the exit handlers
   delete MainApp;
+  RenderSystem::GetInstance().Shutdown();
   return 0;
 }

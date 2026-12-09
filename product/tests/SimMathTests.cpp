@@ -101,6 +101,10 @@ TEST_CASE("IntersectRaySphere - agrees with Ogre's ray-sphere test") {
     const RaySphereResult Ours = IntersectRaySphere(Ray, Centre, Radius);
     CAPTURE(i);
     CHECK(Ours.Hit == OgreReference::kRaySphere[i].Hit);
-    CHECK(Ours.Distance == OgreReference::kRaySphere[i].Distance);
+    // the rays come from std::cos and std::sin, which glibc and the MSVC
+    // runtime round differently in the last bit, and Ogre's distances were
+    // taken on Windows. so they agree to float precision, not to the bit
+    CHECK(Ours.Distance ==
+          doctest::Approx(OgreReference::kRaySphere[i].Distance));
   }
 }
