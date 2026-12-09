@@ -295,6 +295,13 @@ void RenderSystem::Shutdown() {
     return;
   }
   HasShutDown = true;
+  // RmlUi releases its geometry and textures here, so before bgfx goes
+  if (RmlStarted) {
+    Rml::Shutdown();
+    UiContexts.clear();
+    RmlRenderer.Destroy();
+    RmlStarted = false;
+  }
   for (ViewPortController* ViewPort : ViewPorts) {
     delete ViewPort;
   }
@@ -308,7 +315,7 @@ void RenderSystem::Shutdown() {
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
     if (bgfx::isValid(GlyphAtlas)) bgfx::destroy(GlyphAtlas);
     for (bgfx::UniformHandle Uniform :
-         {OwnerUniform, ColourUniform, GlyphSampler}) {
+         {OwnerUniform, ColourUniform, GlyphSampler, RmlSampler}) {
       if (bgfx::isValid(Uniform)) bgfx::destroy(Uniform);
     }
     Shaders.Destroy();
@@ -517,6 +524,42 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
 
   bgfx::setViewRect(UiView, X, Y, W, H);
   DrawOverlays(Controller, UiView);
+  DrawUiContext(Controller, UiView);
+}
+
+void RenderSystem::DrawUiContext(ViewPortController* Controller,
+                                 bgfx::ViewId UiView) {
+  Rml::Context* Context = GetUiContext(Controller);
+  if (Context == nullptr) return;
+  const PixelRect Rect = Controller->GetPixelRect();
+  Context->SetDimensions(
+      Rml::Vector2i(std::max(Rect.Width, 1), std::max(Rect.Height, 1)));
+  Context->Update();
+  RmlRenderer.BeginContext(UiView, Rect.Left, Rect.Top, Rect.Width,
+                           Rect.Height);
+  Context->Render();
+}
+
+Rml::Context* RenderSystem::GetUiContext(ViewPortController* Viewport) const {
+  auto Found = UiContexts.find(Viewport);
+  return Found == UiContexts.end() ? nullptr : Found->second;
+}
+
+bool RenderSystem::InitRmlUi() {
+  Rml::SetSystemInterface(&RmlSystem);
+  Rml::SetRenderInterface(&RmlRenderer);
+  if (!Rml::Initialise()) {
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::UI_LIBRARY_MESSAGE, "RmlUi would not start"));
+    return false;
+  }
+  // the overlays' font, as the fallback for any family a document names
+  if (!Rml::LoadFontFace(UiFont::DefaultPath().string(), true)) {
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::UI_LIBRARY_MESSAGE,
+        "no UI font at " + UiFont::DefaultPath().string()));
+  }
+  return true;
 }
 
 void RenderSystem::DrawOverlays(ViewPortController* Controller,
@@ -669,6 +712,7 @@ void RenderSystem::Init() {
   GlobeInt->Initialise();
 
   OverlayControl = new OverlayController();
+  RmlStarted = InitRmlUi();
 
   IndicatorControl = new UnitIndicatorController(OverlayControl, GlobeInt);
 
@@ -737,6 +781,8 @@ bool RenderSystem::InitGpu() {
   OwnerUniform = bgfx::createUniform("u_owner", bgfx::UniformType::Vec4);
   ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
   GlyphSampler = bgfx::createUniform("s_glyphs", bgfx::UniformType::Sampler);
+  RmlSampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
+  RmlRenderer.UseProgram(Shaders.Get(ShaderProgram::Rml), RmlSampler);
 
   // as MeshData lays a vertex out
   MeshLayout.begin()
@@ -774,6 +820,12 @@ ViewPortController* RenderSystem::CreateViewPort() {
   ConfigureViewPortForGlobe(newController);
 
   ViewPorts.push_back(newController);
+  if (RmlStarted) {
+    UiContexts[newController] = Rml::CreateContext(
+        "viewport_" + std::to_string(ViewPorts.size()),
+        Rml::Vector2i(std::max(BackbufferWidth, 1),
+                      std::max(BackbufferHeight, 1)));
+  }
 
   ScaleViewPorts();
 

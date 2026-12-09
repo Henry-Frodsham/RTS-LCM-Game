@@ -33,6 +33,7 @@ find_package(doctest CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
 find_package(Eigen3 CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
+find_package(RmlUi CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
 find_package(Stb REQUIRED)
 find_path(CGLTF_INCLUDE_DIR cgltf.h REQUIRED)
@@ -119,7 +120,7 @@ target_compile_definitions(product
   PRIVATE DOCTEST_CONFIG_DISABLE)
 target_link_libraries(product PUBLIC
   nlohmann_json::nlohmann_json EnTT::EnTT fmt::fmt Eigen3::Eigen
-  SDL3::SDL3 bgfx::bgfx bgfx::bimg bgfx::bx Threads::Threads)
+  SDL3::SDL3 RmlUi::RmlUi bgfx::bgfx bgfx::bimg bgfx::bx Threads::Threads)
 if(MSVC)
   target_compile_options(product PUBLIC /utf-8)
 endif()

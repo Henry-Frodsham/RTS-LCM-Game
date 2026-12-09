@@ -60,3 +60,9 @@ DEPLOYMENT INSTRUCTIONS (for more guidance, see the youtube video link in docume
 * *VERY IMPORTANT* if you are running my project from inside visual studio you must change the debugging directory (working directory in the debugging section) for each individual project (application, product, tests)  to \$(OutDir) (must be uniform between projects), prebuild events will copy the right ogre config to the outdir so please keep in mind if you decide to build my project to a different directory (outside of visual studio) then you need to recreate this behaviour.\newline
 
 * *VERY IMPORTANT* you must ensure that the pre and post build events have been preserved after cloning this repository. Without these, the dependancy DLLs and resource folders wont be copied to the output directory.
+
+THIRD PARTY LIBRARIES
+
+Each library the game links is credited by a licence file in product/ (product/<Name>License.txt), or beside it in product/Vendor/. None restricts commercial redistribution.
+
+The UI is laid out by RmlUi (MIT), which draws its text with FreeType. Portions of this software are copyright © 2025 The FreeType Project (www.freetype.org). All rights reserved.

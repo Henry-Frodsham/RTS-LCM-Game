@@ -16,7 +16,9 @@
 //   OwnerOnly  vs_position + fs_owner_only  facing arrows and path previews
 //   UiColour   vs_colour + fs_colour      the UI's flat quads
 //   UiText     vs_text + fs_text          the UI's text
-enum class ShaderProgram { Globe, Unit, OwnerOnly, UiColour, UiText, Count };
+//   Rml        vs_rml + fs_rml            RmlUi's geometry (RmlUiBackend.h)
+enum class ShaderProgram {
+  Globe, Unit, OwnerOnly, UiColour, UiText, Rml, Count };
 
 struct ShaderProgramSource {
   const char* Vertex;

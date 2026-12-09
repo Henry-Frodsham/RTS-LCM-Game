@@ -18,6 +18,8 @@ ShaderProgramSource ShaderLibrary::SourceOf(ShaderProgram Program) {
       return {"vs_colour", "fs_colour"};
     case ShaderProgram::UiText:
       return {"vs_text", "fs_text"};
+    case ShaderProgram::Rml:
+      return {"vs_rml", "fs_rml"};
     default:
       return {"", ""};
   }

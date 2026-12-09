@@ -22,6 +22,7 @@
 #include "OrbitCamera.h"
 #include "OverlayController.h"
 #include "OverlayEvent.h"
+#include "RmlUiBackend.h"
 #include "RenderEvent.h"
 #include "ShaderLibrary.h"
 #include "SimulationLinks.h"
@@ -190,6 +191,16 @@ class RenderSystem {
   bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle GlyphSampler = BGFX_INVALID_HANDLE;
+  bgfx::UniformHandle RmlSampler = BGFX_INVALID_HANDLE;
+
+  // RmlUi, and a context of its own for each viewport, so each player's UI
+  // has its own layout, hover and focus. Rml::Shutdown frees the contexts
+  RmlUiSystem RmlSystem;
+  RmlUiRenderer RmlRenderer;
+  bool RmlStarted = false;
+  std::unordered_map<ViewPortController*, Rml::Context*> UiContexts;
+  // starts RmlUi and loads the UI font. false, reported, if it won't
+  bool InitRmlUi();
   bgfx::TextureHandle GlyphAtlas = BGFX_INVALID_HANDLE;
   bgfx::VertexLayout MeshLayout;
   bgfx::VertexLayout GlobeLayout;
@@ -215,6 +226,9 @@ class RenderSystem {
   void DrawViewPort(ViewPortController* Controller, bgfx::ViewId SceneView,
                     bgfx::ViewId UiView);
   void DrawOverlays(ViewPortController* Controller, bgfx::ViewId UiView);
+  // the viewport's RmlUi context, laid out at the viewport's size and drawn
+  // over its overlays
+  void DrawUiContext(ViewPortController* Controller, bgfx::ViewId UiView);
 
   // each unit's render objects, by the unit's entity. the only place they are
   // held: events from the world side name the unit, never the objects. only
@@ -377,6 +391,11 @@ class RenderSystem {
   ViewPortController* GetPrimaryViewport();
 
   GlobeInterface* GetGlobeInterface() const { return GlobeInt; }
+
+  // the RmlUi context drawn over Viewport, or null for a viewport this
+  // system didn't make. render thread only
+  Rml::Context* GetUiContext(ViewPortController* Viewport) const;
+  RmlUiRenderer& GetRmlRenderer() { return RmlRenderer; }
 
   // what the simulation is handed to reach the render side: this system's
   // render queue, and the globe if one is built already. a later one is sent

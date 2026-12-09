@@ -63,6 +63,7 @@ enum ErrorCode : uint32_t {
   MESH_LOAD_FAILED = 4030,
   BLUEPRINTS_FAILED_LOAD = 4031,
   UNKNOWN_BLUEPRINT = 4032,
+  UI_LIBRARY_MESSAGE = 4033,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -258,6 +259,9 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::UNKNOWN_BLUEPRINT, ErrorLevel::ERR,
       "a spawn named a blueprint the catalogue has none of",
       "ECSHelper"}},
+    {ErrorCode::UI_LIBRARY_MESSAGE,
+     {ErrorCode::UI_LIBRARY_MESSAGE, ErrorLevel::ERR,
+      "RmlUi reported a problem", "RmlUi"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

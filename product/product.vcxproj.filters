@@ -4,6 +4,9 @@
     <ClCompile Include="EventQueue.cpp">
       <Filter>Source\Event</Filter>
     </ClCompile>
+    <ClCompile Include="RmlUiBackend.cpp">
+      <Filter>Source\Render</Filter>
+    </ClCompile>
     <ClCompile Include="RenderSystem.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
@@ -427,6 +430,9 @@
     </ClInclude>
     <ClInclude Include="OrbitCamera.h">
       <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="RmlUiBackend.h">
+      <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="ViewFrustum.h">
       <Filter>Headers\Render</Filter>
