@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "InputListener.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -10,18 +11,15 @@ InputListener::InputListener(SDL_Window* Window)
     SdlWindowId = SDL_GetWindowID(SdlWindow);
   }
 
-  // SDL_INIT_GAMECONTROLLER is what loads the controller mapping database.
-  // RenderSystem only inits VIDEO|JOYSTICK, and without the gamecontroller
-  // subsystem every SDL_GameControllerGetBindFor* call below fails, which is
-  // why the trigger axes were silently never resolving. initialising a
-  // subsystem twice is safe so this is defensive rather than a duplicate.
-  if (SDL_WasInit(SDL_INIT_GAMECONTROLLER) == 0) {
-    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
+  // RenderSystem starts the gamepad subsystem with video. starting it again
+  // only counts another reference, so this covers a listener built without
+  // one (the tests) rather than duplicating it
+  if (SDL_WasInit(SDL_INIT_GAMEPAD) == 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
       InputErrorReporter.Report(ErrorDetail::CreateError(
           ErrorCode::SDL_CONTROLLER_FAILED_INIT,
-          fmt::format("the SDL game controller subsystem failed to init, raw "
-                      "button and axis indices cannot be verified and will be "
-                      "guessed. SDL reported: {}",
+          fmt::format("the SDL gamepad subsystem failed to init, no pad can "
+                      "join. SDL reported: {}",
                       SDL_GetError())));
     }
   }
@@ -37,14 +35,14 @@ void InputListener::Update() {
 }
 
 void InputListener::HandleEvent(const SDL_Event& Event) {
-  // SDL2 reports pads coming and going as events, including those already
-  // plugged in when the joystick subsystem started
-  if (Event.type == SDL_JOYDEVICEADDED) {
-    OnPadAdded(Event.jdevice.which);
+  // SDL reports pads coming and going as events, including those already
+  // plugged in when the gamepad subsystem started
+  if (Event.type == SDL_EVENT_GAMEPAD_ADDED) {
+    OnPadAdded(Event.gdevice.which);
     return;
   }
-  if (Event.type == SDL_JOYDEVICEREMOVED) {
-    OnPadRemoved(Event.jdevice.which);
+  if (Event.type == SDL_EVENT_GAMEPAD_REMOVED) {
+    OnPadRemoved(static_cast<PadId>(Event.gdevice.which));
     return;
   }
 
@@ -74,7 +72,7 @@ void InputListener::HandleEvent(const SDL_Event& Event) {
     // input until then has nowhere to go and isn't an error
     return;
   }
-  PublishEvent(Event, Routed.Target->Device.get(), Routed.Target->Inbox);
+  PublishEvent(Event, Routed.Target->Inbox);
 }
 
 // decides which pad an SDL event came from, and whether it was a press
@@ -83,29 +81,29 @@ bool InputListener::RouteEvent(const SDL_Event& Event, PadId* OutPad,
                                bool* OutIsPress) {
   *OutIsPress = false;
   switch (Event.type) {
-    // SDL2 doesnt have any device id for KBM, the roster pins it to seat 0
-    case SDL_KEYDOWN:
-    case SDL_KEYUP:
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP:
-    case SDL_MOUSEMOTION:
-    case SDL_MOUSEWHEEL:
+    // the keyboard and mouse are one device here, the roster pins it to
+    // seat 0
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_WHEEL:
       *OutPad = kKeyboardPad;
       return true;
 
-    // jbutton, not cbutton. SDL_JOYBUTTON* events populate the jbutton member
-    // of the union, reading cbutton only worked by accident because the two
-    // structs happen to share a layout
-    case SDL_JOYBUTTONDOWN:
-      *OutPad = Event.jbutton.which;
+    // the gamepad events only, not the raw joystick events SDL also sends
+    // for an open pad
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      *OutPad = static_cast<PadId>(Event.gbutton.which);
       *OutIsPress = true;
       return true;
-    case SDL_JOYBUTTONUP:
-      *OutPad = Event.jbutton.which;
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+      *OutPad = static_cast<PadId>(Event.gbutton.which);
       return true;
 
-    case SDL_JOYAXISMOTION:
-      *OutPad = Event.jaxis.which;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      *OutPad = static_cast<PadId>(Event.gaxis.which);
       return true;
 
     default:
@@ -113,7 +111,7 @@ bool InputListener::RouteEvent(const SDL_Event& Event, PadId* OutPad,
   }
 }
 
-// keyboard and mouse events are window scoped, joystick events arent.
+// keyboard and mouse events are window scoped, gamepad events arent.
 // a windowID of 0 means SDL couldnt attribute the event, so let it through
 // rather than dropping input
 bool InputListener::EventBelongsToWindow(const SDL_Event& Event) const {
@@ -121,20 +119,20 @@ bool InputListener::EventBelongsToWindow(const SDL_Event& Event) const {
     return true;
   }
 
-  Uint32 EventWindow = 0;
+  SDL_WindowID EventWindow = 0;
   switch (Event.type) {
-    case SDL_KEYDOWN:
-    case SDL_KEYUP:
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
       EventWindow = Event.key.windowID;
       break;
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
       EventWindow = Event.button.windowID;
       break;
-    case SDL_MOUSEMOTION:
+    case SDL_EVENT_MOUSE_MOTION:
       EventWindow = Event.motion.windowID;
       break;
-    case SDL_MOUSEWHEEL:
+    case SDL_EVENT_MOUSE_WHEEL:
       EventWindow = Event.wheel.windowID;
       break;
     default:
@@ -145,49 +143,48 @@ bool InputListener::EventBelongsToWindow(const SDL_Event& Event) const {
 }
 
 void InputListener::PublishEvent(const SDL_Event& Event,
-                                 const InputDevice* Device,
                                  EventQueue* QueueToNotify) {
   switch (Event.type) {
-    case SDL_KEYDOWN:
+    case SDL_EVENT_KEY_DOWN:
       QueueToNotify->Enqueue(RawKBEvent{Event.key, false});
       break;
 
-    case SDL_KEYUP:
+    case SDL_EVENT_KEY_UP:
       QueueToNotify->Enqueue(RawKBEvent{Event.key, true});
       break;
 
-    case SDL_JOYBUTTONDOWN:
-      QueueToNotify->Enqueue(RawButtonEvent{Event.jbutton, false});
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      QueueToNotify->Enqueue(RawButtonEvent{Event.gbutton, false});
       break;
 
-    case SDL_JOYBUTTONUP:
-      QueueToNotify->Enqueue(RawButtonEvent{Event.jbutton, true});
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+      QueueToNotify->Enqueue(RawButtonEvent{Event.gbutton, true});
       break;
 
-    case SDL_MOUSEMOTION:
+    case SDL_EVENT_MOUSE_MOTION:
       QueueToNotify->Enqueue(RawCursorEvent{Event.motion});
       break;
 
-    case SDL_MOUSEWHEEL:
+    case SDL_EVENT_MOUSE_WHEEL:
       QueueToNotify->Enqueue(RawMouseWheelEvent{Event.wheel});
       break;
 
-    case SDL_MOUSEBUTTONDOWN:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
       QueueToNotify->Enqueue(RawMouseButtonEvent{Event.button, false});
       break;
 
-    case SDL_MOUSEBUTTONUP:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
       QueueToNotify->Enqueue(RawMouseButtonEvent{Event.button, true});
       break;
 
-    // this case covers both joystick and trigger motion, hence both are
-    // handled here
-    case SDL_JOYAXISMOTION:
-      if (IsTriggerAxis(Device, Event.jaxis.axis)) {
+    // sticks and triggers both arrive as axis motion. the mapping names
+    // which is which, so there's nothing to guess
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      if (IsTriggerAxis(Event.gaxis.axis)) {
         QueueToNotify->Enqueue(
-            RawTriggerEvent{Event.jaxis, NormalizeTrigger(Event.jaxis.value)});
+            RawTriggerEvent{Event.gaxis, NormalizeTrigger(Event.gaxis.value)});
       } else {
-        QueueToNotify->Enqueue(RawAxisEvent{Event.jaxis});
+        QueueToNotify->Enqueue(RawAxisEvent{Event.gaxis});
       }
       break;
 
@@ -196,34 +193,28 @@ void InputListener::PublishEvent(const SDL_Event& Event,
   }
 }
 
-void InputListener::OnPadAdded(int DeviceIndex) {
-  OpenPad(DeviceIndex);
+void InputListener::OnPadAdded(SDL_JoystickID Id) {
+  OpenPad(Id);
   // a pad without a seat shows no player, whatever it showed last time
-  ShowPlayerOnPad(
-      SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(DeviceIndex)),
-      -1);
+  ShowPlayerOnPad(SDL_GetGamepadFromID(Id), -1);
+  const char* Name = SDL_GetGamepadNameForID(Id);
   InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::SDL_CONTOLLER_CONNECT,
-      fmt::format("a pad was plugged in (device index {}). it joins, or takes "
-                  "back a parked seat, when it presses a button",
-                  DeviceIndex)));
+      fmt::format("\"{}\" was plugged in (pad {}). it joins, or takes back a "
+                  "parked seat, when it presses a button",
+                  Name != nullptr ? Name : "unknown pad", Id)));
 }
 
 void InputListener::OnPadRemoved(PadId Pad) {
   Seat* Parked = Roster.Unplug(Pad);
 
-  // every reference this listener opened, so the pad's slot in SDL is freed.
-  // the parked seat's device stops pointing at it first. bounded, since each
-  // close only drops one reference
+  // the parked seat's device stops pointing at the pad before it is closed.
+  // the listener opened it once (OpenPad), so one close frees it
   if (Parked != nullptr) {
     Parked->Device->Controller = nullptr;
   }
-  for (int i = 0; i < 4; ++i) {
-    SDL_Joystick* Joystick = SDL_JoystickFromInstanceID(Pad);
-    if (Joystick == nullptr) {
-      break;
-    }
-    SDL_JoystickClose(Joystick);
+  if (SDL_Gamepad* Gamepad = PadFor(Pad)) {
+    SDL_CloseGamepad(Gamepad);
   }
 
   if (Parked == nullptr) {
@@ -240,8 +231,7 @@ void InputListener::OnPadRemoved(PadId Pad) {
 void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
   Seat* Taken = Routed.Target;
   InputDevice* Device = Taken->Device.get();
-  Device->Controller = SDL_JoystickFromInstanceID(Pad);
-  ResolveBindings(Device, Pad);
+  Device->Controller = PadFor(Pad);
   // player 1 is the keyboard, so the first pad's LED shows player 2
   ShowPlayerOnPad(Device->Controller, Taken->PlayerId - 1);
 
@@ -262,16 +252,23 @@ void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
   PromptParkedSeats();
 }
 
+SDL_Gamepad* InputListener::PadFor(PadId Pad) {
+  if (Pad <= 0) {
+    return nullptr;  // the keyboard, or no id SDL hands out
+  }
+  return SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(Pad));
+}
+
 std::string InputListener::PadSerial(PadId Pad) {
-  SDL_Joystick* Joystick = SDL_JoystickFromInstanceID(Pad);
+  SDL_Gamepad* Gamepad = PadFor(Pad);
   const char* Serial =
-      Joystick != nullptr ? SDL_JoystickGetSerial(Joystick) : nullptr;
+      Gamepad != nullptr ? SDL_GetGamepadSerial(Gamepad) : nullptr;
   return Serial != nullptr ? std::string(Serial) : std::string();
 }
 
-void InputListener::ShowPlayerOnPad(SDL_Joystick* Joystick, int PlayerIndex) {
-  if (Joystick != nullptr) {
-    SDL_JoystickSetPlayerIndex(Joystick, PlayerIndex);
+void InputListener::ShowPlayerOnPad(SDL_Gamepad* Gamepad, int PlayerIndex) {
+  if (Gamepad != nullptr) {
+    SDL_SetGamepadPlayerIndex(Gamepad, PlayerIndex);
   }
 }
 
@@ -285,147 +282,40 @@ void InputListener::PromptParkedSeats() {
   }
 }
 
-bool InputListener::IsTriggerAxis(const InputDevice* Device, Uint8 Axis) {
-  const ControllerBindings& Binds = Device->Bindings;
-  const int AxisIndex = static_cast<int>(Axis);
-
-  if (Binds.Resolved) {
-    // the pads own mapping is authoritative, no need to guess
-    return AxisIndex == Binds.LeftTriggerAxis ||
-           AxisIndex == Binds.RightTriggerAxis;
-  }
-
-  // no SDL mapping exists for this pad, fall back to the resting position
-  // heuristic: triggers rest at the axis minimum, sticks rest centred
-  Sint16 InitialState = 0;
-  if (Device->Controller != nullptr &&
-      SDL_JoystickGetAxisInitialState(Device->Controller, Axis,
-                                      &InitialState) == SDL_TRUE) {
-    return InitialState == SDL_JOYSTICK_AXIS_MIN;
-  }
-  return false;
+bool InputListener::IsTriggerAxis(Uint8 Axis) {
+  return Axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+         Axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
 }
 
 float InputListener::NormalizeTrigger(Sint16 RawValue) {
-  return (RawValue - SDL_JOYSTICK_AXIS_MIN) /
-         static_cast<float>(SDL_JOYSTICK_AXIS_MAX - SDL_JOYSTICK_AXIS_MIN);
+  return std::clamp(
+      static_cast<float>(RawValue) / static_cast<float>(SDL_JOYSTICK_AXIS_MAX),
+      0.0f, 1.0f);
 }
 
 void InputListener::DeviceSetup() {
-  const int NumJoySticks = SDL_NumJoysticks();
-  if (NumJoySticks < 1) {
+  int Count = 0;
+  SDL_JoystickID* Pads = SDL_GetGamepads(&Count);
+  if (Count < 1) {
     InputErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_NO_CONNECTED_CONTROLLERS));
   }
-  // SDL also sends SDL_JOYDEVICEADDED for these; OpenPad ignores a pad that
-  // is already open
-  for (int i = 0; i < NumJoySticks; i++) {
-    OpenPad(i);
+  // SDL also sends SDL_EVENT_GAMEPAD_ADDED for these; OpenPad ignores a pad
+  // that is already open
+  for (int i = 0; i < Count; i++) {
+    OpenPad(Pads[i]);
   }
+  SDL_free(Pads);
 }
 
-void InputListener::OpenPad(int DeviceIndex) {
-  if (SDL_JoystickFromInstanceID(SDL_JoystickGetDeviceInstanceID(
-          DeviceIndex)) != nullptr) {
+void InputListener::OpenPad(SDL_JoystickID Id) {
+  if (SDL_GetGamepadFromID(Id) != nullptr) {
     // already open, dont stack another reference
     return;
   }
-  if (SDL_JoystickOpen(DeviceIndex) == nullptr) {
+  if (SDL_OpenGamepad(Id) == nullptr) {
     InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SDL_CONTROLLER_FAILED_INIT,
-        fmt::format("controller at device index {} failed to init: {}",
-                    DeviceIndex, SDL_GetError())));
+        fmt::format("pad {} failed to open: {}", Id, SDL_GetError())));
   }
-}
-
-// asks SDL what the raw joystick indices actually are for this specific pad,
-// instead of assuming a layout. bindType tells us whether the control is even
-// wired up the way we expect on this device
-void InputListener::ResolveBindings(InputDevice* Device, PadId InstanceId) {
-  Device->Bindings = ControllerBindings{};
-
-  int DeviceIndex = -1;
-  for (int i = 0; i < SDL_NumJoysticks(); i++) {
-    if (SDL_JoystickGetDeviceInstanceID(i) == InstanceId) {
-      DeviceIndex = i;
-      break;
-    }
-  }
-
-  if (DeviceIndex < 0) {
-    InputErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::BAD_SDL_ID_ON_REQUEST,
-        fmt::format("no device index maps to instance id {}, its raw button "
-                    "and axis indices cant be resolved",
-                    InstanceId)));
-    return;
-  }
-
-  if (SDL_IsGameController(DeviceIndex) == SDL_FALSE) {
-    InputErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::SDL_CONTOLLER_CONNECT,
-        fmt::format("SDL has no controller mapping for \"{}\", the translator "
-                    "will fall back to assumed raw indices",
-                    SDL_JoystickNameForIndex(DeviceIndex) != nullptr
-                        ? SDL_JoystickNameForIndex(DeviceIndex)
-                        : "unknown device")));
-    return;
-  }
-
-  // hold our own joystick reference across the SDL_GameControllerClose below.
-  // closing the controller decrements the joysticks ref count, and if the
-  // controller held the only one it would close the joystick out from under
-  // Device->Controller
-  SDL_JoystickOpen(DeviceIndex);
-
-  SDL_GameController* GameCtrl = SDL_GameControllerOpen(DeviceIndex);
-  if (GameCtrl == nullptr) {
-    InputErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::SDL_CONTROLLER_FAILED_INIT,
-        fmt::format("could not open device index {} as a game controller: {}",
-                    DeviceIndex, SDL_GetError())));
-    return;
-  }
-
-  auto RawAxis = [GameCtrl](SDL_GameControllerAxis Axis) {
-    SDL_GameControllerButtonBind Bind =
-        SDL_GameControllerGetBindForAxis(GameCtrl, Axis);
-    return Bind.bindType == SDL_CONTROLLER_BINDTYPE_AXIS ? Bind.value.axis : -1;
-  };
-
-  auto RawButton = [GameCtrl](SDL_GameControllerButton Button) {
-    SDL_GameControllerButtonBind Bind =
-        SDL_GameControllerGetBindForButton(GameCtrl, Button);
-    return Bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON ? Bind.value.button
-                                                           : -1;
-  };
-
-  ControllerBindings& Binds = Device->Bindings;
-  Binds.LeftTriggerAxis = RawAxis(SDL_CONTROLLER_AXIS_TRIGGERLEFT);
-  Binds.RightTriggerAxis = RawAxis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
-  Binds.LeftStickXAxis = RawAxis(SDL_CONTROLLER_AXIS_LEFTX);
-  Binds.LeftStickYAxis = RawAxis(SDL_CONTROLLER_AXIS_LEFTY);
-  Binds.RightStickXAxis = RawAxis(SDL_CONTROLLER_AXIS_RIGHTX);
-  Binds.RightStickYAxis = RawAxis(SDL_CONTROLLER_AXIS_RIGHTY);
-
-  Binds.FaceButtonA = RawButton(SDL_CONTROLLER_BUTTON_A);
-  Binds.FaceButtonB = RawButton(SDL_CONTROLLER_BUTTON_B);
-  Binds.FaceButtonX = RawButton(SDL_CONTROLLER_BUTTON_X);
-  Binds.FaceButtonY = RawButton(SDL_CONTROLLER_BUTTON_Y);
-  Binds.LeftShoulder = RawButton(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
-  Binds.RightShoulder = RawButton(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
-  Binds.Start = RawButton(SDL_CONTROLLER_BUTTON_START);
-
-  Binds.Resolved = true;
-
-  SDL_GameControllerClose(GameCtrl);
-
-  InputErrorReporter.Report(ErrorDetail::CreateError(
-      ErrorCode::SDL_CONTOLLER_CONNECT,
-      fmt::format("resolved raw indices for instance {} - A:{} B:{} X:{} Y:{} "
-                  "LT axis:{} RT axis:{} LX axis:{} LY axis:{}",
-                  InstanceId, Binds.FaceButtonA, Binds.FaceButtonB,
-                  Binds.FaceButtonX, Binds.FaceButtonY, Binds.LeftTriggerAxis,
-                  Binds.RightTriggerAxis, Binds.LeftStickXAxis,
-                  Binds.LeftStickYAxis)));
 }

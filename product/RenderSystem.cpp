@@ -249,8 +249,11 @@ void RenderSystem::Init() {
   if (IsInit) {
     return;
   }
-  SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
-  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
+  // SDL3 makes the process per monitor (v2) DPI aware itself when the video
+  // subsystem starts, which SDL2 needed SDL_HINT_WINDOWS_DPI_AWARENESS for.
+  // the gamepad subsystem brings the joystick one with it, and the mapping
+  // database that names each pad's controls
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     // sdl failed init, throw fatal
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_FAILED_INIT));
@@ -292,7 +295,13 @@ void RenderSystem::Init() {
   size_t WindowHandle = 0;
   PrimaryWindow->getCustomAttribute("WINDOW", &WindowHandle);
 
-  SDLWindow = SDL_CreateWindowFrom(reinterpret_cast<void*>(WindowHandle));
+  // SDL wraps Ogre's window rather than making its own, so input arrives for
+  // the window Ogre draws into
+  SDL_PropertiesID WindowProps = SDL_CreateProperties();
+  SDL_SetPointerProperty(WindowProps, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER,
+                         reinterpret_cast<void*>(WindowHandle));
+  SDLWindow = SDL_CreateWindowWithProperties(WindowProps);
+  SDL_DestroyProperties(WindowProps);
   if (!SDLWindow) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_FAILED_BIND));
@@ -304,8 +313,10 @@ void RenderSystem::Init() {
         ::LoadCursor(NULL, IDC_ARROW));  // NOLINT [whitespace/end_of_line]
 #endif
   }
-  SDL_SetRelativeMouseMode(SDL_FALSE);
-  SDL_SetWindowGrab(SDLWindow, SDL_FALSE);
+  if (SDLWindow) {
+    SDL_SetWindowRelativeMouseMode(SDLWindow, false);
+    SDL_SetWindowMouseGrab(SDLWindow, false);
+  }
   SceneManager = OgreRoot->createSceneManager();
   Ogre::MovableObject::setDefaultQueryFlags(0);
   SceneManager->setAmbientLight(Ogre::ColourValue(0.5f, 0.5f, 0.5f));

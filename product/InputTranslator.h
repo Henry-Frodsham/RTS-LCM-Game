@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <OGRE/Ogre.h>
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include <array>
 #include <string>
@@ -82,7 +82,7 @@ class InputTranslator {
   // rounded whole notches, kept for the existing ChangeOrbitDepthEvent
   int GetMouseWheelY();
   // full float precision, high resolution wheels and trackpads report
-  // fractions of a notch (SDL 2.0.18+)
+  // fractions of a notch
   float GetPreciseMouseWheelY() const;
 
   // the instance's inbox carries this translator's raw input (from
@@ -159,7 +159,7 @@ class InputTranslator {
   // ---- setup ----
   void LoadConfiguration();
   void BuildKeyBindings();
-  void RebuildPadButtonBindings();
+  void BuildPadButtonBindings();
   void CreateReconnectPrompt();
   void RefreshReconnectPrompt();
   std::string PromptOverlayName() const;
@@ -186,8 +186,8 @@ class InputTranslator {
 
   // bindings, all data driven rather than hardcoded if chains
   std::unordered_map<SDL_Keycode, GameAction> KeyBindings;
-  // raw joystick button index -> action, rebuilt whenever the pads bindings
-  // are resolved (including after a reconnect)
+  // SDL_GamepadButton -> action, the same for every pad (see
+  // BuildPadButtonBindings)
   std::unordered_map<int, GameAction> PadButtonBindings;
 
   // indexed by SDL_BUTTON_*, slot 0 is unused

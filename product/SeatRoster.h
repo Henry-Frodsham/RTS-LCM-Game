@@ -11,8 +11,9 @@
 #include "EventQueue.h"
 #include "InputDevice.h"
 
-// the pad an input event came from: SDL's joystick instance id, or
-// kKeyboardPad for the keyboard and mouse, which SDL2 gives no id
+// the pad an input event came from: SDL's joystick instance id (an unsigned
+// SDL_JoystickID, which counts up from 1, so it fits), or kKeyboardPad for
+// the keyboard and mouse, which this game doesn't tell apart
 using PadId = int32_t;
 inline constexpr PadId kKeyboardPad = -1;
 
@@ -31,8 +32,7 @@ struct Seat {
 
   // the handle everything per seat keys on (the translator, viewport,
   // overlays, menus). made once with the seat and kept for its life, so a
-  // reconnect changes what is behind it - the joystick, its bindings - and
-  // not the pointer
+  // reconnect changes what is behind it - the pad - and not the pointer
   std::unique_ptr<InputDevice> Device;
 
   // the pad driving the seat, or none while it is parked

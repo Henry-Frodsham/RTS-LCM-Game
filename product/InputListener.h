@@ -1,6 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include <string>
 #include <vector>
@@ -15,6 +15,12 @@
 // belongs to (SeatRoster decides which). main thread only: Application::Loop
 // polls it there, and the instance overseer takes its new seats on the same
 // thread
+//
+// pads are read through SDL's gamepad API, which names each control the same
+// on every pad (SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_AXIS_LEFT_TRIGGER ...)
+// from its mapping database, so nothing here deals in a pad's own button or
+// axis numbers. a joystick SDL has no mapping for isn't a gamepad, sends no
+// gamepad events and can't join
 class InputListener {
  public:
   explicit InputListener(SDL_Window* Window);
@@ -24,8 +30,7 @@ class InputListener {
 
   // routes one SDL event: to a seat's inbox, into claiming a seat, or into
   // parking one. Update calls it for each event it polls; tests call it with
-  // events they build, since SDL2 won't let a made up pad's removal through
-  // SDL_PushEvent
+  // events they build, for pads that don't exist
   void HandleEvent(const SDL_Event& Event);
 
   // seats made since the last call (the keyboard and mouse's included, the
@@ -35,6 +40,10 @@ class InputListener {
 
   const SeatRoster& GetRoster() const { return Roster; }
 
+  // how far a trigger is pulled, 0 at rest to 1 fully, from the value SDL
+  // reports for it (0 to SDL_JOYSTICK_AXIS_MAX)
+  static float NormalizeTrigger(Sint16 RawValue);
+
   ErrorReporter InputErrorReporter;
 
  private:
@@ -42,15 +51,18 @@ class InputListener {
 
   // open every pad already plugged in, so SDL reports its events
   void DeviceSetup();
-  void OpenPad(int DeviceIndex);
+  void OpenPad(SDL_JoystickID Id);
 
-  // a pad was plugged in or out (SDL_JOYDEVICEADDED / _REMOVED)
-  void OnPadAdded(int DeviceIndex);
+  // a pad was plugged in or out (SDL_EVENT_GAMEPAD_ADDED / _REMOVED)
+  void OnPadAdded(SDL_JoystickID Id);
   void OnPadRemoved(PadId Pad);
 
   // a pad pressed its way into a seat, new or parked: point the seat's device
-  // at the pad and read its bindings. a reclaimed seat's player is told
+  // at the pad. a reclaimed seat's player is told
   void TakeSeat(const SeatRoster::Routing& Routed, PadId Pad);
+
+  // the open pad behind an id, or null (unplugged, or never opened)
+  static SDL_Gamepad* PadFor(PadId Pad);
 
   // the serial a pad reports, or empty. SDL only has one for some pads,
   // usually PlayStation and Switch Pro ones
@@ -58,7 +70,7 @@ class InputListener {
 
   // lights the pad's player LED, on pads that have one: the seat's player,
   // or none (-1) for a pad without a seat
-  static void ShowPlayerOnPad(SDL_Joystick* Joystick, int PlayerIndex);
+  static void ShowPlayerOnPad(SDL_Gamepad* Gamepad, int PlayerIndex);
 
   // tells every parked seat's player where they are in the queue
   void PromptParkedSeats();
@@ -68,18 +80,11 @@ class InputListener {
   static bool RouteEvent(const SDL_Event& Event, PadId* OutPad,
                          bool* OutIsPress);
   bool EventBelongsToWindow(const SDL_Event& Event) const;
-  void PublishEvent(const SDL_Event& Event, const InputDevice* Device,
-                    EventQueue* QueueToNotify);
+  static void PublishEvent(const SDL_Event& Event, EventQueue* QueueToNotify);
 
-  // reads the SDL_GameController mapping for a pad and caches the *actual* raw
-  // joystick indices onto the device
-  void ResolveBindings(InputDevice* Device, PadId InstanceId);
-
-  // helpers
-  static bool IsTriggerAxis(const InputDevice* Device, Uint8 Axis);
-  static float NormalizeTrigger(Sint16 RawValue);
+  static bool IsTriggerAxis(Uint8 Axis);
 
   // non owning pointer, Ogre owns this since i bound to the main render window
   SDL_Window* SdlWindow;
-  Uint32 SdlWindowId = 0;
+  SDL_WindowID SdlWindowId = 0;
 };

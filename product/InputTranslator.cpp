@@ -28,7 +28,7 @@ InputTranslator::InputTranslator(InputDevice* Device, float VPWidth,
 
   LoadConfiguration();
   BuildKeyBindings();
-  RebuildPadButtonBindings();
+  BuildPadButtonBindings();
   CreateReconnectPrompt();
 
 #ifdef _DEBUG
@@ -222,40 +222,15 @@ void InputTranslator::BuildKeyBindings() {
   }
 }
 
-// the old code assumed raw pad button 0 was A, 1 was B and 2 was X. thats only
-// true for some drivers. InputListener has already asked SDL for the real
-// indices, so use them and only guess when SDL genuinely has no mapping
-void InputTranslator::RebuildPadButtonBindings() {
+// a pad's buttons are SDL_GamepadButton values, named by where they sit
+// (south is A on an Xbox pad, cross on a PlayStation one), whatever the pad's
+// own numbering. Y (north) and the shoulders aren't actions: they're read
+// straight out of ButtonStates, see HoldingAdditiveSelect and IsShoulderHeld
+void InputTranslator::BuildPadButtonBindings() {
   PadButtonBindings.clear();
-
-  if (ManagedDevice == nullptr ||
-      ManagedDevice->InputType != InputDeviceType::CONTROLLER) {
-    return;
-  }
-
-  const ControllerBindings& Binds = ManagedDevice->Bindings;
-
-  if (!Binds.Resolved) {
-    TranslationErrorReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::UNRECOGNISED,
-        fmt::format("device {} has no SDL controller mapping, falling back to "
-                    "assumed raw button indices 0/1/2 for USE/BACK/CONTXT",
-                    ThreadNumber)));
-    PadButtonBindings[0] = GameAction::USE;
-    PadButtonBindings[1] = GameAction::BACK;
-    PadButtonBindings[2] = GameAction::CONTXT;
-    return;
-  }
-
-  if (Binds.FaceButtonA >= 0) {
-    PadButtonBindings[Binds.FaceButtonA] = GameAction::USE;
-  }
-  if (Binds.FaceButtonB >= 0) {
-    PadButtonBindings[Binds.FaceButtonB] = GameAction::BACK;
-  }
-  if (Binds.FaceButtonX >= 0) {
-    PadButtonBindings[Binds.FaceButtonX] = GameAction::CONTXT;
-  }
+  PadButtonBindings[SDL_GAMEPAD_BUTTON_SOUTH] = GameAction::USE;
+  PadButtonBindings[SDL_GAMEPAD_BUTTON_EAST] = GameAction::BACK;
+  PadButtonBindings[SDL_GAMEPAD_BUTTON_WEST] = GameAction::CONTXT;
 }
 
 std::string InputTranslator::PromptOverlayName() const {
@@ -453,7 +428,7 @@ void InputTranslator::PublishSelectDragCommand(DragPhase Phase) {
 }
 
 void InputTranslator::TranslateRawKB(RawKBEvent Event) {
-  const SDL_Keycode Key = Event.Key.keysym.sym;
+  const SDL_Keycode Key = Event.Key.key;
 
   auto Bound = KeyBindings.find(Key);
   if (Bound != KeyBindings.end()) {
@@ -468,8 +443,8 @@ void InputTranslator::TranslateRawKB(RawKBEvent Event) {
     AdditiveSelectKeyHeld = !Event.KeyUp;
   }
 
-  // sdl2 not case sensitive by default so check the state of shift and capslock
-  const Uint16 Modifiers = Event.Key.keysym.mod;
+  // SDL's key codes are lower case, so check the state of shift and capslock
+  const SDL_Keymod Modifiers = Event.Key.mod;
 
   if (Key >= 32 && Key <= 126) {
     char C = static_cast<char>(Key);
@@ -477,7 +452,7 @@ void InputTranslator::TranslateRawKB(RawKBEvent Event) {
     // check state of shift and capslock
     // if pressed then convert to upper case
     if (C >= 'a' && C <= 'z' &&
-        ((Modifiers & KMOD_SHIFT) || (Modifiers & KMOD_CAPS))) {
+        ((Modifiers & SDL_KMOD_SHIFT) || (Modifiers & SDL_KMOD_CAPS))) {
       C = C - 32;
     }
 
@@ -544,11 +519,10 @@ void InputTranslator::TranslateRawTriggerEvent(RawTriggerEvent Event) {
     return;
   }
 
-  const int IncomingAxis = static_cast<int>(Event.AxisEvent.axis);
+  const Uint8 IncomingAxis = Event.AxisEvent.axis;
   const bool Pressed = (Event.NormalizedValue > TriggerThreshold);
-  const ControllerBindings& Binds = ManagedDevice->Bindings;
 
-  if (Binds.RightTriggerAxis >= 0 && IncomingAxis == Binds.RightTriggerAxis) {
+  if (IncomingAxis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
     if (Pressed != TriggerStates[RightTriggerSlot]) {
       TriggerStates[RightTriggerSlot] = Pressed;
       // Released is !Pressed. the old code passed false on both edges, so a
@@ -563,7 +537,7 @@ void InputTranslator::TranslateRawTriggerEvent(RawTriggerEvent Event) {
     return;
   }
 
-  if (Binds.LeftTriggerAxis >= 0 && IncomingAxis == Binds.LeftTriggerAxis) {
+  if (IncomingAxis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) {
     // left trigger is a held modifier only, see HoldingRMBorLT
     TriggerStates[LeftTriggerSlot] = Pressed;
   }
@@ -636,19 +610,14 @@ void InputTranslator::TranslateRawAxis(RawAxisEvent Event) {
     return;
   }
 
-  const SDL_JoyAxisEvent& SDL_Ev = Event.Axis;
+  const SDL_GamepadAxisEvent& SDL_Ev = Event.Axis;
   const float NormalizedValue =
       std::clamp(static_cast<float>(SDL_Ev.value) / 32767.0f, -1.0f, 1.0f);
 
-  const ControllerBindings& Binds = ManagedDevice->Bindings;
-  // fall back to 0/1 only when SDL genuinely has no mapping for the pad
-  const int StickX = Binds.Resolved ? Binds.LeftStickXAxis : 0;
-  const int StickY = Binds.Resolved ? Binds.LeftStickYAxis : 1;
-  const int IncomingAxis = static_cast<int>(SDL_Ev.axis);
-
-  if (StickX >= 0 && IncomingAxis == StickX) {
+  // the left stick moves the cursor, the right one isn't bound
+  if (SDL_Ev.axis == SDL_GAMEPAD_AXIS_LEFTX) {
     JoyStickStates[0] = NormalizedValue;
-  } else if (StickY >= 0 && IncomingAxis == StickY) {
+  } else if (SDL_Ev.axis == SDL_GAMEPAD_AXIS_LEFTY) {
     JoyStickStates[1] = NormalizedValue;
   }
 
@@ -662,11 +631,10 @@ void InputTranslator::TranslateRawAxis(RawAxisEvent Event) {
 // feed the exact same ScrollWheelY member so nothing downstream needs to
 // know there are two ways to trigger a zoom notch
 void InputTranslator::TranslateRawMouseWheelEvent(RawMouseWheelEvent Event) {
-  // preciseY is SDL 2.0.18+, it falls back to the integer value on hardware
-  // that cant report fractions of a notch
+  // y is in notches, with fractions on hardware that reports them
   const float Delta = (Event.WheelEvent.direction == SDL_MOUSEWHEEL_FLIPPED)
-                          ? -Event.WheelEvent.preciseY
-                          : Event.WheelEvent.preciseY;
+                          ? -Event.WheelEvent.y
+                          : Event.WheelEvent.y;
 
   // accumulate. more than one wheel event can land in a single frame and a
   // plain assignment threw all but the last one away
@@ -712,10 +680,9 @@ void InputTranslator::HandleReconnectPrompt(
 
 void InputTranslator::HideReconnectPrompt(
     ReconnectControllerSuccessEvent Event) {
-  // the pad that came back may not be the model that left, so the raw indices
-  // have to be re-read before any of its buttons are trusted again
-  RebuildPadButtonBindings();
-
+  // whatever was held on the pad that left is let go of. the pad that came
+  // back may be another model, but SDL names its controls the same, so the
+  // bindings stand
   ActiveActions.clear();
   ButtonStates.clear();
   TriggerStates.fill(false);
@@ -810,7 +777,7 @@ bool InputTranslator::HoldingRMBorLT() const {
 }
 
 // shift on a keyboard, Y on a pad. Y is read straight out of ButtonStates for
-// the same reason LB/RB are (see IsShoulderHeld) - every raw button that is
+// the same reason LB/RB are (see IsShoulderHeld) - every pad button that is
 // down is tracked there whether or not a GameAction claims it, and nothing
 // claims Y
 bool InputTranslator::HoldingAdditiveSelect() const {
@@ -823,15 +790,10 @@ bool InputTranslator::HoldingAdditiveSelect() const {
     return false;
   }
 
-  const int FaceY = ManagedDevice->Bindings.FaceButtonY;
-  if (FaceY < 0) {
-    return false;
-  }
-
-  return ButtonStates.contains(static_cast<Uint8>(FaceY));
+  return ButtonStates.contains(static_cast<Uint8>(SDL_GAMEPAD_BUTTON_NORTH));
 }
 
-// ButtonStates tracks every raw pad button thats currently down regardless of
+// ButtonStates tracks every pad button thats currently down regardless of
 // whether its bound to a GameAction (see TranslateRawButton), so LB/RB can be
 // read here even though neither is in PadButtonBindings
 bool InputTranslator::IsShoulderHeld(bool LeftShoulder) const {
@@ -840,14 +802,10 @@ bool InputTranslator::IsShoulderHeld(bool LeftShoulder) const {
     return false;
   }
 
-  const ControllerBindings& Binds = ManagedDevice->Bindings;
-  const int Index = LeftShoulder ? Binds.LeftShoulder : Binds.RightShoulder;
-  if (Index < 0) {
-    // this pad's mapping doesnt expose a shoulder button, nothing to read
-    return false;
-  }
-
-  return ButtonStates.contains(static_cast<Uint8>(Index));
+  const SDL_GamepadButton Shoulder = LeftShoulder
+                                        ? SDL_GAMEPAD_BUTTON_LEFT_SHOULDER
+                                        : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+  return ButtonStates.contains(static_cast<Uint8>(Shoulder));
 }
 
 int InputTranslator::GetMouseWheelY() {
