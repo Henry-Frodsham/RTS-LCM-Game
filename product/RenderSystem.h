@@ -27,6 +27,7 @@
 #include "SimulationLinks.h"
 #include "TickInterpolation.h"
 #include "UnitIndicatorController.h"
+#include "ViewFrustum.h"
 #include "ViewPortController.h"
 #include "WorldEvent.h"
 
@@ -68,7 +69,7 @@ struct UnitRenderObjects {
   float Scale = 1.f;
 
   // WHITE, or RED_UNIT while selected (RenderColours::OwnedUnitColour), and
-  // the player who owns it, which fs_unit compares with the viewing player
+  // the player who owns it, which vs_unit compares with the viewing player
   std::string Material = "WHITE";
   float OwnerId = 0.f;
 
@@ -94,6 +95,27 @@ struct LoadedMesh {
   bgfx::VertexBufferHandle Vertices = BGFX_INVALID_HANDLE;
   bgfx::IndexBufferHandle Indices = BGFX_INVALID_HANDLE;
 };
+
+// one unit in an instanced draw, as vs_unit reads it: its model matrix
+// column by column (i_data0 to i_data3), then its owned colour and its owner
+// (i_data4). a multiple of 16 bytes, as bgfx's instance data has to be
+struct UnitInstance {
+  float Model[16];
+  float ColourAndOwner[4];
+};
+static_assert(sizeof(UnitInstance) % 16 == 0);
+
+// the units one view draws, by mesh name: one instanced draw per mesh
+using UnitInstanceBatches =
+    std::unordered_map<std::string, std::vector<UnitInstance>>;
+
+// every unit in Units with a mesh in Meshes whose bounding sphere is in
+// Frustum, by mesh. Out's lists are emptied first but keep their memory, so
+// a frame reuses the last one's. run per view by RenderSystem::DrawViewPort
+void CollectUnitInstances(
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
+    const std::unordered_map<std::string, LoadedMesh>& Meshes,
+    const ViewFrustum& Frustum, UnitInstanceBatches* Out);
 
 // a player's hold-to-preview path line: a ribbon along the path, as a
 // triangle strip
@@ -161,11 +183,11 @@ class RenderSystem {
   // bgfx, and what is drawn with it. Gpu is false when bgfx would not start,
   // in which case nothing is drawn but everything else carries on
   bool Gpu = false;
+  bool HiddenWindow = false;
   int BackbufferWidth = 0;
   int BackbufferHeight = 0;
   ShaderLibrary Shaders;
   bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
-  bgfx::UniformHandle OwnedColourUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle GlyphSampler = BGFX_INVALID_HANDLE;
   bgfx::TextureHandle GlyphAtlas = BGFX_INVALID_HANDLE;
@@ -174,6 +196,7 @@ class RenderSystem {
   bgfx::VertexLayout PositionLayout;
   bgfx::VertexLayout UiColourLayout;
   bgfx::VertexLayout UiTextLayout;
+  UnitInstanceBatches InstanceScratch;
   bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
 
@@ -275,6 +298,12 @@ class RenderSystem {
   // RenderSystem& operator=(const RenderSystem&) = delete;
 
   void Init();
+
+  // makes Init's window hidden, and never fullscreen. the tests ask for this
+  // before anything starts the renderer: a window that opens takes focus,
+  // which takes a fullscreen game or video the user has open out of
+  // fullscreen. bgfx draws into a hidden window as it would a shown one
+  void UseHiddenWindow() { HiddenWindow = true; }
 
   // frees the GPU's resources, closes the window and quits SDL. main calls
   // this before it returns: left to the singleton's destructor, it would run

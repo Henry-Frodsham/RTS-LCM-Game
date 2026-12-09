@@ -158,6 +158,9 @@
     <ClCompile Include="OrbitCameraTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="UnitInstancingTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="TickInterpolationTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

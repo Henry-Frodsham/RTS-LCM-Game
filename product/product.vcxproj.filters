@@ -428,6 +428,9 @@
     <ClInclude Include="OrbitCamera.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
+    <ClInclude Include="ViewFrustum.h">
+      <Filter>Headers\Render</Filter>
+    </ClInclude>
     <ClInclude Include="CursorRay.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

@@ -308,7 +308,7 @@ void RenderSystem::Shutdown() {
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
     if (bgfx::isValid(GlyphAtlas)) bgfx::destroy(GlyphAtlas);
     for (bgfx::UniformHandle Uniform :
-         {OwnerUniform, OwnedColourUniform, ColourUniform, GlyphSampler}) {
+         {OwnerUniform, ColourUniform, GlyphSampler}) {
       if (bgfx::isValid(Uniform)) bgfx::destroy(Uniform);
     }
     Shaders.Destroy();
@@ -452,20 +452,29 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
   }
 
-  for (const auto& [Unit, Objects] : UnitObjects) {
-    if (!Objects.HasMesh()) continue;
-    auto Found = Meshes.find(Objects.MeshName);
-    if (Found == Meshes.end() || !bgfx::isValid(Found->second.Vertices)) {
+  // one instanced draw per mesh, of the units the camera can see
+  CollectUnitInstances(UnitObjects, Meshes,
+                       ViewFrustum::FromViewProjection(
+                           Camera.ViewProjection(Controller->Aspect())),
+                       &InstanceScratch);
+  for (const auto& [MeshName, Instances] : InstanceScratch) {
+    const LoadedMesh* Mesh = FindMesh(MeshName);
+    if (Instances.empty() || Mesh == nullptr ||
+        !bgfx::isValid(Mesh->Vertices)) {
       continue;
     }
-    float Model[16];
-    ToBgfx(Objects.Transform(), Model);
-    bgfx::setTransform(Model);
-    SetVec4(OwnerUniform, Objects.OwnerId, Viewer, 0.f, 0.f);
-    SetColour(OwnedColourUniform,
-              RenderColours::OwnedUnitColour(Objects.Material));
-    bgfx::setVertexBuffer(0, Found->second.Vertices);
-    bgfx::setIndexBuffer(Found->second.Indices);
+    constexpr uint16_t kStride = sizeof(UnitInstance);
+    // whatever fits in the frame's instance space, if not all of them
+    const uint32_t Count = bgfx::getAvailInstanceDataBuffer(
+        static_cast<uint32_t>(Instances.size()), kStride);
+    if (Count == 0) continue;
+    bgfx::InstanceDataBuffer Buffer;
+    bgfx::allocInstanceDataBuffer(&Buffer, Count, kStride);
+    std::memcpy(Buffer.data, Instances.data(), Count * sizeof(UnitInstance));
+    SetVec4(OwnerUniform, 0.f, Viewer, 0.f, 0.f);
+    bgfx::setVertexBuffer(0, Mesh->Vertices);
+    bgfx::setIndexBuffer(Mesh->Indices);
+    bgfx::setInstanceDataBuffer(&Buffer);
     bgfx::setState(kSolidState);
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Unit));
   }
@@ -622,7 +631,10 @@ void RenderSystem::Init() {
   // the size asked for is the drawable area, in pixels, as the window Ogre
   // made was. the process is DPI aware, so SDL doesn't scale it
   SDL_WindowFlags Flags = SDL_WINDOW_RESIZABLE;
-  if (RenderWindowSettings.FullScreen) {
+  if (HiddenWindow) {
+    // never shown, so it never takes focus from what the user has open
+    Flags |= SDL_WINDOW_HIDDEN;
+  } else if (RenderWindowSettings.FullScreen) {
     Flags |= SDL_WINDOW_FULLSCREEN;
   }
   SDLWindow = SDL_CreateWindow(RenderWindowSettings.Name.c_str(),
@@ -717,9 +729,12 @@ bool RenderSystem::InitGpu() {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::RENDERER_FAILED_INIT, Why));
   }
+  // units are drawn instanced, which Direct3D 11 and OpenGL 3.2 both have
+  if ((bgfx::getCaps()->supported & BGFX_CAPS_INSTANCING) == 0) {
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::RENDERER_FAILED_INIT, "no instancing: units won't draw"));
+  }
   OwnerUniform = bgfx::createUniform("u_owner", bgfx::UniformType::Vec4);
-  OwnedColourUniform =
-      bgfx::createUniform("u_ownedColour", bgfx::UniformType::Vec4);
   ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
   GlyphSampler = bgfx::createUniform("s_glyphs", bgfx::UniformType::Sampler);
 
@@ -969,6 +984,37 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
 const LoadedMesh* RenderSystem::FindMesh(const std::string& MeshName) const {
   auto Found = Meshes.find(MeshName);
   return Found == Meshes.end() ? nullptr : &Found->second;
+}
+
+void CollectUnitInstances(
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
+    const std::unordered_map<std::string, LoadedMesh>& Meshes,
+    const ViewFrustum& Frustum, UnitInstanceBatches* Out) {
+  for (auto& [Name, Instances] : *Out) {
+    Instances.clear();
+  }
+  for (const auto& [Unit, Objects] : Units) {
+    if (!Objects.HasMesh()) continue;
+    const auto Found = Meshes.find(Objects.MeshName);
+    if (Found == Meshes.end()) continue;
+    const LoadedMesh* Mesh = &Found->second;
+    // the sphere round the mesh's box, carried with the unit
+    const Mat4 Transform = Objects.Transform();
+    const Vec3 Centre = Transform.TransformPoint(
+        (Mesh->BoundsMin + Mesh->BoundsMax) * 0.5f);
+    const float Radius =
+        (Mesh->BoundsMax - Mesh->BoundsMin).Length() * 0.5f * Objects.Scale;
+    if (!Frustum.Intersects(Centre, Radius)) continue;
+
+    UnitInstance Instance;
+    ToBgfx(Transform, Instance.Model);
+    const Rgba Colour = RenderColours::OwnedUnitColour(Objects.Material);
+    Instance.ColourAndOwner[0] = Colour.R;
+    Instance.ColourAndOwner[1] = Colour.G;
+    Instance.ColourAndOwner[2] = Colour.B;
+    Instance.ColourAndOwner[3] = Objects.OwnerId;
+    (*Out)[Objects.MeshName].push_back(Instance);
+  }
 }
 
 const PathPreviewObject* RenderSystem::GetPathPreview(int OwnerId) const {

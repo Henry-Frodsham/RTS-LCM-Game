@@ -11,7 +11,7 @@ ShaderProgramSource ShaderLibrary::SourceOf(ShaderProgram Program) {
     case ShaderProgram::Globe:
       return {"vs_colour", "fs_colour"};
     case ShaderProgram::Unit:
-      return {"vs_position", "fs_unit"};
+      return {"vs_unit", "fs_colour"};
     case ShaderProgram::OwnerOnly:
       return {"vs_position", "fs_owner_only"};
     case ShaderProgram::UiColour:

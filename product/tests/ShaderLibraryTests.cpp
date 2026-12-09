@@ -111,7 +111,7 @@ TEST_CASE("ShaderLibrary - bgfx takes every shader, sees the uniforms the "
   };
   // u_modelViewProj is bgfx's own, set from the view and transform
   const Expected Shaders[] = {
-      {"fs_unit", "u_ownedColour u_owner"},
+      {"vs_unit", "u_owner"},
       {"fs_owner_only", "u_colour u_owner"},
       {"fs_text", "s_glyphs"},
       {"fs_colour", ""},

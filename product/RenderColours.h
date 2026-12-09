@@ -19,13 +19,13 @@ namespace RenderColours {
 // alone, for a name that isn't one
 bool FlatColour(const std::string& Material, Rgba* Out);
 
-// fs_unit's u_ownedColour: what the owner sees, white normally (WHITE) and
+// the owned colour vs_unit takes per instance: what the owner sees, white normally (WHITE) and
 // red while selected (RED_UNIT). everyone else sees the shader's dark red
 Rgba OwnedUnitColour(const std::string& Material);
 
 // fs_owner_only's u_colour
 inline constexpr Rgba kFacingArrow{1.f, 0.85f, 0.1f, 1.f};
 inline constexpr Rgba kPathPreview{0.1f, 0.1f, 0.8f, 1.f};
-// what a player sees of a unit they don't own, as fs_unit has it
+// what a player sees of a unit they don't own, as vs_unit has it
 inline constexpr Rgba kForeignUnit{0.2f, 0.04f, 0.04f, 1.f};
 }  // namespace RenderColours

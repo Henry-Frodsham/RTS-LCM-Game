@@ -331,6 +331,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="SimMath.h" />
     <ClInclude Include="MeshAsset.h" />
     <ClInclude Include="OrbitCamera.h" />
+    <ClInclude Include="ViewFrustum.h" />
     <ClInclude Include="OverlayModel.h" />
     <ClInclude Include="BgfxInclude.h" />
     <ClInclude Include="RenderColours.h" />
@@ -366,7 +367,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <None Include="shaders\fs_colour.sc" />
     <None Include="shaders\fs_owner_only.sc" />
     <None Include="shaders\fs_text.sc" />
-    <None Include="shaders\fs_unit.sc" />
+    <None Include="shaders\vs_unit.sc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="shaders\shaders.targets" />

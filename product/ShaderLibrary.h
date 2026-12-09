@@ -12,7 +12,7 @@
 // elsewhere) into resources/shaders/<backend>/.
 //
 //   Globe      vs_colour + fs_colour      the globe's vertex colours
-//   Unit       vs_position + fs_unit      units and cities, by owner
+//   Unit       vs_unit + fs_colour        units and cities, instanced
 //   OwnerOnly  vs_position + fs_owner_only  facing arrows and path previews
 //   UiColour   vs_colour + fs_colour      the UI's flat quads
 //   UiText     vs_text + fs_text          the UI's text
