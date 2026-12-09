@@ -1,4 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
+#include <memory>
+
 #include "EntityInteractionEvaluator.h"
 
 EntityInteractionEvaluator::EntityInteractionEvaluator() {
@@ -6,7 +8,7 @@ EntityInteractionEvaluator::EntityInteractionEvaluator() {
   Eigen::MatrixXf CombatMatrix(2, 2);
   CombatMatrix << 0.0f, 0.0f, -1.0f, 0.0f;
 
-  AttackMatrix = new TransformationMatrix(CombatMatrix);
+  AttackMatrix = std::make_unique<TransformationMatrix>(CombatMatrix);
 }
 
 // evaluate an attack event using the predefined matrix

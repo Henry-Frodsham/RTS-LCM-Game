@@ -295,6 +295,10 @@ void RenderSystem::Shutdown() {
     return;
   }
   HasShutDown = true;
+  for (ViewPortController* ViewPort : ViewPorts) {
+    delete ViewPort;
+  }
+  ViewPorts.clear();
   if (Gpu) {
     for (auto& [Name, Mesh] : Meshes) {
       if (bgfx::isValid(Mesh.Vertices)) bgfx::destroy(Mesh.Vertices);

@@ -33,10 +33,12 @@ These steps are for Ubuntu 24.04, natively or under WSL.
 From `product/`:
 
 ```sh
-cmake --preset linux-debug          # the first run builds every dependency, which takes a while
+cmake --preset linux-debug          # the first run builds every dependency: about 45 minutes under WSL
 cmake --build --preset linux-debug
 ctest --preset linux-debug          # or run build/linux-debug/tests directly
 ```
+
+The tests open the game window, so they need a display: a desktop session, or WSLg under WSL, which Windows 11 provides. Under WSL, Mesa draws in software, which is enough for the tests.
 
 The game is `build/linux-debug/application`. Run it from that folder, because it reads `resources/` and `config/` relative to where it runs, as on Windows. `linux-release` is the same build with optimisation and debug symbols, which is the one to profile.
 
@@ -53,7 +55,7 @@ tools/valgrind.sh callgrind       # CPU profile, open callgrind.out.* in kcacheg
 tools/valgrind.sh massif          # heap profile, read massif.out.* with ms_print
 ```
 
-memcheck writes `build/linux-debug/memcheck.log`. It exits with status 1 on any invalid memory access or definite leak, so a script can use it to block a merge. Findings that come from system libraries rather than the game go in `tools/valgrind.supp`, each with a note saying whose it is.
+A memcheck run of the whole suite takes about ten minutes. It writes `build/linux-debug/memcheck.log`. It exits with status 1 on any invalid memory access or definite leak, so a script can use it to block a merge. Findings that come from system libraries rather than the game go in `tools/valgrind.supp`, each with a note saying whose it is.
 
 ## Adding a source file
 

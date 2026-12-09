@@ -15,7 +15,9 @@
 #   tools/valgrind.sh memcheck -tc="Wheel*"
 #
 # BUILD_DIR picks the build to run, build/linux-debug by default. memcheck
-# exits non-zero on any error or definite leak, so it can gate a merge
+# exits non-zero on any error or definite leak, so it can gate a merge. it
+# writes memcheck.log in the build; findings that belong to the system's
+# libraries are suppressed in tools/valgrind.supp, which says how to add one
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,7 +39,7 @@ case "$tool" in
       --leak-check=full \
       --show-leak-kinds=definite,indirect \
       --errors-for-leak-kinds=definite,indirect \
-      --track-origins=yes \
+      --track-origins=yes       --keep-debuginfo=yes \
       --error-exitcode=1 \
       --suppressions="$here/valgrind.supp" \
       --log-file=memcheck.log \

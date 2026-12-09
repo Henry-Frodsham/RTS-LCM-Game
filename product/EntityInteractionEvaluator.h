@@ -1,5 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <memory>
+
 #include "MatrixableInteractionEvent.h"
 #include "TransformationMatrix.h"
 
@@ -13,5 +15,5 @@ class EntityInteractionEvaluator {
   void ProcessAttackEvent(AttackEvent Event);
 
  private:
-  TransformationMatrix* AttackMatrix;
+  std::unique_ptr<TransformationMatrix> AttackMatrix;
 };

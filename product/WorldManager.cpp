@@ -49,6 +49,13 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
   Evaluator = new EntityInteractionEvaluator();
 }
 
+// the factory reports through ECSReporter, so it goes first
+WorldManager::~WorldManager() {
+  delete Evaluator;
+  delete CompFactory;
+  delete ECSReporter;
+}
+
 void WorldManager::Step() {
   // the tick runs on a pool thread whose future is only waited on, never
   // read, so anything thrown here would vanish without a word. it is

@@ -21,6 +21,11 @@ class WorldManager {
   // the simulation reaches the renderer and the globe only through WorldLinks,
   // which it shares with its ECSHelper
   explicit WorldManager(SimulationLinks WorldLinks);
+  ~WorldManager();
+
+  // it owns the three raw pointers below, so a copy would free them twice
+  WorldManager(const WorldManager&) = delete;
+  WorldManager& operator=(const WorldManager&) = delete;
 
   // runs one tick of the simulation, kSimTickSeconds long. the main loop
   // works out how many are due each frame (SimClock) and runs that many;

@@ -233,9 +233,9 @@ TEST_CASE("InputTranslator - a pad's face buttons, Y and left trigger do the "
 TEST_CASE("InputListener - succesful translation") {
   RenderSystem& RS = RenderSystem::GetInstance();
   InputListener Obj = InputListener(RS.GetSDLWindow());
-  InputDevice* MockDevice = new InputDevice(nullptr, InputDeviceType::KBM);
+  InputDevice MockDevice(nullptr, InputDeviceType::KBM);
 
-  InputTranslator IT = InputTranslator(MockDevice, 0.f, 0.f, 0, {0.f, 0.f});
+  InputTranslator IT = InputTranslator(&MockDevice, 0.f, 0.f, 0, {0.f, 0.f});
 
   // the instance's inbox, as GameInstance builds it
   EventBus InstanceBus;
@@ -257,9 +257,9 @@ TEST_CASE(
     "InputListener - succesful erasure of key press when the key is released") {
   RenderSystem& RS = RenderSystem::GetInstance();
   InputListener Obj = InputListener(RS.GetSDLWindow());
-  InputDevice* MockDevice = new InputDevice(nullptr, InputDeviceType::KBM);
+  InputDevice MockDevice(nullptr, InputDeviceType::KBM);
 
-  InputTranslator IT = InputTranslator(MockDevice, 0.f, 0.f, 0, {0.f, 0.f});
+  InputTranslator IT = InputTranslator(&MockDevice, 0.f, 0.f, 0, {0.f, 0.f});
 
   // the instance's inbox, as GameInstance builds it
   EventBus InstanceBus;

@@ -1,10 +1,47 @@
 # Copyright (c) 2026 Henry Frodsham
 #
-# memcheck findings that are not this game's to fix: one-off allocations
-# made by the system libraries SDL and the GL driver load, which they keep
-# for the life of the process. add one only with a note saying whose it is
-# and why it is not a leak of ours; tools/valgrind.sh prints a ready-made
-# entry (--gen-suppressions is off by default, run valgrind by hand with
-# --gen-suppressions=all to get one).
-#
-# none yet: the tests run bgfx's Noop backend and SDL without a window.
+# memcheck findings that are not this game's to fix. every one is inside
+# the system's OpenGL driver (Mesa), which the tests reach through bgfx when
+# they open the game window. add one only with a note saying whose it is and
+# why it is not ours, and keep it as narrow as the finding: a pattern that
+# could match a frame of the game's own would hide its leaks too. to get a
+# ready-made entry, run
+#   VALGRIND_OPTS=--gen-suppressions=all tools/valgrind.sh
+# and copy it out of memcheck.log.
+
+# Mesa's gallium driver branches on memory it leaves uninitialised while
+# bgfx asks it which texture formats it can make (bgfx::gl::initTestTexture
+# and isTextureFormatValid, at startup). the errors begin, and stay, inside
+# the driver, whose own reads they are.
+{
+   mesa-gallium-uninitialised-branch
+   Memcheck:Cond
+   obj:*/libgallium-*.so
+}
+{
+   mesa-gallium-uninitialised-value
+   Memcheck:Value8
+   obj:*/libgallium-*.so
+}
+
+# the EGL context bgfx creates is torn down with the display, but the driver
+# keeps one allocation from eglCreateContext to the end of the process.
+{
+   mesa-egl-context
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:calloc
+   ...
+   fun:_ZN4bgfx2gl9GlContext6createEjjj
+}
+
+# a block the gallium driver allocates for itself, and the one it points to,
+# that it never frees. nothing of the game's is on the stack: the driver
+# calls calloc directly.
+{
+   mesa-gallium-own-allocation
+   Memcheck:Leak
+   match-leak-kinds: definite,indirect
+   fun:calloc
+   obj:*/libgallium-*.so
+}
