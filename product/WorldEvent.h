@@ -10,7 +10,6 @@
 
 #include "CursorRay.h"
 #include "Globe.h"
-#include "Player.h"
 #include "SimMath.h"
 
 // commands asking the simulation for a new entity. each is sent once, from
@@ -27,19 +26,17 @@ struct SpawnCityCommand {
   std::string EntityName;
   Vec3 InitialPosition;
   Vec3 SurfaceNormal;
-  Player* GamePlayer;
   std::vector<BiomeType> AllowedBiomes;
   int UnitProdPerM;
   int PlayerId;
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
-                   Vec3 InitP, Vec3 Sn, Player* P,
+                   Vec3 InitP, Vec3 Sn,
                    std::vector<BiomeType> Biomes, int UPM, int Id)
       : NodeName(std::move(NodeN)),
         MeshName(std::move(MeshN)),
         EntityName(std::move(EntN)),
         InitialPosition(InitP),
         SurfaceNormal(Sn),
-        GamePlayer(P),
         AllowedBiomes(std::move(Biomes)),
         UnitProdPerM(UPM),
         PlayerId(Id) {}
@@ -52,7 +49,6 @@ struct SpawnUnitCommand {
   std::string EntityName;
   Vec3 InitialPosition;
   Vec3 SurfaceNormal;
-  Player* GamePlayer;
   std::vector<BiomeType> AllowedBiomes;
   float Health;
   float Radius;
@@ -60,7 +56,7 @@ struct SpawnUnitCommand {
   int PlayerId;
   float MoveSpeed;
   SpawnUnitCommand(std::string NodeN, std::string MeshN, std::string EntN,
-                   Vec3 InitP, Vec3 Sn, Player* P,
+                   Vec3 InitP, Vec3 Sn,
                    std::vector<BiomeType> Biomes, float H, float R, float Pwr,
                    int Id, float MoveS)
       : NodeName(std::move(NodeN)),
@@ -68,7 +64,6 @@ struct SpawnUnitCommand {
         EntityName(std::move(EntN)),
         InitialPosition(InitP),
         SurfaceNormal(Sn),
-        GamePlayer(P),
         AllowedBiomes(std::move(Biomes)),
         Health(H),
         Radius(R),

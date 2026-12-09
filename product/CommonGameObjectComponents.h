@@ -2,14 +2,13 @@
 #pragma once
 #include <cstdint>
 
-#include "Player.h"
 
-// ownership tag with player id and a pointer to the player object
-// used for checking who owns x thing
+// who owns the entity, by player id. the simulation only ever names a player
+// by id: what it tells a player goes into a per-player result on ECSHelper,
+// never through a pointer to their Player
 struct OwnershipComponent {
   int PlayerID;
-  Player* GamePlayer;
-  OwnershipComponent(int Id, Player* P) : PlayerID(Id), GamePlayer(P) {}
+  explicit OwnershipComponent(int Id) : PlayerID(Id) {}
 };
 
 // present while a player has this entity selected. the selection is the

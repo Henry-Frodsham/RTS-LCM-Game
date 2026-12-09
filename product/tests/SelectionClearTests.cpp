@@ -76,7 +76,7 @@ struct WheelFixture {
   // them apart
   entt::entity MakeUnit(int OwnerId) {
     const entt::entity Unit = Registry.create();
-    Registry.emplace<OwnershipComponent>(Unit, OwnerId, Owner);
+    Registry.emplace<OwnershipComponent>(Unit, OwnerId);
     Registry.emplace<SelectableComponent>(Unit, 0.01f, 0.1f);
     Registry.emplace<TransformComponent>(
         Unit, Vec3(0.1f * static_cast<float>(UnitsMade++), 0.f, 0.f),
@@ -149,7 +149,7 @@ TEST_CASE("Selection - a selected unit that dies leaves the wheel's "
   REQUIRE(Fixture.Wheel->HasSelection());
 
   Fixture.Factory.CommandQueue->Enqueue(
-      TryDestroyEntityEvent(Doomed, Fixture.PlayerId));
+      DestroyEntityCommand(Doomed, Fixture.PlayerId));
   Fixture.RoundTrip();
 
   CHECK_FALSE(Fixture.Wheel->HasSelection());
@@ -222,7 +222,7 @@ struct PreviewFixture {
 
     Unit = Factory.SpawnUnit(SpawnUnitCommand(
         "walker", "unit.mesh", "walker_ent", G.GetTileSurfacePosition(0),
-        G.GetTileSurfaceNormal(0), Owner,
+        G.GetTileSurfaceNormal(0),
         {BiomeType::Ocean, BiomeType::Plains, BiomeType::Forest,
          BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain},
         100.f, 0.1f, 25.f, PlayerId, 0.3f));

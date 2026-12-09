@@ -9,7 +9,6 @@
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
 #include "OgreConversions.h"
-#include "Player.h"
 #include "RenderSystem.h"
 
 // each unit's scene node, mesh and facing arrow live on the render side, in
@@ -34,7 +33,6 @@ struct RenderFixture {
   ErrorReporter Reporter;
   ECSHelper Factory{&Registry, &Reporter,
                     RenderSystem::GetInstance().LinksForSimulation()};
-  Player Owner{1};
 
   // the render queue is one global shared by every test. these tests drain
   // it, so they start by dropping whatever earlier tests left on it, which
@@ -51,21 +49,21 @@ struct RenderFixture {
   entt::entity Request(const std::string& Name) {
     return Factory.SpawnUnit(SpawnUnitCommand(
         Name + "_node", "Sphere.mesh", Name + "_ent", kPosition,
-        kSurfaceNormal, &Owner, {BiomeType::Plains}, 100.f, 10.f, 5.f, 1,
+        kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 5.f, 1,
         3.f));
   }
 
   // the same, but owned by a player the test chooses and with the scene node
   // named Name
-  entt::entity RequestUnit(const std::string& Name, Player* UnitOwner) {
+  entt::entity RequestUnit(const std::string& Name) {
     return Factory.SpawnUnit(SpawnUnitCommand(
         Name, "Sphere.mesh", Name + "_ent", kPosition, kSurfaceNormal,
-        UnitOwner, {BiomeType::Plains}, 100.f, 10.f, 5.f, 1, 3.f));
+        {BiomeType::Plains}, 100.f, 10.f, 5.f, 1, 3.f));
   }
 
   // a death the way the game does it, telling the render side as well
   void Destroy(entt::entity Unit) {
-    Factory.CommandQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
+    Factory.CommandQueue->Enqueue(DestroyEntityCommand(Unit, 1));
     Factory.CommandQueue->Dispatch();
   }
 
@@ -181,9 +179,8 @@ TEST_CASE("UnitRenderObjects - two units asking for the same node name each "
 TEST_CASE("UnitRenderObjects - a full unit is built in one pass, facing arrow "
           "included") {
   RenderFixture F;
-  Player Owner(1);
 
-  const entt::entity Unit = F.RequestUnit("objects_unit", &Owner);
+  const entt::entity Unit = F.RequestUnit("objects_unit");
 
   // everything on the world side, before the render side has done anything
   CHECK(F.Registry.all_of<OwnershipComponent, FacingArrowComponent,
@@ -201,9 +198,8 @@ TEST_CASE("UnitRenderObjects - a full unit is built in one pass, facing arrow "
 TEST_CASE("UnitRenderObjects - a full unit that dies before it is drawn "
           "leaves nothing behind") {
   RenderFixture F;
-  Player Owner(1);
 
-  const entt::entity Doomed = F.RequestUnit("objects_unit_doomed", &Owner);
+  const entt::entity Doomed = F.RequestUnit("objects_unit_doomed");
   const entt::entity Witness = F.Request("objects_unit_witness");
 
   F.Destroy(Doomed);

@@ -5,7 +5,6 @@
 #include <string>
 
 #include "DetachedRenderQueue.h"
-#include "Player.h"
 #include "SimMath.h"
 #include "TransformComponent.h"
 #include "WorldManager.h"
@@ -22,11 +21,11 @@ const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 
 // a unit that does no damage, so it can stand next to enemies for as many
 // ticks as a test likes
-entt::entity Place(WorldManager* WM, Player* Owner, int OwnerID,
+entt::entity Place(WorldManager* WM, int OwnerID,
                    const Vec3& Position, float Range,
                    const std::string& Name) {
   return WM->CompFactory->SpawnUnit(SpawnUnitCommand(
-      Name, "Sphere.mesh", Name + "_ent", Position, kSurfaceNormal, Owner,
+      Name, "Sphere.mesh", Name + "_ent", Position, kSurfaceNormal,
       {BiomeType::Plains}, 100.f, Range, 0.f, OwnerID, 1.f));
 }
 
@@ -49,13 +48,11 @@ TEST_CASE("UnitRange - an enemy within range is in a unit's range after one "
          "tick, with no renderer") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
   const entt::entity A =
-      Place(&WM, &Red, 1, kOrigin, 1.f, "range_near_a");
+      Place(&WM, 1, kOrigin, 1.f, "range_near_a");
   const entt::entity B =
-      Place(&WM, &Blue, 2, kOrigin + Vec3(0.5f, 0.f, 0.f), 1.f, "range_near_b");
+      Place(&WM, 2, kOrigin + Vec3(0.5f, 0.f, 0.f), 1.f, "range_near_b");
   WM.Step();
 
   CHECK(InRangeOf(&WM, A) == std::set<entt::entity>{B});
@@ -66,14 +63,12 @@ TEST_CASE("UnitRange - range is measured between positions, the boundary "
          "included") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
-  const entt::entity A = Place(&WM, &Red, 1, Vec3::Zero(), 1.f, "range_edge_a");
+  const entt::entity A = Place(&WM, 1, Vec3::Zero(), 1.f, "range_edge_a");
   const entt::entity OnEdge =
-      Place(&WM, &Blue, 2, Vec3(1.f, 0.f, 0.f), 0.f, "range_edge_on");
+      Place(&WM, 2, Vec3(1.f, 0.f, 0.f), 0.f, "range_edge_on");
   const entt::entity Beyond =
-      Place(&WM, &Blue, 2, Vec3(0.f, 0.f, -1.25f), 0.f, "range_edge_beyond");
+      Place(&WM, 2, Vec3(0.f, 0.f, -1.25f), 0.f, "range_edge_beyond");
   WM.Step();
 
   CHECK(InRangeOf(&WM, A) == std::set<entt::entity>{OnEdge});
@@ -84,12 +79,10 @@ TEST_CASE("UnitRange - each unit reaches as far as its own range, so one can "
          "reach a unit that can't reach back") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
-  const entt::entity Long = Place(&WM, &Red, 1, kOrigin, 2.f, "range_long");
+  const entt::entity Long = Place(&WM, 1, kOrigin, 2.f, "range_long");
   const entt::entity Short = Place(
-      &WM, &Blue, 2, kOrigin + Vec3(1.f, 0.f, 0.f), 0.5f, "range_short");
+      &WM, 2, kOrigin + Vec3(1.f, 0.f, 0.f), 0.5f, "range_short");
   WM.Step();
 
   CHECK(InRangeOf(&WM, Long) == std::set<entt::entity>{Short});
@@ -99,10 +92,9 @@ TEST_CASE("UnitRange - each unit reaches as far as its own range, so one can "
 TEST_CASE("UnitRange - a unit's own side is never in its range") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
 
-  const entt::entity A = Place(&WM, &Red, 1, kOrigin, 1.f, "range_friend_a");
-  const entt::entity B = Place(&WM, &Red, 1, kOrigin, 1.f, "range_friend_b");
+  const entt::entity A = Place(&WM, 1, kOrigin, 1.f, "range_friend_a");
+  const entt::entity B = Place(&WM, 1, kOrigin, 1.f, "range_friend_b");
   WM.Step();
 
   CHECK(InRangeOf(&WM, A).empty());
@@ -113,13 +105,11 @@ TEST_CASE("UnitRange - a unit standing still notices an enemy that walks "
          "into range, and forgets it once it walks out") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
   const entt::entity Sentry =
-      Place(&WM, &Red, 1, kOrigin, 1.f, "range_walk_sentry");
+      Place(&WM, 1, kOrigin, 1.f, "range_walk_sentry");
   const entt::entity Walker = Place(
-      &WM, &Blue, 2, kOrigin + Vec3(5.f, 0.f, 0.f), 0.1f, "range_walk_walker");
+      &WM, 2, kOrigin + Vec3(5.f, 0.f, 0.f), 0.1f, "range_walk_walker");
   WM.Step();
   REQUIRE(InRangeOf(&WM, Sentry).empty());
 
@@ -136,13 +126,11 @@ TEST_CASE("UnitRange - a unit standing still notices an enemy that walks "
 TEST_CASE("UnitRange - a city is not something a unit can reach") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
-  const entt::entity Unit = Place(&WM, &Red, 1, kOrigin, 1.f, "range_city_u");
+  const entt::entity Unit = Place(&WM, 1, kOrigin, 1.f, "range_city_u");
   WM.CompFactory->SpawnCity(SpawnCityCommand(
       "range_city_c", "Sphere.mesh", "range_city_c_ent", kOrigin,
-      kSurfaceNormal, &Blue, {BiomeType::Plains}, 30, 2));
+      kSurfaceNormal, {BiomeType::Plains}, 30, 2));
   WM.Step();
 
   CHECK(InRangeOf(&WM, Unit).empty());
@@ -151,15 +139,13 @@ TEST_CASE("UnitRange - a city is not something a unit can reach") {
 TEST_CASE("UnitRange - a destroyed unit drops out of the ranges it was in") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
-  const entt::entity A = Place(&WM, &Red, 1, kOrigin, 1.f, "range_gone_a");
-  const entt::entity B = Place(&WM, &Blue, 2, kOrigin, 1.f, "range_gone_b");
+  const entt::entity A = Place(&WM, 1, kOrigin, 1.f, "range_gone_a");
+  const entt::entity B = Place(&WM, 2, kOrigin, 1.f, "range_gone_b");
   WM.Step();
   REQUIRE(InRangeOf(&WM, A) == std::set<entt::entity>{B});
 
-  WM.CompFactory->CommandQueue->Enqueue(TryDestroyEntityEvent(B, 2));
+  WM.CompFactory->CommandQueue->Enqueue(DestroyEntityCommand(B, 2));
   WM.Step();
 
   CHECK(InRangeOf(&WM, A).empty());
@@ -169,11 +155,9 @@ TEST_CASE("UnitRange - a unit placed by a spawn command fights in the tick "
          "that builds it") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Red(1);
-  Player Blue(2);
 
   const entt::entity Defender =
-      Place(&WM, &Blue, 2, kOrigin, 1.f, "range_first_defender");
+      Place(&WM, 2, kOrigin, 1.f, "range_first_defender");
   WM.Step();
 
   // the way the game places one: a command from the instance thread, built
@@ -182,7 +166,7 @@ TEST_CASE("UnitRange - a unit placed by a spawn command fights in the tick "
   // anything until a frame or more after it appeared
   WM.CompFactory->CommandQueue->Enqueue(SpawnUnitCommand(
       "range_first_attacker", "Sphere.mesh", "range_first_attacker_ent",
-      kOrigin, kSurfaceNormal, &Red, {BiomeType::Plains}, 100.f, 1.f, 8.f, 1,
+      kOrigin, kSurfaceNormal, {BiomeType::Plains}, 100.f, 1.f, 8.f, 1,
       1.f));
   WM.Step();  // one swing: Damage(8) for one tick
 

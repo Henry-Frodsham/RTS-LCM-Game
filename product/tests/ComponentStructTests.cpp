@@ -6,7 +6,6 @@
 
 #include "CityComponents.h"
 #include "CommonGameObjectComponents.h"
-#include "Player.h"
 #include "TraversalComponents.h"
 #include "UnitComponents.h"
 
@@ -70,9 +69,7 @@ TEST_CASE("FacingComponent - stores the initial forward vector") {
   CHECK(Comp.Forward == Forward);
 }
 
-TEST_CASE("OwnershipComponent - stores the player id and pointer") {
-  Player Owner(9);
-  OwnershipComponent Comp(9, &Owner);
+TEST_CASE("OwnershipComponent - stores the player id") {
+  OwnershipComponent Comp(9);
   CHECK(Comp.PlayerID == 9);
-  CHECK(Comp.GamePlayer == &Owner);
 }

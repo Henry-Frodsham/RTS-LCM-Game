@@ -41,12 +41,14 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       [this](const CancelPathPreviewCommand& Command) {
         CancelPathPreview(Command);
       });
-  CommandBus->Subscribe<TryMoveEntityEvent>(std::bind(
-      &ECSHelper::ValidateEntityMovement, this, std::placeholders::_1));
-  CommandBus->Subscribe<RequestPathPreviewEvent>(
-      std::bind(&ECSHelper::RequestPathPreview, this, std::placeholders::_1));
-  CommandBus->Subscribe<TryDestroyEntityEvent>(
-      std::bind(&ECSHelper::TryDestroyEntity, this, std::placeholders::_1));
+  CommandBus->Subscribe<MoveUnitCommand>(
+      [this](const MoveUnitCommand& Command) { MoveUnit(Command); });
+  CommandBus->Subscribe<PreviewPathCommand>(
+      [this](const PreviewPathCommand& Command) { PreviewPath(Command); });
+  CommandBus->Subscribe<DestroyEntityCommand>(
+      [this](const DestroyEntityCommand& Command) {
+        TryDestroyEntity(Command);
+      });
 }
 
 entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
@@ -283,8 +285,8 @@ void ECSHelper::FaceSelectionTowards(int PlayerId, const Vec3& Point) {
   }
 }
 
-void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
-  if (!RegistryToUse->valid(Event.Entity) || !Event.TryingPlayer) {
+void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
+  if (!RegistryToUse->valid(Event.Entity)) {
     return;
   }
   OwnershipComponent* OComp =
@@ -299,7 +301,7 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
   if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
     return;
   }
-  if (OComp->GamePlayer == Event.TryingPlayer) {
+  if (OComp->PlayerID == Event.PlayerId) {
     // success - resolve the tile-graph endpoints and hand off to the
     // incremental pathfinder rather than teleporting directly. The actual
     // walk happens in WorldManager::AdvanceMovingEntities once a path is
@@ -328,8 +330,8 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
   }
 }
 
-void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
-  if (!RegistryToUse->valid(Event.Entity) || !Event.TryingPlayer) {
+void ECSHelper::PreviewPath(const PreviewPathCommand& Event) {
+  if (!RegistryToUse->valid(Event.Entity)) {
     return;
   }
   OwnershipComponent* OComp =
@@ -344,7 +346,7 @@ void ECSHelper::RequestPathPreview(RequestPathPreviewEvent Event) {
   if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
     return;
   }
-  if (OComp->GamePlayer != Event.TryingPlayer) {
+  if (OComp->PlayerID != Event.PlayerId) {
     return;
   }
 
@@ -380,7 +382,7 @@ std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
   return std::make_pair(StartTile, GoalTile);
 }
 
-void ECSHelper::TryDestroyEntity(TryDestroyEntityEvent Event) {
+void ECSHelper::TryDestroyEntity(const DestroyEntityCommand& Event) {
   if (!RegistryToUse->valid(Event.Entity)) {
     return;
   }

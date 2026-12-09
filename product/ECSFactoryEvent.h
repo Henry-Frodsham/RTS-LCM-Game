@@ -1,48 +1,44 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <entt/entity/fwd.hpp>  
-#include <functional>           
-#include <utility>              
 #include <entt/entt.hpp>
-#include <string>  // NOLINT(build/include_order)
-#include <vector>  // NOLINT(build/include_order)
-#include "Biome.h"
 
-#include "Player.h"
+#include "Biome.h"
 #include "SimMath.h"
 
-struct TryMoveEntityEvent {
+// orders a player gives their own units. like every command they come from
+// outside the simulation, so each names the player by id and the simulation
+// checks the entity belongs to them before acting
+
+// walk Entity to the tile under Position. ECSHelper::MoveUnit starts the
+// path search; the walk itself happens tick by tick in WorldManager
+struct MoveUnitCommand {
   entt::entity Entity;
   Vec3 Position;
   Vec3 SurfaceNormal;
   BiomeType SelectedBiome;
-  Player* TryingPlayer;
-  TryMoveEntityEvent(entt::entity Ent, Vec3 Pos, Vec3 SN, BiomeType BT,
-                     Player* TPlayer)
+  int PlayerId;
+  MoveUnitCommand(entt::entity Ent, Vec3 Pos, Vec3 SN, BiomeType BT, int Id)
       : Entity(Ent),
         Position(Pos),
         SurfaceNormal(SN),
         SelectedBiome(BT),
-        TryingPlayer(TPlayer) {}
+        PlayerId(Id) {}
 };
 
-// a player's order to destroy one of their own entities. the simulation
-// checks the entity belongs to PlayerId before acting, since the order comes
-// from outside it like any other command
-struct TryDestroyEntityEvent {
+// destroy one of the player's own entities
+struct DestroyEntityCommand {
   entt::entity Entity;
   int PlayerId;
-  TryDestroyEntityEvent(entt::entity Ent, int Id)
-      : Entity(Ent), PlayerId(Id) {}
+  DestroyEntityCommand(entt::entity Ent, int Id) : Entity(Ent), PlayerId(Id) {}
 };
 
-// issued every time a hold-to-preview drag's hovered tile changes
-struct RequestPathPreviewEvent {
+// show the route Entity would take to the tile under Position. sent every
+// time a hold-to-preview drag's hovered tile changes
+struct PreviewPathCommand {
   entt::entity Entity;
   Vec3 Position;
   BiomeType SelectedBiome;
-  Player* TryingPlayer;
-  RequestPathPreviewEvent(entt::entity Ent, Vec3 Pos, BiomeType BT,
-                          Player* TPlayer)
-      : Entity(Ent), Position(Pos), SelectedBiome(BT), TryingPlayer(TPlayer) {}
+  int PlayerId;
+  PreviewPathCommand(entt::entity Ent, Vec3 Pos, BiomeType BT, int Id)
+      : Entity(Ent), Position(Pos), SelectedBiome(BT), PlayerId(Id) {}
 };

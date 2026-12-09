@@ -26,12 +26,11 @@ TEST_CASE("WorldManager - SpawnUnit gives a unit its combat components "
          "the moment it returns") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Owner(1);
 
   const entt::entity Entity = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_combat_setup", "Sphere.mesh",
       "wm_combat_setup_ent", kSharedPosition,
-      kSurfaceNormal, &Owner, {BiomeType::Plains},
+      kSurfaceNormal, {BiomeType::Plains},
       100.f, 10.f, 5.f, 1, 3.f));
   WM.Step();
 
@@ -54,12 +53,11 @@ TEST_CASE("WorldManager - a new unit knows where it stands from its first "
          "tick, without waiting for its scene node") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Owner(1);
 
   const entt::entity Entity = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_transform_setup", "Sphere.mesh",
       "wm_transform_setup_ent", kSharedPosition,
-      kSurfaceNormal, &Owner, {BiomeType::Plains},
+      kSurfaceNormal, {BiomeType::Plains},
       100.f, 10.f, 5.f, 1, 3.f));
   WM.Step();
 
@@ -74,20 +72,16 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
          "defender placed in its range cache") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_attacker", "Sphere.mesh",
       "wm_attacker_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_defender", "Sphere.mesh",
       "wm_defender_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 40.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 40.f, 10.f, 0.f, 2,
       3.f));
   // the tick fills the range caches before combat reads them, so the
   // defender is in range and hit in the same tick
@@ -114,20 +108,17 @@ float DefenderHealthAfterOneTick(const std::string& Name,
                                  const Vec3& Offset) {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       Name + "_attacker", "Sphere.mesh",
       Name + "_attacker_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       Name + "_defender", "Sphere.mesh",
       Name + "_defender_ent",
       kSharedPosition + Offset, kSurfaceNormal,
-      &DefenderOwner, {BiomeType::Plains}, 40.f,
+      {BiomeType::Plains}, 40.f,
       10.f, 0.f, 2, 3.f));
 
   // turned before the first tick, since that tick already swings
@@ -167,20 +158,16 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
          "from the registry") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_lethal_attacker", "Sphere.mesh",
       "wm_lethal_attacker_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_lethal_defender", "Sphere.mesh",
       "wm_lethal_defender_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   WM.Step();  // one swing of 20, past the defender's 10 HP
 
@@ -201,26 +188,21 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
          "tick removes all of them and is itself unaffected") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity First = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_multi_first", "Sphere.mesh",
       "wm_multi_first_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Second = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_multi_second", "Sphere.mesh",
       "wm_multi_second_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_multi_attacker", "Sphere.mesh",
       "wm_multi_attacker_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   WM.Step();  // 20 damage each, past both defenders' 10 HP
 
@@ -252,26 +234,21 @@ TEST_CASE("WorldManager - an attacker that kills a unit created before it "
          "still attacks only once that tick") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_once_victim", "Sphere.mesh",
       "wm_once_victim_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Bystander = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_once_bystander", "Sphere.mesh",
       "wm_once_bystander_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 1000.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 1000.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Killer = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_once_killer", "Sphere.mesh",
       "wm_once_killer_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   WM.Step();  // one swing: 20 to each
 
@@ -289,26 +266,21 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
          "by a second attacker in the same tick") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_shared_defender", "Sphere.mesh",
       "wm_shared_defender_ent", kSharedPosition,
-      kSurfaceNormal, &DefenderOwner,
-      {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
+      kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity AttackerA = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_shared_attacker_a", "Sphere.mesh",
       "wm_shared_attacker_a_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   const entt::entity AttackerB = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_shared_attacker_b", "Sphere.mesh",
       "wm_shared_attacker_b_ent", kSharedPosition,
-      kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
+      kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   WM.Step();  // either attacker's swing of 20 is enough on its own
 
@@ -329,7 +301,7 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
 
   WM.CompFactory->SpawnCity(SpawnCityCommand(
       "wm_producer", "Sphere.mesh", "wm_producer_ent", kSharedPosition,
-      kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
+      kSurfaceNormal, {BiomeType::Plains}, 60, 1));
 
   WM.Step();  // (60 unit/min / 60) * 100 progress a second, for one tick
   Producer.AddUnitProgress(WM.CompFactory->TakeUnitProgress(1));
@@ -343,11 +315,10 @@ TEST_CASE("WorldManager - unit progress waits per player until taken, "
          "summed across ticks") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Producer(1);
 
   WM.CompFactory->SpawnCity(SpawnCityCommand(
       "wm_saver", "Sphere.mesh", "wm_saver_ent", kSharedPosition,
-      kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
+      kSurfaceNormal, {BiomeType::Plains}, 60, 1));
 
   WM.Step();
   WM.Step();  // two ticks of 100 progress a second
@@ -365,16 +336,14 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
          "the player who selected it") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player AttackerOwner(1);
-  Player DefenderOwner(2);
 
   const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_selected_victim", "Sphere.mesh", "wm_selected_victim_ent",
-      kSharedPosition, kSurfaceNormal, &DefenderOwner, {BiomeType::Plains},
+      kSharedPosition, kSurfaceNormal, {BiomeType::Plains},
       10.f, 10.f, 0.f, 2, 3.f));
   WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_selected_killer", "Sphere.mesh", "wm_selected_killer_ent",
-      kSharedPosition, kSurfaceNormal, &AttackerOwner, {BiomeType::Plains},
+      kSharedPosition, kSurfaceNormal, {BiomeType::Plains},
       100.f, 10.f, 150.f, 1, 3.f));
 
   // the defender's owner clicks straight down onto the two of them, and gets

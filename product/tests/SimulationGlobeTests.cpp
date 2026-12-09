@@ -5,7 +5,6 @@
 
 #include "DetachedRenderQueue.h"
 #include "Globe.h"
-#include "Player.h"
 #include "SimMath.h"
 #include "TestGlobe.h"
 #include "TransformComponent.h"
@@ -45,12 +44,12 @@ uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {
 
 // a unit allowed on every biome, so no route is ever refused for terrain,
 // standing on Start
-entt::entity PlaceWalker(WorldManager* WM, Player* Owner, int OwnerID,
+entt::entity PlaceWalker(WorldManager* WM, int OwnerID,
                          const Globe& G, uint32_t Start) {
   const entt::entity Entity = WM->CompFactory->SpawnUnit(SpawnUnitCommand(
       "walker", "Sphere.mesh", "walker_ent",
       G.GetTileSurfacePosition(Start), G.GetTileSurfaceNormal(Start),
-      Owner, kEveryBiome, 100.f, 0.1f, 5.f, OwnerID, 1.f));
+      kEveryBiome, 100.f, 0.1f, 5.f, OwnerID, 1.f));
   WM->Step();
   return Entity;
 }
@@ -68,17 +67,16 @@ TEST_CASE("Simulation with no globe - a move order starts no path search and "
          "the unit stays where it is") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Owner(1);
   const Globe& G = TestGlobe();
 
-  const entt::entity Unit = PlaceWalker(&WM, &Owner, 1, G, 0);
+  const entt::entity Unit = PlaceWalker(&WM, 1, G, 0);
   const Vec3 Start =
       WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position;
 
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
-  WM.CompFactory->CommandQueue->Enqueue(TryMoveEntityEvent(
+  WM.CompFactory->CommandQueue->Enqueue(MoveUnitCommand(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTileSurfaceNormal(Goal),
-      G.GetTile(Goal).GetBiome(), &Owner));
+      G.GetTile(Goal).GetBiome(), 1));
   RunTicks(&WM, 5);
 
   CHECK(WM.CompFactory->TryGetComponent<PathRequestComponent>(Unit) ==
@@ -90,14 +88,13 @@ TEST_CASE("Simulation with no globe - a move order starts no path search and "
 TEST_CASE("Simulation with no globe - a path preview starts no search") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Owner(1);
   const Globe& G = TestGlobe();
 
-  const entt::entity Unit = PlaceWalker(&WM, &Owner, 1, G, 0);
+  const entt::entity Unit = PlaceWalker(&WM, 1, G, 0);
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
-  WM.CompFactory->CommandQueue->Enqueue(RequestPathPreviewEvent(
+  WM.CompFactory->CommandQueue->Enqueue(PreviewPathCommand(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
-      &Owner));
+      1));
   RunTicks(&WM, 1);
 
   CHECK(WM.CompFactory->TryGetComponent<PathPreviewRequestComponent>(Unit) ==
@@ -108,10 +105,9 @@ TEST_CASE("Simulation with no globe - a unit already holding a path does not "
          "move along it") {
   DetachedRenderQueue NoRenderer;
   WorldManager WM(NoRenderer.Links());
-  Player Owner(1);
   const Globe& G = TestGlobe();
 
-  const entt::entity Unit = PlaceWalker(&WM, &Owner, 1, G, 0);
+  const entt::entity Unit = PlaceWalker(&WM, 1, G, 0);
   const Vec3 Start =
       WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position;
 
@@ -136,16 +132,15 @@ TEST_CASE("Simulation with a globe - a move order walks the unit to the goal "
   SimulationLinks Links = NoRenderer.Links();
   Links.GlobeSource = [] { return &TestGlobe(); };
   WorldManager WM(Links);
-  Player Owner(1);
   const Globe& G = TestGlobe();
 
-  const entt::entity Unit = PlaceWalker(&WM, &Owner, 1, G, 0);
+  const entt::entity Unit = PlaceWalker(&WM, 1, G, 0);
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
   REQUIRE(Goal != InvalidTileID);
 
-  WM.CompFactory->CommandQueue->Enqueue(TryMoveEntityEvent(
+  WM.CompFactory->CommandQueue->Enqueue(MoveUnitCommand(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTileSurfaceNormal(Goal),
-      G.GetTile(Goal).GetBiome(), &Owner));
+      G.GetTile(Goal).GetBiome(), 1));
   RunTicks(&WM, 100);
 
   const TransformComponent* Transform =
@@ -161,28 +156,58 @@ TEST_CASE("Simulation with a globe - a move order walks the unit to the goal "
   CHECK(Transform->Up == G.GetTileSurfaceNormal(Goal));
 }
 
+TEST_CASE("Simulation with a globe - a move or preview from a player who "
+         "doesn't own the unit is ignored") {
+  DetachedRenderQueue NoRenderer;
+  SimulationLinks Links = NoRenderer.Links();
+  Links.GlobeSource = [] { return &TestGlobe(); };
+  WorldManager WM(Links);
+  const Globe& G = TestGlobe();
+
+  const entt::entity Unit = PlaceWalker(&WM, 1, G, 0);
+  const Vec3 Start =
+      WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position;
+  const uint32_t Goal = TileTwoStepsFrom(G, 0);
+  REQUIRE(Goal != InvalidTileID);
+
+  WM.CompFactory->CommandQueue->Enqueue(MoveUnitCommand(
+      Unit, G.GetTileSurfacePosition(Goal), G.GetTileSurfaceNormal(Goal),
+      G.GetTile(Goal).GetBiome(), 2));
+  WM.CompFactory->CommandQueue->Enqueue(PreviewPathCommand(
+      Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(), 2));
+  RunTicks(&WM, 100);
+
+  CHECK(WM.CompFactory->TryGetComponent<PathRequestComponent>(Unit) ==
+        nullptr);
+  CHECK(WM.CompFactory->TryGetComponent<PathPreviewRequestComponent>(Unit) ==
+        nullptr);
+  CHECK(WM.CompFactory->TryGetComponent<MovableComponent>(Unit)
+            ->PreviewPath.empty());
+  CHECK(WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position ==
+        Start);
+}
+
 TEST_CASE("Simulation with a globe - a path preview sends the route from the "
          "unit to the goal tile and leaves the unit where it is") {
   DetachedRenderQueue NoRenderer;
   SimulationLinks Links = NoRenderer.Links();
   Links.GlobeSource = [] { return &TestGlobe(); };
   WorldManager WM(Links);
-  Player Owner(3);
   const Globe& G = TestGlobe();
 
   std::vector<UpdatePathPreviewEvent> Sent;
   NoRenderer.Bus.Subscribe<UpdatePathPreviewEvent>(
       [&Sent](const UpdatePathPreviewEvent& Event) { Sent.push_back(Event); });
 
-  const entt::entity Unit = PlaceWalker(&WM, &Owner, 3, G, 0);
+  const entt::entity Unit = PlaceWalker(&WM, 3, G, 0);
   const Vec3 Start =
       WM.CompFactory->TryGetComponent<TransformComponent>(Unit)->Position;
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
   REQUIRE(Goal != InvalidTileID);
 
-  WM.CompFactory->CommandQueue->Enqueue(RequestPathPreviewEvent(
+  WM.CompFactory->CommandQueue->Enqueue(PreviewPathCommand(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
-      &Owner));
+      3));
   RunTicks(&WM, 10);
   NoRenderer.Queue.Dispatch();
 
@@ -203,20 +228,19 @@ TEST_CASE("Simulation with a globe - a cancelled preview draws nothing, even "
   SimulationLinks Links = NoRenderer.Links();
   Links.GlobeSource = [] { return &TestGlobe(); };
   WorldManager WM(Links);
-  Player Owner(3);
   const Globe& G = TestGlobe();
 
   std::vector<UpdatePathPreviewEvent> Sent;
   NoRenderer.Bus.Subscribe<UpdatePathPreviewEvent>(
       [&Sent](const UpdatePathPreviewEvent& Event) { Sent.push_back(Event); });
 
-  const entt::entity Unit = PlaceWalker(&WM, &Owner, 3, G, 0);
+  const entt::entity Unit = PlaceWalker(&WM, 3, G, 0);
   const uint32_t Goal = TileTwoStepsFrom(G, 0);
   REQUIRE(Goal != InvalidTileID);
 
-  WM.CompFactory->CommandQueue->Enqueue(RequestPathPreviewEvent(
+  WM.CompFactory->CommandQueue->Enqueue(PreviewPathCommand(
       Unit, G.GetTileSurfacePosition(Goal), G.GetTile(Goal).GetBiome(),
-      &Owner));
+      3));
   WM.CompFactory->CommandQueue->Enqueue(CancelPathPreviewCommand(3));
   RunTicks(&WM, 10);
   NoRenderer.Queue.Dispatch();

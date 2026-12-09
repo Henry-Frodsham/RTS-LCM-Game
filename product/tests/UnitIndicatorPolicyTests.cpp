@@ -8,7 +8,6 @@
 #include "CommonGameObjectComponents.h"
 #include "ECSHelper.h"
 #include "ErrorReporter.h"
-#include "Player.h"
 #include "SimMath.h"
 #include "TransformComponent.h"
 #include "UnitComponents.h"
@@ -29,10 +28,9 @@ namespace {
 // owner to check, and a pick shape standing somewhere (only a selectable
 // entity is one). a selection also queues a material change for the render
 // side, which nothing here dispatches
-entt::entity MakeSelectableEntity(entt::registry* Registry, Player* Owner,
-                                  int PlayerID) {
+entt::entity MakeSelectableEntity(entt::registry* Registry, int PlayerID) {
   const entt::entity Entity = Registry->create();
-  Registry->emplace<OwnershipComponent>(Entity, PlayerID, Owner);
+  Registry->emplace<OwnershipComponent>(Entity, PlayerID);
   Registry->emplace<SelectableComponent>(Entity, 0.01f, 0.1f);
   Registry->emplace<TransformComponent>(Entity, Vec3::Zero(), Vec3::UnitY());
   return Entity;
@@ -51,9 +49,8 @@ TEST_CASE("Indicator policy - selecting a unit records who selected it") {
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(4);
 
-  const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 4);
+  const entt::entity Entity = MakeSelectableEntity(&Registry, 4);
 
   ClickOnIt(&Factory, 4, false);
 
@@ -71,9 +68,8 @@ TEST_CASE("Indicator policy - deselecting a unit takes the record away "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
 
-  const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);
+  const entt::entity Entity = MakeSelectableEntity(&Registry, 1);
 
   ClickOnIt(&Factory, 1, false);
   REQUIRE(Factory.TryGetComponent<SelectedComponent>(Entity) != nullptr);
@@ -90,9 +86,8 @@ TEST_CASE("Indicator policy - a rejected selection records nothing, so an "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Rival(2);
 
-  const entt::entity Enemy = MakeSelectableEntity(&Registry, &Rival, 2);
+  const entt::entity Enemy = MakeSelectableEntity(&Registry, 2);
 
   ClickOnIt(&Factory, 1, false);
 
@@ -105,9 +100,8 @@ TEST_CASE("Indicator policy - selecting an already selected unit leaves one "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(3);
 
-  const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 3);
+  const entt::entity Entity = MakeSelectableEntity(&Registry, 3);
 
   // without the add modifier: with it, a second click would take the unit
   // back out
@@ -128,9 +122,8 @@ TEST_CASE("Indicator policy - clearing a selection that was never made is "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
 
-  const entt::entity Entity = MakeSelectableEntity(&Registry, &Owner, 1);
+  const entt::entity Entity = MakeSelectableEntity(&Registry, 1);
 
   Factory.CommandQueue->Enqueue(ClearSelectionCommand(1));
   CHECK_NOTHROW(Factory.CommandQueue->Dispatch());

@@ -9,7 +9,6 @@
 #include "ECSHelper.h"
 #include "EntityConstructionTemplates.h"
 #include "ErrorReporter.h"
-#include "Player.h"
 #include "UnitRenderEvent.h"
 
 // a city or unit is built by one handler from one command. it used to be a
@@ -24,16 +23,16 @@ namespace {
 const Vec3 kPosition(0.5f, 0.f, -5.f);
 const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 
-SpawnUnitCommand MakeUnitCommand(Player* Owner, int OwnerID) {
+SpawnUnitCommand MakeUnitCommand(int OwnerID) {
   return SpawnUnitCommand("spawn_unit_node", "unit.mesh", "spawn_unit_ent",
-                          kPosition, kSurfaceNormal, Owner,
+                          kPosition, kSurfaceNormal,
                           {BiomeType::Plains, BiomeType::Forest}, 80.f, 12.f,
                           7.5f, OwnerID, 2.f);
 }
 
-SpawnCityCommand MakeCityCommand(Player* Owner, int OwnerID) {
+SpawnCityCommand MakeCityCommand(int OwnerID) {
   return SpawnCityCommand("spawn_city_node", "city.mesh", "spawn_city_ent",
-                          kPosition, kSurfaceNormal, Owner,
+                          kPosition, kSurfaceNormal,
                           {BiomeType::Plains, BiomeType::Desert}, 30, OwnerID);
 }
 
@@ -79,9 +78,8 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(4);
 
-  Factory.CommandQueue->Enqueue(MakeUnitCommand(&Owner, 4));
+  Factory.CommandQueue->Enqueue(MakeUnitCommand(4));
   Factory.CommandQueue->Dispatch();
 
   const entt::entity Unit = OnlyEntity(&Registry);
@@ -105,7 +103,6 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
 
   const auto& Ownership = Registry.get<OwnershipComponent>(Unit);
   CHECK(Ownership.PlayerID == 4);
-  CHECK(Ownership.GamePlayer == &Owner);
 
   const auto& Health = Registry.get<HealthComponent>(Unit);
   CHECK(Health.Health == 80.f);
@@ -140,9 +137,8 @@ TEST_CASE("Spawn - SpawnUnit returns the unit it built") {
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(1);
 
-  const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(&Owner, 1));
+  const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(1));
 
   CHECK(Unit == OnlyEntity(&Registry));
   CHECK(Registry.all_of<HealthComponent, MovableComponent>(Unit));
@@ -155,9 +151,8 @@ TEST_CASE("Spawn - a unit's render objects are asked for scene node first "
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   RenderLog Log(&NoRenderer.Bus);
-  Player Owner(1);
 
-  Factory.CommandQueue->Enqueue(MakeUnitCommand(&Owner, 1));
+  Factory.CommandQueue->Enqueue(MakeUnitCommand(1));
   Factory.CommandQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 
@@ -172,10 +167,9 @@ TEST_CASE("Spawn - a unit destroyed in the same pass it was made in has its "
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   RenderLog Log(&NoRenderer.Bus);
-  Player Owner(1);
 
-  const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(&Owner, 1));
-  Factory.CommandQueue->Enqueue(TryDestroyEntityEvent(Unit, 1));
+  const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(1));
+  Factory.CommandQueue->Enqueue(DestroyEntityCommand(Unit, 1));
   Factory.CommandQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 
@@ -193,9 +187,8 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Owner(2);
 
-  Factory.CommandQueue->Enqueue(MakeCityCommand(&Owner, 2));
+  Factory.CommandQueue->Enqueue(MakeCityCommand(2));
   Factory.CommandQueue->Dispatch();
 
   const entt::entity City = OnlyEntity(&Registry);
@@ -209,7 +202,6 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
         EntityTemplates::kCityPickHeight);
   CHECK(Registry.get<TransformComponent>(City).Position == kPosition);
   CHECK(Registry.get<OwnershipComponent>(City).PlayerID == 2);
-  CHECK(Registry.get<OwnershipComponent>(City).GamePlayer == &Owner);
   CHECK(Registry.get<ProducesUnitsComponent>(City).NumPerMinute == 30);
   CHECK(Registry.get<ExistableComponent>(City).ExistableBiomes.at(
       BiomeType::Desert));
@@ -228,9 +220,8 @@ TEST_CASE("Spawn - a city's render objects are asked for in order, with no "
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   RenderLog Log(&NoRenderer.Bus);
-  Player Owner(1);
 
-  Factory.CommandQueue->Enqueue(MakeCityCommand(&Owner, 1));
+  Factory.CommandQueue->Enqueue(MakeCityCommand(1));
   Factory.CommandQueue->Dispatch();
   NoRenderer.Queue.Dispatch();
 

@@ -129,16 +129,16 @@ class ECSHelper {
   // click that didn't land on one of their own means
   void FaceSelectionTowards(int PlayerId, const Vec3& Point);
 
-  void ValidateEntityMovement(TryMoveEntityEvent Event);
+  void MoveUnit(const MoveUnitCommand& Event);
 
-  void RequestPathPreview(RequestPathPreviewEvent Event);
+  void PreviewPath(const PreviewPathCommand& Event);
 
   // resolves the tile-graph start/goal for a move (real or preview) given
   // the unit's current position and a destination world position - shared
-  // by ValidateEntityMovement and RequestPathPreview since both need the
+  // by MoveUnit and PreviewPath since both need the
   // identical lookup. empty when there is no globe yet
   std::optional<std::pair<uint32_t, uint32_t>> ResolveMoveTiles(
       const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
 
-  void TryDestroyEntity(TryDestroyEntityEvent Event);
+  void TryDestroyEntity(const DestroyEntityCommand& Event);
 };

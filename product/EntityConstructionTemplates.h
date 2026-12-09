@@ -43,7 +43,6 @@ struct GameObjectSpec {
   const std::string& EntityName;
   const Vec3& InitialPosition;
   const Vec3& SurfaceNormal;
-  Player* GamePlayer;
   int PlayerId;
 };
 
@@ -55,8 +54,7 @@ inline entt::entity BuildGameObject(entt::registry* Registry,
   Registry->emplace<MeshComponent>(Entity, Spec.MeshName);
   Registry->emplace<TransformComponent>(Entity, Spec.InitialPosition,
                                         Spec.SurfaceNormal);
-  Registry->emplace<OwnershipComponent>(Entity, Spec.PlayerId,
-                                        Spec.GamePlayer);
+  Registry->emplace<OwnershipComponent>(Entity, Spec.PlayerId);
 
   RenderQueue->Enqueue(
       CreateSceneNodeEvent(Entity, Spec.NodeName, Spec.InitialPosition));
@@ -79,8 +77,7 @@ inline entt::entity BuildCity(entt::registry* Registry,
   const entt::entity Entity = Detail::BuildGameObject(
       Registry, RenderQueue,
       {Command.NodeName, Command.MeshName, Command.EntityName,
-       Command.InitialPosition, Command.SurfaceNormal, Command.GamePlayer,
-       Command.PlayerId});
+       Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
   Registry->emplace<SelectableComponent>(Entity, kCityPickRadius,
                                          kCityPickHeight);
@@ -96,8 +93,7 @@ inline entt::entity BuildUnit(entt::registry* Registry,
   const entt::entity Entity = Detail::BuildGameObject(
       Registry, RenderQueue,
       {Command.NodeName, Command.MeshName, Command.EntityName,
-       Command.InitialPosition, Command.SurfaceNormal, Command.GamePlayer,
-       Command.PlayerId});
+       Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
   Registry->emplace<SelectableComponent>(Entity, kUnitPickRadius,
                                          kUnitPickHeight);

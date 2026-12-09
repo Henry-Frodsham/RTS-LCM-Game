@@ -10,7 +10,6 @@
 #include "EventBus.h"
 #include "EventQueue.h"
 #include "Globe.h"
-#include "Player.h"
 #include "SimMath.h"
 #include "SimulationLinks.h"
 #include "TestCamera.h"
@@ -42,21 +41,18 @@ struct ClickWorld {
   const Globe& G = TestGlobe();
   ECSHelper Factory{&Registry, &Reporter,
                     SimulationLinks{&RenderQueue, [] { return &TestGlobe(); }}};
-  Player Me{kMe};
-  Player Rival{kRival};
 
   entt::entity UnitOn(uint32_t Tile, int Owner) {
     return Factory.SpawnUnit(SpawnUnitCommand(
         "unit", "unit.mesh", "unit_ent", G.GetTileSurfacePosition(Tile),
-        G.GetTileSurfaceNormal(Tile), Owner == kMe ? &Me : &Rival,
-        kEveryBiome, 100.f, 0.1f, 25.f, Owner, 0.3f));
+        G.GetTileSurfaceNormal(Tile), kEveryBiome, 100.f, 0.1f, 25.f, Owner,
+        0.3f));
   }
 
   entt::entity CityOn(uint32_t Tile, int Owner) {
     return Factory.SpawnCity(SpawnCityCommand(
         "city", "city.mesh", "city_ent", G.GetTileSurfacePosition(Tile),
-        G.GetTileSurfaceNormal(Tile), Owner == kMe ? &Me : &Rival,
-        kEveryBiome, 30, Owner));
+        G.GetTileSurfaceNormal(Tile), kEveryBiome, 30, Owner));
   }
 
   // what a camera looking straight down at the tile sends
@@ -281,10 +277,9 @@ TEST_CASE("Click - with no globe yet a unit can still be picked, and a click "
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
-  Player Me(kMe);
   const entt::entity Unit = Factory.SpawnUnit(SpawnUnitCommand(
       "unit", "unit.mesh", "unit_ent", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
-      &Me, kEveryBiome, 100.f, 0.1f, 25.f, kMe, 0.3f));
+      kEveryBiome, 100.f, 0.1f, 25.f, kMe, 0.3f));
 
   Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
       kMe, SimRay(Vec3(0.f, 5.f, 0.f), -Vec3::UnitY()), false));
@@ -314,15 +309,13 @@ struct BoxWorld {
   ErrorReporter Reporter;
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
-  Player Me{kMe};
-  Player Rival{kRival};
   const CameraSnapshot Camera = CameraLookingAt(
       Vec3(0.f, 1.f, 0.f), Vec3::Zero(), Vec3(0.f, 0.f, -1.f));
 
   entt::entity UnitAt(float X, int Owner = kMe) {
     return Factory.SpawnUnit(SpawnUnitCommand(
         "unit", "unit.mesh", "unit_ent", Vec3(X, 0.f, 0.f), Vec3::UnitY(),
-        Owner == kMe ? &Me : &Rival, kEveryBiome, 100.f, 0.1f, 25.f, Owner,
+        kEveryBiome, 100.f, 0.1f, 25.f, Owner,
         0.3f));
   }
 
@@ -529,7 +522,7 @@ TEST_CASE("Deaths - destroying a selected unit tells its player the "
   World.Box(0.f, 0.f, 0.6f, 1.f);
   REQUIRE(World.Selection() == Entities{Doomed, Survivor});
 
-  World.Factory.CommandQueue->Enqueue(TryDestroyEntityEvent(Doomed, kMe));
+  World.Factory.CommandQueue->Enqueue(DestroyEntityCommand(Doomed, kMe));
   World.Factory.CommandQueue->Dispatch();
 
   CHECK_FALSE(World.Registry.valid(Doomed));
@@ -545,7 +538,7 @@ TEST_CASE("Deaths - a player can't order somebody else's unit destroyed") {
   BoxWorld World;
   const entt::entity Mine = World.UnitAt(0.f);
 
-  World.Factory.CommandQueue->Enqueue(TryDestroyEntityEvent(Mine, kRival));
+  World.Factory.CommandQueue->Enqueue(DestroyEntityCommand(Mine, kRival));
   World.Factory.CommandQueue->Dispatch();
 
   CHECK(World.Registry.valid(Mine));

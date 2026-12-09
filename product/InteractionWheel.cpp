@@ -154,8 +154,8 @@ void InteractionWheel::PreviewGround(const GlobeRayHit& Hit) {
   }
   LastPreviewedTile = HoveredTile;
 
-  Factory->CommandQueue->Enqueue(RequestPathPreviewEvent(
-      PreviewFor, ToSim(Position), SelectedBiome, GamePlayer));
+  Factory->CommandQueue->Enqueue(PreviewPathCommand(
+      PreviewFor, ToSim(Position), SelectedBiome, ThreadID));
 }
 
 void InteractionWheel::SetPreviewActive(bool Active) {
@@ -179,7 +179,7 @@ void InteractionWheel::SetPreviewActive(bool Active) {
 
 // the preview only ever showed the lead unit's route, but the order was given
 // to the whole group, so every selected unit is sent. each is validated and
-// pathed on its own by ECSHelper::ValidateEntityMovement, so anything in the
+// pathed on its own by ECSHelper::MoveUnit, so anything in the
 // set that cant make the trip - a city, a land unit sent to sea - simply
 // doesnt move rather than spoiling the order for the rest. so does a unit
 // that died since the simulation last reported the selection
@@ -192,8 +192,8 @@ void InteractionWheel::CommitPathPreview() {
 
   for (entt::entity Selected : Selection.Entities()) {
     Factory->CommandQueue->Enqueue(
-        TryMoveEntityEvent(Selected, ToSim(Position), ToSim(SurfaceNormal),
-                           SelectedBiome, GamePlayer));
+        MoveUnitCommand(Selected, ToSim(Position), ToSim(SurfaceNormal),
+                           SelectedBiome, ThreadID));
   }
 }
 void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
@@ -294,9 +294,9 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
 
       Factory->CommandQueue->Enqueue(SpawnCityCommand(
           Info.NodeName, "city.mesh", Info.EntName,
-          ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
-          {BiomeType::Desert, BiomeType::Forest,
-           BiomeType::Plains, BiomeType::Tundra},
+          ToSim(Position), ToSim(SurfaceNormal),
+          {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
+           BiomeType::Tundra},
           30, ThreadID));
       GamePlayer->AvailableCities -= 1;
     }
@@ -305,7 +305,7 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
 void InteractionWheel::CallBackButtonB(CallBackBCommand Cmd) {
   // destroy. one that has already died is skipped by the simulation
   for (entt::entity Selected : Selection.Entities()) {
-    Factory->CommandQueue->Enqueue(TryDestroyEntityEvent(Selected, ThreadID));
+    Factory->CommandQueue->Enqueue(DestroyEntityCommand(Selected, ThreadID));
   }
 
   // emptied now rather than when the simulation reports each death, so the
@@ -322,8 +322,7 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
       Factory->CommandQueue->Enqueue(SpawnUnitCommand(
           Info.NodeName, "unit.mesh", Info.EntName,
-          ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
-          {BiomeType::Ocean},
+          ToSim(Position), ToSim(SurfaceNormal), {BiomeType::Ocean},
           100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
     }
@@ -340,9 +339,9 @@ void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
       Factory->CommandQueue->Enqueue(SpawnUnitCommand(
           Info.NodeName, "unit.mesh", Info.EntName,
-          ToSim(Position), ToSim(SurfaceNormal), GamePlayer,
-          {BiomeType::Desert, BiomeType::Forest,
-           BiomeType::Plains, BiomeType::Tundra},
+          ToSim(Position), ToSim(SurfaceNormal),
+          {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
+           BiomeType::Tundra},
           100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
     }
