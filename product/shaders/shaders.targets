@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  compiles the bgfx shaders in this folder with shaderc, from vcpkg's bgfx[tools]
+  (a host dependency), before product's C++ is compiled. each vs_*.sc and fs_*.sc
+  becomes a .bin in resources\shaders\dx11 next to the exe, which is where the game
+  and the tests both run from. only shaders older than their source (or than
+  varying.def.sc) are compiled again.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <BgfxInstalled>$(SolutionDir)vcpkg_installed\$(VcpkgTriplet)\$(VcpkgTriplet)\</BgfxInstalled>
+    <BgfxShaderc>$(BgfxInstalled)tools\bgfx\shaderc.exe</BgfxShaderc>
+    <BgfxShaderInclude>$(BgfxInstalled)include\bgfx</BgfxShaderInclude>
+    <BgfxShaderVarying>$(MSBuildThisFileDirectory)varying.def.sc</BgfxShaderVarying>
+    <BgfxShaderOutDir>$(SolutionDir)$(Platform)\$(Configuration)\resources\shaders\dx11\</BgfxShaderOutDir>
+    <BgfxShaderFlags>--platform windows -p s_5_0 -O 3</BgfxShaderFlags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <BgfxShader Include="$(MSBuildThisFileDirectory)vs_*.sc">
+      <ShaderType>vertex</ShaderType>
+    </BgfxShader>
+    <BgfxShader Include="$(MSBuildThisFileDirectory)fs_*.sc">
+      <ShaderType>fragment</ShaderType>
+    </BgfxShader>
+  </ItemGroup>
+
+  <Target Name="CompileBgfxShaders" BeforeTargets="ClCompile"
+          Inputs="@(BgfxShader);$(BgfxShaderVarying)"
+          Outputs="@(BgfxShader->'$(BgfxShaderOutDir)%(Filename).bin')">
+    <Error Condition="!Exists('$(BgfxShaderc)')"
+           Text="shaderc not found at $(BgfxShaderc). install the manifest's dependencies (bgfx[tools] is a host dependency)" />
+    <MakeDir Directories="$(BgfxShaderOutDir)" />
+    <Exec Command="&quot;$(BgfxShaderc)&quot; -f &quot;%(BgfxShader.FullPath)&quot; -o &quot;$(BgfxShaderOutDir)%(BgfxShader.Filename).bin&quot; --type %(BgfxShader.ShaderType) $(BgfxShaderFlags) -i &quot;$(BgfxShaderInclude)&quot; --varyingdef &quot;$(BgfxShaderVarying)&quot;" />
+  </Target>
+</Project>

@@ -6,6 +6,16 @@
   "dependencies": [
     "nlohmann-json", "entt", "doctest", "fmt", "eigen3",
     "bshoshany-thread-pool", "sdl3", "cgltf", "stb",
+    {
+      "name": "bgfx",
+      "default-features": false
+    },
+    {
+      "name": "bgfx",
+      "host": true,
+      "default-features": false,
+      "features": [ "tools" ]
+    },
     { "name": "ogre", "default-features": false, "features": ["overlay"] }
   ],
   "overrides": [

@@ -19,6 +19,12 @@
     <ClCompile Include="MeshAsset.cpp">
       <Filter>Source\input</Filter>
     </ClCompile>
+    <ClCompile Include="RenderColours.cpp">
+      <Filter>Source\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderLibrary.cpp">
+      <Filter>Source\Render</Filter>
+    </ClCompile>
     <ClCompile Include="OverlayModel.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
@@ -397,6 +403,15 @@
     </ClInclude>
     <ClInclude Include="MeshAsset.h">
       <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="BgfxInclude.h">
+      <Filter>Headers\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="RenderColours.h">
+      <Filter>Headers\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="ShaderLibrary.h">
+      <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="OverlayModel.h">
       <Filter>Headers\Render</Filter>

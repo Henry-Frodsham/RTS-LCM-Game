@@ -275,6 +275,8 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="MeshAsset.cpp" />
     <ClCompile Include="OrbitCamera.cpp" />
     <ClCompile Include="OverlayModel.cpp" />
+    <ClCompile Include="RenderColours.cpp" />
+    <ClCompile Include="ShaderLibrary.cpp" />
     <ClCompile Include="UiFont.cpp" />
     <ClCompile Include="WorldManager.cpp" />
   </ItemGroup>
@@ -339,6 +341,9 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="MeshAsset.h" />
     <ClInclude Include="OrbitCamera.h" />
     <ClInclude Include="OverlayModel.h" />
+    <ClInclude Include="BgfxInclude.h" />
+    <ClInclude Include="RenderColours.h" />
+    <ClInclude Include="ShaderLibrary.h" />
     <ClInclude Include="UiFont.h" />
     <ClInclude Include="CursorRay.h" />
     <ClInclude Include="SpatialIndex.h" />
@@ -358,7 +363,19 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="WorldEvent.h" />
     <ClInclude Include="WorldManager.h" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="shaders\shaders.targets" />
+    <None Include="shaders\varying.def.sc" />
+    <None Include="shaders\vs_colour.sc" />
+    <None Include="shaders\vs_position.sc" />
+    <None Include="shaders\vs_text.sc" />
+    <None Include="shaders\fs_colour.sc" />
+    <None Include="shaders\fs_owner_only.sc" />
+    <None Include="shaders\fs_text.sc" />
+    <None Include="shaders\fs_unit.sc" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="shaders\shaders.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>
