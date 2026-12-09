@@ -35,8 +35,8 @@ Overloaded(Handlers...) -> Overloaded<Handlers...>;
 }  // namespace
 
 void ECSHelper::ApplyQueuedCommands() {
-  for (const SimCommand& Command : CommandQueue->Take()) {
-    Apply(Command);
+  for (const QueuedCommand& Queued : CommandQueue->Take()) {
+    Apply(Queued.Command);
   }
 }
 

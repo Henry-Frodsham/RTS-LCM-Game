@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <entt/entt.hpp>
 #include <thread>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -12,54 +14,92 @@
 #include "SimCommand.h"
 
 // the simulation's inbox holds commands as plain data (SimCommand.h) and
-// hands them over a tick at a time. these check the inbox itself; what each
-// command does is checked with its handler (EntitySpawnTests,
-// ClickSelectionTests, SimulationGlobeTests and so on)
+// hands them over a tick at a time, in a fixed order. these check the inbox
+// itself; what each command does is checked with its handler
+// (EntitySpawnTests, ClickSelectionTests, SimulationGlobeTests and so on)
 
-namespace {
-int PlayerOf(const SimCommand& Command) {
-  return std::visit([](const auto& C) { return C.PlayerId; }, Command);
-}
-}  // namespace
-
-TEST_CASE("CommandInbox - hands over what was queued, oldest first, once") {
+TEST_CASE("CommandInbox - hands over what was queued once, stamped with "
+         "its tick, player and sequence") {
   CommandInbox Inbox;
   Inbox.Enqueue(ClearSelectionCommand(1));
-  Inbox.Enqueue(CancelPathPreviewCommand(2));
+  Inbox.Enqueue(CancelPathPreviewCommand(1));
   Inbox.Enqueue(DestroyEntityCommand(entt::entity{7}, 3));
 
-  const std::vector<SimCommand> Taken = Inbox.Take();
+  const std::vector<QueuedCommand> Taken = Inbox.Take();
   REQUIRE(Taken.size() == 3);
-  CHECK(std::holds_alternative<ClearSelectionCommand>(Taken[0]));
-  CHECK(std::holds_alternative<CancelPathPreviewCommand>(Taken[1]));
-  REQUIRE(std::holds_alternative<DestroyEntityCommand>(Taken[2]));
-  CHECK(std::get<DestroyEntityCommand>(Taken[2]).Entity == entt::entity{7});
-  CHECK(PlayerOf(Taken[2]) == 3);
+  CHECK(std::holds_alternative<ClearSelectionCommand>(Taken[0].Command));
+  CHECK(std::holds_alternative<CancelPathPreviewCommand>(Taken[1].Command));
+  REQUIRE(std::holds_alternative<DestroyEntityCommand>(Taken[2].Command));
+  CHECK(std::get<DestroyEntityCommand>(Taken[2].Command).Entity ==
+        entt::entity{7});
+
+  for (const QueuedCommand& Queued : Taken) {
+    CHECK(Queued.Tick == 0);
+    CHECK(Queued.PlayerId == PlayerOf(Queued.Command));
+  }
+  CHECK(Taken[0].Sequence == 0);
+  CHECK(Taken[1].Sequence == 1);
+  CHECK(Taken[2].Sequence == 0);  // player 3's first
 
   CHECK(Inbox.Take().empty());
 }
 
-TEST_CASE("CommandInbox - a command queued after a take waits for the next") {
+TEST_CASE("CommandInbox - a command queued after a take is for the next "
+         "tick, and its player's sequence carries on") {
   CommandInbox Inbox;
   Inbox.Enqueue(ClearSelectionCommand(1));
-  const std::vector<SimCommand> First = Inbox.Take();
+  const std::vector<QueuedCommand> First = Inbox.Take();
+  Inbox.Enqueue(ClearSelectionCommand(1));
   Inbox.Enqueue(ClearSelectionCommand(2));
+  const std::vector<QueuedCommand> Second = Inbox.Take();
 
   REQUIRE(First.size() == 1);
-  CHECK(PlayerOf(First[0]) == 1);
-  const std::vector<SimCommand> Second = Inbox.Take();
-  REQUIRE(Second.size() == 1);
-  CHECK(PlayerOf(Second[0]) == 2);
+  CHECK(First[0].Tick == 0);
+  CHECK(First[0].Sequence == 0);
+  REQUIRE(Second.size() == 2);
+  CHECK(Second[0].Tick == 1);
+  CHECK(Second[0].PlayerId == 1);
+  CHECK(Second[0].Sequence == 1);
+  CHECK(Second[1].Tick == 1);
+  CHECK(Second[1].PlayerId == 2);
+  CHECK(Second[1].Sequence == 0);
+
+  // an empty tick still counts
+  CHECK(Inbox.Take().empty());
+  Inbox.Enqueue(ClearSelectionCommand(1));
+  const std::vector<QueuedCommand> Fourth = Inbox.Take();
+  REQUIRE(Fourth.size() == 1);
+  CHECK(Fourth[0].Tick == 3);
 }
 
-TEST_CASE("CommandInbox - commands from several threads all arrive, each "
-         "thread's in the order it queued them") {
+TEST_CASE("CommandInbox - a tick's commands come out by player, then in the "
+         "order each player gave them, whatever order they were queued in") {
+  CommandInbox Inbox;
+  Inbox.Enqueue(DestroyEntityCommand(entt::entity{20}, 2));
+  Inbox.Enqueue(DestroyEntityCommand(entt::entity{10}, 1));
+  Inbox.Enqueue(DestroyEntityCommand(entt::entity{21}, 2));
+  Inbox.Enqueue(DestroyEntityCommand(entt::entity{30}, 3));
+  Inbox.Enqueue(DestroyEntityCommand(entt::entity{11}, 1));
+
+  std::vector<entt::entity> Order;
+  for (const QueuedCommand& Queued : Inbox.Take()) {
+    Order.push_back(std::get<DestroyEntityCommand>(Queued.Command).Entity);
+  }
+  CHECK(Order == std::vector<entt::entity>{entt::entity{10}, entt::entity{11},
+                                           entt::entity{20}, entt::entity{21},
+                                           entt::entity{30}});
+}
+
+TEST_CASE("CommandInbox - commands from several threads all arrive in the "
+         "same order however the threads interleaved") {
   constexpr int kThreads = 4;
   constexpr int kPerThread = 2000;
   CommandInbox Inbox;
 
+  // started last player first, so the lock is likely won in an order the
+  // sort has to undo
   std::vector<std::thread> Senders;
-  for (int Player = 0; Player < kThreads; ++Player) {
+  for (int Player = kThreads - 1; Player >= 0; --Player) {
     Senders.emplace_back([&Inbox, Player] {
       for (int i = 0; i < kPerThread; ++i) {
         // the entity carries the order it was sent in
@@ -72,15 +112,57 @@ TEST_CASE("CommandInbox - commands from several threads all arrive, each "
     Sender.join();
   }
 
-  const std::vector<SimCommand> Taken = Inbox.Take();
+  const std::vector<QueuedCommand> Taken = Inbox.Take();
   REQUIRE(Taken.size() == kThreads * kPerThread);
-  std::vector<uint32_t> NextFrom(kThreads, 0);
-  for (const SimCommand& Command : Taken) {
+  for (std::size_t i = 0; i < Taken.size(); ++i) {
+    const int Player = static_cast<int>(i) / kPerThread;
+    const uint32_t Sent = static_cast<uint32_t>(i) % kPerThread;
     const DestroyEntityCommand& Destroy =
-        std::get<DestroyEntityCommand>(Command);
-    CHECK(static_cast<uint32_t>(Destroy.Entity) == NextFrom[Destroy.PlayerId]);
-    ++NextFrom[Destroy.PlayerId];
+        std::get<DestroyEntityCommand>(Taken[i].Command);
+    REQUIRE(Destroy.PlayerId == Player);
+    REQUIRE(static_cast<uint32_t>(Destroy.Entity) == Sent);
+    REQUIRE(Taken[i].Sequence == Sent);
   }
+}
+
+TEST_CASE("ECSHelper - two players' spawns in one tick are built in player "
+         "order, so their entities are the same whichever was queued first") {
+  // built twice, with the players' commands queued in opposite orders
+  auto BuildBoth = [](bool RivalFirst) {
+    entt::registry Registry;
+    ErrorReporter Reporter;
+    DetachedRenderQueue NoRenderer;
+    ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
+    auto Spawn = [](int Player) {
+      return SpawnUnitCommand("order_unit", "unit.mesh", "order_unit_ent",
+                              Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+                              {BiomeType::Plains}, 50.f, 1.f, 1.f, Player,
+                              1.f);
+    };
+    if (RivalFirst) {
+      Factory.CommandQueue->Enqueue(Spawn(2));
+      Factory.CommandQueue->Enqueue(Spawn(1));
+    } else {
+      Factory.CommandQueue->Enqueue(Spawn(1));
+      Factory.CommandQueue->Enqueue(Spawn(2));
+    }
+    Factory.ApplyQueuedCommands();
+
+    std::vector<std::pair<entt::entity, int>> Owners;
+    for (const auto [Unit, Owner] :
+         Registry.view<const OwnershipComponent>().each()) {
+      Owners.emplace_back(Unit, Owner.PlayerID);
+    }
+    std::sort(Owners.begin(), Owners.end());
+    return Owners;
+  };
+
+  const auto InOrder = BuildBoth(false);
+  const auto Reversed = BuildBoth(true);
+  REQUIRE(InOrder.size() == 2);
+  CHECK(InOrder[0].second == 1);  // the first entity made is player 1's
+  CHECK(InOrder[1].second == 2);
+  CHECK(InOrder == Reversed);
 }
 
 TEST_CASE("ECSHelper - a command applied directly is handled the same as one "

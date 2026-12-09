@@ -82,8 +82,8 @@ class ECSHelper {
   // world thread calls the handlers' public counterparts directly instead
   std::unique_ptr<CommandInbox> CommandQueue;
 
-  // takes everything queued on CommandQueue so far and applies it, oldest
-  // first. world thread only
+  // takes everything queued on CommandQueue so far and applies it, sorted
+  // by (tick, player, sequence) - see CommandInbox. world thread only
   void ApplyQueuedCommands();
 
   // applies one command now, on this thread. world thread only
