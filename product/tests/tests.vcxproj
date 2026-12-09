@@ -226,7 +226,6 @@ xcopy "$(SolutionDir)config\*.*" "$(OutDir)config\" /E /Y /I</Command>
     <ClCompile Include="ComponentStructTests.cpp" />
     <ClCompile Include="EventQueueEdgeTests.cpp" />
     <ClCompile Include="EventBusExtraTests.cpp" />
-    <ClCompile Include="ErrorReporterExtraTests.cpp" />
     <ClCompile Include="ViewPortExtraTests.cpp" />
     <ClCompile Include="RenderSystemExtraTests.cpp" />
     <ClCompile Include="EntitySpawnTests.cpp" />

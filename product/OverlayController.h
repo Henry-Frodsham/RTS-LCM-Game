@@ -61,7 +61,6 @@ class OverlayController {
   void OverlayPressed(Ogre::OverlayElement* Element, OverlayInfo* Info,
                       float MouseX, float MouseY);
   void OverlayReleased(Ogre::OverlayElement* Element, OverlayInfo* Info);
-  void ParentUpdate();
 
   void InitFont();
 };

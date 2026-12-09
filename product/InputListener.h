@@ -41,7 +41,8 @@ class InputListener {
   // init
   void DeviceSetup();
 
-  // Handlers
+  // an id that maps to no device: log it, then create or relink one for it
+  void ReportAndRemap(const DeadDeviceIdError& Context);
   void RemapOrCreateDevice(DeadDeviceIdError Context);
 
   // event routing, split out of Update so the poll loop stays readable

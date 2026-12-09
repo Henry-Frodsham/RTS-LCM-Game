@@ -2,9 +2,7 @@
 #include "InputAnalyser.h"
 
 #include <vector>
-InputAnalyser::InputAnalyser() {
-  MetricError = new ErrorReporter();
-}
+InputAnalyser::InputAnalyser() {}
 
 // register a new device to be analysed
 // creates an overlay for it
@@ -39,7 +37,6 @@ void InputAnalyser::RegisterNew(InputTranslator* NewTranslator) {
 // updates the overlay in realtime
 // using events sent to render thread
 void InputAnalyser::Update(float DeltaTime) {
-  MetricError->Dispatch();
   RenderSystem& Renderer = RenderSystem::GetInstance();
 
   for (int i = 0; i < Translators.size(); i++) {

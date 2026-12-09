@@ -80,9 +80,6 @@
     <ClCompile Include="EventBusExtraTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
-    <ClCompile Include="ErrorReporterExtraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
     <ClCompile Include="ViewPortExtraTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

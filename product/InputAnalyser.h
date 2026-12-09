@@ -3,7 +3,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "ErrorReporter.h"
 #include "InputDevice.h"
 #include "InputTranslator.h"
 #include "Metrics.h"
@@ -20,8 +19,6 @@ class InputAnalyser {
 
   std::vector<InputTranslator*> Translators;
   std::unordered_map<InputMetric, InputTranslator*> InputMetrics;
-
-  ErrorReporter* MetricError;
 
  public:
   static InputAnalyser& GetInstance();

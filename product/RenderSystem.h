@@ -113,11 +113,8 @@ class RenderSystem {
 
   void InitBasicResourceGroups();
 
-  void UpdateExclusiveHandlers();
-
   // re-pins every on screen unit indicator to where its unit now projects to.
-  // separate from UpdateExclusiveHandlers because it has to run after the
-  // render queue is drained, not before it
+  // has to run after the render queue is drained, not before it
   void UpdateUnitIndicators();
 
   void ScaleViewPorts();

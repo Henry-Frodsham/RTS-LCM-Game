@@ -29,7 +29,7 @@ class ConfigManager {
       try {
         return CustomValues[Key].get<DataType>();
       } catch (const std::exception& e) {
-        Reporter->EnqueueError(ErrorDetail::CreateError(
+        Reporter->Report(ErrorDetail::CreateError(
             ErrorCode::CUSTOM_JSON_VALUE_FAILURE,
             fmt::format("failed to retrieve custom value from key {} in {}, "
                         "falling back to default \n original error : {}",
@@ -41,7 +41,7 @@ class ConfigManager {
       try {
         return DefaultValues[Key].get<DataType>();
       } catch (const nlohmann::json::exception& e) {
-        Reporter->EnqueueError(ErrorDetail::CreateError(
+        Reporter->Report(ErrorDetail::CreateError(
             ErrorCode::DEFAULT_JSON_VALUE_FAILURE,
             fmt::format("failed to retrieve default value from key {} in {} \n "
                         "original error : {}",
@@ -50,7 +50,7 @@ class ConfigManager {
       }
     }
 
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_VALUE_MISSING_KEYS,
         fmt::format("no corresponding values could be found for key {} in {}",
                     Key, ConfigName)));
@@ -76,7 +76,7 @@ class ConfigManager {
       SaveFiles();
       return;
     }
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_VALUE_MISSING_KEYS,
         fmt::format("failed to update value key {} in {}", Key, ConfigName)));
   }
@@ -91,7 +91,7 @@ class ConfigManager {
   template <typename DataType>
   void StageValue(std::string Key, DataType NewData) {
     if (!KeyExists(Key)) {
-      Reporter->EnqueueError(ErrorDetail::CreateError(
+      Reporter->Report(ErrorDetail::CreateError(
           ErrorCode::JSON_VALUE_MISSING_KEYS,
           fmt::format("failed to stage value key {} in {}, no such key exists "
                       "in the custom or the default file",
@@ -109,7 +109,7 @@ class ConfigManager {
       try {
         return StagedValues[Key].get<DataType>();
       } catch (const std::exception& e) {
-        Reporter->EnqueueError(ErrorDetail::CreateError(
+        Reporter->Report(ErrorDetail::CreateError(
             ErrorCode::CUSTOM_JSON_VALUE_FAILURE,
             fmt::format("failed to retrieve staged value from key {} in {}, "
                         "falling back to the stored one \n original error : {}",

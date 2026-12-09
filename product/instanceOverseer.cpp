@@ -34,7 +34,7 @@ void InstanceOverseer::ForwardConfigChange(ConfigAppliedEvent Event) {
 
 void InstanceOverseer::RegisterNewInstance(InputDevice* Device) {
   if (!Device) {
-    InstanceReporter->EnqueueError(
+    InstanceReporter->Report(
         ErrorDetail::CreateError(ErrorCode::INSTANCE_REQUEST_NO_DEVICE));
     return;
   }
@@ -120,8 +120,6 @@ void InstanceOverseer::ReviseAndUpdate(float DeltaTime) {
   if (!NewInstanceDevices.empty()) {
     RecalculateViewPortSizes();
   }
-
-  InstanceReporter->Dispatch();
 }
 
 void InstanceOverseer::MoveViewport2DOrbit(UpstreamOrbitViewport2DEvent Event) {
@@ -130,7 +128,7 @@ void InstanceOverseer::MoveViewport2DOrbit(UpstreamOrbitViewport2DEvent Event) {
   try {
     ViewPortToMove = InstanceViewports.at(Event.InstanceRequesting);
   } catch (std::exception e) {
-    InstanceReporter->EnqueueError(ErrorDetail::CreateError(
+    InstanceReporter->Report(ErrorDetail::CreateError(
         ErrorCode::BAD_VIEWPORT_CONTROL_REQUEST,
         fmt::format("a game instance was not associated with any viewport to "
                     "be controlled")));
@@ -147,7 +145,7 @@ void InstanceOverseer::ChangeOrbitDepth(ChangeOrbitDepthEvent Event) {
   try {
     ViewPortToMove = InstanceViewports.at(Event.InstanceRequesting);
   } catch (std::exception e) {
-    InstanceReporter->EnqueueError(ErrorDetail::CreateError(
+    InstanceReporter->Report(ErrorDetail::CreateError(
         ErrorCode::BAD_VIEWPORT_CONTROL_REQUEST,
         fmt::format("a game instance was not associated with any viewport to "
                     "be controlled")));

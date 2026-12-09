@@ -7,6 +7,18 @@
 
 TEST_CASE("InputListener - constructor") { CHECK_NOTHROW(InputListener Obj()); }
 
+// the keyboard and mouse device is made while the listener is built. it used to
+// be made by an error handler the listener's reporter only ran on the next
+// Update
+TEST_CASE("InputListener - the keyboard and mouse exist once it is built") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  InputListener Obj(RS.GetSDLWindow());
+
+  auto KBM = Obj.Devices.find(-1);
+  REQUIRE(KBM != Obj.Devices.end());
+  CHECK(KBM->second->InputType == InputDeviceType::KBM);
+}
+
 TEST_CASE("InputListener - succesful translation") {
   RenderSystem& RS = RenderSystem::GetInstance();
   InputListener Obj = InputListener(RS.GetSDLWindow());

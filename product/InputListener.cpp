@@ -16,7 +16,7 @@ InputListener::InputListener(SDL_Window* Window)
   // subsystem twice is safe so this is defensive rather than a duplicate.
   if (SDL_WasInit(SDL_INIT_GAMECONTROLLER) == 0) {
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
-      InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+      InputErrorReporter.Report(ErrorDetail::CreateError(
           ErrorCode::SDL_CONTROLLER_FAILED_INIT,
           fmt::format("the SDL game controller subsystem failed to init, raw "
                       "button and axis indices cannot be verified and will be "
@@ -25,17 +25,11 @@ InputListener::InputListener(SDL_Window* Window)
     }
   }
 
-  // configure handlers
-  InputErrorReporter.AddHandler<DeadDeviceIdError>(std::bind(
-      &InputListener::RemapOrCreateDevice, this, std::placeholders::_1));
-
   DeviceSetup();
 }
 
 // read new key/button information
 void InputListener::Update() {
-  InputErrorReporter.Dispatch();
-
   if (SDL_NumJoysticks() != NumJoySticks) {
     // sdl wont do anything with controllers till theyre setup
     // so if a controller has disconnected or been reconnected then it needs to
@@ -63,7 +57,7 @@ void InputListener::Update() {
       if (PendingUnknownIds.insert(SdlDeviceIndex).second) {
         // first sighting only
         SDL_Joystick* J = JoystickFromInstance(SdlDeviceIndex);
-        InputErrorReporter.EnqueueError(DeadDeviceIdError{
+        ReportAndRemap(DeadDeviceIdError{
             J, SdlDeviceIndex,
             fmt::format("unrecognised device id {}", SdlDeviceIndex)});
       }
@@ -203,7 +197,7 @@ EventQueue* InputListener::FindListenerQueue(InputDevice* Device) {
   }
 
   if (ReportedMissingQueues.insert(Device).second) {
-    InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::UNSET_INPUT_LISTENER_QUEUE,
         fmt::format("an input device of type {} has no listener Queue, its "
                     "events are being dropped",
@@ -216,6 +210,14 @@ void InputListener::AddListenerQueue(InputDevice* DeviceToListen,
                                      EventQueue* QueueToNotify) {
   ListeningQueues[DeviceToListen] = QueueToNotify;
   ReportedMissingQueues.erase(DeviceToListen);
+}
+
+// logged first, so the device's registration message follows the one saying
+// it wasnt known. this used to be a handler the reporter called on the next
+// Update, which put the new device a frame behind the event that found it
+void InputListener::ReportAndRemap(const DeadDeviceIdError& Context) {
+  InputErrorReporter.Report(Context);
+  RemapOrCreateDevice(Context);
 }
 
 void InputListener::RemapOrCreateDevice(DeadDeviceIdError Context) {
@@ -234,7 +236,7 @@ void InputListener::RemapOrCreateDevice(DeadDeviceIdError Context) {
     Devices[KBMDeviceId] = NewDevice;
     PendingUnknownIds.erase(KBMDeviceId);
 
-    InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SDL_HANDLER_NEW_REG,
         fmt::format("KBM succesfully registered to Device id: {}",
                     KBMDeviceId)));
@@ -258,7 +260,7 @@ void InputListener::RemapOrCreateDevice(DeadDeviceIdError Context) {
     Devices[NewKey] = NewDevice;
     PendingUnknownIds.erase(NewKey);
 
-    InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SDL_HANDLER_NEW_REG,
         fmt::format("new controller with device id: {} has been succesfully "
                     "registered",
@@ -294,7 +296,7 @@ void InputListener::RemapOrCreateDevice(DeadDeviceIdError Context) {
   PendingUnknownIds.erase(NewKey);
   PendingUnknownIds.erase(OldKey);
 
-  InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+  InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::SDL_HANDLER_ID_SUCCESS,
       fmt::format("successfully relinked controller, device id {} is now {}",
                   OldKey, NewKey)));
@@ -349,7 +351,7 @@ InputDevice* InputListener::GetDeviceFromSDLId(Sint32 ID) {
     return DeviceIt->second;
   }
 
-  InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+  InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::BAD_SDL_ID_ON_REQUEST,
       fmt::format("Couldnt retrieve an InputDevice from request asking for "
                   "Device id: {}",
@@ -390,7 +392,7 @@ void InputListener::DeviceSetup() {
 
   // additional warnings
   if (NumJoySticks < 1) {
-    InputErrorReporter.EnqueueError(
+    InputErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_NO_CONNECTED_CONTROLLERS));
   }
 
@@ -407,7 +409,7 @@ void InputListener::DeviceSetup() {
     }
 
     if (SDL_JoystickOpen(i) == nullptr) {
-      InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+      InputErrorReporter.Report(ErrorDetail::CreateError(
           ErrorCode::SDL_CONTROLLER_FAILED_INIT,
           fmt::format("controller at device index {} failed to init: {}", i,
                       SDL_GetError())));
@@ -416,7 +418,7 @@ void InputListener::DeviceSetup() {
 
   // force KB creation at device id -1 if it doesnt already exist
   if (!Devices.contains(KBMDeviceId)) {
-    InputErrorReporter.EnqueueError(DeadDeviceIdError{nullptr, KBMDeviceId});
+    ReportAndRemap(DeadDeviceIdError{nullptr, KBMDeviceId});
   }
 }
 
@@ -435,7 +437,7 @@ void InputListener::ResolveBindings(InputDevice* Device, Sint32 InstanceId) {
   }
 
   if (DeviceIndex < 0) {
-    InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::BAD_SDL_ID_ON_REQUEST,
         fmt::format("no device index maps to instance id {}, its raw button "
                     "and axis indices cant be resolved",
@@ -444,7 +446,7 @@ void InputListener::ResolveBindings(InputDevice* Device, Sint32 InstanceId) {
   }
 
   if (SDL_IsGameController(DeviceIndex) == SDL_FALSE) {
-    InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SDL_CONTOLLER_CONNECT,
         fmt::format("SDL has no controller mapping for \"{}\", the translator "
                     "will fall back to assumed raw indices",
@@ -462,7 +464,7 @@ void InputListener::ResolveBindings(InputDevice* Device, Sint32 InstanceId) {
 
   SDL_GameController* GameCtrl = SDL_GameControllerOpen(DeviceIndex);
   if (GameCtrl == nullptr) {
-    InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    InputErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SDL_CONTROLLER_FAILED_INIT,
         fmt::format("could not open device index {} as a game controller: {}",
                     DeviceIndex, SDL_GetError())));
@@ -502,7 +504,7 @@ void InputListener::ResolveBindings(InputDevice* Device, Sint32 InstanceId) {
 
   SDL_GameControllerClose(GameCtrl);
 
-  InputErrorReporter.EnqueueError(ErrorDetail::CreateError(
+  InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::SDL_CONTOLLER_CONNECT,
       fmt::format("resolved raw indices for instance {} - A:{} B:{} X:{} Y:{} "
                   "LT axis:{} RT axis:{} LX axis:{} LY axis:{}",

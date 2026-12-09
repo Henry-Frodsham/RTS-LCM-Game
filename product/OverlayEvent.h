@@ -1,8 +1,10 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
+#include "EventQueue.h"
 #include "InputDevice.h"
 #include "ViewPortController.h"
 // an event used to add a rectangle to the screen

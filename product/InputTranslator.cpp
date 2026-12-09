@@ -176,7 +176,7 @@ void InputTranslator::BuildKeyBindings() {
     const SDL_Keycode Code = SDL_GetKeyFromName(KeyName.c_str());
 
     if (Code == SDLK_UNKNOWN) {
-      TranslationErrorReporter->EnqueueError(ErrorDetail::CreateError(
+      TranslationErrorReporter->Report(ErrorDetail::CreateError(
           ErrorCode::UNRECOGNISED,
           fmt::format("\"{}\" is not a key SDL recognises, the binding for {} "
                       "has been dropped",
@@ -198,7 +198,7 @@ void InputTranslator::BuildKeyBindings() {
   const SDL_Keycode ModifierCode = SDL_GetKeyFromName(ModifierName.c_str());
 
   if (ModifierCode == SDLK_UNKNOWN) {
-    TranslationErrorReporter->EnqueueError(ErrorDetail::CreateError(
+    TranslationErrorReporter->Report(ErrorDetail::CreateError(
         ErrorCode::UNRECOGNISED,
         fmt::format("\"{}\" is not a key SDL recognises, add-to-selection has "
                     "fallen back to either shift key",
@@ -236,7 +236,7 @@ void InputTranslator::RebuildPadButtonBindings() {
   const ControllerBindings& Binds = ManagedDevice->Bindings;
 
   if (!Binds.Resolved) {
-    TranslationErrorReporter->EnqueueError(ErrorDetail::CreateError(
+    TranslationErrorReporter->Report(ErrorDetail::CreateError(
         ErrorCode::UNRECOGNISED,
         fmt::format("device {} has no SDL controller mapping, falling back to "
                     "assumed raw button indices 0/1/2 for USE/BACK/CONTXT",
@@ -318,7 +318,7 @@ ActionContext InputTranslator::GetActionContext(GameAction Action) {
     return Found->second;
   }
 
-  TranslationErrorReporter->EnqueueError(ErrorDetail::CreateError(
+  TranslationErrorReporter->Report(ErrorDetail::CreateError(
       ErrorCode::INVALID_ORDER_OF_OPERATIONS,
       fmt::format("Action context could not be provided because action {} is "
                   "not currently active",
@@ -375,7 +375,7 @@ void InputTranslator::PublishActionCommand(GameAction Action,
       PendingActions.emplace_back(ContextActionCommand(Context));
       break;
     default:
-      TranslationErrorReporter->EnqueueError(ErrorDetail::CreateError(
+      TranslationErrorReporter->Report(ErrorDetail::CreateError(
           ErrorCode::UNRECOGNISED,
           fmt::format("no command exists for game action {}",
                       static_cast<int>(Action))));
@@ -790,8 +790,6 @@ void InputTranslator::Update(float DeltaTime) {
 
   CursorPos[0] = std::clamp(CursorPos[0], 0.f, ViewPortWidth);
   CursorPos[1] = std::clamp(CursorPos[1], 0.f, ViewPortHeight);
-
-  TranslationErrorReporter->Dispatch();
 }
 
 Ogre::Vector2f InputTranslator::GetRelativeMotion() { return RelativeMotion; }

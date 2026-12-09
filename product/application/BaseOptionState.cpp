@@ -113,8 +113,6 @@ void BaseOptionState::ApplyStagedSettings() {
   // controls are put back on the written values, so the page is showing the
   // setting rather than the gesture
   RefreshControls();
-
-  PageReporter.Dispatch();
 }
 
 void BaseOptionState::RefreshControls() {
@@ -173,7 +171,6 @@ ConfigManager* BaseOptionState::Config(const std::string& ConfigBaseName,
   ConfigManager* Managed = Created.get();
   Configs.emplace(Key, std::move(Created));
 
-  PageReporter.Dispatch();
   return Managed;
 }
 
@@ -237,7 +234,6 @@ GenericSlider* BaseOptionState::BindComponentSlider(
     Created->SetLabelText(Label + ": " + fmt::format("{:.2f}", Current));
   });
 
-  PageReporter.Dispatch();
   return Created;
 }
 
@@ -280,7 +276,6 @@ GenericButton* BaseOptionState::BindToggle(std::string ElementName,
         ToggleCaption(Label, Target->GetValueOrDefault<bool>(Key)));
   });
 
-  PageReporter.Dispatch();
   return Created;
 }
 

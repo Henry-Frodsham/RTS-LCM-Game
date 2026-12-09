@@ -37,8 +37,6 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
 }
 
 void WorldManager::update(float DT) {
-  ECSReporter->Dispatch();
-
   // the tick runs on a pool thread whose future is only waited on, never
   // read, so anything thrown here would vanish without a word. it is
   // reported instead, and the next tick starts afresh. whatever was left of
@@ -46,7 +44,7 @@ void WorldManager::update(float DT) {
   try {
     Tick(DT);
   } catch (const std::exception& e) {
-    ECSReporter->EnqueueError(ErrorDetail::CreateError(
+    ECSReporter->Report(ErrorDetail::CreateError(
         ErrorCode::WORLD_TICK_FAILED,
         fmt::format("a simulation tick threw, and the rest of it was "
                     "skipped \n original error: {}",
@@ -90,7 +88,7 @@ void WorldManager::AdvancePathRequests() {
       Mover.Path = Pathfinder::ReconstructPath(Request.Search);
       Resolved.push_back(Entity);
     } else if (Status == PathStatus::Failed) {
-      ECSReporter->EnqueueError(
+      ECSReporter->Report(
           ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
       Resolved.push_back(Entity);
     }
@@ -357,7 +355,7 @@ void WorldManager::EvaluateTickerComponents(float DT) {
       }
 
       catch (std::exception& e) {
-        ECSReporter->EnqueueError(
+        ECSReporter->Report(
             ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
       }
     }

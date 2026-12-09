@@ -1,8 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "ViewPortUpdateListener.h"
 
-ViewPortUpdateListener::ViewPortUpdateListener()
-    : VPULReporter(ErrorReporter()) {}
+ViewPortUpdateListener::ViewPortUpdateListener() {}
 void ViewPortUpdateListener::preViewportUpdate(
     const Ogre::RenderTargetViewportEvent& evt) {
   int PlayerId = 0;
@@ -27,20 +26,17 @@ void ViewPortUpdateListener::preViewportUpdate(
           "ViewerParams");
   SharedParams->setNamedConstant("viewingPlayerID",
                                  static_cast<float>(PlayerId));
-
-  // run every tick automatically by ogre so maintain state here aswell
-  VPULReporter.Dispatch();
 }
 
 void ViewPortUpdateListener::AssignOverlayToViewport(
     RegisterOverlayToViewPortEvent Event) {
   if (!Event.ViewPort) {
-    VPULReporter.EnqueueError(ErrorDetail::CreateError(
+    VPULReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ATTEMPT_ASSIGN_OVERLAY_TO_UNSET_VIEWPORT));
     return;
   }
   if (!Event.Overlay) {
-    VPULReporter.EnqueueError(ErrorDetail::CreateError(
+    VPULReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ATTEMPT_TO_ASSIGN_VIEWPORT_TO_UNSET_OVERLAY));
     return;
   }

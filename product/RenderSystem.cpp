@@ -161,7 +161,7 @@ RenderSystem::RenderSystem()
       ViewPortListener(nullptr),
       GlobeInt(nullptr),
       ViewPorts(NULL),
-      RenderErrorReporter(ErrorReporter()) {
+      RenderErrorReporter() {
   RenderBus = new EventBus();
   // only publishes to render bus so why bother specifying the bus each time
   RenderQueue = new EventQueue(RenderBus);
@@ -191,11 +191,6 @@ void RenderSystem::RenderFrame() {
 
   LastFrameTime = FrameStart;
 
-  // dispatch internal queue aswell
-  RenderErrorReporter.Dispatch();
-  // dispatch overlay controller... etc
-  UpdateExclusiveHandlers();
-
   if (PrimaryWindow && !PrimaryWindow->isClosed()) {
     Ogre::WindowEventUtilities::messagePump();
     RenderQueue->Dispatch();
@@ -206,7 +201,7 @@ void RenderSystem::RenderFrame() {
     PublishCameraSnapshots();
   } else {
     // window closed, shutdown app
-    RenderErrorReporter.EnqueueError(
+    RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::RENDER_WINDOW_CLOSED));
   }
 }
@@ -256,7 +251,7 @@ void RenderSystem::Init() {
   SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
     // sdl failed init, throw fatal
-    RenderErrorReporter.EnqueueError(
+    RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_FAILED_INIT));
   }
 
@@ -274,7 +269,7 @@ void RenderSystem::Init() {
   SharedParams->addConstantDefinition("viewingPlayerID", Ogre::GCT_FLOAT1);
   SharedParams->setNamedConstant("viewingPlayerID", 0.0f);
   if (RenderSystems.size() == 0) {
-    RenderErrorReporter.EnqueueError(
+    RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM));
   }
   OgreRoot->setRenderSystem(RenderSystems[0]);
@@ -298,7 +293,7 @@ void RenderSystem::Init() {
 
   SDLWindow = SDL_CreateWindowFrom(reinterpret_cast<void*>(WindowHandle));
   if (!SDLWindow) {
-    RenderErrorReporter.EnqueueError(
+    RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::SDL_FAILED_BIND));
   }
   if (RenderConfig->GetValueOrDefault<bool>("FullScreen")) {
@@ -568,8 +563,6 @@ void RenderSystem::InitBasicResourceGroups() {
   Ogre::ResourceGroupManager::getSingleton().initialiseResourceGroup("Font");
 }
 
-void RenderSystem::UpdateExclusiveHandlers() { OverlayControl->ParentUpdate(); }
-
 // the bars have to be re-pinned every frame, not only when the units change -
 // an orbiting camera moves every unit on screen without the world knowing
 // anything happened. called after RenderQueue is drained so this frame's
@@ -594,7 +587,7 @@ Ogre::SceneNode* RenderSystem::GetSceneNodeFromName(std::string Name) {
   try {
     return SceneManager->getSceneNode(Name);
   } catch (std::exception e) {
-    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SCENE_NODE_DOESNT_EXIST,
         fmt::format("the queried scene node {} didnt exist", Name)));
     return nullptr;
@@ -642,7 +635,7 @@ void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
 void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
   if (!Objects || !Objects->Node) {
-    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SCENE_NODE_DOESNT_EXIST,
         fmt::format("entity {} had no scene node to attach to",
                     Event.EntityName)));
@@ -728,7 +721,7 @@ void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
   if (!Objects || !Objects->Node || !Objects->Mesh) {
-    RenderErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SCENE_NODE_DOESNT_EXIST,
         "a facing arrow was asked for a unit with no scene node and mesh"));
     return;
@@ -861,7 +854,7 @@ void RenderSystem::ChangeEntityMaterial(ChangeEntMaterialEvent Event) {
   try {
     Objects->Mesh->setMaterialName(Event.MatName);
   } catch (std::exception e) {
-    RenderErrorReporter.EnqueueError(
+    RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
   }
 }

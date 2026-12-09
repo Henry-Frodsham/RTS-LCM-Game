@@ -31,7 +31,7 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
 // add a 2d mesh to the scene, to a preexisting overlay
 void OverlayController::AddBox(OverlayAddBoxEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -39,7 +39,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
   try {
     OverlayUsed = ManagedOverlays.at(Event.OverlayToUse);
   } catch (const std::out_of_range& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the overlay {} is not a managed overlay",
                     Event.OverlayToUse)));
@@ -62,7 +62,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
   try {
     Panel->setMaterialName(Event.MaterialName, "Overlay");
   } catch (const std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::MATERIAL_NOT_FOUND,
         fmt::format("material {} not found in resource group \"Overlay\"",
                     Event.MaterialName)));
@@ -77,7 +77,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
 // add text to scene, standalone by default. attached to a transparent panel
 void OverlayController::AddText(OverlayAddTextEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -85,7 +85,7 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
   try {
     OverlayUsed = ManagedOverlays.at(Event.OverlayToUse);
   } catch (const std::out_of_range& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the overlay {} is not a managed overlay",
                     Event.OverlayToUse)));
@@ -109,7 +109,7 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
   try {
     TextArea->setMaterialName(Event.MaterialName, "Overlay");
   } catch (const std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::MATERIAL_NOT_FOUND,
         fmt::format("material {} not found in resource group \"Overlay\"",
                     Event.MaterialName)));
@@ -134,7 +134,7 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
 }
 void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -143,7 +143,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   try {
     Found = OverlayMngr->getOverlayElement(Event.PanelName);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("panel {} not found for text attachment",
                     Event.PanelName)));
@@ -152,7 +152,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
 
   Ogre::OverlayContainer* Panel = dynamic_cast<Ogre::OverlayContainer*>(Found);
   if (!Panel) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a container", Event.PanelName)));
     return;
@@ -173,7 +173,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   try {
     // TextArea->setMaterialName(Event.MaterialName, "Overlay");
   } catch (const std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::MATERIAL_NOT_FOUND,
         fmt::format("material {} not found in resource group \"Overlay\"",
                     Event.MaterialName)));
@@ -187,7 +187,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   try {
     ParentInfo = OverlayInfos.at(Event.PanelName);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_MISSING_INFO,
         fmt::format("no OverlayInfo found for parent panel {}",
                     Event.PanelName)));
@@ -207,7 +207,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
 // resolves element names globally regardless of nesting
 void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -216,7 +216,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
   try {
     Found = OverlayMngr->getOverlayElement(Event.PanelName);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("panel {} not found for box attachment", Event.PanelName)));
     return;
@@ -224,7 +224,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
 
   Ogre::OverlayContainer* Panel = dynamic_cast<Ogre::OverlayContainer*>(Found);
   if (!Panel) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a container", Event.PanelName)));
     return;
@@ -240,7 +240,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
   try {
     ChildBox->setMaterialName(Event.MaterialName, "Overlay");
   } catch (const std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::MATERIAL_NOT_FOUND,
         fmt::format("material {} not found in resource group \"Overlay\"",
                     Event.MaterialName)));
@@ -255,7 +255,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
   try {
     ParentInfo = OverlayInfos.at(Event.PanelName);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_MISSING_INFO,
         fmt::format("no OverlayInfo found for parent panel {}",
                     Event.PanelName)));
@@ -268,7 +268,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
 
 void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -276,7 +276,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   try {
     OverlayUsed = ManagedOverlays.at(Event.OverlayToFindIn);
   } catch (const std::out_of_range& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the request to edit {} specified overlay {} which is not "
                     "a managed overlay",
@@ -287,7 +287,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   try {
     FoundElement = OverlayMngr->getOverlayElement(Event.NameOfExisting);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("the request to edit {} failed since {} didnt contain it",
                     Event.NameOfExisting, Event.OverlayToFindIn)));
@@ -339,7 +339,7 @@ float OverlayController::MeasureCaptionWidth(
                     .advance;
     }
   } catch (const std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} contains a character the overlay font cannot draw",
                     TextArea->getName())));
@@ -351,7 +351,7 @@ float OverlayController::MeasureCaptionWidth(
 
 void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -359,7 +359,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   try {
     ManagedOverlays.at(Event.OverlayToFindIn);
   } catch (const std::out_of_range& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the request to fit {} specified overlay {} which is not "
                     "a managed overlay",
@@ -373,7 +373,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     FoundPanel = OverlayMngr->getOverlayElement(Event.PanelName);
     FoundText = OverlayMngr->getOverlayElement(Event.TextName);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("the request to fit {} to {} failed since {} didnt "
                     "contain both",
@@ -384,7 +384,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   Ogre::TextAreaOverlayElement* TextArea =
       dynamic_cast<Ogre::TextAreaOverlayElement*>(FoundText);
   if (!TextArea) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a TextArea", Event.TextName)));
     return;
@@ -413,7 +413,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
 
 void OverlayController::EditText(OverlayEditTextEvent Event) {
   if (!OverlayMngr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
@@ -421,7 +421,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   try {
     OverlayUsed = ManagedOverlays.at(Event.OverlayToFindIn);
   } catch (const std::out_of_range& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the request to edit {} specified overlay {} which is not "
                     "a managed overlay",
@@ -434,7 +434,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   try {
     FoundText = OverlayMngr->getOverlayElement(Event.NameOfExisting);
   } catch (std::exception& e) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("the request to edit {} failed since {} didnt contain it",
                     Event.NameOfExisting, Event.OverlayToFindIn)));
@@ -445,7 +445,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
       dynamic_cast<Ogre::TextAreaOverlayElement*>(FoundText);
 
   if (!TextArea) {
-    OverlayErrorReporter.EnqueueError(ErrorDetail::CreateError(
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a TextArea", Event.NameOfExisting)));
     return;
@@ -499,7 +499,7 @@ void OverlayController::ChangeOverlayVisibility(
   // which throw nullptr
   Ogre::Overlay* Overlay = OverlayMngr->getByName(Event.OverlayName);
   if (Overlay == NULL) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_NOT_FOUND));
   }
 
@@ -507,7 +507,7 @@ void OverlayController::ChangeOverlayVisibility(
       OverlayMngr->getOverlayElement(Event.ObjectName);
 
   if (OverlayElement == nullptr) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::ELEMENT_NOT_FOUND));
   }
 
@@ -557,7 +557,7 @@ void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
     try {
       Info = OverlayInfos.at(Element->getName());
     } catch (std::exception e) {
-      OverlayErrorReporter.EnqueueError(
+      OverlayErrorReporter.Report(
           ErrorDetail::CreateError(ErrorCode::OVERLAY_MISSING_INFO));
       continue;
     }
@@ -598,7 +598,7 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     try {
       Info = OverlayInfos.at(Element->getName());
     } catch (std::exception e) {
-      OverlayErrorReporter.EnqueueError(
+      OverlayErrorReporter.Report(
           ErrorDetail::CreateError(ErrorCode::OVERLAY_MISSING_INFO));
       continue;
     }
@@ -628,7 +628,7 @@ void OverlayController::RegisterOnPressCallBack(
   try {
     Info = OverlayInfos.at(Event.ObjectName);
   } catch (std::exception e) {
-    OverlayErrorReporter.EnqueueError(
+    OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_MISSING_INFO));
     return;
   }
@@ -637,5 +637,3 @@ void OverlayController::RegisterOnPressCallBack(
   Info->CallQueue = Event.CallQueue;
   Info->HighlightOnInteraction = Event.Highlight;
 }
-
-void OverlayController::ParentUpdate() { OverlayErrorReporter.Dispatch(); }

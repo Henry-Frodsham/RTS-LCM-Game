@@ -128,7 +128,7 @@ void UnitIndicatorController::BuildSlot(ViewPortPool* Pool, int SlotIndex) {
     Fill->setMaterialName(kFillMaterials[0], "Overlay");
     Slot.AppliedBand = 0;
   } catch (const std::exception& e) {
-    IndicatorErrorReporter.EnqueueError(
+    IndicatorErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
   }
 
@@ -163,7 +163,7 @@ void UnitIndicatorController::PlaceSlot(BarSlot* Slot, float CentreX,
       Slot->Fill->setMaterialName(kFillMaterials[Band], "Overlay");
       Slot->AppliedBand = Band;
     } catch (const std::exception& e) {
-      IndicatorErrorReporter.EnqueueError(
+      IndicatorErrorReporter.Report(
           ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
     }
   }
@@ -246,6 +246,4 @@ void UnitIndicatorController::Update(
       HideSlot(&Pool->Slots[Index]);
     }
   }
-
-  IndicatorErrorReporter.Dispatch();
 }

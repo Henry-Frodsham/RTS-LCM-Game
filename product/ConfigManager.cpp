@@ -66,7 +66,7 @@ const std::string& ConfigManager::GetInstanceName() const {
 
 void ConfigManager::LoadOrReload() {
   if (!std::filesystem::exists(CustomPath)) {
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::NO_CUSTOM_JSON,
         fmt::format("the custom json file with specified path {}, doesnt "
                     "exist, using default.",
@@ -76,7 +76,7 @@ void ConfigManager::LoadOrReload() {
   }
 
   if (!std::filesystem::exists(DefaultPath)) {
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_FAILURE,
         fmt::format("no default config could be recovered at {}, unable to "
                     "provide any value ",
@@ -92,7 +92,7 @@ nlohmann::json ConfigManager::OpenAndParse(std::filesystem::path JsonPath) {
     std::ifstream File(JsonPath);
 
     if (!File.is_open()) {
-      Reporter->EnqueueError(ErrorDetail::CreateError(
+      Reporter->Report(ErrorDetail::CreateError(
           ErrorCode::JSON_UNOPENED_FILE,
           fmt::format("unable open the json file {}", JsonPath.string())));
       return Data;
@@ -100,13 +100,13 @@ nlohmann::json ConfigManager::OpenAndParse(std::filesystem::path JsonPath) {
 
     Data = nlohmann::json::parse(File);
   } catch (const nlohmann::json::parse_error& e) {
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_PARSE_ERROR,
         fmt::format("unable to parse the json file {}, invalid syntax? \n "
                     "original error: {}",
                     JsonPath.string(), e.what())));
   } catch (std::exception& e) {
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_PARSE_ERROR,
         fmt::format("an unexpected error ({}) has occured whilst parsing json "
                     "file {} \n original error: {}",
@@ -132,7 +132,7 @@ void ConfigManager::SaveFiles() {
   try {
     std::ofstream CustomFile(CustomPath);
     if (!CustomFile.is_open()) {
-      Reporter->EnqueueError(ErrorDetail::CreateError(
+      Reporter->Report(ErrorDetail::CreateError(
           ErrorCode::JSON_UNOPENED_FILE,
           fmt::format("unable to open custom config file {} for writing",
                       CustomPath.string())));
@@ -143,7 +143,7 @@ void ConfigManager::SaveFiles() {
     CustomFile << CustomValues.dump(4);
     CustomFile.close();
   } catch (const std::exception& e) {
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_WRITE_ERROR,
         fmt::format(
             "failed to write custom config file {} \n original error: {}",
@@ -181,7 +181,7 @@ bool ConfigManager::EnsureCustomDirectory() {
   try {
     std::filesystem::create_directories(CustomPath.parent_path());
   } catch (const std::filesystem::filesystem_error& e) {
-    Reporter->EnqueueError(ErrorDetail::CreateError(
+    Reporter->Report(ErrorDetail::CreateError(
         ErrorCode::JSON_WRITE_ERROR,
         fmt::format("failed to create the custom config directory {} \n "
                     "original error: {}",

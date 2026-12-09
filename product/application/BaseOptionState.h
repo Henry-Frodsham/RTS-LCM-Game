@@ -111,7 +111,6 @@ class BaseOptionState : public BaseState {
       Created->SetLabelText(ValueLabel<DataType>(Label, Current));
     });
 
-    PageReporter.Dispatch();
     return Created;
   }
 

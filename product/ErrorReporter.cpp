@@ -2,6 +2,7 @@
 #include "ErrorReporter.h"
 
 #include <iostream>
+#include <mutex>
 #include <string>
 #define BRIGHT_RED "\033[91m"
 #define WHITE "\033[97m"
@@ -10,16 +11,14 @@
 #define LIGHT_RED "\033[91m"
 #define RESET "\033[0m"
 
-ErrorReporter::ErrorReporter() : ErrorBus(), ErrorQueue(&ErrorBus) {
-  // every error logged automatically
-  // errors that can be handled have other handlers bound
-  ErrorBus.Subscribe<Error>(
-      std::bind(&ErrorReporter::ErrorOutput, this, std::placeholders::_1));
-}
+namespace {
+// errors are reported from the main, world, input and instance threads at the
+// same time, and std::cout only keeps single writes whole, not a line built
+// from several
+std::mutex LogMutex;
+}  // namespace
 
-// main handler for errors, unless resolution is possible and another function
-// is used
-void ErrorReporter::ErrorOutput(Error ErrorToReport) {
+void ErrorReporter::Report(const Error& ErrorToReport) const {
   std::string LogColour = "";
   std::string CallCode = "";
 
@@ -54,11 +53,10 @@ void ErrorReporter::ErrorOutput(Error ErrorToReport) {
       break;
   }
 
+  std::lock_guard<std::mutex> Lock(LogMutex);
   std::cout << LogColour << "[" << CallCode << " "
             << uint32_t(ErrorToReport.Code) << "]" << RESET << " At "
             << ErrorToReport.Origin
             << ", Severity: " << uint16_t(ErrorToReport.Level)
             << " Details: " << ErrorToReport.Message << std::endl;
 }
-
-void ErrorReporter::Dispatch() { ErrorQueue.Dispatch(); }

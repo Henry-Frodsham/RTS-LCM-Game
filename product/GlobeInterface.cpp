@@ -94,8 +94,6 @@ void GlobeInterface::Initialise() {
 // it is whether it is done, and the answer is acted on here so that every ogre
 // call still happens on the render thread
 void GlobeInterface::Update() {
-  GlobeReporter->Dispatch();
-
   if (GenerationState.load() != GlobeGenerationState::Building) {
     return;
   }
@@ -175,7 +173,7 @@ void GlobeInterface::FinaliseGeneration() {
     PendingGlobe = nullptr;
     GenerationState.store(GlobeGenerationState::NotBuilt);
 
-    GlobeReporter->EnqueueError(ErrorDetail::CreateError(
+    GlobeReporter->Report(ErrorDetail::CreateError(
         ErrorCode::GLOBE_GENERATION_FAILED,
         fmt::format("the world could not be built \n original error: {}",
                     e.what())));

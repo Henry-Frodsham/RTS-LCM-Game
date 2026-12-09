@@ -306,7 +306,7 @@ void ECSHelper::ValidateEntityMovement(TryMoveEntityEvent Event) {
     // found (WorldManager::AdvancePathRequests)
     const auto Tiles = ResolveMoveTiles(Transform->Position, Event.Position);
     if (!Tiles) {
-      ParentReporter->EnqueueError(
+      ParentReporter->Report(
           ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
       return;
     }
