@@ -214,6 +214,10 @@ class RenderSystem {
   // the players last saw them. public for tests, which never call RenderFrame
   void PublishCameraSnapshots();
 
+  // the overlay controller, for tests to read its model and call its
+  // handlers directly rather than through the render queue
+  OverlayController* GetOverlayController() { return OverlayControl; }
+
   // the camera of the viewport Device controls, as of the last
   // PublishCameraSnapshots. safe to call from any thread: this is how an
   // instance builds its cursor ray (CameraSnapshot::RayThrough) without a

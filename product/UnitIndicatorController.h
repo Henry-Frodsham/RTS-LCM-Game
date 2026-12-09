@@ -1,9 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <OGRE/Ogre.h>
-#include <OGRE/Overlay/OgreOverlay.h>
-#include <OGRE/Overlay/OgreOverlayManager.h>
-#include <OGRE/Overlay/OgrePanelOverlayElement.h>
 
 #include <string>  // NOLINT(build/include_order)
 #include <utility>  // NOLINT(build/include_order)
@@ -15,6 +12,8 @@
 #include "RenderEvent.h"
 #include "ViewPortController.h"
 #include "ViewPortUpdateEvent.h"
+
+class OverlayController;
 
 // owned by RenderSystem exclusively
 //
@@ -37,12 +36,12 @@
 // covers what is ever on screen, and OverlayController's rule that overlay
 // elements are made once and thereafter only moved and hidden still holds.
 //
-// these panels are deliberately NOT registered with OverlayController. that
-// class's map exists for hover and press hit testing, and a health bar must
-// never be something a click can land on
+// the bars are panels in OverlayController's model, laid out here every
+// frame. they are given no OverlayInfo and sit on overlays the hit tests
+// never visit, so a health bar is never something a click can land on
 class UnitIndicatorController {
  public:
-  UnitIndicatorController(Ogre::OverlayManager* Manager, GlobeInterface* Globe);
+  UnitIndicatorController(OverlayController* Overlays, GlobeInterface* Globe);
 
   // replaces the set of units that should be showing a bar. called from the
   // render queue with a snapshot built by WorldManager::RefreshUnitIndicators
@@ -57,8 +56,8 @@ class UnitIndicatorController {
   // one lent-out bar: a dark track with a coloured fill sharing its left
   // edge, which is all it takes for the fill to drain the right way round
   struct BarSlot {
-    Ogre::OverlayElement* Track;
-    Ogre::OverlayElement* Fill;
+    std::string Track;
+    std::string Fill;
     // the fill's material is swapped by health band rather than every frame,
     // so the band last applied is remembered
     int AppliedBand;
@@ -69,7 +68,7 @@ class UnitIndicatorController {
   // per viewport show/hide in ViewPortUpdateListener::preViewportUpdate
   // applies to it for free
   struct ViewPortPool {
-    Ogre::Overlay* IndicatorOverlay;
+    std::string IndicatorOverlay;
     std::vector<BarSlot> Slots;
     int InstanceNumber;
   };
@@ -84,7 +83,7 @@ class UnitIndicatorController {
   // index into kFillMaterials
   static int BandForRatio(float Ratio);
 
-  Ogre::OverlayManager* OverlayMngr;
+  OverlayController* Overlays;
   GlobeInterface* GlobeInt;
   ErrorReporter IndicatorErrorReporter;
 

@@ -339,8 +339,7 @@ void RenderSystem::Init() {
 
   OverlayControl = new OverlayController();
 
-  IndicatorControl = new UnitIndicatorController(
-      Ogre::OverlayManager::getSingletonPtr(), GlobeInt);
+  IndicatorControl = new UnitIndicatorController(OverlayControl, GlobeInt);
 
   DefaultViewPort = CreateViewPort();
 

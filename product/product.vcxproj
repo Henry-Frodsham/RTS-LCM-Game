@@ -274,6 +274,8 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="SeatRoster.cpp" />
     <ClCompile Include="MeshAsset.cpp" />
     <ClCompile Include="OrbitCamera.cpp" />
+    <ClCompile Include="OverlayModel.cpp" />
+    <ClCompile Include="UiFont.cpp" />
     <ClCompile Include="WorldManager.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -336,6 +338,8 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="SimMath.h" />
     <ClInclude Include="MeshAsset.h" />
     <ClInclude Include="OrbitCamera.h" />
+    <ClInclude Include="OverlayModel.h" />
+    <ClInclude Include="UiFont.h" />
     <ClInclude Include="CursorRay.h" />
     <ClInclude Include="SpatialIndex.h" />
     <ClInclude Include="SimClock.h" />

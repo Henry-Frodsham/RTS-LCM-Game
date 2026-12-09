@@ -11,6 +11,114 @@ OverlayController::OverlayController() : OverlayErrorReporter() {
   InitFont();
 }
 
+Ogre::OverlayElement* OverlayController::OgreElement(
+    const std::string& Name) const {
+  if (!OverlayMngr || !OverlayMngr->hasOverlayElement(Name)) {
+    return nullptr;
+  }
+  return OverlayMngr->getOverlayElement(Name);
+}
+
+void OverlayController::SetMaterial(const std::string& Name,
+                                    const std::string& Material) {
+  if (UiElement* Element = Model.Find(Name)) {
+    Element->Material = Material;
+  }
+  if (Ogre::OverlayElement* Mirror = OgreElement(Name)) {
+    try {
+      Mirror->setMaterialName(Material, "Overlay");
+    } catch (const std::exception&) {
+      OverlayErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::MATERIAL_NOT_FOUND,
+          fmt::format("material {} not found in resource group \"Overlay\"",
+                      Material)));
+    }
+  }
+}
+
+Ogre::Overlay* OverlayController::EnsureOverlay(const std::string& Name,
+                                               ViewPortController* Viewport) {
+  auto Existing = ManagedOverlays.find(Name);
+  if (Existing != ManagedOverlays.end()) {
+    return Existing->second;
+  }
+  Ogre::Overlay* Made = OverlayMngr->getByName(Name);
+  if (Made == nullptr) {
+    Made = OverlayMngr->create(Name);
+  }
+  ManagedOverlays.emplace(Name, Made);
+  // shown over its own viewport, by ViewPortUpdateListener once it has been
+  // told which that is
+  Model.AddOverlay(Name, Viewport);
+  Model.FindOverlay(Name)->Visible = true;
+  return Made;
+}
+
+bool OverlayController::AddPanel(const UiElement& Panel) {
+  if (Panel.Kind != UiElementKind::Panel || OgreElement(Panel.Name) ||
+      !ManagedOverlays.contains(Panel.Overlay)) {
+    return false;
+  }
+  Ogre::OverlayContainer* Parent = nullptr;
+  if (!Panel.Parent.empty()) {
+    Parent = dynamic_cast<Ogre::OverlayContainer*>(OgreElement(Panel.Parent));
+    if (Parent == nullptr) {
+      return false;
+    }
+  }
+  if (Model.AddElement(Panel) == nullptr) {
+    return false;
+  }
+
+  Ogre::OverlayContainer* Mirror = static_cast<Ogre::OverlayContainer*>(
+      OverlayMngr->createOverlayElement("Panel", Panel.Name));
+  Mirror->setMetricsMode(Ogre::GMM_RELATIVE);
+  Mirror->setPosition(Panel.Left, Panel.Top);
+  Mirror->setDimensions(Panel.Width, Panel.Height);
+  if (!Panel.Material.empty()) {
+    try {
+      Mirror->setMaterialName(Panel.Material, "Overlay");
+    } catch (const std::exception&) {
+      OverlayErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::MATERIAL_NOT_FOUND,
+          fmt::format("material {} not found in resource group \"Overlay\"",
+                      Panel.Material)));
+    }
+  }
+  if (!Panel.Visible) {
+    Mirror->hide();
+  }
+  if (Parent != nullptr) {
+    Parent->addChild(Mirror);
+  } else {
+    ManagedOverlays.at(Panel.Overlay)->add2D(Mirror);
+  }
+  return true;
+}
+
+void OverlayController::PlaceElement(const std::string& Name, float Left,
+                                     float Top, float Width, float Height) {
+  if (UiElement* Element = Model.Find(Name)) {
+    Element->Left = Left;
+    Element->Top = Top;
+    Element->Width = Width;
+    Element->Height = Height;
+  }
+  if (Ogre::OverlayElement* Mirror = OgreElement(Name)) {
+    Mirror->setPosition(Left, Top);
+    Mirror->setDimensions(Width, Height);
+  }
+}
+
+void OverlayController::SetVisible(const std::string& Name, bool Visible) {
+  if (UiElement* Element = Model.Find(Name)) {
+    Element->Visible = Visible;
+  }
+  if (Ogre::OverlayElement* Mirror = OgreElement(Name)) {
+    Mirror->setVisible(Visible);
+  }
+}
+
 // create an ogre::overlay, link to scenemanager and viewport
 // register as a managed overlay
 void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
@@ -20,6 +128,11 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
   }
 
   RenderSystem& Render = RenderSystem::GetInstance();
+  ViewPortController* Viewport = Event.InstanceViewPort;
+  if (Viewport == nullptr && Event.InstanceDevice != nullptr) {
+    Viewport = Render.FindViewPortFromDevice(Event.InstanceDevice);
+  }
+  Model.AddOverlay(Event.OverlayName, Viewport);
 
   if (Event.InstanceDevice != nullptr) {
     Render.RenderQueue->Enqueue(RegisterOverlayToViewPortEvent(
@@ -69,8 +182,19 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
     // dont add an incomplete overlay container
     return;
   }
-  OverlayUsed->add2D(Panel);
 
+  UiElement Box;
+  Box.Name = Event.Name;
+  Box.Overlay = Event.OverlayToUse;
+  Box.Left = Event.Position[0];
+  Box.Top = Event.Position[1];
+  Box.Width = Event.Dimensions[0];
+  Box.Height = Event.Dimensions[1];
+  Box.Material = Event.MaterialName;
+  Model.AddElement(Box);
+  Model.FindOverlay(Event.OverlayToUse)->Visible = true;
+
+  OverlayUsed->add2D(Panel);
   OverlayUsed->show();
 }
 
@@ -129,6 +253,33 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
   TextPanel->addChild(TextArea);
   OverlayInfo* PanelInfo = new OverlayInfo(false, false, Event.OverlayToUse);
   OverlayInfos.emplace(Event.Name + "_Panel", PanelInfo);
+
+  // the text sits in its panel at its own position, so it is drawn at twice
+  // that from the viewport's corner. kept as it was drawn
+  UiElement Panel;
+  Panel.Name = Event.Name + "_Panel";
+  Panel.Overlay = Event.OverlayToUse;
+  Panel.Left = Event.Position[0];
+  Panel.Top = Event.Position[1];
+  Panel.Width = Event.Dimensions[0];
+  Panel.Height = Event.Dimensions[1];
+  Panel.Transparent = true;
+  UiElement Text;
+  Text.Name = Event.Name;
+  Text.Kind = UiElementKind::Text;
+  Text.Overlay = Event.OverlayToUse;
+  Text.Parent = Panel.Name;
+  Text.Left = Event.Position[0];
+  Text.Top = Event.Position[1];
+  Text.Width = Event.Dimensions[0];
+  Text.Height = Event.Dimensions[1];
+  // no material: setting the font above replaced it with the font's own, so
+  // the text is drawn white whatever the event asked for
+  Text.Caption = Event.Text;
+  Model.AddElement(Panel);
+  Model.AddElement(Text);
+  Model.FindOverlay(Event.OverlayToUse)->Visible = true;
+
   OverlayUsed->add2D(TextPanel);
   OverlayUsed->show();
 }
@@ -139,10 +290,9 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
     return;
   }
 
-  Ogre::OverlayElement* Found = nullptr;
-  try {
-    Found = OverlayMngr->getOverlayElement(Event.PanelName);
-  } catch (std::exception& e) {
+  Ogre::OverlayElement* Found = OgreElement(Event.PanelName);
+  const UiElement* Parent = Model.Find(Event.PanelName);
+  if (Found == nullptr || Parent == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("panel {} not found for text attachment",
@@ -151,10 +301,22 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   }
 
   Ogre::OverlayContainer* Panel = dynamic_cast<Ogre::OverlayContainer*>(Found);
-  if (!Panel) {
+  if (!Panel || Parent->Kind != UiElementKind::Panel) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a container", Event.PanelName)));
+    return;
+  }
+
+  // track it using the parent panel's overlay name from OverlayInfos
+  OverlayInfo* ParentInfo = nullptr;
+  try {
+    ParentInfo = OverlayInfos.at(Event.PanelName);
+  } catch (std::exception& e) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::OVERLAY_MISSING_INFO,
+        fmt::format("no OverlayInfo found for parent panel {}",
+                    Event.PanelName)));
     return;
   }
 
@@ -169,20 +331,56 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   TextArea->setCharHeight(0.025f);
   TextArea->setColour(Ogre::ColourValue(1.0f, 1.0f, 1.0f, 1.0f));
   TextArea->setFontName("OverlayFont");
+  Panel->addChild(TextArea);
 
-  try {
-    // TextArea->setMaterialName(Event.MaterialName, "Overlay");
-  } catch (const std::exception& e) {
-    OverlayErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::MATERIAL_NOT_FOUND,
-        fmt::format("material {} not found in resource group \"Overlay\"",
-                    Event.MaterialName)));
+  // the material is never applied to text in a panel, it is drawn white
+  UiElement Text;
+  Text.Name = Event.TextName;
+  Text.Kind = UiElementKind::Text;
+  Text.Overlay = Parent->Overlay;
+  Text.Parent = Event.PanelName;
+  Text.Left = Event.Position[0];
+  Text.Top = Event.Position[1];
+  Text.Width = Event.Dimensions[0];
+  Text.Height = Event.Dimensions[1];
+  Text.Caption = Event.Text;
+  Model.AddElement(Text);
+
+  OverlayInfo* Info = new OverlayInfo(false, false, ParentInfo->OwnedByOverlay);
+  OverlayInfos.emplace(Event.TextName, Info);
+}
+
+// add a plain coloured box as a child of an existing panel - unlike AddBox,
+// this isn't one of the overlay's own elements, so it isn't hover/press
+// checked by OverlayCursorCheck/OverlayPressedCheck. that keeps things like
+// a slider's fill purely visual while still letting it be resized via
+// EditPanel, since element names are global regardless of nesting
+void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
+  if (!OverlayMngr) {
+    OverlayErrorReporter.Report(
+        ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
 
-  Panel->addChild(TextArea);
+  Ogre::OverlayElement* Found = OgreElement(Event.PanelName);
+  const UiElement* Parent = Model.Find(Event.PanelName);
+  if (Found == nullptr || Parent == nullptr) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("panel {} not found for box attachment", Event.PanelName)));
+    return;
+  }
 
-  // track it using the parent panel's overlay name from OverlayInfos
+  Ogre::OverlayContainer* Panel = dynamic_cast<Ogre::OverlayContainer*>(Found);
+  if (!Panel || Parent->Kind != UiElementKind::Panel) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("{} exists but is not a container", Event.PanelName)));
+    return;
+  }
+
+  // track it using the parent panel's overlay name from OverlayInfos, same
+  // as AddTextToPanel
   OverlayInfo* ParentInfo = nullptr;
   try {
     ParentInfo = OverlayInfos.at(Event.PanelName);
@@ -191,42 +389,6 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
         ErrorCode::OVERLAY_MISSING_INFO,
         fmt::format("no OverlayInfo found for parent panel {}",
                     Event.PanelName)));
-    return;
-  }
-
-  OverlayInfo* Info = new OverlayInfo(false, false, ParentInfo->OwnedByOverlay);
-  OverlayInfos.emplace(Event.TextName, Info);
-}
-
-// add a plain coloured box as a child of an existing panel - unlike AddBox,
-// this isn't registered as a top-level 2D element of the overlay, so it
-// isn't independently hover/press-checked by OverlayCursorCheck/
-// OverlayPressedCheck (which return early on the first element they find
-// with no registered callback). that keeps things like a slider's fill
-// purely visual while still letting it be resized via EditPanel, since Ogre
-// resolves element names globally regardless of nesting
-void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
-  if (!OverlayMngr) {
-    OverlayErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
-    return;
-  }
-
-  Ogre::OverlayElement* Found = nullptr;
-  try {
-    Found = OverlayMngr->getOverlayElement(Event.PanelName);
-  } catch (std::exception& e) {
-    OverlayErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::ELEMENT_NOT_FOUND,
-        fmt::format("panel {} not found for box attachment", Event.PanelName)));
-    return;
-  }
-
-  Ogre::OverlayContainer* Panel = dynamic_cast<Ogre::OverlayContainer*>(Found);
-  if (!Panel) {
-    OverlayErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::ELEMENT_NOT_FOUND,
-        fmt::format("{} exists but is not a container", Event.PanelName)));
     return;
   }
 
@@ -249,18 +411,16 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
 
   Panel->addChild(ChildBox);
 
-  // track it using the parent panel's overlay name from OverlayInfos, same
-  // as AddTextToPanel
-  OverlayInfo* ParentInfo = nullptr;
-  try {
-    ParentInfo = OverlayInfos.at(Event.PanelName);
-  } catch (std::exception& e) {
-    OverlayErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::OVERLAY_MISSING_INFO,
-        fmt::format("no OverlayInfo found for parent panel {}",
-                    Event.PanelName)));
-    return;
-  }
+  UiElement Box;
+  Box.Name = Event.BoxName;
+  Box.Overlay = Parent->Overlay;
+  Box.Parent = Event.PanelName;
+  Box.Left = Event.Position[0];
+  Box.Top = Event.Position[1];
+  Box.Width = Event.Dimensions[0];
+  Box.Height = Event.Dimensions[1];
+  Box.Material = Event.MaterialName;
+  Model.AddElement(Box);
 
   OverlayInfo* Info = new OverlayInfo(false, false, ParentInfo->OwnedByOverlay);
   OverlayInfos.emplace(Event.BoxName, Info);
@@ -272,10 +432,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
-  Ogre::Overlay* OverlayUsed = nullptr;
-  try {
-    OverlayUsed = ManagedOverlays.at(Event.OverlayToFindIn);
-  } catch (const std::out_of_range& e) {
+  if (!ManagedOverlays.contains(Event.OverlayToFindIn)) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the request to edit {} specified overlay {} which is not "
@@ -283,10 +440,9 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
                     Event.NameOfExisting, Event.OverlayToFindIn)));
     return;
   }
-  Ogre::OverlayElement* FoundElement = nullptr;
-  try {
-    FoundElement = OverlayMngr->getOverlayElement(Event.NameOfExisting);
-  } catch (std::exception& e) {
+  UiElement* Element = Model.Find(Event.NameOfExisting);
+  Ogre::OverlayElement* Mirror = OgreElement(Event.NameOfExisting);
+  if (Element == nullptr || Mirror == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("the request to edit {} failed since {} didnt contain it",
@@ -294,59 +450,35 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
     return;
   }
   // see AddBox - GMM_RELATIVE values are viewport parametrics, never scaled
-  FoundElement->setMetricsMode(Ogre::GMM_RELATIVE);
+  Mirror->setMetricsMode(Ogre::GMM_RELATIVE);
   if (Event.NewDimensions != std::vector<float>{-1.f, -1.f}) {
-    FoundElement->setDimensions(Event.NewDimensions[0],
-                                Event.NewDimensions[1]);
+    Element->Width = Event.NewDimensions[0];
+    Element->Height = Event.NewDimensions[1];
+    Mirror->setDimensions(Element->Width, Element->Height);
   }
   if (Event.NewPosition != std::vector<float>{-1.f, -1.f}) {
-    FoundElement->setPosition(Event.NewPosition[0], Event.NewPosition[1]);
+    Element->Left = Event.NewPosition[0];
+    Element->Top = Event.NewPosition[1];
+    Mirror->setPosition(Element->Left, Element->Top);
   }
   if (Event.NewMaterialName != "USE_OLD") {
-    FoundElement->setMaterialName(Event.NewMaterialName, "Overlay");
+    SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
   }
 }
 
-// ogre lays a caption out in the same relative space as the panel holding it,
-// so a string is as wide as its glyph advances scaled by the character height
-// and the viewport aspect - the same arithmetic TextAreaOverlayElement does
-// when it builds its geometry
-float OverlayController::MeasureCaptionWidth(
-    Ogre::TextAreaOverlayElement* TextArea) {
-  const Ogre::FontPtr& Font = TextArea->getFont();
+// the caption laid out in the same relative space as the panel holding it,
+// against the viewport the overlays were last drawn on
+float OverlayController::MeasureCaptionWidth(const UiElement& Text) const {
   const int ViewPortWidth = OverlayMngr->getViewportWidth();
+  const int ViewPortHeight = OverlayMngr->getViewportHeight();
 
   // before the first frame is drawn there is no viewport to measure against
-  if (!Font || ViewPortWidth <= 0) {
+  if (!Font.IsLoaded() || ViewPortWidth <= 0 || ViewPortHeight <= 0) {
     return 0.f;
   }
-
-  const float AspectCoefficient =
-      static_cast<float>(OverlayMngr->getViewportHeight()) /
-      static_cast<float>(ViewPortWidth);
-
-  float TotalAdvance = 0.f;
-  try {
-    // a space falls outside the range of glyphs the font generates, so ogre
-    // takes its width from a zero instead
-    const float SpaceAdvance = Font->getGlyphInfo('0').advance;
-
-    for (char Character : TextArea->getCaption()) {
-      TotalAdvance +=
-          (Character == ' ')
-              ? SpaceAdvance
-              : Font->getGlyphInfo(static_cast<unsigned char>(Character))
-                    .advance;
-    }
-  } catch (const std::exception& e) {
-    OverlayErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::ELEMENT_NOT_FOUND,
-        fmt::format("{} contains a character the overlay font cannot draw",
-                    TextArea->getName())));
-    return 0.f;
-  }
-
-  return TotalAdvance * TextArea->getCharHeight() * AspectCoefficient;
+  return Font.MeasureWidth(Text.Caption, Text.CharHeight,
+                           static_cast<float>(ViewPortWidth) /
+                               static_cast<float>(ViewPortHeight));
 }
 
 void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
@@ -356,9 +488,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     return;
   }
 
-  try {
-    ManagedOverlays.at(Event.OverlayToFindIn);
-  } catch (const std::out_of_range& e) {
+  if (!ManagedOverlays.contains(Event.OverlayToFindIn)) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the request to fit {} specified overlay {} which is not "
@@ -367,12 +497,12 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     return;
   }
 
-  Ogre::OverlayElement* FoundPanel = nullptr;
-  Ogre::OverlayElement* FoundText = nullptr;
-  try {
-    FoundPanel = OverlayMngr->getOverlayElement(Event.PanelName);
-    FoundText = OverlayMngr->getOverlayElement(Event.TextName);
-  } catch (std::exception& e) {
+  UiElement* Panel = Model.Find(Event.PanelName);
+  UiElement* Text = Model.Find(Event.TextName);
+  Ogre::OverlayElement* PanelMirror = OgreElement(Event.PanelName);
+  Ogre::OverlayElement* TextMirror = OgreElement(Event.TextName);
+  if (Panel == nullptr || Text == nullptr || PanelMirror == nullptr ||
+      TextMirror == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("the request to fit {} to {} failed since {} didnt "
@@ -382,33 +512,41 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   }
 
   Ogre::TextAreaOverlayElement* TextArea =
-      dynamic_cast<Ogre::TextAreaOverlayElement*>(FoundText);
-  if (!TextArea) {
+      dynamic_cast<Ogre::TextAreaOverlayElement*>(TextMirror);
+  if (!TextArea || Text->Kind != UiElementKind::Text) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a TextArea", Event.TextName)));
     return;
   }
 
-  const float CharHeight = TextArea->getCharHeight();
   const float PanelWidth =
-      MeasureCaptionWidth(TextArea) + (Event.Padding[0] * 2.f);
-  const float PanelHeight = CharHeight + (Event.Padding[1] * 2.f);
+      MeasureCaptionWidth(*Text) + (Event.Padding[0] * 2.f);
+  const float PanelHeight = Text->CharHeight + (Event.Padding[1] * 2.f);
+
+  Panel->Width = PanelWidth;
+  Panel->Height = PanelHeight;
+  Panel->Left = Event.Centre[0] - (PanelWidth * 0.5f);
+  Panel->Top = Event.Centre[1] - (PanelHeight * 0.5f);
+
+  // a child is offset from its parent's corner rather than scaled by its box,
+  // and centred text grows either side of its own position, so half the
+  // panel width puts the caption in the middle of it
+  Text->Centred = true;
+  Text->Left = PanelWidth * 0.5f;
+  Text->Top = Event.Padding[1];
+  Text->Width = PanelWidth;
+  Text->Height = PanelHeight;
 
   // see AddBox - GMM_RELATIVE values are viewport parametrics, never scaled.
   // setting the metrics mode of the TextArea as well would throw away the
   // character height it was created with, so only the panel is touched
-  FoundPanel->setMetricsMode(Ogre::GMM_RELATIVE);
-  FoundPanel->setDimensions(PanelWidth, PanelHeight);
-  FoundPanel->setPosition(Event.Centre[0] - (PanelWidth * 0.5f),
-                          Event.Centre[1] - (PanelHeight * 0.5f));
-
-  // a child is offset from its parent's corner rather than scaled by its box,
-  // and a centred TextArea grows either side of its own position, so half the
-  // panel width puts the caption in the middle of it
+  PanelMirror->setMetricsMode(Ogre::GMM_RELATIVE);
+  PanelMirror->setDimensions(Panel->Width, Panel->Height);
+  PanelMirror->setPosition(Panel->Left, Panel->Top);
   TextArea->setAlignment(Ogre::TextAreaOverlayElement::Center);
-  TextArea->setPosition(PanelWidth * 0.5f, Event.Padding[1]);
-  TextArea->setDimensions(PanelWidth, PanelHeight);
+  TextArea->setPosition(Text->Left, Text->Top);
+  TextArea->setDimensions(Text->Width, Text->Height);
 }
 
 void OverlayController::EditText(OverlayEditTextEvent Event) {
@@ -417,10 +555,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
         ErrorDetail::CreateError(ErrorCode::OVERLAY_UNITIALISED));
     return;
   }
-  Ogre::Overlay* OverlayUsed = nullptr;
-  try {
-    OverlayUsed = ManagedOverlays.at(Event.OverlayToFindIn);
-  } catch (const std::out_of_range& e) {
+  if (!ManagedOverlays.contains(Event.OverlayToFindIn)) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
         fmt::format("the request to edit {} specified overlay {} which is not "
@@ -430,10 +565,9 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   }
 
   // the text element must always exist regardless of how it was created
-  Ogre::OverlayElement* FoundText = nullptr;
-  try {
-    FoundText = OverlayMngr->getOverlayElement(Event.NameOfExisting);
-  } catch (std::exception& e) {
+  UiElement* Text = Model.Find(Event.NameOfExisting);
+  Ogre::OverlayElement* FoundText = OgreElement(Event.NameOfExisting);
+  if (Text == nullptr || FoundText == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("the request to edit {} failed since {} didnt contain it",
@@ -443,42 +577,47 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
 
   Ogre::TextAreaOverlayElement* TextArea =
       dynamic_cast<Ogre::TextAreaOverlayElement*>(FoundText);
-
-  if (!TextArea) {
+  if (!TextArea || Text->Kind != UiElementKind::Text) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ELEMENT_NOT_FOUND,
         fmt::format("{} exists but is not a TextArea", Event.NameOfExisting)));
     return;
   }
 
-  Ogre::OverlayElement* FoundPanel = nullptr;
-  bool HasOwnPanel = true;
-  try {
-    FoundPanel =
-        OverlayMngr->getOverlayElement(Event.NameOfExisting + "_Panel");
-  } catch (std::exception& e) {
-    HasOwnPanel = false;
-  }
+  // text made by AddText has a panel of its own that moves with it
+  const std::string PanelName = Event.NameOfExisting + "_Panel";
+  UiElement* Panel = Model.Find(PanelName);
+  Ogre::OverlayElement* FoundPanel = OgreElement(PanelName);
+  const bool HasOwnPanel = Panel != nullptr && FoundPanel != nullptr;
 
   if (Event.NewDimensions != std::vector<float>{-1.f, -1.f}) {
-    TextArea->setDimensions(Event.NewDimensions[0], Event.NewDimensions[1]);
+    Text->Width = Event.NewDimensions[0];
+    Text->Height = Event.NewDimensions[1];
+    TextArea->setDimensions(Text->Width, Text->Height);
     if (HasOwnPanel) {
-      FoundPanel->setDimensions(Event.NewDimensions[0], Event.NewDimensions[1]);
+      Panel->Width = Text->Width;
+      Panel->Height = Text->Height;
+      FoundPanel->setDimensions(Panel->Width, Panel->Height);
     }
   }
   if (Event.NewPosition != std::vector<float>{-1.f, -1.f}) {
-    TextArea->setPosition(Event.NewPosition[0], Event.NewPosition[1]);
+    Text->Left = Event.NewPosition[0];
+    Text->Top = Event.NewPosition[1];
+    TextArea->setPosition(Text->Left, Text->Top);
     if (HasOwnPanel) {
-      FoundPanel->setPosition(Event.NewPosition[0], Event.NewPosition[1]);
+      Panel->Left = Text->Left;
+      Panel->Top = Text->Top;
+      FoundPanel->setPosition(Panel->Left, Panel->Top);
     }
   }
   if (Event.NewText != "USE_OLD") {
+    Text->Caption = Event.NewText;
     TextArea->setCaption(Event.NewText);
   }
   if (Event.NewMaterialName != "USE_OLD") {
-    TextArea->setMaterialName(Event.NewMaterialName, "Overlay");
+    SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
     if (HasOwnPanel) {
-      FoundPanel->setMaterialName(Event.NewMaterialName, "Overlay");
+      SetMaterial(PanelName, Event.NewMaterialName);
     }
   }
 }
@@ -488,51 +627,58 @@ void OverlayController::InitFont() {
   Ogre::ResourcePtr customFont = fontMgr->create("OverlayFont", "Font");
   customFont->setParameter("type", "truetype");
   customFont->setParameter("source", "verdana.ttf");
-  customFont->setParameter("size", "24");
-  customFont->setParameter("resolution", "96");
+  customFont->setParameter("size", std::to_string(UiFont::kSize));
+  customFont->setParameter("resolution", std::to_string(UiFont::kResolution));
   customFont->load();
+
+  // the same face, for measuring captions without Ogre
+  std::string Why;
+  if (!Font.Load(UiFont::DefaultPath(), &Why)) {
+    OverlayErrorReporter.Report(
+        ErrorDetail::CreateError(ErrorCode::ELEMENT_NOT_FOUND, Why));
+  }
 }
 
 void OverlayController::ChangeOverlayVisibility(
     ChangeOverlayVisibilityEvent Event) {
-  // for some reason ogre is very selective about what getters throw errors and
-  // which throw nullptr
-  Ogre::Overlay* Overlay = OverlayMngr->getByName(Event.OverlayName);
-  if (Overlay == NULL) {
+  if (Model.FindOverlay(Event.OverlayName) == nullptr) {
     OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_NOT_FOUND));
   }
 
-  Ogre::OverlayElement* OverlayElement =
-      OverlayMngr->getOverlayElement(Event.ObjectName);
-
-  if (OverlayElement == nullptr) {
-    OverlayErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::ELEMENT_NOT_FOUND));
+  UiElement* Element = Model.Find(Event.ObjectName);
+  Ogre::OverlayElement* Mirror = OgreElement(Event.ObjectName);
+  if (Element == nullptr || Mirror == nullptr) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("{} cant be shown or hidden, it doesnt exist",
+                    Event.ObjectName)));
+    return;
   }
 
-  OverlayElement->setVisible(Event.Visibility);
+  Element->Visible = Event.Visibility;
+  Mirror->setVisible(Event.Visibility);
 }
 
-void OverlayController::OverlayHovered(Ogre::OverlayElement* Element,
+void OverlayController::OverlayHovered(const std::string& Name,
                                        OverlayInfo* Info) {
   if (!Info->HighlightOnInteraction) {
     return;
   }
-  Element->setMaterialName("BLUE", "Overlay");
+  SetMaterial(Name, "BLUE");
 }
-void OverlayController::OverlayReleased(Ogre::OverlayElement* Element,
+void OverlayController::OverlayReleased(const std::string& Name,
                                         OverlayInfo* Info) {
   if (!Info->HighlightOnInteraction) {
     return;
   }
-  Element->setMaterialName(Info->BaseMaterial, "Overlay");
+  SetMaterial(Name, Info->BaseMaterial);
 }
-void OverlayController::OverlayPressed(Ogre::OverlayElement* Element,
+void OverlayController::OverlayPressed(const std::string& Name,
                                        OverlayInfo* Info, float MouseX,
                                        float MouseY) {
   if (Info->HighlightOnInteraction) {
-    Element->setMaterialName("PURPLE", "Overlay");
+    SetMaterial(Name, "PURPLE");
   }
 
   if (Info->PressCallBack != nullptr && Info->CallQueue != nullptr) {
@@ -540,22 +686,18 @@ void OverlayController::OverlayPressed(Ogre::OverlayElement* Element,
   }
 }
 void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
-  // find the overlay specific to the device being moved (as to not check
-  // everything for each device)
-  std::string OverlayName = "UI_Overlay_" + std::to_string(Event.ThreadNumber);
-  Ogre::Overlay* SpecificOverlay = OverlayMngr->getByName(OverlayName);
-
+  // only the overlay of the device being moved, rather than everything for
+  // each device
+  const UiOverlay* SpecificOverlay =
+      Model.FindOverlay("UI_Overlay_" + std::to_string(Event.ThreadNumber));
   if (SpecificOverlay == nullptr) {
     return;
   }
 
-  Ogre::Overlay::OverlayContainerList ContainedElements =
-      SpecificOverlay->get2DElements();
-
-  for (Ogre::OverlayElement* Element : ContainedElements) {
+  for (const std::string& Name : SpecificOverlay->Elements) {
     OverlayInfo* Info = nullptr;
     try {
-      Info = OverlayInfos.at(Element->getName());
+      Info = OverlayInfos.at(Name);
     } catch (std::exception e) {
       OverlayErrorReporter.Report(
           ErrorDetail::CreateError(ErrorCode::OVERLAY_MISSING_INFO));
@@ -568,35 +710,31 @@ void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
       continue;
     }
 
-    if (Element->findElementAt(Event.RelativeXY[0], Event.RelativeXY[1])) {
+    if (Model.Contains(Name, Event.RelativeXY[0], Event.RelativeXY[1])) {
       Info->Hovered = true;
       // pressing the overlay should always override hovering
       if (!Info->Pressed) {
-        OverlayHovered(Element, Info);
+        OverlayHovered(Name, Info);
       }
     } else {
       Info->Hovered = false;
-      OverlayReleased(Element, Info);
+      OverlayReleased(Name, Info);
     }
   }
 }
 void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   ActionContext Cntxt = Cmd.Context;
 
-  std::string OverlayName = "UI_Overlay_" + std::to_string(Cntxt.ThreadId);
-  Ogre::Overlay* SpecificOverlay = OverlayMngr->getByName(OverlayName);
-
+  const UiOverlay* SpecificOverlay =
+      Model.FindOverlay("UI_Overlay_" + std::to_string(Cntxt.ThreadId));
   if (SpecificOverlay == nullptr) {
     return;
   }
 
-  Ogre::Overlay::OverlayContainerList ContainedElements =
-      SpecificOverlay->get2DElements();
-
-  for (Ogre::OverlayElement* Element : ContainedElements) {
+  for (const std::string& Name : SpecificOverlay->Elements) {
     OverlayInfo* Info = nullptr;
     try {
-      Info = OverlayInfos.at(Element->getName());
+      Info = OverlayInfos.at(Name);
     } catch (std::exception e) {
       OverlayErrorReporter.Report(
           ErrorDetail::CreateError(ErrorCode::OVERLAY_MISSING_INFO));
@@ -610,13 +748,13 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
       continue;
     }
 
-    if (Element->findElementAt(Cntxt.MouseX, Cntxt.MouseY) && !Cmd.Released) {
+    if (Model.Contains(Name, Cntxt.MouseX, Cntxt.MouseY) && !Cmd.Released) {
       Info->Pressed = true;
-      OverlayPressed(Element, Info, Cntxt.MouseX, Cntxt.MouseY);
+      OverlayPressed(Name, Info, Cntxt.MouseX, Cntxt.MouseY);
     } else {
       Info->Pressed = false;
       if (Info->Hovered) {
-        OverlayHovered(Element, Info);
+        OverlayHovered(Name, Info);
       }
     }
   }

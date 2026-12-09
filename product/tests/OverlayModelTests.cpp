@@ -1,0 +1,392 @@
+// Copyright (c) 2026 Henry Frodsham
+#include <doctest/doctest.h>
+
+#include <OGRE/Ogre.h>
+#include <OGRE/Overlay/OgreFont.h>
+#include <OGRE/Overlay/OgreFontManager.h>
+#include <OGRE/Overlay/OgreOverlayManager.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+#include "ActionCommand.h"
+#include "EventQueue.h"
+#include "OverlayController.h"
+#include "OverlayModel.h"
+#include "RenderSystem.h"
+#include "SharedInputEvent.h"
+#include "UiFont.h"
+#include "UnitIndicatorController.h"
+#include "UnitRenderEvent.h"
+#include "ViewPortController.h"
+
+// the overlays are kept as plain data, laid out, measured and hit tested
+// without Ogre, and only mirrored into Ogre's overlay elements. these check
+// the model on its own, the font measuring against Ogre's own font, and that
+// the controller keeps the two in step
+
+namespace {
+UiElement Panel(const std::string& Name, const std::string& Overlay,
+                float Left, float Top, float Width, float Height,
+                const std::string& Parent = "") {
+  UiElement Element;
+  Element.Name = Name;
+  Element.Overlay = Overlay;
+  Element.Parent = Parent;
+  Element.Left = Left;
+  Element.Top = Top;
+  Element.Width = Width;
+  Element.Height = Height;
+  Element.Material = "RED";
+  return Element;
+}
+
+OverlayController& Controller() {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  return *RS.GetOverlayController();
+}
+}  // namespace
+
+TEST_CASE("OverlayModel - elements go in their overlay or their parent, and "
+          "names are global") {
+  OverlayModel Model;
+  CHECK(Model.AddOverlay("A", nullptr));
+  CHECK_FALSE(Model.AddOverlay("A", nullptr));
+  CHECK(Model.AddOverlay("B", nullptr));
+
+  CHECK(Model.AddElement(Panel("Box", "A", 0.1f, 0.1f, 0.2f, 0.2f)) !=
+        nullptr);
+  CHECK(Model.AddElement(Panel("Fill", "A", 0.f, 0.f, 0.1f, 0.1f, "Box")) !=
+        nullptr);
+  CHECK(Model.FindOverlay("A")->Elements ==
+        std::vector<std::string>{"Box"});
+  CHECK(Model.Find("Box")->Children == std::vector<std::string>{"Fill"});
+
+  // taken in another overlay, an overlay that doesn't exist, a parent that
+  // doesn't, one in another overlay, and one that is text
+  CHECK(Model.AddElement(Panel("Box", "B", 0.f, 0.f, 1.f, 1.f)) == nullptr);
+  CHECK(Model.AddElement(Panel("Lost", "C", 0.f, 0.f, 1.f, 1.f)) == nullptr);
+  CHECK(Model.AddElement(Panel("Orphan", "A", 0.f, 0.f, 1.f, 1.f, "Nope")) ==
+        nullptr);
+  CHECK(Model.AddElement(Panel("Across", "B", 0.f, 0.f, 1.f, 1.f, "Box")) ==
+        nullptr);
+  UiElement Text = Panel("Label", "A", 0.f, 0.f, 0.1f, 0.1f, "Box");
+  Text.Kind = UiElementKind::Text;
+  REQUIRE(Model.AddElement(Text) != nullptr);
+  CHECK(Model.AddElement(Panel("InText", "A", 0.f, 0.f, 1.f, 1.f, "Label")) ==
+        nullptr);
+  CHECK(Model.OverlayOrder() == std::vector<std::string>{"A", "B"});
+}
+
+TEST_CASE("OverlayModel - a child is placed from its parent's corner, and a "
+          "hit test takes the edges and not hidden elements") {
+  OverlayModel Model;
+  Model.AddOverlay("A", nullptr);
+  Model.AddElement(Panel("Outer", "A", 0.2f, 0.3f, 0.4f, 0.4f));
+  Model.AddElement(Panel("Inner", "A", 0.1f, 0.05f, 0.1f, 0.1f, "Outer"));
+
+  const UiBox Box = Model.DerivedBox("Inner");
+  CHECK(Box.Left == doctest::Approx(0.3f));
+  CHECK(Box.Top == doctest::Approx(0.35f));
+  CHECK(Box.Width == doctest::Approx(0.1f));
+  CHECK(Box.Height == doctest::Approx(0.1f));
+
+  CHECK(Model.Contains("Outer", 0.2f, 0.3f));
+  CHECK(Model.Contains("Outer", 0.6f, 0.7f));
+  CHECK_FALSE(Model.Contains("Outer", 0.61f, 0.5f));
+  CHECK(Model.Contains("Inner", 0.35f, 0.4f));
+  CHECK_FALSE(Model.Contains("Inner", 0.25f, 0.4f));
+  CHECK_FALSE(Model.Contains("Missing", 0.5f, 0.5f));
+
+  Model.Find("Outer")->Visible = false;
+  CHECK_FALSE(Model.Contains("Outer", 0.4f, 0.5f));
+}
+
+TEST_CASE("UiFont - every glyph is as wide as Ogre's font makes it") {
+  Controller();
+  UiFont Font;
+  std::string Why;
+  REQUIRE_MESSAGE(Font.Load(UiFont::DefaultPath(), &Why), Why);
+
+  Ogre::FontPtr OgreFont =
+      Ogre::FontManager::getSingleton().getByName("OverlayFont");
+  REQUIRE(OgreFont);
+  OgreFont->load();
+
+  // the printable ASCII captions are written in. each is a whole number of
+  // pixels over the same height, so they match to float rounding
+  for (int Code = 33; Code <= 126; ++Code) {
+    CAPTURE(Code);
+    CHECK(Font.Advance(static_cast<unsigned char>(Code)) ==
+          doctest::Approx(OgreFont->getGlyphInfo(Code).advance));
+  }
+  // a space, and anything past ASCII, is as wide as a zero
+  CHECK(Font.Advance(' ') == Font.Advance('0'));
+  CHECK(Font.Advance(0xE9) == Font.Advance('0'));
+  CHECK(Font.Advance('	') == Font.Advance('0'));
+}
+
+
+TEST_CASE("UiFont - a caption is as wide as Ogre's text area lays it out") {
+  Controller();
+  UiFont Font;
+  REQUIRE(Font.Load(UiFont::DefaultPath(), nullptr));
+  Ogre::FontPtr OgreFont =
+      Ogre::FontManager::getSingleton().getByName("OverlayFont");
+  REQUIRE(OgreFont);
+  OgreFont->load();
+
+  // what OverlayController measured with Ogre: advances, a space taking a
+  // zero's, times the character height and the viewport's height over width
+  const std::string Caption = "Play Game 1234";
+  const float CharHeight = 0.025f;
+  for (float Aspect : {16.f / 9.f, 8.f / 9.f, 1.f}) {
+    CAPTURE(Aspect);
+    float Advance = 0.f;
+    for (char Character : Caption) {
+      Advance += OgreFont->getGlyphInfo(Character == ' ' ? '0' : Character)
+                     .advance;
+    }
+    CHECK(Font.MeasureWidth(Caption, CharHeight, Aspect) ==
+          doctest::Approx(Advance * CharHeight / Aspect));
+  }
+  CHECK(Font.MeasureWidth("", CharHeight, 1.f) == 0.f);
+  CHECK(UiFont().MeasureWidth(Caption, CharHeight, 1.f) == 0.f);
+}
+
+namespace {
+// the Ogre element mirrors the model's: same box, same material
+void CheckMirrored(const OverlayController& Control, const std::string& Name) {
+  CAPTURE(Name);
+  const UiElement* Element = Control.GetModel().Find(Name);
+  REQUIRE(Element != nullptr);
+  Ogre::OverlayElement* Mirror =
+      Ogre::OverlayManager::getSingleton().getOverlayElement(Name);
+  REQUIRE(Mirror != nullptr);
+  CHECK(Mirror->getLeft() == Element->Left);
+  CHECK(Mirror->getTop() == Element->Top);
+  CHECK(Mirror->getWidth() == Element->Width);
+  CHECK(Mirror->getHeight() == Element->Height);
+  CHECK(Mirror->isVisible() == Element->Visible);
+  if (!Element->Material.empty()) {
+    CHECK(Mirror->getMaterialName() == Element->Material);
+  }
+}
+
+ActionContext At(float X, float Y, int Thread) {
+  return ActionContext(X, Y, true, Thread, nullptr);
+}
+}  // namespace
+
+TEST_CASE("OverlayController - a button is laid out in the model, mirrored "
+          "into Ogre, and pressed by the model's hit test") {
+  OverlayController& Control = Controller();
+  const int Thread = 901;
+  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  REQUIRE(Control.GetModel().FindOverlay(Overlay) != nullptr);
+
+  Control.AddBox(OverlayAddBoxEvent({0.1f, 0.1f}, {0.2f, 0.1f}, "T901_Button",
+                                    "RED", Overlay));
+  Control.AddTextToPanel(OverlayAddTextToPanelEvent(
+      "T901_Button", "T901_Caption", "Play", "WHITE", {0.02f, 0.03f},
+      {0.1f, 0.05f}));
+  CHECK(Control.GetModel().FindOverlay(Overlay)->Visible);
+  CheckMirrored(Control, "T901_Button");
+  CheckMirrored(Control, "T901_Caption");
+  const UiBox Caption = Control.GetModel().DerivedBox("T901_Caption");
+  CHECK(Caption.Left == doctest::Approx(0.12f));
+  CHECK(Caption.Top == doctest::Approx(0.13f));
+
+  int Presses = 0;
+  float PressX = 0.f;
+  EventQueue Queue;
+  Control.RegisterOnPressCallBack(RegisterOnPressCallBackEvent(
+      Overlay, "T901_Button",
+      [&](EventQueue&, float X, float) {
+        ++Presses;
+        PressX = X;
+      },
+      &Queue));
+
+  // a cursor over it highlights it, off it puts the colour back
+  Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.2f, 0.15f},
+                                                 Thread, nullptr));
+  CHECK(Control.GetModel().Find("T901_Button")->Material == "BLUE");
+  CheckMirrored(Control, "T901_Button");
+  Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.5f, 0.5f}, Thread,
+                                                 nullptr));
+  CHECK(Control.GetModel().Find("T901_Button")->Material == "RED");
+
+  // pressed inside, and on the edge, but not outside, or by another player
+  Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
+                                                 false));
+  CHECK(Presses == 1);
+  CHECK(PressX == 0.25f);
+  CHECK(Control.GetModel().Find("T901_Button")->Material == "PURPLE");
+  CheckMirrored(Control, "T901_Button");
+  Control.OverlayPressedCheck(PressActionCommand(At(0.3f, 0.2f, Thread),
+                                                 false));
+  CHECK(Presses == 2);
+  Control.OverlayPressedCheck(PressActionCommand(At(0.31f, 0.15f, Thread),
+                                                 false));
+  Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, 902),
+                                                 false));
+  Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
+                                                 true));
+  CHECK(Presses == 2);
+
+  // hidden, it can't be pressed
+  Control.ChangeOverlayVisibility(
+      ChangeOverlayVisibilityEvent(Overlay, "T901_Button", false));
+  CheckMirrored(Control, "T901_Button");
+  Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
+                                                 false));
+  CHECK(Presses == 2);
+  Control.ChangeOverlayVisibility(
+      ChangeOverlayVisibilityEvent(Overlay, "T901_Button", true));
+
+  // moved, it is pressed where it went
+  Control.EditPanel(OverlayEditPanelEvent("T901_Button", Overlay,
+                                          {0.2f, 0.1f}, {0.6f, 0.6f}));
+  CheckMirrored(Control, "T901_Button");
+  Control.OverlayPressedCheck(PressActionCommand(At(0.25f, 0.15f, Thread),
+                                                 false));
+  CHECK(Presses == 2);
+  Control.OverlayPressedCheck(PressActionCommand(At(0.7f, 0.65f, Thread),
+                                                 false));
+  CHECK(Presses == 3);
+}
+
+TEST_CASE("OverlayController - text keeps its caption and its own panel in "
+          "step, and a panel fits around its text") {
+  OverlayController& Control = Controller();
+  const std::string Overlay = "T903_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+
+  Control.AddText(OverlayAddTextEvent({0.05f, 0.05f}, {0.3f, 0.05f},
+                                      "T903_Label", "WHITE", Overlay, "FPS"));
+  CheckMirrored(Control, "T903_Label");
+  CheckMirrored(Control, "T903_Label_Panel");
+  Control.EditText(OverlayEditTextEvent("T903_Label", Overlay, {0.1f, 0.2f},
+                                        {-1.f, -1.f}, "USE_OLD", "FPS - 60"));
+  const UiElement* Label = Control.GetModel().Find("T903_Label");
+  CHECK(Label->Caption == "FPS - 60");
+  // drawn in the font's colour, white, so it has no material of its own
+  CHECK(Label->Material.empty());
+  CHECK(Control.GetModel().Find("T903_Label_Panel")->Left == 0.1f);
+  CheckMirrored(Control, "T903_Label");
+  CheckMirrored(Control, "T903_Label_Panel");
+  auto* TextArea = dynamic_cast<Ogre::TextAreaOverlayElement*>(
+      Ogre::OverlayManager::getSingleton().getOverlayElement("T903_Label"));
+  REQUIRE(TextArea != nullptr);
+  CHECK(TextArea->getCaption() == "FPS - 60");
+
+  Control.AddBox(OverlayAddBoxEvent({0.f, 0.f}, {0.1f, 0.1f}, "T903_Box",
+                                    "RED", Overlay));
+  Control.AddTextToPanel(OverlayAddTextToPanelEvent(
+      "T903_Box", "T903_BoxText", "Settings", "WHITE", {0.f, 0.f},
+      {0.1f, 0.1f}));
+  Control.FitPanelToText(OverlayFitPanelToTextEvent(
+      "T903_Box", "T903_BoxText", Overlay, {0.5f, 0.4f}, {0.01f, 0.005f}));
+
+  // centred on the point, as wide as the caption with padding either side
+  const UiElement* Box = Control.GetModel().Find("T903_Box");
+  const UiElement* Text = Control.GetModel().Find("T903_BoxText");
+  CHECK(Box->Width >= 0.02f);
+  CHECK(Box->Height == doctest::Approx(0.025f + 0.01f));
+  CHECK(Box->Left + Box->Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Box->Top + Box->Height * 0.5f == doctest::Approx(0.4f));
+  CHECK(Text->Centred);
+  CHECK(Text->Left == doctest::Approx(Box->Width * 0.5f));
+  CheckMirrored(Control, "T903_Box");
+  CheckMirrored(Control, "T903_BoxText");
+}
+
+TEST_CASE("OverlayController - a box inside a panel is drawn but never "
+          "pressed itself") {
+  OverlayController& Control = Controller();
+  const int Thread = 904;
+  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  Control.AddBox(OverlayAddBoxEvent({0.1f, 0.1f}, {0.4f, 0.05f}, "T904_Track",
+                                    "BLACK", Overlay));
+  Control.AddBoxToPanel(OverlayAddBoxToPanelEvent(
+      "T904_Track", "T904_Fill", "GREEN", {0.f, 0.f}, {0.2f, 0.05f}));
+  CheckMirrored(Control, "T904_Fill");
+  CHECK(Control.GetModel().FindOverlay(Overlay)->Elements ==
+        std::vector<std::string>{"T904_Track"});
+
+  int Presses = 0;
+  EventQueue Queue;
+  Control.RegisterOnPressCallBack(RegisterOnPressCallBackEvent(
+      Overlay, "T904_Track", [&](EventQueue&, float, float) { ++Presses; },
+      &Queue, /*HighlightOnPress=*/false));
+  Control.OverlayPressedCheck(PressActionCommand(At(0.15f, 0.12f, Thread),
+                                                 false));
+  CHECK(Presses == 1);
+  // no highlight asked for, so the track keeps its colour
+  CHECK(Control.GetModel().Find("T904_Track")->Material == "BLACK");
+
+  Control.EditPanel(OverlayEditPanelEvent("T904_Fill", Overlay,
+                                          {0.3f, 0.05f}));
+  CHECK(Control.GetModel().Find("T904_Fill")->Width == 0.3f);
+  CheckMirrored(Control, "T904_Fill");
+}
+
+TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
+          "model over its unit, and hidden when the unit drops out") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  OverlayController& Control = *RS.GetOverlayController();
+  ViewPortController* ViewPort = RS.CreateViewPort();
+  ViewPort->RegisterControllingDevice(nullptr, 97);
+  ViewPort->SetOrbitDistanceLimits(1.f, 100.f);
+  ViewPort->InitOrbitCamera(Ogre::Vector3(0.f, 0.f, 0.f), 5.f);
+
+  UnitIndicatorController Bars(&Control, nullptr);
+  UnitIndicatorEntry Hurt(entt::entity{1}, Vec3{0.f, 0.f, 0.f},
+                          Vec3{0.f, 1.f, 0.f}, 0.5f, 0);
+  Hurt.WorldAnchor = Vec3{0.f, 0.f, 0.f};
+  // held open by another player's selection, so not on this viewport
+  UnitIndicatorEntry Theirs(entt::entity{2}, Vec3{0.f, 0.f, 0.f},
+                            Vec3{0.f, 1.f, 0.f}, 1.f, 3);
+  Theirs.WorldAnchor = Vec3{0.f, 0.f, 0.f};
+  Bars.SyncIndicators(SyncUnitIndicatorsEvent({Hurt, Theirs}));
+  Bars.Update({ViewPort});
+
+  const OverlayModel& Model = Control.GetModel();
+  const UiOverlay* Overlay = Model.FindOverlay("UNIT_INDICATOR_OVERLAY_97");
+  REQUIRE(Overlay != nullptr);
+  CHECK(Overlay->Viewport == ViewPort);
+  const UiElement* Track = Model.Find("UNIT_BAR_TRACK_97_0");
+  const UiElement* Fill = Model.Find("UNIT_BAR_FILL_97_0");
+  REQUIRE(Track != nullptr);
+  REQUIRE(Fill != nullptr);
+  CHECK(Fill->Parent == Track->Name);
+
+  // the point the camera orbits is the middle of the viewport, and the bar
+  // is centred above it, its fill drained to half and amber
+  CHECK(Track->Visible);
+  CHECK(Track->Left + Track->Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Track->Top < 0.5f);
+  const UiBox FillBox = Model.DerivedBox(Fill->Name);
+  CHECK(FillBox.Left > Track->Left);
+  CHECK(Fill->Width == doctest::Approx((Track->Width - 2.f * Fill->Left) *
+                                       0.5f));
+  CHECK(Fill->Material == "ORANGE");
+  CHECK_FALSE(Model.Find("UNIT_BAR_TRACK_97_1")->Visible);
+  CheckMirrored(Control, Track->Name);
+  CheckMirrored(Control, Fill->Name);
+
+  // a pool of tracks, made once. the overlay isn't a player's UI_Overlay_,
+  // so no hit test visits it and a press never lands on a bar
+  CHECK(Overlay->Elements.size() == 32);
+
+  Bars.SyncIndicators(SyncUnitIndicatorsEvent({}));
+  Bars.Update({ViewPort});
+  CHECK_FALSE(Track->Visible);
+  CheckMirrored(Control, Track->Name);
+}

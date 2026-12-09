@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "OgreConversions.h"
+#include "OverlayController.h"
 #include "RenderSystem.h"
 
 namespace {
@@ -39,8 +40,8 @@ constexpr float kWoundedThreshold = 0.33f;
 }  // namespace
 
 UnitIndicatorController::UnitIndicatorController(
-    Ogre::OverlayManager* Manager, GlobeInterface* Globe)
-    : OverlayMngr(Manager), GlobeInt(Globe), IndicatorErrorReporter() {}
+    OverlayController* Overlays, GlobeInterface* Globe)
+    : Overlays(Overlays), GlobeInt(Globe), IndicatorErrorReporter() {}
 
 void UnitIndicatorController::SyncIndicators(SyncUnitIndicatorsEvent Event) {
   Snapshot = std::move(Event.Entries);
@@ -78,10 +79,8 @@ UnitIndicatorController::ViewPortPool* UnitIndicatorController::EnsurePoolFor(
 
   ViewPortPool Pool{};
   Pool.InstanceNumber = InstanceNumber;
-  Pool.IndicatorOverlay = OverlayMngr->getByName(OverlayName);
-  if (Pool.IndicatorOverlay == nullptr) {
-    Pool.IndicatorOverlay = OverlayMngr->create(OverlayName);
-  }
+  Pool.IndicatorOverlay = OverlayName;
+  Ogre::Overlay* Drawn = Overlays->EnsureOverlay(OverlayName, ViewPort);
 
   ViewPortPool* Stored =
       &Pools.emplace(ViewPort, std::move(Pool)).first->second;
@@ -97,7 +96,7 @@ UnitIndicatorController::ViewPortPool* UnitIndicatorController::EnsurePoolFor(
   // else's, every frame. showing it before that registration lands would put
   // one player's bars on every split screen viewport for a frame
   RenderSystem::GetInstance().RenderQueue->Enqueue(
-      RegisterOverlayToViewPortEvent(Stored->IndicatorOverlay, ViewPort));
+      RegisterOverlayToViewPortEvent(Drawn, ViewPort));
 
   return Stored;
 }
@@ -110,73 +109,68 @@ void UnitIndicatorController::BuildSlot(ViewPortPool* Pool, int SlotIndex) {
   Slot.AppliedBand = -1;
   Slot.Visible = false;
 
-  Ogre::OverlayContainer* Track = static_cast<Ogre::OverlayContainer*>(
-      OverlayMngr->createOverlayElement("Panel", "UNIT_BAR_TRACK" + Suffix));
-  Track->setMetricsMode(Ogre::GMM_RELATIVE);
-  Track->setDimensions(kBarWidth, kBarHeight);
-  Track->setPosition(0.f, 0.f);
-
-  Ogre::OverlayContainer* Fill = static_cast<Ogre::OverlayContainer*>(
-      OverlayMngr->createOverlayElement("Panel", "UNIT_BAR_FILL" + Suffix));
-  Fill->setMetricsMode(Ogre::GMM_RELATIVE);
-  Fill->setDimensions(kBarWidth - (kBarBorder * 2.f),
-                      kBarHeight - (kBarBorder * 2.f));
-  Fill->setPosition(kBarBorder, kBarBorder);
-
-  try {
-    Track->setMaterialName(kTrackMaterial, "Overlay");
-    Fill->setMaterialName(kFillMaterials[0], "Overlay");
-    Slot.AppliedBand = 0;
-  } catch (const std::exception& e) {
-    IndicatorErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
-  }
-
   // the fill is a child of the track rather than a sibling, so moving the bar
-  // is one setPosition on the track and the fill travels with it. the same
-  // parenting AddBoxToPanel gives a slider's fill, for the same reason
-  Track->addChild(Fill);
-  Pool->IndicatorOverlay->add2D(Track);
-  Track->hide();
+  // moves the track and the fill travels with it. the same parenting
+  // AddBoxToPanel gives a slider's fill, for the same reason
+  UiElement Track;
+  Track.Name = "UNIT_BAR_TRACK" + Suffix;
+  Track.Overlay = Pool->IndicatorOverlay;
+  Track.Width = kBarWidth;
+  Track.Height = kBarHeight;
+  Track.Material = kTrackMaterial;
+  Track.Visible = false;
 
-  Slot.Track = Track;
-  Slot.Fill = Fill;
+  UiElement Fill;
+  Fill.Name = "UNIT_BAR_FILL" + Suffix;
+  Fill.Overlay = Pool->IndicatorOverlay;
+  Fill.Parent = Track.Name;
+  Fill.Left = kBarBorder;
+  Fill.Top = kBarBorder;
+  Fill.Width = kBarWidth - (kBarBorder * 2.f);
+  Fill.Height = kBarHeight - (kBarBorder * 2.f);
+  Fill.Material = kFillMaterials[0];
+
+  if (!Overlays->AddPanel(Track) || !Overlays->AddPanel(Fill)) {
+    IndicatorErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        "a health bar could not be added to " + Pool->IndicatorOverlay));
+  }
+  Slot.AppliedBand = 0;
+  Slot.Track = Track.Name;
+  Slot.Fill = Fill.Name;
 }
 
 void UnitIndicatorController::PlaceSlot(BarSlot* Slot, float CentreX,
                                         float TopY, float Ratio) {
   const float Clamped = std::clamp(Ratio, 0.f, 1.f);
 
-  Slot->Track->setPosition(CentreX - (kBarWidth * 0.5f), TopY);
+  Overlays->PlaceElement(Slot->Track, CentreX - (kBarWidth * 0.5f), TopY,
+                         kBarWidth, kBarHeight);
 
   // the fill is positioned relative to the track it hangs off, so its left
   // edge stays pinned at the border inset and only its width changes. that is
   // what makes it drain right to left instead of shrinking towards its own
   // centre, which is what the centre-anchored billboard got wrong
   const float FillFullWidth = kBarWidth - (kBarBorder * 2.f);
-  Slot->Fill->setDimensions(FillFullWidth * Clamped,
-                            kBarHeight - (kBarBorder * 2.f));
+  Overlays->PlaceElement(Slot->Fill, kBarBorder, kBarBorder,
+                         FillFullWidth * Clamped,
+                         kBarHeight - (kBarBorder * 2.f));
 
   const int Band = BandForRatio(Clamped);
   if (Band != Slot->AppliedBand) {
-    try {
-      Slot->Fill->setMaterialName(kFillMaterials[Band], "Overlay");
-      Slot->AppliedBand = Band;
-    } catch (const std::exception& e) {
-      IndicatorErrorReporter.Report(
-          ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
-    }
+    Overlays->SetMaterial(Slot->Fill, kFillMaterials[Band]);
+    Slot->AppliedBand = Band;
   }
 
   if (!Slot->Visible) {
-    Slot->Track->show();
+    Overlays->SetVisible(Slot->Track, true);
     Slot->Visible = true;
   }
 }
 
 void UnitIndicatorController::HideSlot(BarSlot* Slot) {
   if (Slot->Visible) {
-    Slot->Track->hide();
+    Overlays->SetVisible(Slot->Track, false);
     Slot->Visible = false;
   }
 }
