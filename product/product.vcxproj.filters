@@ -22,6 +22,9 @@
     <ClCompile Include="SpatialIndex.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
+    <ClCompile Include="SimClock.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
     <ClCompile Include="ErrorReporter.cpp">
       <Filter>Source\ErrorReporter</Filter>
     </ClCompile>
@@ -378,6 +381,9 @@
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="SpatialIndex.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="SimClock.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="UnitPicking.h">

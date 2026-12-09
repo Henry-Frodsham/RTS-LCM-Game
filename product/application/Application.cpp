@@ -120,8 +120,17 @@ void Application::Loop() {
     RenderSingleton.RenderFrame();  // all interactions with ogre need to be run
                                     // in the main thread
     float DT = RenderSingleton.GetDeltaTime();
-    Futures.push_back(
-        IndependantThreads.submit_task([this, DT]() { WM.update(DT); }));
+    // the simulation moves in fixed ticks, as many as this frame's time
+    // makes due - often none at a high frame rate. the clock is only touched
+    // here, on the main thread, and the ticks run on a pool thread as before
+    const int Ticks = SimTicks.Advance(DT);
+    if (Ticks > 0) {
+      Futures.push_back(IndependantThreads.submit_task([this, Ticks]() {
+        for (int i = 0; i < Ticks; ++i) {
+          WM.Step();
+        }
+      }));
+    }
 
     Futures.push_back(
         IndependantThreads.submit_task([this]() { Input.Update(); }));

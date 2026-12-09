@@ -8,6 +8,7 @@
 #include "ECSHelper.h"
 #include "EntityInteractionEvaluator.h"
 #include "ErrorReporter.h"
+#include "SimClock.h"
 #include "SimulationLinks.h"
 #include "SpatialIndex.h"
 #include "UnitComponents.h"
@@ -21,7 +22,11 @@ class WorldManager {
   // which it shares with its ECSHelper
   explicit WorldManager(SimulationLinks WorldLinks);
 
-  void update(float DT);
+  // runs one tick of the simulation, kSimTickSeconds long. the main loop
+  // works out how many are due each frame (SimClock) and runs that many;
+  // tests call it directly. anything a tick throws is reported here rather
+  // than lost on the pool thread
+  void Step();
 
   // the simulation's one inbox is CompFactory->CommandQueue: every command
   // from another thread goes there, and Tick dispatches it first
@@ -29,7 +34,7 @@ class WorldManager {
 
 
  private:
-  // one tick of the simulation. update runs it and reports anything it throws
+  // one tick of the simulation. Step runs it and reports anything it throws
   void Tick(float DT);
 
   SimulationLinks Links;

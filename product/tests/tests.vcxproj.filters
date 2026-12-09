@@ -131,6 +131,9 @@
     <ClCompile Include="SpatialIndexTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="SimClockTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="UnitRangeTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

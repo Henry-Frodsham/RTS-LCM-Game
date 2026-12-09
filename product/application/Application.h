@@ -24,6 +24,7 @@
 #include "MenuState.h"
 #include "PausedState.h"
 #include "RenderSystem.h"
+#include "SimClock.h"
 #include "StateEvent.h"
 #include "WorldManager.h"
 #include "instanceOverseer.h"
@@ -52,6 +53,8 @@ class Application {
 
   InputListener Input;
   WorldManager WM;
+  // how many of the simulation's fixed ticks each frame runs
+  SimClock SimTicks;
   InstanceOverseer Instances;
   MenuState Menu;
   LoadingState Loading;

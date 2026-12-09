@@ -127,7 +127,7 @@ Possible later optimisation: replace `std::function<void(std::any)>` with a type
 
 ## 3. Frame structure
 
-The current loop interleaves render, world and instances in a way that often lands a command a frame late, and `WM.update` receives a variable `DT` taken from the renderer.
+The current loop interleaves render, world and instances in a way that often lands a command a frame late, and `WM.update` receives a variable `DT` taken from the renderer. (Step 6 commit 1 replaced the variable `DT` with fixed ticks.)
 
 Target:
 
@@ -180,7 +180,7 @@ An RTS with lots of units means a lot of game state but few player inputs, so th
 
 | Blocker today | Where | Change |
 |---|---|---|
-| Variable timestep | `WM.update(DT)` uses the render delta | Fixed tick (section 3) |
+| Variable timestep | `WM.update(DT)` uses the render delta | Fixed tick (section 3). Done in step 6 commit 1 |
 | Commands aren't plain data | `Player*`, `std::function`, Ogre pointers in events | `struct Command { uint32 tick; uint8 playerId; uint16 seq; CommandType type; ... }` with entity IDs and simulation math only |
 | Command order isn't fixed | Several instance threads enqueue into shared queues | Collect per tick, **sort by (tick, playerId, seq)**, then apply |
 | Simulation depends on the renderer | Picking, scene nodes, Ogre math | Section 4.1 |
@@ -278,6 +278,12 @@ Each step leaves the game runnable. Tests (doctest) should grow alongside, espec
       Tests: `tests/ErrorReporterTests.cpp` checks an error is logged without a dispatch, a derived error is logged as its base, and that reports from eight threads at once stay one line each. `ErrorReporterExtraTests.cpp` went with the handlers it tested. `tests/InputListenerTests.cpp` checks the keyboard and mouse exist once the listener is built.
       Found along the way, not fixed: `InputListener::Update` runs on a pool thread while `InstanceOverseer::ReviseAndUpdate` runs on the main thread, and the overseer calls `GetUnintegratedDevices` (reads `Devices` and `ListeningQueues`) and `AddListenerQueue` (writes `ListeningQueues`) while `Update` can add to `Devices` and read `ListeningQueues`. This was already the case before this commit, since the old handler also ran inside `Update`. The seat model (step 7) is the natural place to fix it.
 6. **Fixed tick + interpolation**, and commands as plain data with deterministic ordering (3, 5).
+   Split into commits:
+   1. ~~**A fixed tick.**~~ Done. The simulation used to be stepped once a frame by the render frame's length (`WM.update(RenderSystem::GetDeltaTime())`), so how far a unit walked in a step and how much damage landed in one depended on the frame rate. Now every tick is `kSimTickSeconds` (0.05 s, 20 Hz) long. `SimClock` (`SimClock.h`) turns each frame's length into a whole number of ticks, keeping whatever is left over (less than a tick) for the next frame. A frame that would need more than `kMaxSimTicksPerFrame` (5) runs that many and drops the rest, so a hitch or the globe build doesn't come back as a burst of ticks that makes the next frame longer still; a negative or non-finite frame time adds nothing. `Application::Loop` advances the clock on the main thread and, when ticks are due, submits one pool task that runs that many `WorldManager::Step()`s; on most frames at a high frame rate it submits none. `WorldManager::update(float)` became `Step()`, which runs one tick and reports anything it throws, as `update` did.
+      Behaviour changes: a command (a move, a click, a spawn) is picked up by the next tick, up to 50 ms after it was sent, rather than within the frame. Units now move in 20 Hz steps on screen, since the render side is only told positions when a tick runs; commit 2 interpolates between ticks. Combat, production, movement and the combat indicator's timer advance by the same amount per tick at any frame rate.
+      Tests: `tests/SimClockTests.cpp` (one tick per tick-long frame, short frames adding up, a long frame keeping its remainder, the cap dropping the backlog, bad frame times, and the same number of ticks a second however it's cut into frames). The tests that drove the simulation with `update(DT)` call `Step()` instead. Their setup tick used to pass no time, and now it is a real tick that also swings, so the combat tests check one swing of `Damage * kSimTickSeconds` in that tick (the front-arc test turns its attacker before the tick rather than after), the lethal ones give their attackers enough damage to kill in one tick, and production is checked per tick.
+   2. **Interpolation.** The render side draws units between the last two ticks' positions, by how far the clock is into the next tick.
+   3. **Commands as plain data, in a fixed order.** Collect each tick's commands, sort them by (tick, player, sequence), and drop the in-process pointers they still carry (`Player*` in the move and spawn commands).
 7. **Seat model + SDL3** (6).
 8. **bgfx renderer** replacing Ogre (4.2). Contained, because of step 2.
 9. **RmlUi** (7). Could come before 8 if the UI work is more urgent, but then you'd write its Ogre render interface only to throw it away.

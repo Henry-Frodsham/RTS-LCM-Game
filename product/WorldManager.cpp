@@ -36,13 +36,13 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
   Evaluator = new EntityInteractionEvaluator();
 }
 
-void WorldManager::update(float DT) {
+void WorldManager::Step() {
   // the tick runs on a pool thread whose future is only waited on, never
   // read, so anything thrown here would vanish without a word. it is
   // reported instead, and the next tick starts afresh. whatever was left of
   // the command queue being dispatched when it threw is lost
   try {
-    Tick(DT);
+    Tick(kSimTickSeconds);
   } catch (const std::exception& e) {
     ECSReporter->Report(ErrorDetail::CreateError(
         ErrorCode::WORLD_TICK_FAILED,

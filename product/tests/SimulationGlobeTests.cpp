@@ -51,13 +51,13 @@ entt::entity PlaceWalker(WorldManager* WM, Player* Owner, int OwnerID,
       "walker", "Sphere.mesh", "walker_ent",
       G.GetTileSurfacePosition(Start), G.GetTileSurfaceNormal(Start),
       Owner, kEveryBiome, 100.f, 0.1f, 5.f, OwnerID, 1.f));
-  WM->update(0.f);
+  WM->Step();
   return Entity;
 }
 
 void RunTicks(WorldManager* WM, int Ticks) {
   for (int i = 0; i < Ticks; ++i) {
-    WM->update(0.1f);
+    WM->Step();
   }
 }
 }  // namespace

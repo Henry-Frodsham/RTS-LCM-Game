@@ -16,6 +16,10 @@ namespace {
 // of the attacker)
 const Vec3 kSharedPosition(0.5f, 0.f, -5.f);
 const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
+
+// what one swing of Damage takes off a defender: damage is per second, and a
+// tick is kSimTickSeconds long
+float OneSwing(float Damage) { return Damage * kSimTickSeconds; }
 }  // namespace
 
 TEST_CASE("WorldManager - SpawnUnit gives a unit its combat components "
@@ -29,7 +33,7 @@ TEST_CASE("WorldManager - SpawnUnit gives a unit its combat components "
       "wm_combat_setup_ent", kSharedPosition,
       kSurfaceNormal, &Owner, {BiomeType::Plains},
       100.f, 10.f, 5.f, 1, 3.f));
-  WM.update(0.f);
+  WM.Step();
 
   HealthComponent* HC = WM.CompFactory->TryGetComponent<HealthComponent>(Entity);
   MeleeAttackComponent* AC =
@@ -57,7 +61,7 @@ TEST_CASE("WorldManager - a new unit knows where it stands from its first "
       "wm_transform_setup_ent", kSharedPosition,
       kSurfaceNormal, &Owner, {BiomeType::Plains},
       100.f, 10.f, 5.f, 1, 3.f));
-  WM.update(0.f);
+  WM.Step();
 
   TransformComponent* Transform =
       WM.CompFactory->TryGetComponent<TransformComponent>(Entity);
@@ -85,24 +89,24 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
       kSurfaceNormal, &DefenderOwner,
       {BiomeType::Plains}, 40.f, 10.f, 0.f, 2,
       3.f));
-  WM.update(0.f);
+  // the tick fills the range caches before combat reads them, so the
+  // defender is in range and hit in the same tick
+  WM.Step();
 
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
   CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
 
-  WM.update(0.5f);  // Damage(8) * DT(0.5) == 4
-
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
   REQUIRE(DefenderHealth != nullptr);
-  CHECK(DefenderHealth->Health == 36.f);
+  CHECK(DefenderHealth->Health == doctest::Approx(40.f - OneSwing(8.f)));
 }
 
 namespace {
 // one attacker facing +Z at kSharedPosition, one defender a unit away at
-// Offset, well inside both their ranges of 10. returns the defender's health after a single half second tick. the
+// Offset, well inside both their ranges of 10. returns the defender's health after a single tick. the
 // front-arc check reads the simulation's own transforms, so this needs no
 // scene nodes - before units had a TransformComponent the check was skipped
 // whenever a node was missing, which in these tests was always
@@ -125,18 +129,19 @@ float DefenderHealthAfterOneTick(const std::string& Name,
       kSharedPosition + Offset, kSurfaceNormal,
       &DefenderOwner, {BiomeType::Plains}, 40.f,
       10.f, 0.f, 2, 3.f));
-  WM.update(0.f);
 
+  // turned before the first tick, since that tick already swings
   FacingComponent* Facing =
       WM.CompFactory->TryGetComponent<FacingComponent>(Attacker);
+  REQUIRE(Facing != nullptr);
+  Facing->Forward = Vec3(0.f, 0.f, 1.f);
+
+  WM.Step();  // one swing of Damage(8), if it lands
+
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
-  REQUIRE(Facing != nullptr);
   REQUIRE(AttackerRange != nullptr);
-  Facing->Forward = Vec3(0.f, 0.f, 1.f);
   CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
-
-  WM.update(0.5f);  // Damage(8) * DT(0.5) == 4, if it lands
 
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
@@ -148,7 +153,8 @@ float DefenderHealthAfterOneTick(const std::string& Name,
 TEST_CASE("WorldManager - an attacker damages a defender standing in front "
          "of it") {
   CHECK(DefenderHealthAfterOneTick("wm_arc_front",
-                                   Vec3(0.f, 0.f, 1.f)) == 36.f);
+                                   Vec3(0.f, 0.f, 1.f)) ==
+        doctest::Approx(40.f - OneSwing(8.f)));
 }
 
 TEST_CASE("WorldManager - an attacker does not damage a defender standing "
@@ -168,7 +174,7 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
       "wm_lethal_attacker", "Sphere.mesh",
       "wm_lethal_attacker_ent", kSharedPosition,
       kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_lethal_defender", "Sphere.mesh",
@@ -176,18 +182,12 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
       kSurfaceNormal, &DefenderOwner,
       {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
-  WM.update(0.f);
-
-  RangeCacheComponent* AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
-  REQUIRE(AttackerRange != nullptr);
-  CHECK(AttackerRange->EntitiesInRange.count(Defender) == 1);
-
-  WM.update(1.f);  // Damage(50) * DT(1) far exceeds the defender's 10 HP
+  WM.Step();  // one swing of 20, past the defender's 10 HP
 
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
   CHECK(DefenderHealth == nullptr);
+  CHECK(WM.CompFactory->IsValidEntity(Attacker));
 }
 
 // the attacker is created last, so its components sit at the end of every
@@ -220,17 +220,9 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
       "wm_multi_attacker", "Sphere.mesh",
       "wm_multi_attacker_ent", kSharedPosition,
       kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
-  WM.update(0.f);
-
-  RangeCacheComponent* AttackerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
-  REQUIRE(AttackerRange != nullptr);
-  CHECK(AttackerRange->EntitiesInRange.count(First) == 1);
-  CHECK(AttackerRange->EntitiesInRange.count(Second) == 1);
-
-  WM.update(1.f);  // 50 damage each, far past both defenders' 10 HP
+  WM.Step();  // 20 damage each, past both defenders' 10 HP
 
   CHECK_FALSE(WM.CompFactory->IsValidEntity(First));
   CHECK_FALSE(WM.CompFactory->IsValidEntity(Second));
@@ -240,13 +232,13 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
       WM.CompFactory->TryGetComponent<HealthComponent>(Attacker);
   MeleeAttackComponent* AttackerAttack =
       WM.CompFactory->TryGetComponent<MeleeAttackComponent>(Attacker);
-  AttackerRange =
+  RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerHealth != nullptr);
   REQUIRE(AttackerAttack != nullptr);
   REQUIRE(AttackerRange != nullptr);
   CHECK(AttackerHealth->Health == 100.f);
-  CHECK(AttackerAttack->Damage == 50.f);
+  CHECK(AttackerAttack->Damage == 400.f);
   CHECK(AttackerRange->Range == 10.f);
 }
 
@@ -279,23 +271,16 @@ TEST_CASE("WorldManager - an attacker that kills a unit created before it "
       "wm_once_killer", "Sphere.mesh",
       "wm_once_killer_ent", kSharedPosition,
       kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
-  WM.update(0.f);
-
-  RangeCacheComponent* KillerRange =
-      WM.CompFactory->TryGetComponent<RangeCacheComponent>(Killer);
-  REQUIRE(KillerRange != nullptr);
-  CHECK(KillerRange->EntitiesInRange.count(Victim) == 1);
-  CHECK(KillerRange->EntitiesInRange.count(Bystander) == 1);
-
-  WM.update(1.f);  // one swing: 50 to each
+  WM.Step();  // one swing: 20 to each
 
   CHECK_FALSE(WM.CompFactory->IsValidEntity(Victim));
+  CHECK(WM.CompFactory->IsValidEntity(Killer));
   HealthComponent* BystanderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Bystander);
   REQUIRE(BystanderHealth != nullptr);
-  CHECK(BystanderHealth->Health == 950.f);
+  CHECK(BystanderHealth->Health == doctest::Approx(1000.f - OneSwing(400.f)));
 }
 
 // two attackers on one defender: the first kills it, and the second must not
@@ -317,22 +302,15 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
       "wm_shared_attacker_a", "Sphere.mesh",
       "wm_shared_attacker_a_ent", kSharedPosition,
       kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   const entt::entity AttackerB = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_shared_attacker_b", "Sphere.mesh",
       "wm_shared_attacker_b_ent", kSharedPosition,
       kSurfaceNormal, &AttackerOwner,
-      {BiomeType::Plains}, 100.f, 10.f, 50.f, 1,
+      {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
-  WM.update(0.f);
-
-  CHECK(WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerA)
-            ->EntitiesInRange.count(Defender) == 1);
-  CHECK(WM.CompFactory->TryGetComponent<RangeCacheComponent>(AttackerB)
-            ->EntitiesInRange.count(Defender) == 1);
-
-  WM.update(1.f);
+  WM.Step();  // either attacker's swing of 20 is enough on its own
 
   CHECK_FALSE(WM.CompFactory->IsValidEntity(Defender));
   CHECK(WM.CompFactory->IsValidEntity(AttackerA));
@@ -353,11 +331,10 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
       "wm_producer", "Sphere.mesh", "wm_producer_ent", kSharedPosition,
       kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
 
-  WM.update(0.f);
-  WM.update(0.5f);  // (60 unit/min / 60) * 100 * 0.5s == 50 progress
+  WM.Step();  // (60 unit/min / 60) * 100 progress a second, for one tick
   Producer.AddUnitProgress(WM.CompFactory->TakeUnitProgress(1));
 
-  CHECK(Producer.UnitProdProg == 50.f);
+  CHECK(Producer.UnitProdProg == doctest::Approx(100.f * kSimTickSeconds));
 }
 
 // the progress waits in the simulation until the player's instance takes it,
@@ -372,12 +349,12 @@ TEST_CASE("WorldManager - unit progress waits per player until taken, "
       "wm_saver", "Sphere.mesh", "wm_saver_ent", kSharedPosition,
       kSurfaceNormal, &Producer, {BiomeType::Plains}, 60, 1));
 
-  WM.update(0.f);
-  WM.update(0.25f);
-  WM.update(0.25f);  // two ticks of 25 progress
+  WM.Step();
+  WM.Step();  // two ticks of 100 progress a second
 
   CHECK(WM.CompFactory->TakeUnitProgress(2) == 0.f);  // nobody else's
-  CHECK(WM.CompFactory->TakeUnitProgress(1) == 50.f);
+  CHECK(WM.CompFactory->TakeUnitProgress(1) ==
+        doctest::Approx(2.f * 100.f * kSimTickSeconds));
   CHECK(WM.CompFactory->TakeUnitProgress(1) == 0.f);  // already taken
 }
 
@@ -398,17 +375,19 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
   WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_selected_killer", "Sphere.mesh", "wm_selected_killer_ent",
       kSharedPosition, kSurfaceNormal, &AttackerOwner, {BiomeType::Plains},
-      100.f, 10.f, 50.f, 1, 3.f));
+      100.f, 10.f, 150.f, 1, 3.f));
 
   // the defender's owner clicks straight down onto the two of them, and gets
   // the victim: on a tie the lower entity is picked
   WM.CompFactory->CommandQueue->Enqueue(SelectAtCursorCommand(
       2, SimRay(kSharedPosition + kSurfaceNormal, -kSurfaceNormal), false));
-  WM.update(0.f);
+  // swings of 7.5 against 10 health: the one in the tick that applies the
+  // click leaves the victim standing, and the next kills it
+  WM.Step();
   REQUIRE(WM.CompFactory->SelectionOf(2) == std::vector<entt::entity>{Victim});
   WM.CompFactory->TakeSelectionResults(2);
 
-  WM.update(1.f);  // one swing of 50 against 10 health
+  WM.Step();
 
   REQUIRE_FALSE(WM.CompFactory->IsValidEntity(Victim));
   const std::vector<SelectionResult> Results =

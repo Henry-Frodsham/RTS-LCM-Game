@@ -270,6 +270,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="ViewPortController.cpp" />
     <ClCompile Include="ViewPortUpdateListener.cpp" />
     <ClCompile Include="SpatialIndex.cpp" />
+    <ClCompile Include="SimClock.cpp" />
     <ClCompile Include="WorldManager.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -332,6 +333,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="SimMath.h" />
     <ClInclude Include="CursorRay.h" />
     <ClInclude Include="SpatialIndex.h" />
+    <ClInclude Include="SimClock.h" />
     <ClInclude Include="UnitPicking.h" />
     <ClInclude Include="SimulationLinks.h" />
     <ClInclude Include="OgreConversions.h" />
