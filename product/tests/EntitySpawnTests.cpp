@@ -80,7 +80,7 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   Factory.CommandQueue->Enqueue(MakeUnitCommand(4));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
 
   const entt::entity Unit = OnlyEntity(&Registry);
   REQUIRE(Registry.all_of<MeshComponent, TransformComponent,
@@ -153,7 +153,7 @@ TEST_CASE("Spawn - a unit's render objects are asked for scene node first "
   RenderLog Log(&NoRenderer.Bus);
 
   Factory.CommandQueue->Enqueue(MakeUnitCommand(1));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
   NoRenderer.Queue.Dispatch();
 
   CHECK(Log.Names ==
@@ -170,7 +170,7 @@ TEST_CASE("Spawn - a unit destroyed in the same pass it was made in has its "
 
   const entt::entity Unit = Factory.SpawnUnit(MakeUnitCommand(1));
   Factory.CommandQueue->Enqueue(DestroyEntityCommand(Unit, 1));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
   NoRenderer.Queue.Dispatch();
 
   CHECK_FALSE(Registry.valid(Unit));
@@ -189,7 +189,7 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   Factory.CommandQueue->Enqueue(MakeCityCommand(2));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
 
   const entt::entity City = OnlyEntity(&Registry);
   REQUIRE(Registry.all_of<MeshComponent, TransformComponent,
@@ -222,7 +222,7 @@ TEST_CASE("Spawn - a city's render objects are asked for in order, with no "
   RenderLog Log(&NoRenderer.Bus);
 
   Factory.CommandQueue->Enqueue(MakeCityCommand(1));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
   NoRenderer.Queue.Dispatch();
 
   CHECK(Log.Names ==

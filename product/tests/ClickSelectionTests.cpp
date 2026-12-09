@@ -61,12 +61,12 @@ struct ClickWorld {
     return SimRay(G.GetTileSurfacePosition(Tile) + Normal, -Normal);
   }
 
-  // sends the command, runs it the way WorldManager::update does, and hands
+  // sends the command, applies it the way a tick does, and hands
   // back everything that came of it for Player
   std::vector<SelectionResult> Send(const SelectAtCursorCommand& Command,
                                     int Player = kMe) {
     Factory.CommandQueue->Enqueue(Command);
-    Factory.CommandQueue->Dispatch();
+    Factory.ApplyQueuedCommands();
     return Factory.TakeSelectionResults(Player);
   }
 
@@ -283,12 +283,12 @@ TEST_CASE("Click - with no globe yet a unit can still be picked, and a click "
 
   Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
       kMe, SimRay(Vec3(0.f, 5.f, 0.f), -Vec3::UnitY()), false));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
   CHECK(Factory.SelectionOf(kMe) == Entities{Unit});
 
   Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
       kMe, SimRay(Vec3(3.f, 5.f, 0.f), -Vec3::UnitY()), false));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
   CHECK(Factory.SelectionOf(kMe) == Entities{Unit});
 
   const std::vector<SelectionResult> Results =
@@ -323,7 +323,7 @@ struct BoxWorld {
                                    bool Additive = false) {
     Factory.CommandQueue->Enqueue(
         SelectInBoxCommand(kMe, Camera, X0, Y0, X1, Y1, Additive));
-    Factory.CommandQueue->Dispatch();
+    Factory.ApplyQueuedCommands();
     return Factory.TakeSelectionResults(kMe);
   }
 
@@ -482,7 +482,7 @@ TEST_CASE("Box select - a unit on the far side of the globe is not picked "
 
   World.Factory.CommandQueue->Enqueue(
       SelectInBoxCommand(kMe, Camera, 0.f, 0.f, 1.f, 1.f, false));
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
 
   CHECK(World.Selection() == Entities{Near});
 }
@@ -496,7 +496,7 @@ TEST_CASE("BACK - empties the selection and says so") {
   World.Factory.TakeSelectionResults(kMe);
 
   World.Factory.CommandQueue->Enqueue(ClearSelectionCommand(kMe));
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
 
   CHECK(World.Selection().empty());
   CHECK_FALSE(World.Registry.all_of<SelectedComponent>(A));
@@ -523,7 +523,7 @@ TEST_CASE("Deaths - destroying a selected unit tells its player the "
   REQUIRE(World.Selection() == Entities{Doomed, Survivor});
 
   World.Factory.CommandQueue->Enqueue(DestroyEntityCommand(Doomed, kMe));
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
 
   CHECK_FALSE(World.Registry.valid(Doomed));
   CHECK(World.Selection() == Entities{Survivor});
@@ -539,7 +539,7 @@ TEST_CASE("Deaths - a player can't order somebody else's unit destroyed") {
   const entt::entity Mine = World.UnitAt(0.f);
 
   World.Factory.CommandQueue->Enqueue(DestroyEntityCommand(Mine, kRival));
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
 
   CHECK(World.Registry.valid(Mine));
 }
@@ -581,7 +581,7 @@ TEST_CASE("Deaths - only the player who had the unit selected hears of "
   World.LeftBox();
   World.Factory.CommandQueue->Enqueue(SelectInBoxCommand(
       kRival, World.Camera, 0.7f, 0.f, 1.f, 1.f, false));
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
   World.Factory.TakeSelectionResults(kMe);
   World.Factory.TakeSelectionResults(kRival);
 
@@ -607,7 +607,7 @@ TEST_CASE("Click - a click on somebody else's unit turns the selection to "
 
   World.Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
       kMe, SimRay(Vec3(0.3f, 1.f, 0.f), -Vec3::UnitY()), false));
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
 
   CHECK(World.Selection() == Entities{Mine});
   CHECK_FALSE(World.Registry.all_of<SelectedComponent>(Theirs));
@@ -625,7 +625,7 @@ TEST_CASE("Results - a player who never takes their results doesn't make "
     World.Factory.CommandQueue->Enqueue(
         SelectInBoxCommand(kMe, World.Camera, 0.4f, 0.f, 0.6f, 1.f, false));
   }
-  World.Factory.CommandQueue->Dispatch();
+  World.Factory.ApplyQueuedCommands();
 
   const std::vector<SelectionResult> Results =
       World.Factory.TakeSelectionResults(kMe);

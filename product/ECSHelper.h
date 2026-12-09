@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <memory>         // NOLINT
 #include <mutex>          // NOLINT
 #include <optional>       // NOLINT(build/include_order)
 #include <string>         // NOLINT(build/include_order)
@@ -13,9 +14,8 @@
 #include "CommonGameObjectComponents.h"
 #include "ECSFactoryEvent.h"
 #include "ErrorReporter.h"
-#include "EventBus.h"
-#include "EventQueue.h"
 #include "RenderQueryFlags.h"
+#include "SimCommand.h"
 #include "SimulationLinks.h"
 #include "SimMath.h"
 #include "TransformComponent.h"
@@ -76,17 +76,22 @@ class ECSHelper {
   // first. world thread only, like everything else that reads the registry
   std::vector<entt::entity> SelectionOf(int PlayerId) const;
 
-  // the simulation's one inbox. any thread may queue a command here; the
-  // world thread dispatches it at the start of every tick
-  // (WorldManager::Tick). code already on the world thread calls the
-  // handlers' public counterparts directly instead
-  EventQueue* CommandQueue;
+  // the simulation's one inbox (SimCommand.h). any thread may queue a
+  // command here; the world thread applies them at the start of every tick
+  // (WorldManager::Tick calls ApplyQueuedCommands). code already on the
+  // world thread calls the handlers' public counterparts directly instead
+  std::unique_ptr<CommandInbox> CommandQueue;
+
+  // takes everything queued on CommandQueue so far and applies it, oldest
+  // first. world thread only
+  void ApplyQueuedCommands();
+
+  // applies one command now, on this thread. world thread only
+  void Apply(const SimCommand& Command);
 
  private:
   // the render queue and globe this factory was handed (SimulationLinks.h)
   SimulationLinks Links;
-
-  EventBus* CommandBus;
 
   ErrorReporter* ParentReporter;
 

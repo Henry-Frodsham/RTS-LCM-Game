@@ -29,7 +29,7 @@ class WorldManager {
   void Step();
 
   // the simulation's one inbox is CompFactory->CommandQueue: every command
-  // from another thread goes there, and Tick dispatches it first
+  // from another thread goes there, and Tick applies them first
   ECSHelper* CompFactory;
 
 

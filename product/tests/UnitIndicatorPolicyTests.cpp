@@ -40,7 +40,7 @@ entt::entity MakeSelectableEntity(entt::registry* Registry, int PlayerID) {
 void ClickOnIt(ECSHelper* Factory, int PlayerId, bool Additive) {
   Factory->CommandQueue->Enqueue(SelectAtCursorCommand(
       PlayerId, SimRay(Vec3(0.f, 1.f, 0.f), -Vec3::UnitY()), Additive));
-  Factory->CommandQueue->Dispatch();
+  Factory->ApplyQueuedCommands();
 }
 }  // namespace
 
@@ -75,7 +75,7 @@ TEST_CASE("Indicator policy - deselecting a unit takes the record away "
   REQUIRE(Factory.TryGetComponent<SelectedComponent>(Entity) != nullptr);
 
   Factory.CommandQueue->Enqueue(ClearSelectionCommand(1));
-  Factory.CommandQueue->Dispatch();
+  Factory.ApplyQueuedCommands();
 
   CHECK(Factory.TryGetComponent<SelectedComponent>(Entity) == nullptr);
 }
@@ -126,7 +126,7 @@ TEST_CASE("Indicator policy - clearing a selection that was never made is "
   const entt::entity Entity = MakeSelectableEntity(&Registry, 1);
 
   Factory.CommandQueue->Enqueue(ClearSelectionCommand(1));
-  CHECK_NOTHROW(Factory.CommandQueue->Dispatch());
+  CHECK_NOTHROW(Factory.ApplyQueuedCommands());
   CHECK(Factory.TryGetComponent<SelectedComponent>(Entity) == nullptr);
 }
 

@@ -386,6 +386,9 @@
     <ClInclude Include="SimClock.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
+    <ClInclude Include="SimCommand.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
     <ClInclude Include="TickInterpolation.h">
       <Filter>Headers\World</Filter>
     </ClInclude>

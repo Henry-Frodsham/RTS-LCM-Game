@@ -68,7 +68,7 @@ struct WheelFixture {
   // simulation answers, and the wheel takes the answer
   void RoundTrip() {
     Wheel->TakeSelectionResults();
-    Factory.CommandQueue->Dispatch();
+    Factory.ApplyQueuedCommands();
     Wheel->TakeSelectionResults();
   }
 
@@ -127,7 +127,7 @@ TEST_CASE("Selection - a click only changes the wheel's selection once the "
   Fixture.Wheel->TakeSelectionResults();
   CHECK_FALSE(Fixture.Wheel->HasSelection());
 
-  Fixture.Factory.CommandQueue->Dispatch();
+  Fixture.Factory.ApplyQueuedCommands();
   Fixture.Wheel->TakeSelectionResults();
   CHECK(Fixture.Wheel->HasSelection());
 }
@@ -241,7 +241,7 @@ struct PreviewFixture {
 
   void RoundTrip() {
     Wheel->TakeSelectionResults();
-    Factory.CommandQueue->Dispatch();
+    Factory.ApplyQueuedCommands();
     Wheel->TakeSelectionResults();
   }
 
@@ -313,11 +313,11 @@ TEST_CASE("Preview - letting go drops a route search still running") {
   PreviewFixture Fixture;
   Fixture.Wheel->SetPreviewActive(true);
   Fixture.HoverOver(Fixture.G.GetTile(0).GetNeighbor(0));
-  Fixture.Factory.CommandQueue->Dispatch();
+  Fixture.Factory.ApplyQueuedCommands();
   REQUIRE(Fixture.Registry.all_of<PathPreviewRequestComponent>(Fixture.Unit));
 
   Fixture.Wheel->SetPreviewActive(false);
-  Fixture.Factory.CommandQueue->Dispatch();
+  Fixture.Factory.ApplyQueuedCommands();
 
   CHECK_FALSE(
       Fixture.Registry.all_of<PathPreviewRequestComponent>(Fixture.Unit));

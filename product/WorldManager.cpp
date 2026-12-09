@@ -40,7 +40,7 @@ void WorldManager::Step() {
   // the tick runs on a pool thread whose future is only waited on, never
   // read, so anything thrown here would vanish without a word. it is
   // reported instead, and the next tick starts afresh. whatever was left of
-  // the command queue being dispatched when it threw is lost
+  // the commands being applied when it threw is lost
   try {
     Tick(kSimTickSeconds);
   } catch (const std::exception& e) {
@@ -56,7 +56,7 @@ void WorldManager::Step() {
 }
 
 void WorldManager::Tick(float DT) {
-  CompFactory->CommandQueue->Dispatch();
+  CompFactory->ApplyQueuedCommands();
   // after spawns, so a unit placed this tick can fight in it, and before
   // combat, which only reads the ranges
   RefreshUnitRanges();

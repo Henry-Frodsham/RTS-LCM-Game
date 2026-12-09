@@ -5,6 +5,7 @@
 #include <limits>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "CursorRay.h"
@@ -20,35 +21,42 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
     : RegistryToUse(Registry),
       ParentReporter(Reporter),
       Links(std::move(WorldLinks)) {
-  CommandBus = new EventBus();
-  CommandQueue = new EventQueue(CommandBus);
+  CommandQueue = std::make_unique<CommandInbox>();
+}
 
-  // each spawn command is one handler, so an entity is never seen with only
-  // some of its components - see EntityConstructionTemplates.h
-  CommandBus->Subscribe<SpawnCityCommand>(
-      [this](const SpawnCityCommand& Command) { SpawnCity(Command); });
-  CommandBus->Subscribe<SpawnUnitCommand>(
-      [this](const SpawnUnitCommand& Command) { SpawnUnit(Command); });
-  CommandBus->Subscribe<SelectAtCursorCommand>(
-      [this](const SelectAtCursorCommand& Command) { SelectAtCursor(Command); });
-  CommandBus->Subscribe<SelectInBoxCommand>(
-      [this](const SelectInBoxCommand& Command) { SelectInBox(Command); });
-  CommandBus->Subscribe<ClearSelectionCommand>(
-      [this](const ClearSelectionCommand& Command) {
-        ClearSelection(Command);
-      });
-  CommandBus->Subscribe<CancelPathPreviewCommand>(
-      [this](const CancelPathPreviewCommand& Command) {
-        CancelPathPreview(Command);
-      });
-  CommandBus->Subscribe<MoveUnitCommand>(
-      [this](const MoveUnitCommand& Command) { MoveUnit(Command); });
-  CommandBus->Subscribe<PreviewPathCommand>(
-      [this](const PreviewPathCommand& Command) { PreviewPath(Command); });
-  CommandBus->Subscribe<DestroyEntityCommand>(
-      [this](const DestroyEntityCommand& Command) {
-        TryDestroyEntity(Command);
-      });
+namespace {
+// one lambda per alternative, for std::visit
+template <typename... Handlers>
+struct Overloaded : Handlers... {
+  using Handlers::operator()...;
+};
+template <typename... Handlers>
+Overloaded(Handlers...) -> Overloaded<Handlers...>;
+}  // namespace
+
+void ECSHelper::ApplyQueuedCommands() {
+  for (const SimCommand& Command : CommandQueue->Take()) {
+    Apply(Command);
+  }
+}
+
+void ECSHelper::Apply(const SimCommand& Command) {
+  // every alternative needs a case: one without fails to compile. each spawn
+  // command is one handler, so an entity is never seen with only some of its
+  // components - see EntityConstructionTemplates.h
+  std::visit(
+      Overloaded{
+          [this](const SpawnCityCommand& C) { SpawnCity(C); },
+          [this](const SpawnUnitCommand& C) { SpawnUnit(C); },
+          [this](const SelectAtCursorCommand& C) { SelectAtCursor(C); },
+          [this](const SelectInBoxCommand& C) { SelectInBox(C); },
+          [this](const ClearSelectionCommand& C) { ClearSelection(C); },
+          [this](const CancelPathPreviewCommand& C) { CancelPathPreview(C); },
+          [this](const MoveUnitCommand& C) { MoveUnit(C); },
+          [this](const PreviewPathCommand& C) { PreviewPath(C); },
+          [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
+      },
+      Command);
 }
 
 entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
