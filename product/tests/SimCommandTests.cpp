@@ -3,7 +3,7 @@
 
 #include <algorithm>
 #include <entt/entt.hpp>
-#include <thread>
+#include <random>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -90,38 +90,59 @@ TEST_CASE("CommandInbox - a tick's commands come out by player, then in the "
                                            entt::entity{30}});
 }
 
-TEST_CASE("CommandInbox - commands from several threads all arrive in the "
-         "same order however the threads interleaved") {
-  constexpr int kThreads = 4;
-  constexpr int kPerThread = 2000;
+namespace {
+// every player's commands, sent in the order Turns says: each entry is the
+// player who sends their next command. what several instance threads racing
+// for the lock could do, chosen by the test instead of the scheduler
+std::vector<QueuedCommand> SendInTurn(const std::vector<int>& Turns,
+                                      int Players) {
   CommandInbox Inbox;
-
-  // started last player first, so the lock is likely won in an order the
-  // sort has to undo
-  std::vector<std::thread> Senders;
-  for (int Player = kThreads - 1; Player >= 0; --Player) {
-    Senders.emplace_back([&Inbox, Player] {
-      for (int i = 0; i < kPerThread; ++i) {
-        // the entity carries the order it was sent in
-        Inbox.Enqueue(DestroyEntityCommand(
-            static_cast<entt::entity>(static_cast<uint32_t>(i)), Player));
-      }
-    });
+  std::vector<uint32_t> Sent(Players, 0);
+  for (int Player : Turns) {
+    // the entity carries the order the player sent it in
+    Inbox.Enqueue(DestroyEntityCommand(
+        static_cast<entt::entity>(Sent[Player]++), Player));
   }
-  for (std::thread& Sender : Senders) {
-    Sender.join();
+  return Inbox.Take();
+}
+}  // namespace
+
+TEST_CASE("CommandInbox - commands from several players arrive in the same "
+         "order however their sends interleaved") {
+  constexpr int kPlayers = 4;
+  constexpr int kPerPlayer = 50;
+
+  // all of one player then the next, last player first; round robin; and
+  // a fixed shuffle. mt19937's output is fixed by the standard, and the
+  // swaps are done here rather than by std::shuffle, whose algorithm each
+  // standard library chooses, so the order is the same everywhere
+  std::vector<std::vector<int>> Orders(3);
+  for (int Player = kPlayers - 1; Player >= 0; --Player) {
+    Orders[0].insert(Orders[0].end(), kPerPlayer, Player);
+  }
+  for (int i = 0; i < kPerPlayer; ++i) {
+    for (int Player = 0; Player < kPlayers; ++Player) {
+      Orders[1].push_back(Player);
+    }
+  }
+  Orders[2] = Orders[1];
+  std::mt19937 Shuffler(12345u);
+  for (std::size_t i = Orders[2].size() - 1; i > 0; --i) {
+    std::swap(Orders[2][i], Orders[2][Shuffler() % (i + 1)]);
   }
 
-  const std::vector<QueuedCommand> Taken = Inbox.Take();
-  REQUIRE(Taken.size() == kThreads * kPerThread);
-  for (std::size_t i = 0; i < Taken.size(); ++i) {
-    const int Player = static_cast<int>(i) / kPerThread;
-    const uint32_t Sent = static_cast<uint32_t>(i) % kPerThread;
-    const DestroyEntityCommand& Destroy =
-        std::get<DestroyEntityCommand>(Taken[i].Command);
-    REQUIRE(Destroy.PlayerId == Player);
-    REQUIRE(static_cast<uint32_t>(Destroy.Entity) == Sent);
-    REQUIRE(Taken[i].Sequence == Sent);
+  for (const std::vector<int>& Turns : Orders) {
+    const std::vector<QueuedCommand> Taken = SendInTurn(Turns, kPlayers);
+    REQUIRE(Taken.size() == kPlayers * kPerPlayer);
+    for (std::size_t i = 0; i < Taken.size(); ++i) {
+      const int Player = static_cast<int>(i) / kPerPlayer;
+      const uint32_t Sent = static_cast<uint32_t>(i) % kPerPlayer;
+      const DestroyEntityCommand& Destroy =
+          std::get<DestroyEntityCommand>(Taken[i].Command);
+      REQUIRE(Destroy.PlayerId == Player);
+      REQUIRE(static_cast<uint32_t>(Destroy.Entity) == Sent);
+      REQUIRE(Taken[i].Sequence == Sent);
+    }
   }
 }
 

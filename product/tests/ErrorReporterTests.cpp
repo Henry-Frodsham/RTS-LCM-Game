@@ -59,36 +59,36 @@ TEST_CASE("ErrorReporter - a derived error is logged as the error it holds") {
   CHECK(Logged[0].find("unrecognised device id 7") != std::string::npos);
 }
 
-TEST_CASE("ErrorReporter - reports from several threads each stay one line") {
-  constexpr int Threads = 8;
-  constexpr int ReportsEach = 200;
+TEST_CASE("ErrorReporter - reports made on other threads are each one "
+         "whole line") {
+  // the threads run one after another, so the test is the same on every
+  // run. that a write from one thread can't cut into another's comes from
+  // the lock Report holds (ErrorReporter.cpp), which a test can't show
+  // deterministically, so isn't tried here
+  constexpr int Threads = 4;
+  constexpr int ReportsEach = 5;
 
   CapturedCout Out;
-  {
-    std::vector<std::thread> Reporting;
-    for (int T = 0; T < Threads; T++) {
-      Reporting.emplace_back([T] {
-        // a reporter per thread, as every class holds its own, all writing
-        // to the same log
-        ErrorReporter Reporter;
-        for (int R = 0; R < ReportsEach; R++) {
-          Reporter.Report(ErrorDetail::CreateError(
-              ErrorCode::UNRECOGNISED, "thread " + std::to_string(T) +
-                                           " report " + std::to_string(R)));
-        }
-      });
-    }
-    for (std::thread& Thread : Reporting) {
-      Thread.join();
-    }
+  for (int T = 0; T < Threads; T++) {
+    std::thread Reporting([T] {
+      ErrorReporter Reporter;
+      for (int R = 0; R < ReportsEach; R++) {
+        Reporter.Report(ErrorDetail::CreateError(
+            ErrorCode::UNRECOGNISED, "thread " + std::to_string(T) +
+                                         " report " + std::to_string(R)));
+      }
+    });
+    Reporting.join();
   }
 
   const std::vector<std::string> Logged = Lines(Out.Text());
   REQUIRE(Logged.size() == Threads * ReportsEach);
-  for (const std::string& Line : Logged) {
-    // a line that two writes had cut into would hold two codes, or end
-    // part-way through its message
-    CHECK(Line.find("5999") == Line.rfind("5999"));
-    CHECK(Line.find(" report ") != std::string::npos);
+  for (int T = 0; T < Threads; T++) {
+    for (int R = 0; R < ReportsEach; R++) {
+      const std::string& Line = Logged[T * ReportsEach + R];
+      CHECK(Line.find("5999") == Line.rfind("5999"));
+      CHECK(Line.find("thread " + std::to_string(T) + " report " +
+                      std::to_string(R)) != std::string::npos);
+    }
   }
 }

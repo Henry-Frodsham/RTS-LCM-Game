@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <filesystem>  // NOLINT(build/c++17)
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -177,4 +179,42 @@ TEST_CASE("UiFont - the glyph atlas holds every printable character, each "
   // a space has nothing to draw, nor has anything past ASCII
   CHECK_FALSE(Loaded.Glyph(' ', nullptr));
   CHECK_FALSE(Loaded.Glyph(0xE9, nullptr));
+}
+
+TEST_CASE("UiFont - a missing file, an empty one or one that isn't a font "
+         "fails, says which file, and leaves the font unloaded") {
+  const std::filesystem::path Dir =
+      std::filesystem::current_path() / "uifont_test_files";
+  std::filesystem::create_directories(Dir);
+  const std::filesystem::path Empty = Dir / "empty.ttf";
+  const std::filesystem::path Short = Dir / "short.ttf";
+  const std::filesystem::path Text = Dir / "text.ttf";
+  { std::ofstream(Empty, std::ios::binary); }
+  { std::ofstream(Short, std::ios::binary) << "ttf"; }
+  {
+    std::ofstream(Text, std::ios::binary)
+        << "this is plainly not a TrueType font, only some words";
+  }
+
+  for (const std::filesystem::path& File :
+       {Dir / "missing.ttf", Empty, Short, Text}) {
+    UiFont Font;
+    std::string Error;
+    CHECK_FALSE(Font.Load(File, &Error));
+    CHECK_FALSE(Font.IsLoaded());
+    CHECK(Error.find(File.string()) != std::string::npos);
+    // and a null Error is allowed
+    CHECK_FALSE(Font.Load(File, nullptr));
+  }
+  std::filesystem::remove_all(Dir);
+}
+
+TEST_CASE("UiFont - a failed load after a good one leaves it unloaded") {
+  UiFont Font;
+  std::string Error;
+  REQUIRE(Font.Load(UiFont::DefaultPath(), &Error));
+  CHECK(Font.IsLoaded());
+  CHECK_FALSE(Font.Load(UiFont::DefaultPath().parent_path() / "none.ttf",
+                        &Error));
+  CHECK_FALSE(Font.IsLoaded());
 }

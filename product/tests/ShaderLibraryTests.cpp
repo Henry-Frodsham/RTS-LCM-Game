@@ -169,3 +169,65 @@ TEST_CASE("RenderColours - a unit is white to its owner, red while "
   CHECK(RenderColours::kPathPreview == Rgba{0.1f, 0.1f, 0.8f, 1.f});
   CHECK(RenderColours::kForeignUnit == Rgba{0.2f, 0.04f, 0.04f, 1.f});
 }
+
+TEST_CASE("BgfxDevice - the first user starts bgfx, a second shares it, and "
+         "only the last to release ends it") {
+  // RenderSystem may hold bgfx already, if an earlier test made it. then it
+  // must still be running after these two users are done
+  const bool HeldBefore = BgfxDevice::IsRunning();
+  bgfx::Init Init;
+  Init.type = bgfx::RendererType::Noop;
+  Init.resolution.width = 64;
+  Init.resolution.height = 64;
+
+  REQUIRE(BgfxDevice::Acquire(Init));
+  REQUIRE(BgfxDevice::Acquire(Init));
+  CHECK(BgfxDevice::IsRunning());
+
+  BgfxDevice::Release();
+  CHECK(BgfxDevice::IsRunning());
+  BgfxDevice::Release();
+  CHECK(BgfxDevice::IsRunning() == HeldBefore);
+}
+
+TEST_CASE("BgfxDevice - releasing with nobody using it does nothing") {
+  if (BgfxDevice::IsRunning()) {
+    return;  // somebody holds it; releasing for them would end it under them
+  }
+  BgfxDevice::Release();
+  CHECK_FALSE(BgfxDevice::IsRunning());
+
+  // and it still starts afterwards, the count not having gone below zero
+  bgfx::Init Init;
+  Init.type = bgfx::RendererType::Noop;
+  REQUIRE(BgfxDevice::Acquire(Init));
+  BgfxDevice::Release();
+  CHECK_FALSE(BgfxDevice::IsRunning());
+}
+
+TEST_CASE("ShaderLibrary - a missing shader file, a backend with no shaders "
+         "and a program past the end all fail plainly") {
+  std::string Error;
+  CHECK(ShaderLibrary::ReadBinary(Dx11(), "no_such_shader", &Error).empty());
+  CHECK(Error.find("no_such_shader.bin") != std::string::npos);
+  // a null Error is allowed
+  CHECK(ShaderLibrary::ReadBinary(Dx11(), "no_such_shader", nullptr).empty());
+
+  CHECK(ShaderLibrary::Directory(bgfx::RendererType::Vulkan).empty());
+  const ShaderProgramSource None = ShaderLibrary::SourceOf(ShaderProgram::Count);
+  CHECK(std::string(None.Vertex).empty());
+  CHECK(std::string(None.Fragment).empty());
+
+  ShaderLibrary Library;
+  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Count)));
+  // nothing loaded yet
+  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Globe)));
+
+  NoopBgfx Device;
+  REQUIRE(Device.Running);
+  Error.clear();
+  CHECK_FALSE(Library.Load(bgfx::RendererType::Vulkan, &Error));
+  CHECK(Error.find("no shaders are compiled for") != std::string::npos);
+  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Globe)));
+  Library.Destroy();
+}

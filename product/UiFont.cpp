@@ -22,9 +22,12 @@ bool UiFont::Load(const std::filesystem::path& TtfFile, std::string* Error) {
   const std::vector<unsigned char> Bytes((std::istreambuf_iterator<char>(In)),
                                          std::istreambuf_iterator<char>());
   stbtt_fontinfo Face;
-  if (Bytes.empty() ||
-      !stbtt_InitFont(&Face, Bytes.data(),
-                      stbtt_GetFontOffsetForIndex(Bytes.data(), 0))) {
+  // the offset is -1 for bytes that aren't a font file at all, and
+  // stbtt_InitFont would read before the buffer if handed it. under 12
+  // bytes there isn't even a font header to look at
+  const int Offset =
+      Bytes.size() < 12 ? -1 : stbtt_GetFontOffsetForIndex(Bytes.data(), 0);
+  if (Offset < 0 || !stbtt_InitFont(&Face, Bytes.data(), Offset)) {
     if (Error != nullptr) {
       *Error = TtfFile.string() + " could not be read as a TrueType font";
     }
