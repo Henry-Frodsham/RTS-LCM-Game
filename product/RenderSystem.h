@@ -134,6 +134,11 @@ class RenderSystem {
 
   void CreateEntityFromEvent(CreateOgreEntityEvent Event);
 
+  // makes MeshName an Ogre mesh from its glTF file (see MeshAsset.h) the
+  // first time it's asked for. false, reported, if the file won't load. a
+  // name Ogre already has (the globe's, say) is left alone
+  bool EnsureMeshLoaded(const std::string& MeshName);
+
   void SetEntPosFromEvent(SetEntPositionEvent Event);
 
   // every unit's positions move on a tick: see TickPositions

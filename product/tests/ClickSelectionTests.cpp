@@ -44,14 +44,14 @@ struct ClickWorld {
 
   entt::entity UnitOn(uint32_t Tile, int Owner) {
     return Factory.SpawnUnit(SpawnUnitCommand(
-        "unit", "unit.mesh", "unit_ent", G.GetTileSurfacePosition(Tile),
+        "unit", "unit.gltf", "unit_ent", G.GetTileSurfacePosition(Tile),
         G.GetTileSurfaceNormal(Tile), kEveryBiome, 100.f, 0.1f, 25.f, Owner,
         0.3f));
   }
 
   entt::entity CityOn(uint32_t Tile, int Owner) {
     return Factory.SpawnCity(SpawnCityCommand(
-        "city", "city.mesh", "city_ent", G.GetTileSurfacePosition(Tile),
+        "city", "city.gltf", "city_ent", G.GetTileSurfacePosition(Tile),
         G.GetTileSurfaceNormal(Tile), kEveryBiome, 30, Owner));
   }
 
@@ -278,7 +278,7 @@ TEST_CASE("Click - with no globe yet a unit can still be picked, and a click "
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
   const entt::entity Unit = Factory.SpawnUnit(SpawnUnitCommand(
-      "unit", "unit.mesh", "unit_ent", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+      "unit", "unit.gltf", "unit_ent", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
       kEveryBiome, 100.f, 0.1f, 25.f, kMe, 0.3f));
 
   Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
@@ -314,7 +314,7 @@ struct BoxWorld {
 
   entt::entity UnitAt(float X, int Owner = kMe) {
     return Factory.SpawnUnit(SpawnUnitCommand(
-        "unit", "unit.mesh", "unit_ent", Vec3(X, 0.f, 0.f), Vec3::UnitY(),
+        "unit", "unit.gltf", "unit_ent", Vec3(X, 0.f, 0.f), Vec3::UnitY(),
         kEveryBiome, 100.f, 0.1f, 25.f, Owner,
         0.3f));
   }

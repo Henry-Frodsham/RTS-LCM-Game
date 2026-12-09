@@ -60,6 +60,7 @@ enum ErrorCode : uint32_t {
   CONFIG_VALUE_OUT_OF_RANGE = 4027,
   GLOBE_GENERATION_FAILED = 4028,
   WORLD_TICK_FAILED = 4029,
+  MESH_LOAD_FAILED = 4030,
   // fatal
   OGRE_NO_AVAILABLE_RENDER_SYSTEM = 5001,
   SDL_FAILED_INIT = 5002,
@@ -243,6 +244,10 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::WORLD_TICK_FAILED, ErrorLevel::ERR,
       "a simulation tick threw, and the rest of it was skipped",
       "WorldManager"}},
+    {ErrorCode::MESH_LOAD_FAILED,
+     {ErrorCode::MESH_LOAD_FAILED, ErrorLevel::ERR,
+      "a mesh could not be loaded, nothing is drawn with it",
+      "RenderSystem"}},
 
     // fatal
     {ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM,

@@ -48,7 +48,7 @@ struct RenderFixture {
   // <Name>_node, so a test can look for it
   entt::entity Request(const std::string& Name) {
     return Factory.SpawnUnit(SpawnUnitCommand(
-        Name + "_node", "Sphere.mesh", Name + "_ent", kPosition,
+        Name + "_node", "unit.gltf", Name + "_ent", kPosition,
         kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 5.f, 1,
         3.f));
   }
@@ -57,7 +57,7 @@ struct RenderFixture {
   // named Name
   entt::entity RequestUnit(const std::string& Name) {
     return Factory.SpawnUnit(SpawnUnitCommand(
-        Name, "Sphere.mesh", Name + "_ent", kPosition, kSurfaceNormal,
+        Name, "unit.gltf", Name + "_ent", kPosition, kSurfaceNormal,
         {BiomeType::Plains}, 100.f, 10.f, 5.f, 1, 3.f));
   }
 

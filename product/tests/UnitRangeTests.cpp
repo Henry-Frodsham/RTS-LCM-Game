@@ -25,7 +25,7 @@ entt::entity Place(WorldManager* WM, int OwnerID,
                    const Vec3& Position, float Range,
                    const std::string& Name) {
   return WM->CompFactory->SpawnUnit(SpawnUnitCommand(
-      Name, "Sphere.mesh", Name + "_ent", Position, kSurfaceNormal,
+      Name, "unit.gltf", Name + "_ent", Position, kSurfaceNormal,
       {BiomeType::Plains}, 100.f, Range, 0.f, OwnerID, 1.f));
 }
 
@@ -129,7 +129,7 @@ TEST_CASE("UnitRange - a city is not something a unit can reach") {
 
   const entt::entity Unit = Place(&WM, 1, kOrigin, 1.f, "range_city_u");
   WM.CompFactory->SpawnCity(SpawnCityCommand(
-      "range_city_c", "Sphere.mesh", "range_city_c_ent", kOrigin,
+      "range_city_c", "unit.gltf", "range_city_c_ent", kOrigin,
       kSurfaceNormal, {BiomeType::Plains}, 30, 2));
   WM.Step();
 
@@ -165,7 +165,7 @@ TEST_CASE("UnitRange - a unit placed by a spawn command fights in the tick "
   // check was answered by the render side, so a new unit couldn't hit
   // anything until a frame or more after it appeared
   WM.CompFactory->CommandQueue->Enqueue(SpawnUnitCommand(
-      "range_first_attacker", "Sphere.mesh", "range_first_attacker_ent",
+      "range_first_attacker", "unit.gltf", "range_first_attacker_ent",
       kOrigin, kSurfaceNormal, {BiomeType::Plains}, 100.f, 1.f, 8.f, 1,
       1.f));
   WM.Step();  // one swing: Damage(8) for one tick

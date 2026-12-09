@@ -49,7 +49,7 @@ BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
   RS.RenderQueue->Enqueue(
       CreateSceneNodeEvent(Unit, Name + "_node", Vec3::Zero()));
   RS.RenderQueue->Enqueue(CreateOgreEntityEvent(
-      Unit, Name + "_ent", "unit.mesh", RenderQueryFlags::kSelectableUnit));
+      Unit, Name + "_ent", "unit.gltf", RenderQueryFlags::kSelectableUnit));
   RS.RenderQueue->Enqueue(
       CreateFacingArrowEvent(Unit, 1, ToSim(Forward), ToSim(Up)));
   RS.RenderQueue->Dispatch();

@@ -24,14 +24,14 @@ const Vec3 kPosition(0.5f, 0.f, -5.f);
 const Vec3 kSurfaceNormal(0.f, 1.f, 0.f);
 
 SpawnUnitCommand MakeUnitCommand(int OwnerID) {
-  return SpawnUnitCommand("spawn_unit_node", "unit.mesh", "spawn_unit_ent",
+  return SpawnUnitCommand("spawn_unit_node", "unit.gltf", "spawn_unit_ent",
                           kPosition, kSurfaceNormal,
                           {BiomeType::Plains, BiomeType::Forest}, 80.f, 12.f,
                           7.5f, OwnerID, 2.f);
 }
 
 SpawnCityCommand MakeCityCommand(int OwnerID) {
-  return SpawnCityCommand("spawn_city_node", "city.mesh", "spawn_city_ent",
+  return SpawnCityCommand("spawn_city_node", "city.gltf", "spawn_city_ent",
                           kPosition, kSurfaceNormal,
                           {BiomeType::Plains, BiomeType::Desert}, 30, OwnerID);
 }
@@ -90,8 +90,8 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
                           ExistableComponent, MovableComponent,
                           SelectableComponent>(Unit));
 
-  CHECK(Registry.get<MeshComponent>(Unit).MeshName == "unit.mesh");
-  // what a click picks: as wide and tall as unit.mesh
+  CHECK(Registry.get<MeshComponent>(Unit).MeshName == "unit.gltf");
+  // what a click picks: as wide and tall as unit.gltf
   CHECK(Registry.get<SelectableComponent>(Unit).Radius ==
         EntityTemplates::kUnitPickRadius);
   CHECK(Registry.get<SelectableComponent>(Unit).Height ==
@@ -195,7 +195,7 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
   REQUIRE(Registry.all_of<MeshComponent, TransformComponent,
                           OwnershipComponent, ProducesUnitsComponent,
                           ExistableComponent, SelectableComponent>(City));
-  CHECK(Registry.get<MeshComponent>(City).MeshName == "city.mesh");
+  CHECK(Registry.get<MeshComponent>(City).MeshName == "city.gltf");
   CHECK(Registry.get<SelectableComponent>(City).Radius ==
         EntityTemplates::kCityPickRadius);
   CHECK(Registry.get<SelectableComponent>(City).Height ==

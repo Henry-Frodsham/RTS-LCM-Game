@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "MeshAsset.h"
 #include "OgreConversions.h"
 
 namespace {
@@ -614,7 +615,67 @@ ViewPortController* RenderSystem::GetPrimaryViewport() {
 
 Ogre::Entity* RenderSystem::CreateEntity(std::string Name,
                                          std::string MeshName) {
+  if (!EnsureMeshLoaded(MeshName)) {
+    return nullptr;
+  }
   return SceneManager->createEntity(Name, MeshName);
+}
+
+bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
+  Ogre::MeshManager& Meshes = Ogre::MeshManager::getSingleton();
+  if (Meshes.resourceExists(MeshName)) {
+    return true;
+  }
+
+  MeshData Data;
+  std::string Why;
+  if (!LoadGltfMesh(MeshAssetPath(MeshName), &Data, &Why)) {
+    RenderErrorReporter.Report(
+        ErrorDetail::CreateError(ErrorCode::MESH_LOAD_FAILED, Why));
+    return false;
+  }
+
+  Ogre::MeshPtr Mesh = Meshes.createManual(
+      MeshName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
+  Ogre::SubMesh* Sub = Mesh->createSubMesh();
+  Sub->useSharedVertices = false;
+  // what every unit and city starts with, before its owner's tint replaces
+  // it (AddOwnerShipToEnt)
+  Sub->setMaterialName("WHITE");
+
+  Ogre::VertexData* Vertices = new Ogre::VertexData();
+  Sub->vertexData = Vertices;
+  Vertices->vertexCount = Data.VertexCount();
+  Ogre::VertexDeclaration* Decl = Vertices->vertexDeclaration;
+  Decl->addElement(0, 0, Ogre::VET_FLOAT3, Ogre::VES_POSITION);
+  Decl->addElement(0, 12, Ogre::VET_FLOAT3, Ogre::VES_NORMAL);
+  Decl->addElement(0, 24, Ogre::VET_FLOAT2, Ogre::VES_TEXTURE_COORDINATES);
+  Ogre::HardwareVertexBufferSharedPtr VertexBuffer =
+      Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(
+          MeshData::kFloatsPerVertex * sizeof(float), Data.VertexCount(),
+          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
+  VertexBuffer->writeData(0, VertexBuffer->getSizeInBytes(),
+                          Data.Vertices.data(), true);
+  Vertices->vertexBufferBinding->setBinding(0, VertexBuffer);
+
+  Sub->indexData->indexCount = Data.Indices.size();
+  Ogre::HardwareIndexBufferSharedPtr IndexBuffer =
+      Ogre::HardwareBufferManager::getSingleton().createIndexBuffer(
+          Ogre::HardwareIndexBuffer::IT_32BIT, Data.Indices.size(),
+          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
+  IndexBuffer->writeData(0, IndexBuffer->getSizeInBytes(),
+                         Data.Indices.data(), true);
+  Sub->indexData->indexBuffer = IndexBuffer;
+
+  // the box and sphere the .mesh files had, so the health bar's anchor (the
+  // mesh's height) is where it was. unpadded, as Ogre read them from those
+  // files: by default it grows a box it is given by 1%
+  const Ogre::Vector3 Min = ToOgre(Data.BoundsMin);
+  const Ogre::Vector3 Max = ToOgre(Data.BoundsMax);
+  Mesh->_setBounds(Ogre::AxisAlignedBox(Min, Max), /*pad=*/false);
+  Mesh->_setBoundingSphereRadius(std::max(Min.length(), Max.length()));
+  Mesh->load();
+  return true;
 }
 
 UnitRenderObjects* RenderSystem::FindUnitObjects(entt::entity Unit) {
@@ -656,6 +717,10 @@ void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
         fmt::format("entity {} had no scene node to attach to",
                     Event.EntityName)));
     return;
+  }
+
+  if (!EnsureMeshLoaded(Event.MeshName)) {
+    return;  // reported. the unit is there, it just isn't drawn
   }
 
   // a label, like the node's name - see CreateSceneNodeFromEvent

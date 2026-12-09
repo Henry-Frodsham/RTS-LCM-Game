@@ -293,7 +293,7 @@ void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
       CityConstructionInfo Info = GamePlayer->PreCityPlace();
 
       Factory->CommandQueue->Enqueue(SpawnCityCommand(
-          Info.NodeName, "city.mesh", Info.EntName,
+          Info.NodeName, "city.gltf", Info.EntName,
           ToSim(Position), ToSim(SurfaceNormal),
           {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
            BiomeType::Tundra},
@@ -321,7 +321,7 @@ void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
     if (GamePlayer->AvailableUnits >= 1) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
       Factory->CommandQueue->Enqueue(SpawnUnitCommand(
-          Info.NodeName, "unit.mesh", Info.EntName,
+          Info.NodeName, "unit.gltf", Info.EntName,
           ToSim(Position), ToSim(SurfaceNormal), {BiomeType::Ocean},
           100.f, 0.1f, 25.f, ThreadID, 0.3f));
       GamePlayer->AvailableUnits -= 1;
@@ -338,7 +338,7 @@ void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
     if (GamePlayer->AvailableUnits >= 1) {
       UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
       Factory->CommandQueue->Enqueue(SpawnUnitCommand(
-          Info.NodeName, "unit.mesh", Info.EntName,
+          Info.NodeName, "unit.gltf", Info.EntName,
           ToSim(Position), ToSim(SurfaceNormal),
           {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
            BiomeType::Tundra},

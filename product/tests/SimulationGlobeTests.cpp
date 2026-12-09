@@ -47,7 +47,7 @@ uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {
 entt::entity PlaceWalker(WorldManager* WM, int OwnerID,
                          const Globe& G, uint32_t Start) {
   const entt::entity Entity = WM->CompFactory->SpawnUnit(SpawnUnitCommand(
-      "walker", "Sphere.mesh", "walker_ent",
+      "walker", "unit.gltf", "walker_ent",
       G.GetTileSurfacePosition(Start), G.GetTileSurfaceNormal(Start),
       kEveryBiome, 100.f, 0.1f, 5.f, OwnerID, 1.f));
   WM->Step();

@@ -16,6 +16,9 @@
     <ClCompile Include="SeatRoster.cpp">
       <Filter>Source\input</Filter>
     </ClCompile>
+    <ClCompile Include="MeshAsset.cpp">
+      <Filter>Source\input</Filter>
+    </ClCompile>
     <ClCompile Include="Player.cpp">
       <Filter>Source\Player</Filter>
     </ClCompile>
@@ -381,6 +384,9 @@
       <Filter>Entity Components</Filter>
     </ClInclude>
     <ClInclude Include="SimMath.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="MeshAsset.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="CursorRay.h">

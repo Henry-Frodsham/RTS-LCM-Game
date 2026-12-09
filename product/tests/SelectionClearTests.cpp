@@ -221,7 +221,7 @@ struct PreviewFixture {
     Wheel = new InteractionWheel(Translator, PlayerId, &Factory, Owner);
 
     Unit = Factory.SpawnUnit(SpawnUnitCommand(
-        "walker", "unit.mesh", "walker_ent", G.GetTileSurfacePosition(0),
+        "walker", "unit.gltf", "walker_ent", G.GetTileSurfacePosition(0),
         G.GetTileSurfaceNormal(0),
         {BiomeType::Ocean, BiomeType::Plains, BiomeType::Forest,
          BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain},

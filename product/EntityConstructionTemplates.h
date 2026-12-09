@@ -26,10 +26,10 @@
 // included, queues behind them
 namespace EntityTemplates {
 // the shapes a click picks (SelectableComponent), as wide and as tall as the
-// bounds of resources/globe/mesh/unit.mesh (0.025 x 0.1 x 0.025) and
-// city.mesh (0.045 x 0.027 x 0.045). both meshes stand on their base at the
+// bounds of resources/globe/mesh/unit.gltf (0.025 x 0.1 x 0.025) and
+// city.gltf (0.045 x 0.027 x 0.045). both meshes stand on their base at the
 // origin with +Y up, the way TransformComponent::Up is drawn. boats use
-// unit.mesh too
+// unit.gltf too
 inline constexpr float kUnitPickRadius = 0.0125f;
 inline constexpr float kUnitPickHeight = 0.1f;
 inline constexpr float kCityPickRadius = 0.0225f;

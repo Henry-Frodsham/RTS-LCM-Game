@@ -28,7 +28,7 @@ TEST_CASE("WorldManager - SpawnUnit gives a unit its combat components "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Entity = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_combat_setup", "Sphere.mesh",
+      "wm_combat_setup", "unit.gltf",
       "wm_combat_setup_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains},
       100.f, 10.f, 5.f, 1, 3.f));
@@ -55,7 +55,7 @@ TEST_CASE("WorldManager - a new unit knows where it stands from its first "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Entity = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_transform_setup", "Sphere.mesh",
+      "wm_transform_setup", "unit.gltf",
       "wm_transform_setup_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains},
       100.f, 10.f, 5.f, 1, 3.f));
@@ -74,12 +74,12 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_attacker", "Sphere.mesh",
+      "wm_attacker", "unit.gltf",
       "wm_attacker_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_defender", "Sphere.mesh",
+      "wm_defender", "unit.gltf",
       "wm_defender_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 40.f, 10.f, 0.f, 2,
       3.f));
@@ -110,12 +110,12 @@ float DefenderHealthAfterOneTick(const std::string& Name,
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      Name + "_attacker", "Sphere.mesh",
+      Name + "_attacker", "unit.gltf",
       Name + "_attacker_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 8.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      Name + "_defender", "Sphere.mesh",
+      Name + "_defender", "unit.gltf",
       Name + "_defender_ent",
       kSharedPosition + Offset, kSurfaceNormal,
       {BiomeType::Plains}, 40.f,
@@ -160,12 +160,12 @@ TEST_CASE("WorldManager - a defender destroyed by lethal damage is removed "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_lethal_attacker", "Sphere.mesh",
+      "wm_lethal_attacker", "unit.gltf",
       "wm_lethal_attacker_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_lethal_defender", "Sphere.mesh",
+      "wm_lethal_defender", "unit.gltf",
       "wm_lethal_defender_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
@@ -190,17 +190,17 @@ TEST_CASE("WorldManager - an attacker that kills several defenders in one "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity First = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_multi_first", "Sphere.mesh",
+      "wm_multi_first", "unit.gltf",
       "wm_multi_first_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Second = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_multi_second", "Sphere.mesh",
+      "wm_multi_second", "unit.gltf",
       "wm_multi_second_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Attacker = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_multi_attacker", "Sphere.mesh",
+      "wm_multi_attacker", "unit.gltf",
       "wm_multi_attacker_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
@@ -236,17 +236,17 @@ TEST_CASE("WorldManager - an attacker that kills a unit created before it "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_once_victim", "Sphere.mesh",
+      "wm_once_victim", "unit.gltf",
       "wm_once_victim_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Bystander = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_once_bystander", "Sphere.mesh",
+      "wm_once_bystander", "unit.gltf",
       "wm_once_bystander_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 1000.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity Killer = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_once_killer", "Sphere.mesh",
+      "wm_once_killer", "unit.gltf",
       "wm_once_killer_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
@@ -268,17 +268,17 @@ TEST_CASE("WorldManager - a defender killed this tick is not attacked again "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Defender = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_shared_defender", "Sphere.mesh",
+      "wm_shared_defender", "unit.gltf",
       "wm_shared_defender_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 10.f, 10.f, 0.f, 2,
       3.f));
   const entt::entity AttackerA = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_shared_attacker_a", "Sphere.mesh",
+      "wm_shared_attacker_a", "unit.gltf",
       "wm_shared_attacker_a_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
   const entt::entity AttackerB = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_shared_attacker_b", "Sphere.mesh",
+      "wm_shared_attacker_b", "unit.gltf",
       "wm_shared_attacker_b_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 100.f, 10.f, 400.f, 1,
       3.f));
@@ -300,7 +300,7 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
   Player Producer(1);
 
   WM.CompFactory->SpawnCity(SpawnCityCommand(
-      "wm_producer", "Sphere.mesh", "wm_producer_ent", kSharedPosition,
+      "wm_producer", "unit.gltf", "wm_producer_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 60, 1));
 
   WM.Step();  // (60 unit/min / 60) * 100 progress a second, for one tick
@@ -317,7 +317,7 @@ TEST_CASE("WorldManager - unit progress waits per player until taken, "
   WorldManager WM(NoRenderer.Links());
 
   WM.CompFactory->SpawnCity(SpawnCityCommand(
-      "wm_saver", "Sphere.mesh", "wm_saver_ent", kSharedPosition,
+      "wm_saver", "unit.gltf", "wm_saver_ent", kSharedPosition,
       kSurfaceNormal, {BiomeType::Plains}, 60, 1));
 
   WM.Step();
@@ -338,11 +338,11 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
   WorldManager WM(NoRenderer.Links());
 
   const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_selected_victim", "Sphere.mesh", "wm_selected_victim_ent",
+      "wm_selected_victim", "unit.gltf", "wm_selected_victim_ent",
       kSharedPosition, kSurfaceNormal, {BiomeType::Plains},
       10.f, 10.f, 0.f, 2, 3.f));
   WM.CompFactory->SpawnUnit(SpawnUnitCommand(
-      "wm_selected_killer", "Sphere.mesh", "wm_selected_killer_ent",
+      "wm_selected_killer", "unit.gltf", "wm_selected_killer_ent",
       kSharedPosition, kSurfaceNormal, {BiomeType::Plains},
       100.f, 10.f, 150.f, 1, 3.f));
 

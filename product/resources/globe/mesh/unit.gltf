@@ -1,0 +1,20 @@
+{
+  "asset": { "version": "2.0", "generator": "converted from unit.mesh with Ogre 14.2.2" },
+  "scene": 0,
+  "scenes": [ { "nodes": [ 0 ] } ],
+  "nodes": [ { "mesh": 0, "name": "unit" } ],
+  "meshes": [ { "name": "unit", "primitives": [ { "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }, "indices": 3, "mode": 4 } ] } ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 24, "type": "VEC3", "min": [ -0.0125000002, 0, -0.0125000002 ], "max": [ 0.0125000002, 0.100000001, 0.0125000002 ] },
+    { "bufferView": 1, "componentType": 5126, "count": 24, "type": "VEC3" },
+    { "bufferView": 2, "componentType": 5126, "count": 24, "type": "VEC2" },
+    { "bufferView": 3, "componentType": 5123, "count": 36, "type": "SCALAR" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 288, "target": 34962 },
+    { "buffer": 0, "byteOffset": 288, "byteLength": 288, "target": 34962 },
+    { "buffer": 0, "byteOffset": 576, "byteLength": 192, "target": 34962 },
+    { "buffer": 0, "byteOffset": 768, "byteLength": 72, "target": 34963 }
+  ],
+  "buffers": [ { "byteLength": 840, "uri": "data:application/octet-stream;base64,zcxMPM3MzD3NzEy8zcxMvM3MzD3NzEw8zcxMPM3MzD3NzEw8zcxMPAAAAADNzEw8zcxMvM3MzD3NzEw8zcxMvAAAAADNzEw8zcxMvAAAAADNzEw8zcxMvM3MzD3NzEy8zcxMvAAAAADNzEy8zcxMvAAAAADNzEy8zcxMPAAAAADNzEw8zcxMvAAAAADNzEw8zcxMPAAAAADNzEy8zcxMPM3MzD3NzEw8zcxMPAAAAADNzEw8zcxMvAAAAADNzEy8zcxMPM3MzD3NzEy8zcxMPAAAAADNzEy8zcxMvM3MzD3NzEy8zcxMPM3MzD3NzEw8zcxMvM3MzD3NzEw8zcxMPAAAAADNzEy8zcxMPM3MzD3NzEy8zcxMvM3MzD3NzEy8AAAAAAAAgD8AAACAAAAAAAAAgD8AAACAAAAAAAAAgD8AAACAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AACAvwAAAAAAAACAAACAvwAAAAAAAACAAACAvwAAAAAAAACAAAAAAAAAgL8AAACAAAAAAAAAgL8AAACAAAAAAAAAgL8AAACAAACAPwAAAAAAAACAAACAPwAAAAAAAACAAACAPwAAAAAAAACAAAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAgD8AAACAAAAAAAAAAAAAAIA/AACAvwAAAAAAAACAAAAAAAAAgL8AAACAAACAPwAAAAAAAACAAAAAAAAAAAAAAIC/AAAgPwAAAD8AAGA/AACAPgAAID8AAIA+AADAPgAAgD4AACA/AAAAAAAAwD4AAAAAAADAPgAAgD8AACA/AABAPwAAwD4AAEA/AAAAPgAAAD8AAMA+AACAPgAAAD4AAIA+AADAPgAAAD8AACA/AACAPgAAwD4AAIA+AADAPgAAQD8AACA/AAAAPwAAwD4AAAA/AABgPwAAAD8AACA/AACAPgAAID8AAIA/AADAPgAAAD8AACA/AAAAPwAAID8AAEA/AAABAAIAAwAEAAUABgAHAAgACQAKAAsADAANAA4ADwAQABEAAAASAAEAAwATAAQABgAUAAcACQAVAAoADAAWAA0ADwAXABAA" } ]
+}

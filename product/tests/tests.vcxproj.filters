@@ -140,6 +140,9 @@
     <ClCompile Include="SeatRosterTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="MeshAssetTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="TickInterpolationTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

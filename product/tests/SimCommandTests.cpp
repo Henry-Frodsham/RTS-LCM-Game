@@ -134,7 +134,7 @@ TEST_CASE("ECSHelper - two players' spawns in one tick are built in player "
     DetachedRenderQueue NoRenderer;
     ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
     auto Spawn = [](int Player) {
-      return SpawnUnitCommand("order_unit", "unit.mesh", "order_unit_ent",
+      return SpawnUnitCommand("order_unit", "unit.gltf", "order_unit_ent",
                               Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
                               {BiomeType::Plains}, 50.f, 1.f, 1.f, Player,
                               1.f);
@@ -173,7 +173,7 @@ TEST_CASE("ECSHelper - a command applied directly is handled the same as one "
   ECSHelper Factory(&Registry, &Reporter, NoRenderer.Links());
 
   const SpawnUnitCommand Spawn(
-      "inbox_unit", "unit.mesh", "inbox_unit_ent", Vec3(0.f, 1.f, 0.f),
+      "inbox_unit", "unit.gltf", "inbox_unit_ent", Vec3(0.f, 1.f, 0.f),
       Vec3::UnitY(), {BiomeType::Plains}, 50.f, 1.f, 1.f, 5, 1.f);
   Factory.Apply(Spawn);
   Factory.CommandQueue->Enqueue(Spawn);
