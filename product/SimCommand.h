@@ -18,10 +18,10 @@
 // be queued, and ECSHelper::Apply won't compile until each one named here has
 // a handler
 using SimCommand =
-    std::variant<SpawnCityCommand, SpawnUnitCommand, SelectAtCursorCommand,
-                 SelectInBoxCommand, ClearSelectionCommand,
-                 CancelPathPreviewCommand, MoveUnitCommand, PreviewPathCommand,
-                 DestroyEntityCommand>;
+    std::variant<SpawnCityCommand, SpawnUnitCommand, SpawnBlueprintCommand,
+                 SelectAtCursorCommand, SelectInBoxCommand,
+                 ClearSelectionCommand, CancelPathPreviewCommand,
+                 MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand>;
 
 // the player a command is from. every command names one
 inline int PlayerOf(const SimCommand& Command) {

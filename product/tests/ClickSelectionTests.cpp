@@ -662,15 +662,17 @@ TEST_CASE("Results - a player with no inbox yet is sent what was held for "
   Factory.ApplyQueuedCommands();
 
   TestPlayerInbox MyInbox;
-  MyInbox.RegisterWith(&Factory, kMe);
-
-  const std::vector<SelectionResult> Results = MyInbox.TakeSelectionResults();
-  REQUIRE(Results.size() == 2);
+  const std::vector<SelectionResult> Results =
+      MyInbox.RegisterWith(&Factory, kMe);
+  REQUIRE_EQ(Results.size(), 2);
   CHECK(Results[0].Selection == Entities{Unit});
   CHECK(Results[1].Selection.empty());
-  // sent once: nothing is held for them any more
-  MyInbox.RegisterWith(&Factory, kMe);
-  CHECK(MyInbox.TakeSelectionResults().empty());
+  // sent once: nothing is held for them any more, so registering again only
+  // brings the greeting every new inbox gets, their selection as it stands
+  const std::vector<SelectionResult> Again =
+      MyInbox.RegisterWith(&Factory, kMe);
+  REQUIRE_EQ(Again.size(), 1);
+  CHECK(Again[0].Selection.empty());
 }
 
 TEST_CASE("Results - a player with no inbox doesn't make them pile up "
@@ -692,9 +694,8 @@ TEST_CASE("Results - a player with no inbox doesn't make them pile up "
   Factory.ApplyQueuedCommands();
 
   TestPlayerInbox MyInbox;
-  MyInbox.RegisterWith(&Factory, kMe);
-
-  const std::vector<SelectionResult> Results = MyInbox.TakeSelectionResults();
+  const std::vector<SelectionResult> Results =
+      MyInbox.RegisterWith(&Factory, kMe);
   CHECK_EQ(Results.size(), 32);
   CHECK(Results.back().Selection.empty());
   CHECK_FALSE(Results.front().Selection.empty());
@@ -712,8 +713,7 @@ TEST_CASE("Results - a player whose inbox is taken away is held for again, "
   CHECK(World.TakeResults(kMe).empty());
 
   TestPlayerInbox Replacement;
-  Replacement.RegisterWith(&World.Factory, kMe);
-  CHECK_EQ(Replacement.TakeSelectionResults().size(), 1);
+  CHECK_EQ(Replacement.RegisterWith(&World.Factory, kMe).size(), 1);
   CHECK(World.TakeResults(kMe).empty());
 }
 
@@ -732,8 +732,13 @@ TEST_CASE("Results - an inbox registered on the link inbox only counts from "
   CHECK_EQ(World.TakeResults(kMe).size(), 1);
   CHECK(Late.TakeSelectionResults().empty());
 
+  // registering it greets it with the selection as it stands, and from then
+  // on it has everything
   World.Factory.ApplyQueuedCommands();
   World.Factory.Apply(ClearSelectionCommand(kMe));
-  CHECK_EQ(Late.TakeSelectionResults().size(), 1);
+  const std::vector<SelectionResult> LateResults = Late.TakeSelectionResults();
+  REQUIRE_EQ(LateResults.size(), 2);
+  CHECK_EQ(LateResults[0].Selection.size(), 1);
+  CHECK(LateResults[1].Selection.empty());
   CHECK(World.TakeResults(kMe).empty());
 }

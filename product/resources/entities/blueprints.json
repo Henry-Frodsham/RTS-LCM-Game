@@ -1,0 +1,48 @@
+{
+  "copyright": "Copyright (c) 2026 Henry Frodsham",
+  "about": "every entity a player can place. see EntityBlueprints.h for what each field means",
+  "destroy_label": "DES",
+  "found_without_selection": [ "city" ],
+  "blueprints": [
+    {
+      "name": "city",
+      "label": "CITY",
+      "archetype": "city",
+      "mesh": "city.gltf",
+      "biomes": [ "Desert", "Forest", "Plains", "Tundra" ],
+      "pick_radius": 0.0225,
+      "pick_height": 0.027,
+      "destroyable": true,
+      "units_per_minute": 30,
+      "trains": [ "unit", "boat" ]
+    },
+    {
+      "name": "unit",
+      "label": "UNIT",
+      "archetype": "unit",
+      "mesh": "unit.gltf",
+      "biomes": [ "Desert", "Forest", "Plains", "Tundra" ],
+      "pick_radius": 0.0125,
+      "pick_height": 0.1,
+      "destroyable": true,
+      "health": 100,
+      "range": 0.1,
+      "power": 25,
+      "speed": 0.3
+    },
+    {
+      "name": "boat",
+      "label": "BOAT",
+      "archetype": "unit",
+      "mesh": "unit.gltf",
+      "biomes": [ "Ocean" ],
+      "pick_radius": 0.0125,
+      "pick_height": 0.1,
+      "destroyable": true,
+      "health": 100,
+      "range": 0.1,
+      "power": 25,
+      "speed": 0.3
+    }
+  ]
+}

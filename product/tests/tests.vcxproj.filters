@@ -89,6 +89,12 @@
     <ClCompile Include="EntitySpawnTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="EntityBlueprintTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="WheelOptionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="WorldManagerCombatTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

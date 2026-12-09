@@ -234,6 +234,7 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClCompile Include="EntityInteraction.cpp" />
     <ClCompile Include="ErrorReporter.cpp" />
     <ClCompile Include="EventQueue.cpp" />
+    <ClCompile Include="EntityBlueprints.cpp" />
     <ClCompile Include="GameInstance.cpp" />
     <ClCompile Include="GenericButton.cpp" />
     <ClCompile Include="GenericLoadingProgress.cpp" />
@@ -345,6 +346,8 @@ xcopy "$(SolutionDir)config\*.*" "$(SolutionDir)\$(Platform)\$(configuration)\co
     <ClInclude Include="TickInterpolation.h" />
     <ClInclude Include="UnitPicking.h" />
     <ClInclude Include="InstanceInboxEvent.h" />
+    <ClInclude Include="EntityBlueprints.h" />
+    <ClInclude Include="WheelOption.h" />
     <ClInclude Include="SimulationLinks.h" />
     <ClInclude Include="UIEvent.h" />
     <ClInclude Include="UnitComponents.h" />

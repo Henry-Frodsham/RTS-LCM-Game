@@ -61,6 +61,8 @@ enum ErrorCode : uint32_t {
   GLOBE_GENERATION_FAILED = 4028,
   WORLD_TICK_FAILED = 4029,
   MESH_LOAD_FAILED = 4030,
+  BLUEPRINTS_FAILED_LOAD = 4031,
+  UNKNOWN_BLUEPRINT = 4032,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -248,6 +250,14 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::MESH_LOAD_FAILED, ErrorLevel::ERR,
       "a mesh could not be loaded, nothing is drawn with it",
       "RenderSystem"}},
+    {ErrorCode::BLUEPRINTS_FAILED_LOAD,
+     {ErrorCode::BLUEPRINTS_FAILED_LOAD, ErrorLevel::ERR,
+      "the entity blueprints could not be read, so nothing can be placed",
+      "WorldManager"}},
+    {ErrorCode::UNKNOWN_BLUEPRINT,
+     {ErrorCode::UNKNOWN_BLUEPRINT, ErrorLevel::ERR,
+      "a spawn named a blueprint the catalogue has none of",
+      "ECSHelper"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

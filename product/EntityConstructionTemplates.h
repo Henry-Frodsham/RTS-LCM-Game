@@ -24,15 +24,11 @@
 // (for a unit) the facing arrow. anything sent about the unit later, a death
 // included, queues behind them
 namespace EntityTemplates {
-// the shapes a click picks (SelectableComponent), as wide and as tall as the
-// bounds of resources/globe/mesh/unit.gltf (0.025 x 0.1 x 0.025) and
-// city.gltf (0.045 x 0.027 x 0.045). both meshes stand on their base at the
-// origin with +Y up, the way TransformComponent::Up is drawn. boats use
-// unit.gltf too
-inline constexpr float kUnitPickRadius = 0.0125f;
-inline constexpr float kUnitPickHeight = 0.1f;
-inline constexpr float kCityPickRadius = 0.0225f;
-inline constexpr float kCityPickHeight = 0.027f;
+// the shape a click picks (SelectableComponent) comes with each command: a
+// blueprint gives it as wide and as tall as its mesh, which stands on its
+// base at the origin with +Y up, the way TransformComponent::Up is drawn.
+// so does what the wheel may offer for it: DestroyableComponent, and what a
+// city trains
 
 namespace Detail {
 // what every placed game object shares: a mesh, where it stands, who owns it
@@ -77,10 +73,14 @@ inline entt::entity BuildCity(entt::registry* Registry,
       {Command.NodeName, Command.MeshName, Command.EntityName,
        Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
-  Registry->emplace<SelectableComponent>(Entity, kCityPickRadius,
-                                         kCityPickHeight);
-  Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM);
+  Registry->emplace<SelectableComponent>(Entity, Command.PickRadius,
+                                         Command.PickHeight);
+  Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM,
+                                            Command.Trains);
   Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
+  if (Command.Destroyable) {
+    Registry->emplace<DestroyableComponent>(Entity);
+  }
 
   return Entity;
 }
@@ -93,8 +93,11 @@ inline entt::entity BuildUnit(entt::registry* Registry,
       {Command.NodeName, Command.MeshName, Command.EntityName,
        Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
-  Registry->emplace<SelectableComponent>(Entity, kUnitPickRadius,
-                                         kUnitPickHeight);
+  Registry->emplace<SelectableComponent>(Entity, Command.PickRadius,
+                                         Command.PickHeight);
+  if (Command.Destroyable) {
+    Registry->emplace<DestroyableComponent>(Entity);
+  }
   Registry->emplace<HealthComponent>(Entity, Command.Health, Command.Health);
   // a freshly placed unit has no movement history to take a direction from,
   // so it starts facing an arbitrary tangent of the surface it stands on

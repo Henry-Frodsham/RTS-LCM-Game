@@ -91,6 +91,7 @@ struct WheelFixture {
     const entt::entity Unit = Registry.create();
     Registry.emplace<OwnershipComponent>(Unit, OwnerId);
     Registry.emplace<SelectableComponent>(Unit, 0.01f, 0.1f);
+    Registry.emplace<DestroyableComponent>(Unit);
     Registry.emplace<TransformComponent>(
         Unit, Vec3(0.1f * static_cast<float>(UnitsMade++), 0.f, 0.f),
         Vec3::UnitY());

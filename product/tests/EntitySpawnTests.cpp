@@ -92,11 +92,13 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
                           SelectableComponent>(Unit));
 
   CHECK(Registry.get<MeshComponent>(Unit).MeshName == "unit.gltf");
-  // what a click picks: as wide and tall as unit.gltf
-  CHECK(Registry.get<SelectableComponent>(Unit).Radius ==
-        EntityTemplates::kUnitPickRadius);
-  CHECK(Registry.get<SelectableComponent>(Unit).Height ==
-        EntityTemplates::kUnitPickHeight);
+  // what a click picks: the command's, which default to unit.gltf's bounds
+  const SpawnUnitCommand Defaults = MakeUnitCommand(1);
+  CHECK_EQ(Registry.get<SelectableComponent>(Unit).Radius,
+           Defaults.PickRadius);
+  CHECK_EQ(Registry.get<SelectableComponent>(Unit).Height,
+           Defaults.PickHeight);
+  CHECK(Registry.all_of<DestroyableComponent>(Unit));
 
   const auto& Transform = Registry.get<TransformComponent>(Unit);
   CHECK(Transform.Position == kPosition);
@@ -197,10 +199,13 @@ TEST_CASE("Spawn - one dispatch of a city command builds the whole city, "
                           OwnershipComponent, ProducesUnitsComponent,
                           ExistableComponent, SelectableComponent>(City));
   CHECK(Registry.get<MeshComponent>(City).MeshName == "city.gltf");
-  CHECK(Registry.get<SelectableComponent>(City).Radius ==
-        EntityTemplates::kCityPickRadius);
-  CHECK(Registry.get<SelectableComponent>(City).Height ==
-        EntityTemplates::kCityPickHeight);
+  const SpawnCityCommand Defaults = MakeCityCommand(2);
+  CHECK_EQ(Registry.get<SelectableComponent>(City).Radius,
+           Defaults.PickRadius);
+  CHECK_EQ(Registry.get<SelectableComponent>(City).Height,
+           Defaults.PickHeight);
+  CHECK(Registry.all_of<DestroyableComponent>(City));
+  CHECK(Registry.get<ProducesUnitsComponent>(City).Trains.empty());
   CHECK(Registry.get<TransformComponent>(City).Position == kPosition);
   CHECK(Registry.get<OwnershipComponent>(City).PlayerID == 2);
   CHECK(Registry.get<ProducesUnitsComponent>(City).NumPerMinute == 30);

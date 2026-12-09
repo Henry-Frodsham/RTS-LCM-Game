@@ -31,6 +31,12 @@ struct SelectedComponent {
       : PlayerID(Id), Order(InOrder) {}
 };
 
+// its owner may destroy it from the interaction wheel. the wheel only offers
+// to destroy a selection with one of these in it, and the simulation only
+// destroys, on a player's order, an entity that has one
+// (ECSHelper::TryDestroyEntity). death in combat doesn't ask
+struct DestroyableComponent {};
+
 // what a click can land on: an upright cylinder standing on the entity's
 // position along its TransformComponent::Up. the simulation tests the
 // cursor's ray against this (UnitPicking.h); it used to be an Ogre scene

@@ -11,6 +11,7 @@
 #include "CursorRay.h"
 #include "Globe.h"
 #include "SimMath.h"
+#include "WheelOption.h"
 
 // commands asking the simulation for a new entity. each is sent once, from
 // whichever thread placed it, and built whole by one handler on the world
@@ -29,6 +30,16 @@ struct SpawnCityCommand {
   std::vector<BiomeType> AllowedBiomes;
   int UnitProdPerM;
   int PlayerId;
+
+  // set after construction where the defaults won't do, as a blueprint
+  // does (ECSHelper::SpawnFromBlueprint): what the wheel offers while it is
+  // selected, and the cylinder a click picks it by. the pick defaults are the
+  // bounds of resources/globe/mesh/city.gltf (0.045 x 0.027 x 0.045)
+  std::vector<std::string> Trains;
+  bool Destroyable = true;
+  float PickRadius = 0.0225f;
+  float PickHeight = 0.027f;
+
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
                    std::vector<BiomeType> Biomes, int UPM, int Id)
@@ -55,6 +66,13 @@ struct SpawnUnitCommand {
   float Power;
   int PlayerId;
   float MoveSpeed;
+
+  // as SpawnCityCommand's. the pick defaults are the bounds of
+  // resources/globe/mesh/unit.gltf (0.025 x 0.1 x 0.025)
+  bool Destroyable = true;
+  float PickRadius = 0.0125f;
+  float PickHeight = 0.1f;
+
   SpawnUnitCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
                    std::vector<BiomeType> Biomes, float H, float R, float Pwr,
@@ -70,6 +88,31 @@ struct SpawnUnitCommand {
         Power(Pwr),
         PlayerId(Id),
         MoveSpeed(MoveS) {}
+};
+
+// a city or unit by blueprint (EntityBlueprints.h), from a button on the
+// player's interaction wheel. the simulation checks the player may place it
+// - the blueprint is one of their wheel options (ECSHelper::WheelOptionsFor)
+// and allows Biome - and then builds it from the blueprint as a
+// SpawnCityCommand or SpawnUnitCommand would. the names are labels for the
+// render side, as on those
+struct SpawnBlueprintCommand {
+  std::string Blueprint;
+  std::string NodeName;
+  std::string EntityName;
+  Vec3 Position;
+  Vec3 SurfaceNormal;
+  BiomeType Biome;
+  int PlayerId;
+  SpawnBlueprintCommand(std::string Name, std::string NodeN, std::string EntN,
+                        Vec3 Pos, Vec3 Sn, BiomeType On, int Id)
+      : Blueprint(std::move(Name)),
+        NodeName(std::move(NodeN)),
+        EntityName(std::move(EntN)),
+        Position(Pos),
+        SurfaceNormal(Sn),
+        Biome(On),
+        PlayerId(Id) {}
 };
 
 // commands that change a player's selection. the selection is the
@@ -146,4 +189,8 @@ struct SelectionResult {
   // box, BACK or a death. the interaction wheel places new cities and units
   // here
   GlobeRayHit Ground;
+
+  // the buttons the player's interaction wheel shows for this selection,
+  // in the order it shows them (ECSHelper::WheelOptionsFor)
+  std::vector<WheelOption> Options;
 };

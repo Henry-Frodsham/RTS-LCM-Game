@@ -29,10 +29,14 @@ class TestPlayerInbox {
 
   // makes this PlayerId's inbox, as GameInstance's is when the overseer
   // builds the instance. applied straight away, along with anything already
-  // queued on Factory
-  void RegisterWith(ECSHelper* Factory, int PlayerId) {
+  // queued on Factory, and hands back the selection results that arrived
+  // with it: whatever was held for the player, or with nothing held, the
+  // one result every new inbox is greeted with (their selection and wheel
+  // options as they stand). the inbox is empty afterwards
+  std::vector<SelectionResult> RegisterWith(ECSHelper* Factory, int PlayerId) {
     Factory->LinkInbox->Enqueue(RegisterPlayerInboxEvent(PlayerId, &Queue));
     Factory->ApplyQueuedCommands();
+    return TakeSelectionResults();
   }
 
   // the selection results that have arrived since the last call, oldest

@@ -52,6 +52,9 @@
     <ClCompile Include="SimClock.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
+    <ClCompile Include="EntityBlueprints.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
     <ClCompile Include="ErrorReporter.cpp">
       <Filter>Source\ErrorReporter</Filter>
     </ClCompile>
@@ -444,6 +447,12 @@
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="InstanceInboxEvent.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="EntityBlueprints.h">
+      <Filter>Headers\World</Filter>
+    </ClInclude>
+    <ClInclude Include="WheelOption.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
     <ClInclude Include="SimulationLinks.h">

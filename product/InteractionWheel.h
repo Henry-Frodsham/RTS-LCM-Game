@@ -9,9 +9,21 @@
 #include "UIEvent.h"
 #include "Biome.h"
 #include "Globe.h"
+#include "WheelOption.h"
 #include <entt/entt.hpp>
+#include <string>  // NOLINT(build/include_order)
+#include <vector>  // NOLINT(build/include_order)
 
-// the quick interaction wheel accessible through RT or right click
+// the quick interaction wheel accessible through RT or right click.
+//
+// it has no buttons of its own. the simulation sends, with every selection
+// result, the options the selection's components allow (WheelOption.h), and
+// the wheel shows those it can afford when it is opened, one to a button:
+// a city selected offers what it trains and to destroy it, a unit only to
+// destroy it, and nothing selected the buildings a player may found. an
+// option the selection can't use never appears. buttons are made the first
+// time that many are needed and hidden when not, so how many there can be is
+// up to the blueprints, not the wheel
 class InteractionWheel {
  public:
   InteractionWheel(InputTranslator* Device, int ThreadNum,
@@ -26,8 +38,22 @@ class InteractionWheel {
 
   // what the simulation made of one of this player's select commands, from
   // a SelectionResultEvent on the instance's inbox: the selection to mirror,
-  // and for a click on open ground, where it landed
+  // the wheel options it allows, and for a click on open ground, where it
+  // landed. an open wheel is laid out again with the new options
   void ApplySelectionResult(SelectionResult Result);
+
+  // the options the simulation last sent, whether or not the wheel is open
+  const std::vector<WheelOption>& Options() const { return LatestOptions; }
+
+  // what the open wheel is showing, a button each, in order: the options the
+  // player can afford when it was opened. empty while it is closed
+  const std::vector<WheelOption>& ShownOptions() const { return Shown; }
+
+  bool IsOpen() const { return Visibility; }
+
+  // a press of the button in Slot, as the render thread sends it. a slot
+  // the open wheel isn't showing does nothing
+  void OnSlotPressed(WheelSlotPressedCommand Cmd);
 
   // the id this player's units and commands carry in the simulation
   int PlayerId() const { return ThreadID; }
@@ -90,11 +116,34 @@ class InteractionWheel {
   bool PreviewActive = false;
   uint32_t LastPreviewedTile = InvalidTileID;
 
-  void CallBackButtonA(CallBackACommand Cmd);
-  void CallBackButtonB(CallBackBCommand Cmd);
-  void CallBackButtonC(CallBackCCommand Cmd);
-  void CallBackButtonD(CallBackDCommand Cmd);
-  bool Visibility;
+  // the options in the last selection result, and of those, the ones the
+  // open wheel shows
+  std::vector<WheelOption> LatestOptions;
+  std::vector<WheelOption> Shown;
+
+  // where the wheel was last opened, in the viewport's relative space, and
+  // the horizontal scale a square button needs there. kept so it can be laid
+  // out again when new options arrive while it is open
+  float OpenX = 0.f;
+  float OpenY = 0.f;
+  float ScaleX = 1.f;
+
+  // how many buttons have been made on the render side, each a panel with a
+  // caption, all hidden until shown
+  int SlotsMade = 0;
+  void EnsureSlots(int Count);
+  void ShowOpenWheel();
+  void HideAllSlots();
+  std::string OverlayName() const;
+  std::string SlotName(int Slot) const;
+  std::string SlotTextName(int Slot) const;
+
+  // whether Player has what placing Option would spend
+  bool CanAfford(const WheelOption& Option) const;
+  void Spawn(const WheelOption& Option);
+  void DestroySelection();
+
+  bool Visibility = false;
 
   // this player's number, which is also their id in the simulation: the
   // PlayerId their units are spawned with and their select commands carry

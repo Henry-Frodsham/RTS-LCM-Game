@@ -1,106 +1,55 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "InteractionWheel.h"
 
+#include <algorithm>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
+
+namespace {
+// a button's side, in the viewport's relative space: square once the width
+// is scaled by the viewport's aspect
+constexpr float kSlotSize = 0.03f;
+// buttons laid out in rows this many wide, from where the wheel was opened
+// rightwards and then upwards
+constexpr int kSlotsPerRow = 2;
+}  // namespace
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play) {
   DeviceState = Device;
   ThreadID = ThreadNum;
   Factory = Interactor;
-  RenderSystem& RS = RenderSystem::GetInstance();
   GamePlayer = Play;
-  // events processed in serial so chaining like this isnt careless
-  RS.RenderQueue->Enqueue(CreateOverlayEvent(
-      "UI_Overlay_" + std::to_string(ThreadID), DeviceState->ManagedDevice));
+  // the buttons go in the player's overlay, which is made here. the buttons
+  // themselves are made when the wheel first needs them
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      CreateOverlayEvent(OverlayName(), DeviceState->ManagedDevice));
+}
 
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent({0.f, 0.f}, {0.03f, 0.03f},
-                         "interaction_wheel_A" + std::to_string(ThreadID),
-                         "RED", "UI_Overlay_" + std::to_string(ThreadID)));
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent({0.f, 0.f}, {0.03f, 0.03f},
-                         "interaction_wheel_B" + std::to_string(ThreadID),
-                         "RED", "UI_Overlay_" + std::to_string(ThreadID)));
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent({0.f, 0.f}, {0.03f, 0.03f},
-                         "interaction_wheel_C" + std::to_string(ThreadID),
-                         "RED", "UI_Overlay_" + std::to_string(ThreadID)));
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent({0.f, 0.f}, {0.03f, 0.03f},
-                         "interaction_wheel_D" + std::to_string(ThreadID),
-                         "RED", "UI_Overlay_" + std::to_string(ThreadID)));
-  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
-      "interaction_wheel_A" + std::to_string(ThreadID),
-      "interaction_wheel_A_text_" + std::to_string(ThreadID),
-      "CITY",
-      "WHITE",
-      {0.f, 0.f},
-      {1.f, 1.f}});
-  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
-      "interaction_wheel_B" + std::to_string(ThreadID),
-      "interaction_wheel_B_text_" + std::to_string(ThreadID),
-      "DES",
-      "WHITE",
-      {0.f, 0.f},
-      {1.f, 1.f}});
-  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
-      "interaction_wheel_C" + std::to_string(ThreadID),
-      "interaction_wheel_C_text_" + std::to_string(ThreadID),
-      "BOAT",
-      "WHITE",
-      {0.f, 0.f},
-      {1.f, 1.f}});
-  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
-      "interaction_wheel_D" + std::to_string(ThreadID),
-      "interaction_wheel_D_text_" + std::to_string(ThreadID),
-      "UNIT",
-      "WHITE",
-      {0.f, 0.f},
-      {1.f, 1.f}});
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_A" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_B" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_C" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_D" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_A_text_" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_B_text_" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_C_text_" + std::to_string(ThreadID), false));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_D_text_" + std::to_string(ThreadID), false));
-  Visibility = false;
+std::string InteractionWheel::OverlayName() const {
+  return "UI_Overlay_" + std::to_string(ThreadID);
+}
+
+std::string InteractionWheel::SlotName(int Slot) const {
+  return "interaction_wheel_" + std::to_string(Slot) + "_" +
+         std::to_string(ThreadID);
+}
+
+std::string InteractionWheel::SlotTextName(int Slot) const {
+  return SlotName(Slot) + "_text";
 }
 
 void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
   ButtonInbox = Inbox;
-  InstanceBus.Subscribe<CallBackACommand>(std::bind(
-      &InteractionWheel::CallBackButtonA, this, std::placeholders::_1));
-  InstanceBus.Subscribe<CallBackBCommand>(std::bind(
-      &InteractionWheel::CallBackButtonB, this, std::placeholders::_1));
-  InstanceBus.Subscribe<CallBackCCommand>(std::bind(
-      &InteractionWheel::CallBackButtonC, this, std::placeholders::_1));
-  InstanceBus.Subscribe<CallBackDCommand>(std::bind(
-      &InteractionWheel::CallBackButtonD, this, std::placeholders::_1));
+  InstanceBus.Subscribe<WheelSlotPressedCommand>(
+      [this](const WheelSlotPressedCommand& Cmd) { OnSlotPressed(Cmd); });
 }
 
 void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
   Selection.ReplaceWith(std::move(Result.Selection));
+  LatestOptions = std::move(Result.Options);
 
   // a click on open ground is also where the wheel puts a new city or unit
   if (Result.Ground.DidHit) {
@@ -108,6 +57,10 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
     SurfaceNormal = Result.Ground.SurfaceNormal;
     SelectedBiome = Result.Ground.HitBiome;
     HasGround = true;
+  }
+
+  if (Visibility) {
+    ShowOpenWheel();
   }
 }
 
@@ -188,155 +141,168 @@ void InteractionWheel::CommitPathPreview() {
   }
 }
 void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
-  ActionContext Context = Cmd.Context;
+  const ActionContext Context = Cmd.Context;
+  Visibility = !Visibility;
+  if (!Visibility) {
+    HideAllSlots();
+    Shown.clear();
+    return;
+  }
 
   std::vector<float> Dimensions = DeviceState->GetViewPortDimensions();
   std::vector<float> SDimensions = DeviceState->GetScreenDimensions();
-  Visibility = !Visibility;
+  OpenX = Context.MouseX;
+  OpenY = Context.MouseY;
+  ScaleX = SDimensions[0] / static_cast<float>(Dimensions[0]);
+  ShowOpenWheel();
+}
+
+void InteractionWheel::EnsureSlots(int Count) {
   RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_A" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_B" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_C" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_D" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_A_text_" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_B_text_" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_C_text_" + std::to_string(ThreadID), Visibility));
-  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_D_text_" + std::to_string(ThreadID), Visibility));
+  for (; SlotsMade < Count; ++SlotsMade) {
+    const int Slot = SlotsMade;
+    // events processed in serial so chaining like this isnt careless
+    RS.RenderQueue->Enqueue(OverlayAddBoxEvent({0.f, 0.f},
+                                               {kSlotSize, kSlotSize},
+                                               SlotName(Slot), "RED",
+                                               OverlayName()));
+    RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
+        SlotName(Slot), SlotTextName(Slot), "", "WHITE", {0.f, 0.f},
+        {1.f, 1.f}});
+    RS.RenderQueue->Enqueue(
+        ChangeOverlayVisibilityEvent(OverlayName(), SlotName(Slot), false));
+    RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
+        OverlayName(), SlotTextName(Slot), false));
 
-  float scaleX = SDimensions[0] / static_cast<float>(Dimensions[0]);
-  float scaleY = SDimensions[1] / static_cast<float>(Dimensions[1]);
+    // the buttons are pressed on the render thread, so each press is sent
+    // to the instance's inbox. without one (a wheel nobody called Listen
+    // on) they have nowhere to go
+    if (ButtonInbox) {
+      RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
+          OverlayName(), SlotName(Slot),
+          [Slot](EventQueue& Queue, float, float) {
+            Queue.Enqueue(WheelSlotPressedCommand(Slot));
+          },
+          ButtonInbox));
+    }
+  }
+}
 
-  RS.RenderQueue->Enqueue(
-      OverlayEditPanelEvent("interaction_wheel_A" + std::to_string(ThreadID),
-                            "UI_Overlay_" + std::to_string(ThreadID),
-                            {0.03f, 0.03f}, {Context.MouseX, Context.MouseY}));
-  RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
-      "interaction_wheel_B" + std::to_string(ThreadID),
-      "UI_Overlay_" + std::to_string(ThreadID), {0.03f, 0.03f},
-      {Context.MouseX + (0.03f * scaleX), Context.MouseY}));
-  RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
-      "interaction_wheel_C" + std::to_string(ThreadID),
-      "UI_Overlay_" + std::to_string(ThreadID), {0.03f, 0.03f},
-      {Context.MouseX, Context.MouseY - 0.03f}));
-  RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
-      "interaction_wheel_D" + std::to_string(ThreadID),
-      "UI_Overlay_" + std::to_string(ThreadID), {0.03f, 0.03f},
-      {Context.MouseX + (0.03f * scaleX), Context.MouseY - 0.03f}));
+void InteractionWheel::ShowOpenWheel() {
+  Shown.clear();
+  for (const WheelOption& Option : LatestOptions) {
+    if (CanAfford(Option)) {
+      Shown.push_back(Option);
+    }
+  }
 
-  // the buttons are pressed on the render thread, so each press is sent to
-  // the instance's inbox. without one (a wheel nobody called Listen on) they
-  // have nowhere to go
-  if (!ButtonInbox) {
+  const int Count = static_cast<int>(Shown.size());
+  EnsureSlots(Count);
+  RenderSystem& RS = RenderSystem::GetInstance();
+  for (int Slot = 0; Slot < SlotsMade; ++Slot) {
+    const bool Visible = Slot < Count;
+    if (Visible) {
+      const int Column = Slot % kSlotsPerRow;
+      const int Row = Slot / kSlotsPerRow;
+      RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
+          SlotName(Slot), OverlayName(), {kSlotSize, kSlotSize},
+          {OpenX + kSlotSize * ScaleX * static_cast<float>(Column),
+           OpenY - kSlotSize * static_cast<float>(Row)}));
+      RS.RenderQueue->Enqueue(OverlayEditTextEvent(
+          SlotTextName(Slot), OverlayName(), {-1.f, -1.f}, {-1.f, -1.f},
+          "USE_OLD", Shown[Slot].Label));
+    }
+    RS.RenderQueue->Enqueue(
+        ChangeOverlayVisibilityEvent(OverlayName(), SlotName(Slot), Visible));
+    RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
+        OverlayName(), SlotTextName(Slot), Visible));
+  }
+}
+
+void InteractionWheel::HideAllSlots() {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  for (int Slot = 0; Slot < SlotsMade; ++Slot) {
+    RS.RenderQueue->Enqueue(
+        ChangeOverlayVisibilityEvent(OverlayName(), SlotName(Slot), false));
+    RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
+        OverlayName(), SlotTextName(Slot), false));
+  }
+}
+
+bool InteractionWheel::CanAfford(const WheelOption& Option) const {
+  if (Option.Kind != WheelActionKind::Spawn) {
+    return true;
+  }
+  switch (Option.Archetype) {
+    case EntityArchetype::City:
+      return GamePlayer->AvailableCities >= 1;
+    case EntityArchetype::Unit:
+      return GamePlayer->AvailableUnits >= 1;
+  }
+  return false;
+}
+
+void InteractionWheel::OnSlotPressed(WheelSlotPressedCommand Cmd) {
+  if (Cmd.Slot < 0 || Cmd.Slot >= static_cast<int>(Shown.size())) {
     return;
   }
-  RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_A" + std::to_string(ThreadID),
-      [](EventQueue& queue, float x, float y) {
-        queue.Enqueue(CallBackACommand{});
-      },
-      ButtonInbox));
-  RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_B" + std::to_string(ThreadID),
-      [](EventQueue& queue, float x, float y) {
-        queue.Enqueue(CallBackBCommand{});
-      },
-      ButtonInbox));
-  RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_C" + std::to_string(ThreadID),
-      [](EventQueue& queue, float x, float y) {
-        queue.Enqueue(CallBackCCommand{});
-      },
-      ButtonInbox));
-  RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
-      "UI_Overlay_" + std::to_string(ThreadID),
-      "interaction_wheel_D" + std::to_string(ThreadID),
-      [](EventQueue& queue, float x, float y) {
-        queue.Enqueue(CallBackDCommand{});
-      },
-      ButtonInbox));
-}
-
-void InteractionWheel::CallBackButtonA(CallBackACommand Cmd) {
-  // place
-  if (HasGround) {
-    if (SelectedBiome == BiomeType::Ocean ||
-        SelectedBiome == BiomeType::Mountain) {
-      return;
-    }
-    if (GamePlayer->AvailableCities >= 1) {
-      CityConstructionInfo Info = GamePlayer->PreCityPlace();
-
-      Factory->CommandQueue->Enqueue(SpawnCityCommand(
-          Info.NodeName, "city.gltf", Info.EntName,
-          Position, SurfaceNormal,
-          {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
-           BiomeType::Tundra},
-          30, ThreadID));
-      GamePlayer->AvailableCities -= 1;
-    }
+  // copied: placing one can lay the wheel out again
+  const WheelOption Option = Shown[Cmd.Slot];
+  switch (Option.Kind) {
+    case WheelActionKind::Spawn:
+      Spawn(Option);
+      break;
+    case WheelActionKind::Destroy:
+      DestroySelection();
+      break;
   }
 }
-void InteractionWheel::CallBackButtonB(CallBackBCommand Cmd) {
-  // destroy. one that has already died is skipped by the simulation
+
+// placed on the ground the player last clicked, if the blueprint may stand
+// there and the player can still afford it. the simulation checks both again
+// (ECSHelper::SpawnFromBlueprint)
+void InteractionWheel::Spawn(const WheelOption& Option) {
+  if (!HasGround || !CanAfford(Option)) {
+    return;
+  }
+  if (std::find(Option.Biomes.begin(), Option.Biomes.end(), SelectedBiome) ==
+      Option.Biomes.end()) {
+    return;
+  }
+
+  std::string NodeName;
+  std::string EntityName;
+  switch (Option.Archetype) {
+    case EntityArchetype::City: {
+      const CityConstructionInfo Info = GamePlayer->PreCityPlace();
+      NodeName = Info.NodeName;
+      EntityName = Info.EntName;
+      GamePlayer->AvailableCities -= 1;
+      break;
+    }
+    case EntityArchetype::Unit: {
+      const UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
+      NodeName = Info.NodeName;
+      EntityName = Info.EntName;
+      GamePlayer->AvailableUnits -= 1;
+      break;
+    }
+  }
+  Factory->CommandQueue->Enqueue(
+      SpawnBlueprintCommand(Option.Blueprint, NodeName, EntityName, Position,
+                            SurfaceNormal, SelectedBiome, ThreadID));
+
+  // what is left may not be affordable any more
+  if (Visibility) {
+    ShowOpenWheel();
+  }
+}
+
+// each selected entity the simulation will let its owner destroy goes. the
+// selection is left as it is until the simulation reports it without them,
+// since the wheel can't tell which of them were destroyable
+void InteractionWheel::DestroySelection() {
   for (entt::entity Selected : Selection.Entities()) {
     Factory->CommandQueue->Enqueue(DestroyEntityCommand(Selected, ThreadID));
-  }
-
-  // emptied now rather than when the simulation reports each death, so the
-  // wheel stops treating them as selected from this frame on
-  Selection.Reset();
-}
-void InteractionWheel::CallBackButtonC(CallBackCCommand Cmd) {
-  // boat
-  if (HasGround) {
-    if (SelectedBiome != BiomeType::Ocean) {
-      return;
-    }
-    if (GamePlayer->AvailableUnits >= 1) {
-      UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      Factory->CommandQueue->Enqueue(SpawnUnitCommand(
-          Info.NodeName, "unit.gltf", Info.EntName,
-          Position, SurfaceNormal, {BiomeType::Ocean},
-          100.f, 0.1f, 25.f, ThreadID, 0.3f));
-      GamePlayer->AvailableUnits -= 1;
-    }
-  }
-}
-void InteractionWheel::CallBackButtonD(CallBackDCommand Cmd) {
-  // unit
-  if (HasGround) {
-    if (SelectedBiome == BiomeType::Ocean ||
-        SelectedBiome == BiomeType::Mountain) {
-      return;
-    }
-    if (GamePlayer->AvailableUnits >= 1) {
-      UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      Factory->CommandQueue->Enqueue(SpawnUnitCommand(
-          Info.NodeName, "unit.gltf", Info.EntName,
-          Position, SurfaceNormal,
-          {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
-           BiomeType::Tundra},
-          100.f, 0.1f, 25.f, ThreadID, 0.3f));
-      GamePlayer->AvailableUnits -= 1;
-    }
   }
 }

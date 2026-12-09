@@ -60,6 +60,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
       Overloaded{
           [this](const SpawnCityCommand& C) { SpawnCity(C); },
           [this](const SpawnUnitCommand& C) { SpawnUnit(C); },
+          [this](const SpawnBlueprintCommand& C) { SpawnFromBlueprint(C); },
           [this](const SelectAtCursorCommand& C) { SelectAtCursor(C); },
           [this](const SelectInBoxCommand& C) { SelectInBox(C); },
           [this](const ClearSelectionCommand& C) { ClearSelection(C); },
@@ -79,6 +80,113 @@ entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
   // its range cache starts empty and is filled by the next
   // WorldManager::RefreshUnitRanges, which runs before that tick's combat
   return EntityTemplates::BuildUnit(RegistryToUse, Links.RenderQueue, Command);
+}
+
+entt::entity ECSHelper::SpawnFromBlueprint(
+    const SpawnBlueprintCommand& Command) {
+  const EntityBlueprint* Blueprint = Catalogue.Find(Command.Blueprint);
+  if (!Blueprint) {
+    ParentReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::UNKNOWN_BLUEPRINT,
+        fmt::format("player {} asked for \"{}\", which no blueprint is "
+                    "called",
+                    Command.PlayerId, Command.Blueprint)));
+    return entt::null;
+  }
+  if (!Blueprint->AllowsBiome(Command.Biome)) {
+    return entt::null;
+  }
+
+  // the same answer the player's wheel was given, so nothing can be placed
+  // that a selection couldn't have offered: a city's units need the city
+  // selected
+  const std::vector<WheelOption> Options = WheelOptionsFor(Command.PlayerId);
+  const bool Offered =
+      std::any_of(Options.begin(), Options.end(),
+                  [&Command](const WheelOption& Option) {
+                    return Option.Kind == WheelActionKind::Spawn &&
+                           Option.Blueprint == Command.Blueprint;
+                  });
+  if (!Offered) {
+    return entt::null;
+  }
+
+  switch (Blueprint->Archetype) {
+    case EntityArchetype::City: {
+      SpawnCityCommand City(Command.NodeName, Blueprint->Mesh,
+                            Command.EntityName, Command.Position,
+                            Command.SurfaceNormal, Blueprint->Biomes,
+                            Blueprint->UnitsPerMinute, Command.PlayerId);
+      City.Trains = Blueprint->Trains;
+      City.Destroyable = Blueprint->Destroyable;
+      City.PickRadius = Blueprint->PickRadius;
+      City.PickHeight = Blueprint->PickHeight;
+      return SpawnCity(City);
+    }
+    case EntityArchetype::Unit: {
+      SpawnUnitCommand Unit(Command.NodeName, Blueprint->Mesh,
+                            Command.EntityName, Command.Position,
+                            Command.SurfaceNormal, Blueprint->Biomes,
+                            Blueprint->Health, Blueprint->Range,
+                            Blueprint->Power, Command.PlayerId,
+                            Blueprint->Speed);
+      Unit.Destroyable = Blueprint->Destroyable;
+      Unit.PickRadius = Blueprint->PickRadius;
+      Unit.PickHeight = Blueprint->PickHeight;
+      return SpawnUnit(Unit);
+    }
+  }
+  return entt::null;
+}
+
+std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
+  std::vector<WheelOption> Options;
+  const auto AddSpawn = [this, &Options](const std::string& Name) {
+    const EntityBlueprint* Blueprint = Catalogue.Find(Name);
+    if (!Blueprint) {
+      return;  // a component naming something the catalogue doesn't have
+    }
+    const bool Already = std::any_of(
+        Options.begin(), Options.end(),
+        [&Name](const WheelOption& O) { return O.Blueprint == Name; });
+    if (Already) {
+      return;
+    }
+    WheelOption Option;
+    Option.Kind = WheelActionKind::Spawn;
+    Option.Label = Blueprint->Label;
+    Option.Blueprint = Blueprint->Name;
+    Option.Archetype = Blueprint->Archetype;
+    Option.Biomes = Blueprint->Biomes;
+    Options.push_back(std::move(Option));
+  };
+
+  const std::vector<entt::entity> Selected = SelectionOf(PlayerId);
+  if (Selected.empty()) {
+    for (const std::string& Name : Catalogue.FoundWithoutSelection()) {
+      AddSpawn(Name);
+    }
+    return Options;
+  }
+
+  bool AnyDestroyable = false;
+  for (const entt::entity Entity : Selected) {
+    if (const ProducesUnitsComponent* Producer =
+            RegistryToUse->try_get<ProducesUnitsComponent>(Entity)) {
+      for (const std::string& Name : Producer->Trains) {
+        AddSpawn(Name);
+      }
+    }
+    AnyDestroyable =
+        AnyDestroyable || RegistryToUse->all_of<DestroyableComponent>(Entity);
+  }
+  if (AnyDestroyable) {
+    WheelOption Destroy;
+    Destroy.Kind = WheelActionKind::Destroy;
+    Destroy.Label = Catalogue.DestroyLabel();
+    Options.push_back(std::move(Destroy));
+  }
+  return Options;
 }
 
 // ------------------------------------------------------------- selection
@@ -215,10 +323,19 @@ void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
       Event.Inbox->Enqueue(SelectionResultEvent(std::move(Result)));
     }
     HeldResults.erase(Held);
+    return;
   }
+
+  // with nothing held, their selection as it stands, so their wheel has its
+  // buttons before they have clicked anything: a new player has to be able
+  // to found their first city
+  SelectionResult Current;
+  Current.Selection = SelectionOf(Event.PlayerId);
+  PostSelectionResult(Event.PlayerId, std::move(Current));
 }
 
 void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
+  Result.Options = WheelOptionsFor(PlayerId);
   const auto Inbox = PlayerInboxes.find(PlayerId);
   if (Inbox != PlayerInboxes.end()) {
     Inbox->second->Enqueue(SelectionResultEvent(std::move(Result)));
@@ -425,6 +542,9 @@ void ECSHelper::TryDestroyEntity(const DestroyEntityCommand& Event) {
       RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
   if (!Owner || Owner->PlayerID != Event.PlayerId) {
     return;  // only an entity's owner can order it destroyed
+  }
+  if (!RegistryToUse->all_of<DestroyableComponent>(Event.Entity)) {
+    return;  // and only one the wheel could have offered to destroy
   }
   DestroyEntity(Event.Entity);
 }

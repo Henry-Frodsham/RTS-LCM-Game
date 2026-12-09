@@ -12,6 +12,7 @@
 #include "CityComponents.h"
 #include "CommonGameObjectComponents.h"
 #include "ECSFactoryEvent.h"
+#include "EntityBlueprints.h"
 #include "ErrorReporter.h"
 #include "SimCommand.h"
 #include "SimulationLinks.h"
@@ -49,6 +50,28 @@ class ECSHelper {
   // directly
   entt::entity SpawnCity(const SpawnCityCommand& Command);
   entt::entity SpawnUnit(const SpawnUnitCommand& Command);
+
+  // what SpawnBlueprintCommand's blueprints are looked up in. WorldManager
+  // hands it the one from resources/entities before the world thread
+  // starts; until then there are none, so no wheel offers to place anything.
+  // world thread only once the simulation is running
+  void SetCatalogue(EntityCatalogue Blueprints) {
+    Catalogue = std::move(Blueprints);
+  }
+  const EntityCatalogue& GetCatalogue() const { return Catalogue; }
+
+  // the buttons PlayerId's interaction wheel gets for their selection as it
+  // stands, worked out from the components of what is in it (WheelOption.h):
+  // first everything a selected entity trains, in selection order and in the
+  // order each lists them, then destroy if any of them is destroyable. with
+  // nothing selected, what the catalogue lets a player found on their own.
+  // none appears twice. world thread only
+  std::vector<WheelOption> WheelOptionsFor(int PlayerId) const;
+
+  // places the blueprint if it is one of PlayerId's wheel options and allows
+  // the biome it is placed on, and returns it; entt::null otherwise. world
+  // thread only
+  entt::entity SpawnFromBlueprint(const SpawnBlueprintCommand& Command);
 
   // the one way an entity leaves the simulation, whether it was killed in
   // combat or destroyed on its owner's order: its render objects go, then the
@@ -94,6 +117,8 @@ class ECSHelper {
  private:
   // the render queue and globe this factory was handed (SimulationLinks.h)
   SimulationLinks Links;
+
+  EntityCatalogue Catalogue;
 
   ErrorReporter* ParentReporter;
 

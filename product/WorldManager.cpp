@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <optional>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -32,6 +34,17 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
   ECSReporter = new ErrorReporter();
 
   CompFactory = new ECSHelper(&Registry, ECSReporter, Links);
+
+  // read here, before the world thread exists, and the factory's own copy
+  // from then on. without it the game runs, but nobody can place anything
+  std::string Why;
+  if (std::optional<EntityCatalogue> Blueprints =
+          EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why)) {
+    CompFactory->SetCatalogue(std::move(*Blueprints));
+  } else {
+    ECSReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
+  }
 
   Evaluator = new EntityInteractionEvaluator();
 }
