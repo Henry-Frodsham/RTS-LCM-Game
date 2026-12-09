@@ -99,6 +99,73 @@ Quat Quat::FromAngleAxis(float Radians, const Vec3& Axis) {
   return Quat{std::cos(Half), Sin * Axis.x, Sin * Axis.y, Sin * Axis.z};
 }
 
+Quat Quat::FromAxes(const Vec3& X, const Vec3& Y, const Vec3& Z) {
+  const float R[3][3] = {{X.x, Y.x, Z.x}, {X.y, Y.y, Z.y}, {X.z, Y.z, Z.z}};
+  // Ken Shoemake's method, as Ogre's Quaternion::FromRotationMatrix has it
+  Quat Q;
+  const float Trace = R[0][0] + R[1][1] + R[2][2];
+  if (Trace > 0.f) {
+    float Root = std::sqrt(Trace + 1.f);
+    Q.w = 0.5f * Root;
+    Root = 0.5f / Root;
+    Q.x = (R[2][1] - R[1][2]) * Root;
+    Q.y = (R[0][2] - R[2][0]) * Root;
+    Q.z = (R[1][0] - R[0][1]) * Root;
+    return Q;
+  }
+  static constexpr int kNext[3] = {1, 2, 0};
+  int I = 0;
+  if (R[1][1] > R[0][0]) I = 1;
+  if (R[2][2] > R[I][I]) I = 2;
+  const int J = kNext[I];
+  const int K = kNext[J];
+  float Root = std::sqrt(R[I][I] - R[J][J] - R[K][K] + 1.f);
+  float* Axis[3] = {&Q.x, &Q.y, &Q.z};
+  *Axis[I] = 0.5f * Root;
+  Root = 0.5f / Root;
+  Q.w = (R[K][J] - R[J][K]) * Root;
+  *Axis[J] = (R[J][I] + R[I][J]) * Root;
+  *Axis[K] = (R[K][I] + R[I][K]) * Root;
+  return Q;
+}
+
+Quat Quat::RotationBetween(const Vec3& From, const Vec3& To) {
+  const Vec3 V0 = From.Normalised();
+  const Vec3 V1 = To.Normalised();
+  const float D = V0.Dot(V1);
+  if (D >= 1.f) {
+    return Quat();
+  }
+  if (D < (1e-6f - 1.f)) {
+    // opposite: half a turn about any axis square to From
+    Vec3 Axis = Vec3::UnitX().Cross(From);
+    if (Axis.SquaredLength() < 1e-12f) {
+      Axis = Vec3::UnitY().Cross(From);
+    }
+    return FromAngleAxis(kPi, Axis.Normalised());
+  }
+  const float S = std::sqrt((1.f + D) * 2.f);
+  const float InvS = 1.f / S;
+  const Vec3 C = V0.Cross(V1);
+  return Quat{S * 0.5f, C.x * InvS, C.y * InvS, C.z * InvS}.Normalised();
+}
+
+Mat4 Mat4::FromTransform(const Vec3& Position, const Quat& Rotation,
+                         float Scale) {
+  float R[3][3];
+  Rotation.ToRotationMatrix(R);
+  Mat4 T = Mat4::Identity();
+  for (int Row = 0; Row < 3; ++Row) {
+    for (int Col = 0; Col < 3; ++Col) {
+      T.M[Row][Col] = R[Row][Col] * Scale;
+    }
+  }
+  T.M[0][3] = Position.x;
+  T.M[1][3] = Position.y;
+  T.M[2][3] = Position.z;
+  return T;
+}
+
 Quat Quat::operator*(const Quat& O) const {
   return Quat{w * O.w - x * O.x - y * O.y - z * O.z,
               w * O.x + x * O.w + y * O.z - z * O.y,

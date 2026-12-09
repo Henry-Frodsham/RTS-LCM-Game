@@ -3,10 +3,9 @@
 #include <cmath>
 
 // the simulation's own vector type. the simulation (WorldManager, ECSHelper,
-// components, Pathfinder) uses this rather than Ogre::Vector3, so that it
-// does not depend on the renderer and the renderer can be replaced.
-// conversion to and from Ogre's types lives in OgreConversions.h, which only
-// code at the boundary with the renderer includes
+// components, Pathfinder) and the renderer both use it, so the simulation
+// does not depend on the renderer. it replaced Ogre::Vector3, and keeps
+// Ogre's rounding where the simulation's results depended on it
 struct Vec3 {
   float x = 0.f;
   float y = 0.f;

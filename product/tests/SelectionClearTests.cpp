@@ -1,8 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
 #include <entt/entt.hpp>
 #include <string>
 #include <vector>

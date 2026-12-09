@@ -1,12 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
 #include "CursorRay.h"
 #include "Globe.h"
 #include "InputDevice.h"
-#include "OgreConversions.h"
 #include "OgreReference.h"
 #include "OrbitCamera.h"
 #include "RenderSystem.h"

@@ -1,11 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
+#include <algorithm>
 #include <string>
 
-#include "OgreConversions.h"
 #include "RenderEvent.h"
 #include "RenderSystem.h"
 
@@ -16,19 +14,12 @@
 // nothing left of it at all.
 //
 // what can be checked without eyes on the screen is the geometry that
-// property rests on - that the built mesh has real extent on all three axes,
+// property rests on - that the built arrow has real extent on all three axes,
 // that it is longer than it is wide so it reads as pointing rather than as a
-// blob, and that it is built in world space with a fixed orientation rather
+// blob, and that it is drawn in world space with a fixed orientation rather
 // than anything that could be recomputed against a camera
 
 namespace {
-// builds one facing arrow through the render queue exactly as
-// ECSHelper::CreateAndAddFacingArrowComponent does, and hands back the pieces
-struct BuiltArrow {
-  Ogre::SceneNode* Node = nullptr;
-  Ogre::ManualObject* Object = nullptr;
-};
-
 // the render side finds a unit's objects by entity, and its table outlives
 // any one test's registry, so each arrow's unit gets an entity value no other
 // test hands out
@@ -37,40 +28,74 @@ entt::entity NextArrowUnit() {
   return static_cast<entt::entity>(Next++);
 }
 
-BuiltArrow BuildArrow(const std::string& Name, Ogre::Vector3f Forward,
-                      Ogre::Vector3f Up) {
+// builds one facing arrow through the render queue exactly as
+// ECSHelper::CreateAndAddFacingArrowComponent does, and hands back the
+// unit's render objects, or null
+const UnitRenderObjects* BuildArrow(const std::string& Name, Vec3 Forward,
+                                    Vec3 Up, entt::entity* OutUnit = nullptr) {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();
   // only this test's events should run when the queue is drained below
   RS.RenderQueue->Reset();
 
-  // the unit's scene node and mesh, made the way the world side asks for them
+  // the unit and its mesh, made the way the world side asks for them
   const entt::entity Unit = NextArrowUnit();
   RS.RenderQueue->Enqueue(
       CreateSceneNodeEvent(Unit, Name + "_node", Vec3::Zero()));
-  RS.RenderQueue->Enqueue(CreateOgreEntityEvent(
-      Unit, Name + "_ent", "unit.gltf", RenderQueryFlags::kSelectableUnit));
   RS.RenderQueue->Enqueue(
-      CreateFacingArrowEvent(Unit, 1, ToSim(Forward), ToSim(Up)));
+      CreateUnitMeshEvent(Unit, Name + "_ent", "unit.gltf"));
+  RS.RenderQueue->Enqueue(CreateFacingArrowEvent(Unit, 1, Forward, Up));
   RS.RenderQueue->Dispatch();
+  if (OutUnit != nullptr) {
+    *OutUnit = Unit;
+  }
 
   // nothing is sent back - the render side keeps the arrow under the unit
-  BuiltArrow Built;
-  if (const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(Unit)) {
-    Built.Node = Objects->ArrowNode;
-    Built.Object = Objects->ArrowObject;
+  const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(Unit);
+  return Objects != nullptr && Objects->HasArrow ? Objects : nullptr;
+}
+
+// the box the arrow's triangles fill, in its own space
+struct Box {
+  Vec3 Min;
+  Vec3 Max;
+  Vec3 Size() const { return Max - Min; }
+};
+
+Box BoundsOf(const FacingArrowObject& Arrow) {
+  Box B{Arrow.Triangles.front(), Arrow.Triangles.front()};
+  for (const Vec3& P : Arrow.Triangles) {
+    B.Min = Vec3(std::min(B.Min.x, P.x), std::min(B.Min.y, P.y),
+                 std::min(B.Min.z, P.z));
+    B.Max = Vec3(std::max(B.Max.x, P.x), std::max(B.Max.y, P.y),
+                 std::max(B.Max.z, P.z));
   }
-  return Built;
+  return B;
+}
+
+// where the arrow's transform takes one of its own directions
+Vec3 Turned(const UnitRenderObjects& Objects, const Vec3& Direction) {
+  const Mat4 T = Objects.ArrowTransform();
+  return (T.TransformPoint(Direction) - T.TransformPoint(Vec3::Zero()))
+      .Normalised();
+}
+
+void CheckSame(const Vec3& A, const Vec3& B) {
+  CHECK(A.x == doctest::Approx(B.x).epsilon(0.001));
+  CHECK(A.y == doctest::Approx(B.y).epsilon(0.001));
+  CHECK(A.z == doctest::Approx(B.z).epsilon(0.001));
 }
 }  // namespace
 
 TEST_CASE("FacingArrow - the arrow is built with extent on all three axes, "
          "so it is a solid and not a flat shape") {
-  BuiltArrow Built = BuildArrow("arrow_solid", Ogre::Vector3f(0.f, 0.f, 1.f),
-                                Ogre::Vector3f(0.f, 1.f, 0.f));
-  REQUIRE(Built.Object != nullptr);
+  const UnitRenderObjects* Built = BuildArrow(
+      "arrow_solid", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f));
+  REQUIRE(Built != nullptr);
+  REQUIRE_FALSE(Built->Arrow.Triangles.empty());
+  CHECK(Built->Arrow.Triangles.size() % 3 == 0);
 
-  const Ogre::Vector3 Size = Built.Object->getBoundingBox().getSize();
+  const Vec3 Size = BoundsOf(Built->Arrow).Size();
 
   // the y extent is the one that matters. it is the thickness the two earlier
   // flat versions did not have, and the reason this one still has a
@@ -82,12 +107,11 @@ TEST_CASE("FacingArrow - the arrow is built with extent on all three axes, "
 
 TEST_CASE("FacingArrow - the arrow is longer along the direction it points "
          "than it is wide across it") {
-  BuiltArrow Built = BuildArrow("arrow_proportions",
-                                Ogre::Vector3f(0.f, 0.f, 1.f),
-                                Ogre::Vector3f(0.f, 1.f, 0.f));
-  REQUIRE(Built.Object != nullptr);
+  const UnitRenderObjects* Built = BuildArrow(
+      "arrow_proportions", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f));
+  REQUIRE(Built != nullptr);
 
-  const Ogre::Vector3 Size = Built.Object->getBoundingBox().getSize();
+  const Vec3 Size = BoundsOf(Built->Arrow).Size();
 
   // local +Z is the facing direction (see ComputeFacingOrientation), so a
   // shape that is not clearly longest along z is not reading as an arrow
@@ -97,129 +121,135 @@ TEST_CASE("FacingArrow - the arrow is longer along the direction it points "
 
 TEST_CASE("FacingArrow - the arrow starts at the unit and protrudes forwards "
          "rather than straddling it") {
-  BuiltArrow Built = BuildArrow("arrow_protrudes",
-                                Ogre::Vector3f(0.f, 0.f, 1.f),
-                                Ogre::Vector3f(0.f, 1.f, 0.f));
-  REQUIRE(Built.Object != nullptr);
+  const UnitRenderObjects* Built = BuildArrow(
+      "arrow_protrudes", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f));
+  REQUIRE(Built != nullptr);
 
-  const Ogre::AxisAlignedBox Bounds = Built.Object->getBoundingBox();
+  const Box Bounds = BoundsOf(Built->Arrow);
 
   // built from z == 0 at the unit out to z == Length ahead of it, so all of
   // it lies forward of the mount point
-  CHECK(Bounds.getMinimum().z == doctest::Approx(0.f));
-  CHECK(Bounds.getMaximum().z > 0.f);
+  CHECK(Bounds.Min.z == doctest::Approx(0.f));
+  CHECK(Bounds.Max.z > 0.f);
 
   // and centred on the mount height, not hanging off one side of it
-  CHECK(Bounds.getMinimum().y == doctest::Approx(-Bounds.getMaximum().y));
+  CHECK(Bounds.Min.y == doctest::Approx(-Bounds.Max.y));
+
+  // which is half way up the unit's mesh
+  CHECK(Built->Arrow.Offset.y == doctest::Approx(Built->MeshTop * 0.5f));
+  CHECK(Built->MeshTop == doctest::Approx(0.1f));
 }
 
-TEST_CASE("FacingArrow - the arrow node holds its own world orientation "
-         "rather than inheriting or tracking anything") {
-  BuiltArrow Built = BuildArrow("arrow_static", Ogre::Vector3f(0.f, 0.f, 1.f),
-                                Ogre::Vector3f(0.f, 1.f, 0.f));
-  REQUIRE(Built.Node != nullptr);
+TEST_CASE("FacingArrow - the arrow holds its own world orientation rather "
+         "than taking its unit's") {
+  entt::entity Unit = entt::null;
+  const UnitRenderObjects* Built = BuildArrow(
+      "arrow_static", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f), &Unit);
+  REQUIRE(Built != nullptr);
 
-  // an inherited or camera-relative orientation is exactly what would make
-  // the arrow shift as the view moves. it is neither
-  CHECK_FALSE(Built.Node->getInheritOrientation());
+  // the unit turned onto a sloping surface carries the arrow along with it,
+  // but doesn't turn it: a taken orientation is exactly what would make the
+  // arrow shift as the unit settles on the ground
+  const Vec3 Before = Turned(*Built, Vec3::UnitZ());
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(
+      Unit, Vec3(1.f, 1.f, 0.f).Normalised()));
+  RS.RenderQueue->Dispatch();
+  CheckSame(Turned(*Built, Vec3::UnitZ()), Before);
 
-  const Ogre::Quaternion Before = Built.Node->getOrientation();
-  RenderSystem::GetInstance().RenderQueue->Dispatch();
-  CHECK(Built.Node->getOrientation() == Before);
+  // its mount point does go round with the unit
+  const Vec3 Mount =
+      Built->ArrowTransform().TransformPoint(Vec3::Zero()) - Built->Position;
+  CheckSame(Mount.Normalised(), Vec3(1.f, 1.f, 0.f).Normalised());
 }
 
 TEST_CASE("FacingArrow - the arrow starts hidden, since nothing has selected "
-         "the unit or attacked it yet") {
-  BuiltArrow Built = BuildArrow("arrow_hidden", Ogre::Vector3f(0.f, 0.f, 1.f),
-                                Ogre::Vector3f(0.f, 1.f, 0.f));
-  REQUIRE(Built.Object != nullptr);
+         "the unit or attacked it yet, and is shown and hidden on request") {
+  entt::entity Unit = entt::null;
+  const UnitRenderObjects* Built = BuildArrow(
+      "arrow_hidden", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f), &Unit);
+  REQUIRE(Built != nullptr);
+  CHECK_FALSE(Built->Arrow.Visible);
+  CHECK(Built->Arrow.OwnerId == 1.f);
 
-  CHECK_FALSE(Built.Object->isVisible());
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(ChangeFacingArrowVisibilityEvent(Unit, true));
+  RS.RenderQueue->Dispatch();
+  CHECK(Built->Arrow.Visible);
 }
 
-TEST_CASE("FacingArrow - pointing the arrow a different way turns the node "
-         "and leaves the geometry alone") {
-  BuiltArrow North = BuildArrow("arrow_north", Ogre::Vector3f(0.f, 0.f, 1.f),
-                                Ogre::Vector3f(0.f, 1.f, 0.f));
-  BuiltArrow East = BuildArrow("arrow_east", Ogre::Vector3f(1.f, 0.f, 0.f),
-                               Ogre::Vector3f(0.f, 1.f, 0.f));
-  REQUIRE(North.Object != nullptr);
-  REQUIRE(East.Object != nullptr);
+TEST_CASE("FacingArrow - pointing the arrow a different way turns it and "
+         "leaves the geometry alone") {
+  const UnitRenderObjects* North = BuildArrow(
+      "arrow_north", Vec3(0.f, 0.f, 1.f), Vec3(0.f, 1.f, 0.f));
+  entt::entity EastUnit = entt::null;
+  const UnitRenderObjects* East = BuildArrow(
+      "arrow_east", Vec3(1.f, 0.f, 0.f), Vec3(0.f, 1.f, 0.f), &EastUnit);
+  REQUIRE(North != nullptr);
+  REQUIRE(East != nullptr);
 
   // the mesh is identical whichever way the unit faces - direction lives
-  // entirely in the node's orientation, which is why UpdateFacingArrow-
+  // entirely in the arrow's orientation, which is why UpdateFacingArrow-
   // OrientationEvent never has to touch geometry
-  const Ogre::Vector3 NorthSize = North.Object->getBoundingBox().getSize();
-  const Ogre::Vector3 EastSize = East.Object->getBoundingBox().getSize();
-  CHECK(NorthSize.x == doctest::Approx(EastSize.x));
-  CHECK(NorthSize.y == doctest::Approx(EastSize.y));
-  CHECK(NorthSize.z == doctest::Approx(EastSize.z));
+  CHECK(North->Arrow.Triangles == East->Arrow.Triangles);
+  CheckSame(Turned(*North, Vec3::UnitZ()), Vec3(0.f, 0.f, 1.f));
+  CheckSame(Turned(*East, Vec3::UnitZ()), Vec3(1.f, 0.f, 0.f));
 
-  CHECK_FALSE(North.Node->getOrientation() == East.Node->getOrientation());
+  // and turning it later does the same
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+      EastUnit, Vec3(0.f, 0.f, -1.f), Vec3(0.f, 1.f, 0.f)));
+  RS.RenderQueue->Dispatch();
+  CheckSame(Turned(*East, Vec3::UnitZ()), Vec3(0.f, 0.f, -1.f));
+  CHECK(East->Arrow.Triangles == North->Arrow.Triangles);
 }
 
-TEST_CASE("FacingArrow - the node turns local +Z onto the direction the unit "
-         "is facing") {
+TEST_CASE("FacingArrow - the arrow turns local +Z onto the direction the "
+         "unit is facing") {
   // the orientation is the entire direction mechanism: the geometry is built
-  // once pointing along local +Z and never rebuilt, so if the node does not
-  // map +Z onto Forward the arrow points somewhere the unit is not going.
-  // this went wrong silently for a long time - a left handed axis triple was
-  // handed to Quaternion::FromAxes, which expects a proper rotation, and for
-  // a unit facing +Z it degenerated all the way to the identity
-  const Ogre::Vector3f Up(0.f, 1.f, 0.f);
+  // once pointing along local +Z and never rebuilt, so if the orientation
+  // does not map +Z onto Forward the arrow points somewhere the unit is not
+  // going. this went wrong silently for a long time - a left handed axis
+  // triple was handed to Quaternion::FromAxes, which expects a proper
+  // rotation, and for a unit facing +Z it degenerated all the way to the
+  // identity
+  const Vec3 Up(0.f, 1.f, 0.f);
 
   struct Case {
     const char* Name;
-    Ogre::Vector3f Forward;
+    Vec3 Forward;
   };
-  const Case Cases[] = {{"arrow_dir_pz", Ogre::Vector3f(0.f, 0.f, 1.f)},
-                        {"arrow_dir_px", Ogre::Vector3f(1.f, 0.f, 0.f)},
-                        {"arrow_dir_nz", Ogre::Vector3f(0.f, 0.f, -1.f)},
-                        {"arrow_dir_nx", Ogre::Vector3f(-1.f, 0.f, 0.f)}};
+  const Case Cases[] = {{"arrow_dir_pz", Vec3(0.f, 0.f, 1.f)},
+                        {"arrow_dir_px", Vec3(1.f, 0.f, 0.f)},
+                        {"arrow_dir_nz", Vec3(0.f, 0.f, -1.f)},
+                        {"arrow_dir_nx", Vec3(-1.f, 0.f, 0.f)}};
 
   for (const Case& Current : Cases) {
     CAPTURE(Current.Name);
-    BuiltArrow Built = BuildArrow(Current.Name, Current.Forward, Up);
-    REQUIRE(Built.Node != nullptr);
-
-    const Ogre::Vector3 Pointed =
-        Built.Node->getOrientation() * Ogre::Vector3::UNIT_Z;
-
-    CHECK(Pointed.x == doctest::Approx(Current.Forward.x).epsilon(0.001));
-    CHECK(Pointed.y == doctest::Approx(Current.Forward.y).epsilon(0.001));
-    CHECK(Pointed.z == doctest::Approx(Current.Forward.z).epsilon(0.001));
+    const UnitRenderObjects* Built = BuildArrow(Current.Name, Current.Forward, Up);
+    REQUIRE(Built != nullptr);
+    CheckSame(Turned(*Built, Vec3::UnitZ()), Current.Forward);
   }
 }
 
-TEST_CASE("FacingArrow - the node keeps local +Y on the surface normal, so "
-         "the arrow lies along the ground rather than tilting off it") {
-  const Ogre::Vector3f Up(0.f, 1.f, 0.f);
-  BuiltArrow Built = BuildArrow("arrow_upright", Ogre::Vector3f(1.f, 0.f, 0.f),
-                                Up);
-  REQUIRE(Built.Node != nullptr);
-
-  const Ogre::Vector3 Lifted =
-      Built.Node->getOrientation() * Ogre::Vector3::UNIT_Y;
-
-  CHECK(Lifted.x == doctest::Approx(Up.x).epsilon(0.001));
-  CHECK(Lifted.y == doctest::Approx(Up.y).epsilon(0.001));
-  CHECK(Lifted.z == doctest::Approx(Up.z).epsilon(0.001));
+TEST_CASE("FacingArrow - the arrow keeps local +Y on the surface normal, so "
+         "it lies along the ground rather than tilting off it") {
+  const Vec3 Up(0.f, 1.f, 0.f);
+  const UnitRenderObjects* Built =
+      BuildArrow("arrow_upright", Vec3(1.f, 0.f, 0.f), Up);
+  REQUIRE(Built != nullptr);
+  CheckSame(Turned(*Built, Vec3::UnitY()), Up);
 }
 
 TEST_CASE("FacingArrow - a forward direction that is not already tangent to "
          "the surface is projected onto it rather than tilting the arrow") {
-  const Ogre::Vector3f Up(0.f, 1.f, 0.f);
+  const Vec3 Up(0.f, 1.f, 0.f);
   // a forward vector with a large component straight up the surface normal,
   // which is what a unit walking towards a steep tile hands over
-  BuiltArrow Built =
-      BuildArrow("arrow_tilted", Ogre::Vector3f(1.f, 4.f, 0.f), Up);
-  REQUIRE(Built.Node != nullptr);
-
-  const Ogre::Vector3 Pointed =
-      Built.Node->getOrientation() * Ogre::Vector3::UNIT_Z;
+  const UnitRenderObjects* Built =
+      BuildArrow("arrow_tilted", Vec3(1.f, 4.f, 0.f), Up);
+  REQUIRE(Built != nullptr);
 
   // the vertical part is thrown away, leaving the tangent direction
-  CHECK(Pointed.x == doctest::Approx(1.f).epsilon(0.001));
-  CHECK(Pointed.y == doctest::Approx(0.f).epsilon(0.001));
-  CHECK(Pointed.z == doctest::Approx(0.f).epsilon(0.001));
+  CheckSame(Turned(*Built, Vec3::UnitZ()), Vec3(1.f, 0.f, 0.f));
 }

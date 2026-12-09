@@ -1,9 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
-#include "OgreConversions.h"
 #include "OgreReference.h"
 #include "OrbitCamera.h"
 #include "RenderSystem.h"

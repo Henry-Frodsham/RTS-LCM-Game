@@ -1,8 +1,5 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <OGRE/Bites/OgreWindowEventUtilities.h>
-#include <OGRE/Ogre.h>
-#include <OGRE/Overlay/OgreOverlaySystem.h>
 #include <SDL3/SDL.h>
 #include <Windows.h>
 
@@ -13,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "BgfxInclude.h"
 #include "ConfigEvent.h"
 #include "ConfigManager.h"
 #include "CursorRay.h"
@@ -21,16 +19,16 @@
 #include "EventQueue.h"
 #include "GlobeEvent.h"
 #include "GlobeInterface.h"
-#include "UnitIndicatorController.h"
+#include "MeshAsset.h"
+#include "OrbitCamera.h"
 #include "OverlayController.h"
 #include "OverlayEvent.h"
 #include "RenderEvent.h"
-#include "RenderQueryFlags.h"
+#include "ShaderLibrary.h"
 #include "SimulationLinks.h"
 #include "TickInterpolation.h"
+#include "UnitIndicatorController.h"
 #include "ViewPortController.h"
-#include "ViewPortUpdateEvent.h"
-#include "ViewPortUpdateListener.h"
 #include "WorldEvent.h"
 
 // the window the game asked for, as VideoSettings has it
@@ -41,21 +39,74 @@ struct WindowDescription {
   bool FullScreen = false;
 };
 
-// everything the render side has made for one unit. the facing arrow hangs
-// off Node, and Mesh is attached to it, so destroying Node takes all of it
+// a unit's facing arrow: a solid in its own space, pointing along +z with
+// +y up, carried at Offset from the unit (in the unit's space, so it turns
+// and scales with it) but turned only by its own Orientation
+struct FacingArrowObject {
+  // three to a triangle, in the arrow's own space
+  std::vector<Vec3> Triangles;
+  Vec3 Offset;
+  Quat Orientation;
+  float OwnerId = 0.f;
+  bool Visible = false;
+};
+
+// everything the render side holds for one unit, drawn every frame from here
 struct UnitRenderObjects {
-  Ogre::SceneNode* Node = nullptr;
-  Ogre::Entity* Mesh = nullptr;
-  Ogre::SceneNode* ArrowNode = nullptr;
-  Ogre::ManualObject* ArrowObject = nullptr;
-  // where the simulation had the unit at the end of the last two ticks. Node
-  // is placed between them every frame (PlaceUnitsBetweenTicks)
+  // the labels the unit and its mesh were made with, for debugging
+  std::string NodeName;
+  std::string MeshLabel;
+  // the mesh it draws (see RenderSystem::EnsureMeshLoaded), or empty while
+  // it has none
+  std::string MeshName;
+  // the top of the mesh's box, in the mesh's own space
+  float MeshTop = 0.f;
+
+  // where it is drawn this frame, turned and scaled as the unit's scene node
+  // was: scaled, then turned, then moved
+  Vec3 Position;
+  Quat Orientation;
+  float Scale = 1.f;
+
+  // WHITE, or RED_UNIT while selected (RenderColours::OwnedUnitColour), and
+  // the player who owns it, which fs_unit compares with the viewing player
+  std::string Material = "WHITE";
+  float OwnerId = 0.f;
+
+  bool HasArrow = false;
+  FacingArrowObject Arrow;
+
+  // where the simulation had the unit at the end of the last two ticks. the
+  // unit is placed between them every frame (PlaceUnitsBetweenTicks)
   TickPositions Motion;
+
+  bool HasMesh() const { return !MeshName.empty(); }
+  Mat4 Transform() const;
+  // the facing arrow's: at its offset from the unit, turned its own way
+  Mat4 ArrowTransform() const;
+};
+
+// a mesh loaded from its glTF file. the vertices wait in Data until the
+// first frame that draws the mesh takes them to the GPU
+struct LoadedMesh {
+  Vec3 BoundsMin;
+  Vec3 BoundsMax;
+  MeshData Data;
+  bgfx::VertexBufferHandle Vertices = BGFX_INVALID_HANDLE;
+  bgfx::IndexBufferHandle Indices = BGFX_INVALID_HANDLE;
+};
+
+// a player's hold-to-preview path line: a ribbon along the path, as a
+// triangle strip
+struct PathPreviewObject {
+  std::vector<Vec3> Strip;
+  bool Visible = false;
 };
 
 // base rendering system in singleton pattern
-// responsible for attaching models to the main game map, and for creating
-// viewports
+// SDL makes the window and bgfx draws into it: each viewport's share of the
+// window gets the globe, the units, their facing arrows and the path previews
+// through its own camera, then the overlay model drawn over it
 class RenderSystem {
  private:
   RenderSystem();
@@ -67,35 +118,28 @@ class RenderSystem {
 
   std::chrono::steady_clock::time_point LastFrameTime;
 
-  Ogre::Root* OgreRoot;
-
-  Ogre::SceneManager* SceneManager;
-
   SDL_Window* SDLWindow;
 
-  Ogre::OverlaySystem* OverlaySystem;
+  // set when the window's close button is pressed. the window is hidden and
+  // nothing more is drawn
+  bool WindowClosed = false;
 
   OverlayController* OverlayControl;
 
   UnitIndicatorController* IndicatorControl;
 
-  Ogre::RenderWindow* PrimaryWindow;
-
   ErrorReporter RenderErrorReporter;
 
   ViewPortController* DefaultViewPort;
-
-  ViewPortUpdateListener* ViewPortListener;
 
   GlobeInterface* GlobeInt;
 
   // each player's hold-to-preview path line, by player id, made on first
   // use. one each so that two players previewing at once don't redraw one
-  // line between them, and one player's hide leaves the others' alone.
-  // PATH_PREVIEW.material still discards the fragment per-viewport based on
-  // ownerID vs viewingPlayerID, the same mechanism RED_UNIT/WHITE use for the
-  // selection highlight (see AddOwnerShipToEnt)
-  std::unordered_map<int, Ogre::ManualObject*> PathPreviewLines;
+  // line between them, and one player's hide leaves the others' alone. each
+  // is drawn on its own player's viewport only, as a unit's selection colour
+  // is (see AddOwnerShipToEnt)
+  std::unordered_map<int, PathPreviewObject> PathPreviews;
 
   WindowDescription RenderWindowSettings;
 
@@ -103,8 +147,42 @@ class RenderSystem {
 
   ConfigManager* RenderConfig;
 
-  // ogre has direct ownership of the viewport so cant use direct ownership
   std::vector<ViewPortController*> ViewPorts;
+
+  // bgfx, and what is drawn with it. Gpu is false when bgfx would not start,
+  // in which case nothing is drawn but everything else carries on
+  bool Gpu = false;
+  int BackbufferWidth = 0;
+  int BackbufferHeight = 0;
+  ShaderLibrary Shaders;
+  bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
+  bgfx::UniformHandle OwnedColourUniform = BGFX_INVALID_HANDLE;
+  bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
+  bgfx::UniformHandle GlyphSampler = BGFX_INVALID_HANDLE;
+  bgfx::TextureHandle GlyphAtlas = BGFX_INVALID_HANDLE;
+  bgfx::VertexLayout MeshLayout;
+  bgfx::VertexLayout GlobeLayout;
+  bgfx::VertexLayout PositionLayout;
+  bgfx::VertexLayout UiColourLayout;
+  bgfx::VertexLayout UiTextLayout;
+  bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
+
+  // every mesh a unit has asked for, by name
+  std::unordered_map<std::string, LoadedMesh> Meshes;
+
+  // starts bgfx on the window and loads what it draws with. false, reported,
+  // if it won't start
+  bool InitGpu();
+  // the window is a different size: the back buffer and every viewport
+  // follow it
+  void ResizeTo(int Width, int Height);
+  // takes anything waiting (the globe, a new mesh) to the GPU
+  void UploadWaiting();
+  // one viewport's scene, then its overlays
+  void DrawViewPort(ViewPortController* Controller, bgfx::ViewId SceneView,
+                    bgfx::ViewId UiView);
+  void DrawOverlays(ViewPortController* Controller, bgfx::ViewId UiView);
 
   // each unit's render objects, by the unit's entity. the only place they are
   // held: events from the world side name the unit, never the objects. only
@@ -122,8 +200,6 @@ class RenderSystem {
 
   void InitRenderResponsibility();
 
-  void InitBasicResourceGroups();
-
   // re-pins every on screen unit indicator to where its unit now projects to.
   // has to run after the render queue is drained, not before it
   void UpdateUnitIndicators();
@@ -140,12 +216,7 @@ class RenderSystem {
 
   void CreateSceneNodeFromEvent(CreateSceneNodeEvent Event);
 
-  void CreateEntityFromEvent(CreateOgreEntityEvent Event);
-
-  // makes MeshName an Ogre mesh from its glTF file (see MeshAsset.h) the
-  // first time it's asked for. false, reported, if the file won't load. a
-  // name Ogre already has (the globe's, say) is left alone
-  bool EnsureMeshLoaded(const std::string& MeshName);
+  void CreateEntityFromEvent(CreateUnitMeshEvent Event);
 
   void SetEntPosFromEvent(SetEntPositionEvent Event);
 
@@ -226,6 +297,17 @@ class RenderSystem {
   // handlers directly rather than through the render queue
   OverlayController* GetOverlayController() { return OverlayControl; }
 
+  // reads MeshName's glTF file (see MeshAsset.h) the first time it's asked
+  // for. false, reported, if the file won't load
+  bool EnsureMeshLoaded(const std::string& MeshName);
+
+  // a mesh EnsureMeshLoaded has read, or null
+  const LoadedMesh* FindMesh(const std::string& MeshName) const;
+
+  // a player's path preview, or null before they first previewed one. for
+  // tests
+  const PathPreviewObject* GetPathPreview(int OwnerId) const;
+
   // the camera of the viewport Device controls, as of the last
   // PublishCameraSnapshots. safe to call from any thread: this is how an
   // instance builds its cursor ray (CameraSnapshot::RayThrough) without a
@@ -237,11 +319,6 @@ class RenderSystem {
   SDL_Window* GetSDLWindow();
 
   WindowDescription GetPrimaryWindowInformation();
-
-  Ogre::SceneNode* CreateSceneNode(std::string Name);
-  Ogre::SceneNode* GetSceneNodeFromName(std::string Name);
-
-  Ogre::Entity* CreateEntity(std::string Name, std::string MeshName);
 
   // what the render side holds for Unit, or null. for tests and the render
   // thread only - like everything else here, not safe from another thread

@@ -2,6 +2,8 @@
 #pragma once
 #include "SimMath.h"
 
+struct Quat;
+
 // a 4x4 matrix, M[row][column], acting on column vectors (M * v), the way
 // Ogre::Matrix4 lays it out
 struct Mat4 {
@@ -14,6 +16,10 @@ struct Mat4 {
   // a point through the matrix with w = 1, divided by the w that comes out:
   // what Ogre's Matrix4 * Vector3 does
   Vec3 TransformPoint(const Vec3& P) const;
+  // scaled, then rotated, then moved: the order a scene node put its own
+  // scale, orientation and position together in
+  static Mat4 FromTransform(const Vec3& Position, const Quat& Rotation,
+                            float Scale);
 };
 
 // a rotation, as Ogre::Quaternion holds one: w, then the axis part
@@ -21,6 +27,12 @@ struct Quat {
   float w = 1.f, x = 0.f, y = 0.f, z = 0.f;
 
   static Quat FromAngleAxis(float Radians, const Vec3& Axis);
+  // the rotation whose columns are the three axes, which must be a right
+  // handed orthonormal basis. as Ogre's Quaternion::FromAxes
+  static Quat FromAxes(const Vec3& X, const Vec3& Y, const Vec3& Z);
+  // the shortest rotation taking From's direction onto To's, as Ogre's
+  // Vector3::getRotationTo with no fallback axis
+  static Quat RotationBetween(const Vec3& From, const Vec3& To);
   Quat operator*(const Quat& O) const;
   Vec3 Rotate(const Vec3& V) const;
   Quat Normalised() const;
@@ -34,8 +46,7 @@ struct Quat {
 // whatever draws with these matrices sees what an Ogre camera with the same
 // position, orientation, field of view and clip planes saw
 //
-// no renderer types: ViewPortController hands the matrices to Ogre today,
-// and bgfx takes the same ones
+// no renderer types: RenderSystem hands the matrices to bgfx
 class OrbitCamera {
  public:
   // Ogre's default, which the game never changed

@@ -4,17 +4,8 @@
 #include <algorithm>
 #include <vector>
 
-#include "OgreConversions.h"
-
-// constructor
-ViewPortController::ViewPortController(Ogre::Viewport* NewVP) {
-  ViewPort = NewVP;
-  ControllingDevice = nullptr;
-}
-
-void ViewPortController::setOverlaysEnabled(bool Val) {
-  ViewPort->setOverlaysEnabled(Val);
-}
+ViewPortController::ViewPortController(int WindowWidth, int WindowHeight)
+    : WindowWidth(WindowWidth), WindowHeight(WindowHeight) {}
 
 void ViewPortController::RegisterControllingDevice(InputDevice* Device,
                                                    int InstanceNumber) {
@@ -26,14 +17,26 @@ bool ViewPortController::IsControllerByDevice(InputDevice* Device) {
   return ControllingDevice == Device;
 }
 
-bool ViewPortController::Equals(Ogre::Viewport* OtherViewport) {
-  return OtherViewport == ViewPort;
-}
-
 // change the size of a split screen portion
 void ViewPortController::ChangeViewPortDimensions(float Left, float Top,
                                                   float Width, float Height) {
-  ViewPort->setDimensions(Left, Top, Width, Height);
+  RelativeLeft = Left;
+  RelativeTop = Top;
+  RelativeWidth = Width;
+  RelativeHeight = Height;
+}
+
+void ViewPortController::SetWindowSize(int Width, int Height) {
+  WindowWidth = Width;
+  WindowHeight = Height;
+}
+
+PixelRect ViewPortController::GetPixelRect() const {
+  const float W = static_cast<float>(WindowWidth);
+  const float H = static_cast<float>(WindowHeight);
+  return {static_cast<int>(RelativeLeft * W), static_cast<int>(RelativeTop * H),
+          static_cast<int>(RelativeWidth * W),
+          static_cast<int>(RelativeHeight * H)};
 }
 
 std::vector<float> ViewPortController::GetCameraAngle() {
@@ -98,18 +101,17 @@ bool ViewPortController::ProjectToViewport(const Vec3& WorldPos, float* OutX,
 
 // get the dimensions of a specific split screen instance
 std::vector<float> ViewPortController::GetViewPortDimensions() {
-  return std::vector<float>{ViewPort->getLeft(), ViewPort->getTop(),
-                            ViewPort->getWidth(), ViewPort->getHeight()};
+  return std::vector<float>{RelativeLeft, RelativeTop, RelativeWidth,
+                            RelativeHeight};
 }
 std::vector<int> ViewPortController::GetActualDimensions() {
-  return std::vector<int>{ViewPort->getActualWidth(),
-                            ViewPort->getActualHeight()};
+  const PixelRect Rect = GetPixelRect();
+  return std::vector<int>{Rect.Width, Rect.Height};
 }
 
 void ViewPortController::SetClipDistances(float NearDistance,
                                           float FarDistance) {
   Camera.SetClipDistances(NearDistance, FarDistance);
-  ApplyCamera();
 }
 
 void ViewPortController::SetOrbitDistanceLimits(float MinDistance,
@@ -120,7 +122,6 @@ void ViewPortController::SetOrbitDistanceLimits(float MinDistance,
 void ViewPortController::InitOrbitCamera(const Vec3& OrbitPoint,
                                          float Distance) {
   Camera.Init(OrbitPoint, Distance);
-  ApplyCamera();
 }
 
 void ViewPortController::ZoomOrbitingPoint(float Delta) {
@@ -130,43 +131,17 @@ void ViewPortController::ZoomOrbitingPoint(float Delta) {
 void ViewPortController::MoveCameraOrbitingPoint2DMotion(
     Vec2 RelativeMotion, const Vec3& OrbitPoint) {
   Camera.Orbit(RelativeMotion.x, RelativeMotion.y, OrbitPoint);
-  ApplyCamera();
 }
 
 void ViewPortController::MoveCameraDepth(float WheelDelta,
                                          const Vec3& OrbitPoint) {
   Camera.Dolly(WheelDelta, OrbitPoint);
-  ApplyCamera();
 }
 
 float ViewPortController::Aspect() const {
-  if (ViewPort == nullptr || ViewPort->getActualHeight() <= 0) {
+  const PixelRect Rect = GetPixelRect();
+  if (Rect.Height <= 0) {
     return 1.f;
   }
-  return static_cast<float>(ViewPort->getActualWidth()) /
-         static_cast<float>(ViewPort->getActualHeight());
-}
-
-void ViewPortController::ApplyCamera() {
-  if (ViewPort == nullptr) {
-    return;
-  }
-  Ogre::Camera* OgreCamera = ViewPort->getCamera();
-
-  // the node still carries the camera, for anything Ogre works out from
-  // where the camera is (sorting what it draws, say)
-  const Quat Q = Camera.Orientation();
-  Ogre::SceneNode* Node = OgreCamera->getParentSceneNode();
-  Node->setOrientation(Ogre::Quaternion(Q.w, Q.x, Q.y, Q.z));
-  Node->setPosition(ToOgre(Camera.Position()));
-  OgreCamera->setNearClipDistance(Camera.NearClip());
-  OgreCamera->setFarClipDistance(Camera.FarClip());
-
-  // both laid out row by row, as Ogre's matrices are
-  const Mat4 View = Camera.View();
-  const Mat4 Projection = Camera.Projection(Aspect());
-  OgreCamera->setCustomViewMatrix(
-      true, Ogre::Affine3(Ogre::Matrix4(&View.M[0][0])));
-  OgreCamera->setCustomProjectionMatrix(true,
-                                        Ogre::Matrix4(&Projection.M[0][0]));
+  return static_cast<float>(Rect.Width) / static_cast<float>(Rect.Height);
 }

@@ -31,6 +31,12 @@
     <ClCompile Include="UiFont.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
+    <ClCompile Include="UiDrawList.cpp">
+      <Filter>Source\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="BgfxDevice.cpp">
+      <Filter>Source\Render</Filter>
+    </ClCompile>
     <ClCompile Include="OrbitCamera.cpp">
       <Filter>Source\input</Filter>
     </ClCompile>
@@ -75,9 +81,6 @@
     </ClCompile>
     <ClCompile Include="GameInstance.cpp">
       <Filter>Source\instance</Filter>
-    </ClCompile>
-    <ClCompile Include="ViewPortUpdateListener.cpp">
-      <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="Cursor.cpp">
       <Filter>Source\UI</Filter>
@@ -308,12 +311,6 @@
     <ClInclude Include="InstanceEvent.h">
       <Filter>Event Templates</Filter>
     </ClInclude>
-    <ClInclude Include="ViewPortUpdateListener.h">
-      <Filter>Headers\Render</Filter>
-    </ClInclude>
-    <ClInclude Include="ViewPortUpdateEvent.h">
-      <Filter>Event Templates</Filter>
-    </ClInclude>
     <ClInclude Include="ResizeEvent.h">
       <Filter>Event Templates</Filter>
     </ClInclude>
@@ -419,6 +416,12 @@
     <ClInclude Include="UiFont.h">
       <Filter>Headers\Render</Filter>
     </ClInclude>
+    <ClInclude Include="UiDrawList.h">
+      <Filter>Headers\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="BgfxDevice.h">
+      <Filter>Headers\Render</Filter>
+    </ClInclude>
     <ClInclude Include="OrbitCamera.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
@@ -443,14 +446,8 @@
     <ClInclude Include="SimulationLinks.h">
       <Filter>Headers\World</Filter>
     </ClInclude>
-    <ClInclude Include="OgreConversions.h">
-      <Filter>Headers\World</Filter>
-    </ClInclude>
     <ClInclude Include="Biome.h">
       <Filter>Headers\World</Filter>
-    </ClInclude>
-    <ClInclude Include="RenderQueryFlags.h">
-      <Filter>Headers\Render</Filter>
     </ClInclude>
     <ClInclude Include="GenericSlider.h">
       <Filter>Headers\UI</Filter>

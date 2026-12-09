@@ -1,11 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <OGRE/Ogre.h>
-
 #include <cmath>
 
-#include "OgreConversions.h"
 #include "OgreReference.h"
 #include "SimMath.h"
 
@@ -44,11 +41,6 @@ TEST_CASE("Vec3 - Perpendicular picks the same direction Ogre does") {
     CHECK(Ours.z == doctest::Approx(Theirs[2]));
     CHECK(Ours.Dot(Normal) == doctest::Approx(0.f));
   }
-}
-
-TEST_CASE("Vec3 - converts to and from Ogre without loss") {
-  const Vec3 V(1.5f, -2.f, 3.25f);
-  CHECK(ToSim(ToOgre(V)) == V);
 }
 
 TEST_CASE("Vec3 - Normalised and division round the way Ogre does") {

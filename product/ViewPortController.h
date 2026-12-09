@@ -1,58 +1,66 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
-#include <OGRE/OgrePrerequisites.h>
-
 #include <vector>
 
 #include "CursorRay.h"
 #include "InputDevice.h"
 #include "OrbitCamera.h"
 
-// view port (camera) for each split screen instance
+// a rectangle of the window in pixels, from its top left corner
+struct PixelRect {
+  int Left = 0;
+  int Top = 0;
+  int Width = 0;
+  int Height = 0;
+};
+
+// view port (camera) for each split screen instance: a share of the window,
+// and the camera drawn into it. RenderSystem draws the scene with the
+// camera's matrices, so what is drawn and what a cursor ray or a health bar
+// is built from are the same numbers
 class ViewPortController {
  private:
-  Ogre::Viewport* ViewPort;
-  InputDevice* ControllingDevice;
+  InputDevice* ControllingDevice = nullptr;
 
-  // the camera itself. the Ogre camera is handed its matrices (see
-  // ApplyCamera) rather than working them out, so what is drawn and what a
-  // cursor ray or a health bar is built from are the same numbers
   OrbitCamera Camera;
 
-  // the viewport's width over its height, in pixels, as Ogre's automatic
-  // aspect ratio worked it out. 1 for a viewport with no size yet
-  float Aspect() const;
+  // the share of the window, 0 to 1 across and down from its top left
+  float RelativeLeft = 0.f;
+  float RelativeTop = 0.f;
+  float RelativeWidth = 1.f;
+  float RelativeHeight = 1.f;
+
+  // the window's size in pixels
+  int WindowWidth = 0;
+  int WindowHeight = 0;
 
   int ControllingInstanceNumber = 0;
  public:
-  void setOverlaysEnabled(bool Val);
-
   // change portion of the screen taken up by split screen
   void ChangeViewPortDimensions(float Left, float Top, float Width,
                                 float Height);
 
-  // hands the camera to Ogre: its node's position and orientation, and the
-  // view and projection matrices. called whenever the camera moves, and by
-  // RenderSystem before every frame, since a resized window changes the
-  // aspect ratio without the camera moving
-  void ApplyCamera();
+  // the window this viewport is a share of has become this many pixels
+  void SetWindowSize(int Width, int Height);
+
+  // where the viewport is in the window, in whole pixels, each edge cut down
+  // to a pixel as an Ogre viewport worked out its own
+  PixelRect GetPixelRect() const;
+
+  // the viewport's width over its height, in pixels. 1 for a viewport with
+  // no size yet
+  float Aspect() const;
 
   const OrbitCamera& GetCamera() const { return Camera; }
-
-  // comparison with another viewport without allowing direct access to the
-  // viewport
-  bool Equals(Ogre::Viewport* OtherViewport);
   // motion doesnt consider a 3d coordinate because the orbit is at a fixed
   // depth
   void MoveCameraOrbitingPoint2DMotion(Vec2 RelativeMotion,
                                        const Vec3& OrbitPoint);
   void MoveCameraDepth(float WheelDelta, const Vec3& OrbitPoint);
   // InstanceNumber is the split screen instance (and player id) this viewport
-  // belongs to, or 0 while it is still the unclaimed menu viewport. anything
-  // drawing per-player screen space UI over this viewport needs it to name
-  // its overlay, because ViewPortUpdateListener::preViewportUpdate reads the
-  // player id off the last character of an overlay's name
+  // belongs to, or 0 while it is still the unclaimed menu viewport. it is
+  // the viewing player the owner-aware shaders compare an object's owner
+  // with, and it names the per player screen space UI drawn over it
   void RegisterControllingDevice(InputDevice* Device, int InstanceNumber = 0);
 
   int GetInstanceNumber() const { return ControllingInstanceNumber; }
@@ -86,7 +94,7 @@ class ViewPortController {
   // Move constructor
   ViewPortController(ViewPortController&&) noexcept = default;
 
-  explicit ViewPortController(Ogre::Viewport* NewVP);
+  ViewPortController(int WindowWidth, int WindowHeight);
   ~ViewPortController() {}
 
   // the camera's pitch and yaw about the point it orbits, then a roll it

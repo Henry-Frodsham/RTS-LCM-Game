@@ -10,9 +10,8 @@
 #include "SimMath.h"
 
 // the events the simulation sends to the render side. they carry the
-// simulation's own math (SimMath.h) and no Ogre types, so the simulation can
-// send them without depending on the renderer; RenderSystem converts as it
-// handles them. events only the render side and the UI send stay in
+// simulation's own math (SimMath.h) and no renderer types, so the simulation
+// can send them without depending on the renderer. events only the render side and the UI send stay in
 // RenderEvent.h
 
 // creating render objects for an ECS entity.
@@ -24,14 +23,13 @@
 // a later event about the unit - a mesh to attach, a position, its death -
 // is always handled after the creation it depends on.
 //
-// these used to answer with the Ogre pointers, which the world side wrote
+// these used to answer with Ogre's pointers, which the world side wrote
 // into components. before that they carried a std::reference_wrapper into
 // EnTT's storage, which swap-and-pop removal could aim at another unit's
 // component. holding no pointers on the world side ends both problems
 
-// creates the unit's scene node under the root at Position. NodeName is a
-// label for debugging only: nothing finds the node by it, and if the name is
-// already taken the node is made without one rather than shared
+// starts the unit's render objects, at Position. NodeName is a label for
+// debugging only: nothing finds the unit by it, and two units may share one
 struct CreateSceneNodeEvent {
   entt::entity Owner;
   std::string NodeName;
@@ -40,16 +38,15 @@ struct CreateSceneNodeEvent {
       : Owner(O), NodeName(NodeN), Position(Pos) {}
 };
 
-// creates an Ogre::Entity and attaches it to the owner's scene node.
-// EntityName is a label in the same way NodeName is
-struct CreateOgreEntityEvent {
+// gives the owner's render objects a mesh to draw, loaded from MeshName's
+// glTF file (MeshAsset.h) the first time any unit asks for it. EntityName is
+// a label in the same way NodeName is
+struct CreateUnitMeshEvent {
   entt::entity Owner;
   std::string EntityName;
   std::string MeshName;
-  uint32_t QueryFlags;
-  CreateOgreEntityEvent(entt::entity O, std::string EN, std::string MN,
-                        uint32_t Flags)
-      : Owner(O), EntityName(EN), MeshName(MN), QueryFlags(Flags) {}
+  CreateUnitMeshEvent(entt::entity O, std::string EN, std::string MN)
+      : Owner(O), EntityName(EN), MeshName(MN) {}
 };
 
 // everything below that acts on one unit's render objects names the unit by
@@ -136,15 +133,13 @@ struct SyncUnitIndicatorsEvent {
 };
 
 // creates a unit's facing arrow: a solid extruded arrow protruding out of the
-// side of the unit, built once in the node's own local space (pointing along
-// local +Z, extruded along local +Y) and parented to the unit's node so it
-// inherits position for free. It has volume rather than being a flat shape,
-// so it keeps a silhouette from any viewing angle. Handled directly by
-// RenderSystem, same as the path preview ribbon, since like that ribbon it's
-// a ManualObject rather than a billboard. The unit's scene node and mesh are
+// side of the unit, built once in its own local space (pointing along local
+// +Z, extruded along local +Y) and carried at a fixed offset from the unit,
+// so it moves with it. It has volume rather than being a flat shape, so it
+// keeps a silhouette from any viewing angle. The unit's render objects are
 // looked up by Owner. WorldForward/WorldUp give its initial world orientation
-// - see RenderSystem::ComputeFacingOrientation for why this can't just inherit
-// the parent node's orientation. Starts hidden - shown only while the unit is
+// - see ComputeFacingOrientation in RenderSystem.cpp for why this can't just
+// take the unit's orientation. Starts hidden - shown only while the unit is
 // selected or has recently been damaged (see ChangeFacingArrowVisibilityEvent).
 struct CreateFacingArrowEvent {
   entt::entity Owner;
@@ -161,7 +156,7 @@ struct CreateFacingArrowEvent {
 
 // re-orients a unit's facing arrow to point along WorldForward, staying
 // flush against the tangent plane of WorldUp (the surface normal). doesn't
-// touch geometry - only the node's orientation, which is all that ever needs
+// touch geometry - only the arrow's orientation, which is all that ever needs
 // to change as a unit turns
 struct UpdateFacingArrowOrientationEvent {
   entt::entity Unit;
@@ -179,8 +174,8 @@ struct ChangeFacingArrowVisibilityEvent {
       : Unit(U), Visible(Vis) {}
 };
 
-// destroys everything the render side holds for a unit: its scene node, and
-// with it the mesh and facing arrow attached to it. the world side sends this
+// destroys everything the render side holds for a unit: its mesh and its
+// facing arrow. the world side sends this
 // whenever a unit leaves the registry. since it is sent from the same thread,
 // on the same queue, as the unit's creation requests, it is always handled
 // after them - so a unit that dies before its objects exist still has them
@@ -193,10 +188,9 @@ struct DestroyUnitRenderObjectsEvent {
 // draws (or hides) the hold-to-preview path line. Points are world-space,
 // in walk order starting from the previewing unit's current position.
 // OwnerID is the previewing player's id: each player has a line of their
-// own (RenderSystem::PathPreviewLines), and a hide only hides theirs.
-// PATH_PREVIEW.material also reads it against viewingPlayerID to discard the
-// line on every other viewport, same mechanism as RED_UNIT/WHITE (see
-// RenderSystem::AddOwnerShipToEnt)
+// own (RenderSystem::PathPreviews), and a hide only hides theirs. it is also
+// drawn on the previewing player's own viewport only (fs_owner_only), the
+// same way a unit's selection colour is (see RenderSystem::AddOwnerShipToEnt)
 struct UpdatePathPreviewEvent {
   std::vector<Vec3> Points;
   bool Visible;

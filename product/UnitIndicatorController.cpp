@@ -64,22 +64,21 @@ UnitIndicatorController::ViewPortPool* UnitIndicatorController::EnsurePoolFor(
   }
 
   // a viewport nobody has claimed yet is the menu viewport - it has no player
-  // to draw bars for, and naming an overlay after player 0 would confuse the
-  // id-off-the-last-character read in preViewportUpdate
+  // to draw bars for
   const int InstanceNumber = ViewPort->GetInstanceNumber();
   if (InstanceNumber <= 0) {
     return nullptr;
   }
 
-  // the trailing number is load bearing: ViewPortUpdateListener reads the
-  // player id off the last character of an overlay's name
   const std::string OverlayName =
       "UNIT_INDICATOR_OVERLAY_" + std::to_string(InstanceNumber);
 
   ViewPortPool Pool{};
   Pool.InstanceNumber = InstanceNumber;
   Pool.IndicatorOverlay = OverlayName;
-  Ogre::Overlay* Drawn = Overlays->EnsureOverlay(OverlayName, ViewPort);
+  // drawn over this viewport only, so one player's bars never show on
+  // another's split screen
+  Overlays->EnsureOverlay(OverlayName, ViewPort);
 
   ViewPortPool* Stored =
       &Pools.emplace(ViewPort, std::move(Pool)).first->second;
@@ -88,14 +87,6 @@ UnitIndicatorController::ViewPortPool* UnitIndicatorController::EnsurePoolFor(
   for (int Index = 0; Index < kSlotsPerViewPort; ++Index) {
     BuildSlot(Stored, Index);
   }
-
-  // deliberately not shown here. the same route OverlayController::
-  // CreateOverlay takes, and once the listener has this overlay it is the
-  // listener that shows it on its own viewport and hides it on everybody
-  // else's, every frame. showing it before that registration lands would put
-  // one player's bars on every split screen viewport for a frame
-  RenderSystem::GetInstance().RenderQueue->Enqueue(
-      RegisterOverlayToViewPortEvent(Drawn, ViewPort));
 
   return Stored;
 }

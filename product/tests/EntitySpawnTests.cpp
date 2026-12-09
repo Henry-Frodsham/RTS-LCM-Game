@@ -52,8 +52,8 @@ struct RenderLog {
   explicit RenderLog(EventBus* Bus) {
     Bus->Subscribe<CreateSceneNodeEvent>(
         [this](const CreateSceneNodeEvent&) { Names.push_back("node"); });
-    Bus->Subscribe<CreateOgreEntityEvent>(
-        [this](const CreateOgreEntityEvent&) { Names.push_back("mesh"); });
+    Bus->Subscribe<CreateUnitMeshEvent>(
+        [this](const CreateUnitMeshEvent&) { Names.push_back("mesh"); });
     Bus->Subscribe<AddOwnerShipToEntEvent>(
         [this](const AddOwnerShipToEntEvent&) { Names.push_back("owner"); });
     Bus->Subscribe<RotateEntToSurfaceNormalEvent>(

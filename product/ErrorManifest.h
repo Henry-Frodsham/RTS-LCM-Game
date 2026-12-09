@@ -62,9 +62,9 @@ enum ErrorCode : uint32_t {
   WORLD_TICK_FAILED = 4029,
   MESH_LOAD_FAILED = 4030,
   // fatal
-  OGRE_NO_AVAILABLE_RENDER_SYSTEM = 5001,
+  RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
-  SDL_FAILED_BIND = 5003,
+  SDL_FAILED_WINDOW = 5003,
   OVERLAY_UNITIALISED = 5004,
   JSON_FAILURE = 5005,
   DEFAULT_JSON_VALUE_FAILURE = 5006,
@@ -193,15 +193,15 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
 
     {ErrorCode::ATTEMPT_ASSIGN_OVERLAY_TO_UNSET_VIEWPORT,
      {ErrorCode::ATTEMPT_ASSIGN_OVERLAY_TO_UNSET_VIEWPORT, ErrorLevel::ERR,
-      "couldnt assign an overlay to a viewport because the overlay was a "
-      "nullptr",
-      "ViewPortUpdateListener"}},
+      "couldnt draw an overlay over its device's viewport because the device "
+      "controls none",
+      "OverlayController"}},
 
     {ErrorCode::ATTEMPT_TO_ASSIGN_VIEWPORT_TO_UNSET_OVERLAY,
      {ErrorCode::ATTEMPT_TO_ASSIGN_VIEWPORT_TO_UNSET_OVERLAY, ErrorLevel::ERR,
       "couldnt assign an viewport to an overlay because the viewport was a "
       "nullptr",
-      "ViewPortUpdateListener"}},
+      "OverlayController"}},
     {ErrorCode::INVALID_ORDER_OF_OPERATIONS,
      {ErrorCode::INVALID_ORDER_OF_OPERATIONS, ErrorLevel::ERR,
       "A chain transaction has executed in the wrong order, requesting a "
@@ -250,17 +250,17 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
       "RenderSystem"}},
 
     // fatal
-    {ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM,
-     {ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM, ErrorLevel::FATAL,
-      "No available renders found/accessible", "RenderSystem"}},
+    {ErrorCode::RENDERER_FAILED_INIT,
+     {ErrorCode::RENDERER_FAILED_INIT, ErrorLevel::FATAL,
+      "bgfx would not start on the window", "RenderSystem"}},
 
     {ErrorCode::SDL_FAILED_INIT,
      {ErrorCode::SDL_FAILED_INIT, ErrorLevel::FATAL, "SDL init failed",
       "RenderSystem"}},
 
-    {ErrorCode::SDL_FAILED_BIND,
-     {ErrorCode::SDL_FAILED_BIND, ErrorLevel::FATAL,
-      "SDL failed bind to primary window", "RenderSystem"}},
+    {ErrorCode::SDL_FAILED_WINDOW,
+     {ErrorCode::SDL_FAILED_WINDOW, ErrorLevel::FATAL,
+      "SDL could not make the window", "RenderSystem"}},
 
     {ErrorCode::OVERLAY_UNITIALISED,
      {ErrorCode::OVERLAY_UNITIALISED, ErrorLevel::FATAL,

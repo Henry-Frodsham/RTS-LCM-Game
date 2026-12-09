@@ -14,7 +14,6 @@
 #include "CommonGameObjectComponents.h"
 #include "ECSFactoryEvent.h"
 #include "ErrorReporter.h"
-#include "RenderQueryFlags.h"
 #include "SimCommand.h"
 #include "SimulationLinks.h"
 #include "SimMath.h"

@@ -59,21 +59,20 @@ TEST_CASE("MeshAsset - a missing or broken file fails and says which") {
   std::filesystem::remove(Broken);
 }
 
-TEST_CASE("MeshAsset - Ogre's unit mesh is built from the glTF file, with "
-         "its bounds") {
+TEST_CASE("MeshAsset - the renderer loads the unit mesh from its glTF "
+         "file once, with its bounds") {
   RenderSystem& Rs = RenderSystem::GetInstance();
   Rs.Init();
-  Ogre::Entity* Ent = Rs.CreateEntity("mesh_asset_unit", "unit.gltf");
-  REQUIRE(Ent != nullptr);
+  REQUIRE(Rs.EnsureMeshLoaded("unit.gltf"));
+  const LoadedMesh* Mesh = Rs.FindMesh("unit.gltf");
+  REQUIRE(Mesh != nullptr);
 
-  const Ogre::AxisAlignedBox& Bounds = Ent->getMesh()->getBounds();
-  CHECK(Bounds.getMinimum().x == doctest::Approx(-0.0125f));
-  CHECK(Bounds.getMaximum().y == doctest::Approx(0.1f));
-  CHECK(Ent->getMesh()->getSubMesh(0)->indexData->indexCount == 36);
+  CHECK(Mesh->BoundsMin.x == doctest::Approx(-0.0125f));
+  CHECK(Mesh->BoundsMax.y == doctest::Approx(0.1f));
 
-  // a second entity reuses the mesh rather than loading the file again
-  CHECK(Rs.CreateEntity("mesh_asset_unit_2", "unit.gltf")->getMesh() ==
-        Ent->getMesh());
-  CHECK(Rs.CreateEntity("mesh_asset_missing", "no_such_mesh.gltf") ==
-        nullptr);
+  // asked again, it is the mesh already loaded rather than the file again
+  CHECK(Rs.EnsureMeshLoaded("unit.gltf"));
+  CHECK(Rs.FindMesh("unit.gltf") == Mesh);
+  CHECK_FALSE(Rs.EnsureMeshLoaded("no_such_mesh.gltf"));
+  CHECK(Rs.FindMesh("no_such_mesh.gltf") == nullptr);
 }

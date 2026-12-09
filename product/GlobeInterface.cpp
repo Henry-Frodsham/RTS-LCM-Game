@@ -1,16 +1,10 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "GlobeInterface.h"
 
-#include <OgreHardwareBufferManager.h>
-#include <OgreMeshManager.h>
-#include <OgreResourceGroupManager.h>
-#include <OgreSubMesh.h>
-
 #include <chrono>  // NOLINT(build/c++11)
 #include <future>  // NOLINT(build/c++11)
 #include <utility>
 
-#include "OgreConversions.h"
 #include "RenderSystem.h"
 
 namespace {
@@ -19,67 +13,10 @@ namespace {
 // to be told which part of its travel each of them covers
 constexpr float kTileGenerationShare = 0.9f;
 
-// hand Globe::BuildVisualMeshData's buffers to Ogre as a mesh. this touches
-// Ogre's resource managers, so it has to run on the render thread. it lives
-// here rather than on Globe so the globe's data does not depend on Ogre
-Ogre::MeshPtr UploadGlobeMesh(const VisualMeshBufferData& BufferData,
-                              const Ogre::Vector3& Center, float Radius) {
-  const Ogre::String meshName = "GlobeMesh";
-  auto& meshMgr = Ogre::MeshManager::getSingleton();
-  if (meshMgr.resourceExists(meshName)) {
-    meshMgr.remove(meshName);
-  }
-  Ogre::MeshPtr mesh = meshMgr.createManual(
-      meshName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-
-  Ogre::SubMesh* sub = mesh->createSubMesh();
-  sub->useSharedVertices = false;
-
-  const size_t vertexCount = BufferData.VertexCount;
-  const size_t indexCount = BufferData.IndexData.size();
-
-  Ogre::VertexData* vertexData = new Ogre::VertexData();
-  sub->vertexData = vertexData;
-  vertexData->vertexCount = vertexCount;
-
-  Ogre::VertexDeclaration* decl = vertexData->vertexDeclaration;
-  size_t offset = 0;
-  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_POSITION);
-  offset += Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3);
-  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_NORMAL);
-  offset += Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3);
-  decl->addElement(0, offset, Ogre::VET_FLOAT3, Ogre::VES_DIFFUSE);
-
-  Ogre::HardwareVertexBufferSharedPtr vBuf =
-      Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(
-          offset + Ogre::VertexElement::getTypeSize(Ogre::VET_FLOAT3),
-          vertexCount, Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
-  vBuf->writeData(0, vBuf->getSizeInBytes(), BufferData.VertexData.data(),
-                  true);
-  vertexData->vertexBufferBinding->setBinding(0, vBuf);
-
-  sub->indexData->indexCount = indexCount;
-  Ogre::HardwareIndexBufferSharedPtr iBuf =
-      Ogre::HardwareBufferManager::getSingleton().createIndexBuffer(
-          Ogre::HardwareIndexBuffer::IT_32BIT, indexCount,
-          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
-  iBuf->writeData(0, iBuf->getSizeInBytes(), BufferData.IndexData.data(),
-                  true);
-  sub->indexData->indexBuffer = iBuf;
-
-  mesh->_setBounds(Ogre::AxisAlignedBox(Center - Ogre::Vector3(Radius * 1.2f),
-                                        Center + Ogre::Vector3(Radius * 1.2f)));
-  mesh->_setBoundingSphereRadius(Radius * 1.2f);
-  mesh->load();
-
-  return mesh;
-}
 }  // namespace
 
 GlobeInterface::GlobeInterface()
     : CGlobe(nullptr),
-      GlobeEntity(nullptr),
-      GlobeSceneNode(nullptr),
       GlobeReporter(nullptr),
       GlobeConfig(nullptr),
       PendingGlobe(nullptr),
@@ -91,8 +28,8 @@ void GlobeInterface::Initialise() {
 }
 
 // the worker is left entirely alone while it runs - the only thing this asks
-// it is whether it is done, and the answer is acted on here so that every ogre
-// call still happens on the render thread
+// it is whether it is done, and the answer is acted on here, on the render
+// thread
 void GlobeInterface::Update() {
   if (GenerationState.load() != GlobeGenerationState::Building) {
     return;
@@ -183,23 +120,13 @@ void GlobeInterface::FinaliseGeneration() {
   CGlobe = PendingGlobe;
   PendingGlobe = nullptr;
 
-  Ogre::MeshPtr GlobeMesh = UploadGlobeMesh(
-      PendingMeshData, ToOgre(CGlobe->GetCenter()), CGlobe->GetRadius());
+  // drawn by RenderSystem once it takes them, and only while GlobeVisible
+  // says so, which the state that asked for the world may already have said
+  BuiltMeshData = std::move(PendingMeshData);
   PendingMeshData = VisualMeshBufferData();
+  MeshDataWaiting = true;
 
   RenderSystem& RS = RenderSystem::GetInstance();
-
-  GlobeSceneNode = RS.CreateSceneNode("GlobeNode");
-  GlobeEntity = RS.CreateEntity("GlobeEntity", GlobeMesh->getName());
-
-  InitialiseGlobeMaterials();
-
-  GlobeSceneNode->attachObject(GlobeEntity);
-  GlobeSceneNode->setPosition(ToOgre(CGlobe->GetCenter()));
-
-  // the world is not on screen until the state that asked for it says so, and
-  // it may already have said so while there was nothing to tell
-  GlobeEntity->setVisible(GlobeVisible);
 
   GenerationProgress.store(1.f, std::memory_order_relaxed);
   GenerationState.store(GlobeGenerationState::Built);
@@ -207,17 +134,18 @@ void GlobeInterface::FinaliseGeneration() {
   RS.RenderQueue->Enqueue(GlobeGeneratedEvent());
 }
 
-void GlobeInterface::InitialiseGlobeMaterials() {
-  // reserve this area as a section to set up more complex materials in future
-  GlobeEntity->setMaterialName("BaseWhiteNoLighting");
+bool GlobeInterface::TakeMeshData(VisualMeshBufferData* Out) {
+  if (!MeshDataWaiting || Out == nullptr) {
+    return false;
+  }
+  *Out = std::move(BuiltMeshData);
+  BuiltMeshData = VisualMeshBufferData();
+  MeshDataWaiting = false;
+  return true;
 }
 
 void GlobeInterface::ChangeGlobeVisibility(ChangeGlobeVisibilityEvent Event) {
   GlobeVisible = Event.Visible;
-
-  if (GlobeEntity) {
-    GlobeEntity->setVisible(GlobeVisible);
-  }
 }
 
 Vec3 GlobeInterface::GetGlobeCentre() const {

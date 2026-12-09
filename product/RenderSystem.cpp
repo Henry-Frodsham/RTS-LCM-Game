@@ -2,54 +2,37 @@
 #include "RenderSystem.h"
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "BgfxDevice.h"
 #include "MeshAsset.h"
-#include "OgreConversions.h"
+#include "RenderColours.h"
+#include "UiDrawList.h"
 
 namespace {
-// destroys every MovableObject attached anywhere in Node's subtree before
-// the node itself is torn down. SceneManager::destroySceneNode only frees
-// the SceneNode objects, not whatever's attached to them or to their
-// children - previously fine since units were a flat node+entity pair with
-// no child nodes, but child-node-attached objects (e.g. a unit's health bar
-// billboard set) would otherwise leak in the SceneManager
-void DestroyAttachedMovablesRecursive(Ogre::SceneManager* SceneMngr,
-                                      Ogre::SceneNode* Node) {
-  for (Ogre::Node* Child : Node->getChildren()) {
-    DestroyAttachedMovablesRecursive(SceneMngr,
-                                     static_cast<Ogre::SceneNode*>(Child));
-  }
-
-  std::vector<Ogre::MovableObject*> Attached;
-  for (size_t i = 0; i < Node->numAttachedObjects(); ++i)
-    Attached.push_back(Node->getAttachedObject(i));
-  Node->detachAllObjects();
-  for (Ogre::MovableObject* Obj : Attached) SceneMngr->destroyMovableObject(Obj);
-}
-
 // half-width of the path preview ribbon, as a fraction of the globe radius -
 // relative rather than a fixed world unit so it stays proportionate if the
 // globe is ever resized
 constexpr float kPathPreviewHalfWidthFraction = 0.01f;
 
-// Ogre's manual-object line strips have no width control and render as a
-// single-pixel hairline, which isn't visible enough for a move preview. this
-// builds a flat ribbon (a triangle strip of quads lying on the surface)
-// along the centreline instead, offsetting each point perpendicular to the
-// path using the local "up" (radial direction from the globe centre) as an
-// approximate surface normal
-void AppendPathPreviewRibbon(Ogre::ManualObject* Obj,
-                             const std::vector<Ogre::Vector3f>& Points,
-                             const Ogre::Vector3f& GlobeCentre,
-                             float HalfWidth) {
+// a line drawn by the GPU is a single-pixel hairline, which isn't visible
+// enough for a move preview. this builds a flat ribbon (a triangle strip of
+// quads lying on the surface) along the centreline instead, offsetting each
+// point perpendicular to the path using the local "up" (radial direction
+// from the globe centre) as an approximate surface normal
+std::vector<Vec3> BuildPathPreviewRibbon(const std::vector<Vec3>& Points,
+                                         const Vec3& GlobeCentre,
+                                         float HalfWidth) {
+  std::vector<Vec3> Strip;
   const size_t Count = Points.size();
+  Strip.reserve(Count * 2);
   for (size_t i = 0; i < Count; ++i) {
-    Ogre::Vector3f Tangent;
+    Vec3 Tangent;
     if (i == 0) {
       Tangent = Points[i + 1] - Points[i];
     } else if (i == Count - 1) {
@@ -57,22 +40,22 @@ void AppendPathPreviewRibbon(Ogre::ManualObject* Obj,
     } else {
       Tangent = Points[i + 1] - Points[i - 1];
     }
-    if (Tangent.squaredLength() < 1e-12f) {
-      Tangent = Ogre::Vector3f::UNIT_X;
+    if (Tangent.SquaredLength() < 1e-12f) {
+      Tangent = Vec3::UnitX();
     }
-    Tangent.normalise();
+    Tangent = Tangent.Normalised();
 
-    const Ogre::Vector3f Up = (Points[i] - GlobeCentre).normalisedCopy();
-    Ogre::Vector3f Side = Tangent.crossProduct(Up);
-    if (Side.squaredLength() < 1e-12f) {
-      Side = Tangent.perpendicular();
+    const Vec3 Up = (Points[i] - GlobeCentre).Normalised();
+    Vec3 Side = Tangent.Cross(Up);
+    if (Side.SquaredLength() < 1e-12f) {
+      Side = Tangent.Perpendicular();
     }
-    Side.normalise();
-    Side *= HalfWidth;
+    Side = Side.Normalised() * HalfWidth;
 
-    Obj->position(Points[i] - Side);
-    Obj->position(Points[i] + Side);
+    Strip.push_back(Points[i] - Side);
+    Strip.push_back(Points[i] + Side);
   }
+  return Strip;
 }
 
 // facing arrow dimensions, as fractions of globe radius - same convention as
@@ -104,64 +87,190 @@ constexpr float kFacingArrowThicknessFraction = 0.009f;
 constexpr float kFacingArrowMountFraction = 0.5f;
 
 // emits both triangles of a quad, corners given in order around its edge.
-// winding is deliberately not maintained: FACING_ARROW.material draws with
-// cull_hardware none and no lighting, so the arrow is a solid silhouette seen
-// from every side and has no back face to get the wrong way round
-void AddArrowQuad(Ogre::ManualObject* Obj, const Ogre::Vector3& A,
-                  const Ogre::Vector3& B, const Ogre::Vector3& C,
-                  const Ogre::Vector3& D) {
-  Obj->position(A);
-  Obj->position(B);
-  Obj->position(C);
-
-  Obj->position(A);
-  Obj->position(C);
-  Obj->position(D);
+// winding is deliberately not maintained: the arrow is drawn with no face
+// culling and no lighting, so it is a solid silhouette seen from every side
+// and has no back face to get the wrong way round
+void AddArrowQuad(std::vector<Vec3>* Out, const Vec3& A, const Vec3& B,
+                  const Vec3& C, const Vec3& D) {
+  Out->insert(Out->end(), {A, B, C, A, C, D});
 }
 
 // builds the world orientation that points local +Z at Forward while
 // keeping local +Y aligned to Up. used for the facing arrow, which needs an
-// explicit orientation of its own rather than inheriting its parent unit
-// node's - RotateEntityToSurfaceNormal below only performs the minimal
-// rotation from +Y to the surface normal, so the twist it leaves around
-// that resulting axis is arbitrary and unrelated to movement direction
-Ogre::Quaternion ComputeFacingOrientation(Ogre::Vector3f Forward,
-                                          Ogre::Vector3f Up) {
-  Up.normalise();
-  Ogre::Vector3f Fwd = Forward - Up * Forward.dotProduct(Up);
-  if (Fwd.squaredLength() < 1e-8f) {
-    Fwd = Up.perpendicular();
+// explicit orientation of its own rather than taking its unit's -
+// RotateEntityToSurfaceNormal below only performs the minimal rotation from
+// +Y to the surface normal, so the twist it leaves around that resulting
+// axis is arbitrary and unrelated to movement direction
+Quat ComputeFacingOrientation(Vec3 Forward, Vec3 Up) {
+  Up = Up.Normalised();
+  Vec3 Fwd = Forward - Up * Forward.Dot(Up);
+  if (Fwd.SquaredLength() < 1e-8f) {
+    Fwd = Up.Perpendicular();
   }
-  Fwd.normalise();
+  Fwd = Fwd.Normalised();
 
-  // ogre is right handed, so the three axes have to come out satisfying
-  // X = Y cross Z and Y = Z cross X. taking them the other way round produces
-  // a mirrored basis with a determinant of -1, which is not a rotation at
-  // all: Quaternion::FromAxes assumes it has been handed a proper rotation
-  // matrix, and given a reflection it returns nonsense - for a unit facing
-  // straight along +Z it collapsed all the way to the identity
-  Ogre::Vector3f Right = Up.crossProduct(Fwd);
-  Right.normalise();
-  Up = Fwd.crossProduct(Right);
+  // right handed, so the three axes have to come out satisfying X = Y cross
+  // Z and Y = Z cross X. taking them the other way round produces a mirrored
+  // basis with a determinant of -1, which is not a rotation at all: FromAxes
+  // assumes it has been handed a proper rotation matrix, and given a
+  // reflection it returns nonsense - for a unit facing straight along +Z it
+  // collapsed all the way to the identity
+  const Vec3 Right = Up.Cross(Fwd).Normalised();
+  Up = Fwd.Cross(Right);
 
-  Ogre::Quaternion Orientation;
-  Orientation.FromAxes(Right, Up, Fwd);
-  return Orientation;
+  // normalised, as a scene node normalised the orientation it was given
+  return Quat::FromAxes(Right, Up, Fwd).Normalised();
 }
+
+// the facing arrow's triangles in its own space: the outline in the XZ
+// plane, pointing along +Z, extruded along Y
+std::vector<Vec3> BuildFacingArrow(float Radius) {
+  const float Length = Radius * kFacingArrowLengthFraction;
+  const float HeadHalfWidth = Radius * kFacingArrowHeadHalfWidthFraction;
+  const float ShaftHalfWidth = Radius * kFacingArrowShaftHalfWidthFraction;
+  const float HalfThickness = Radius * kFacingArrowThicknessFraction * 0.5f;
+  // where the shaft stops and the head starts. clamped so a badly tuned head
+  // length can shorten the shaft to nothing but never invert the arrow
+  const float ShaftEnd =
+      std::max(0.f, Length - (Radius * kFacingArrowHeadLengthFraction));
+
+  // the arrow outline in the local XZ plane, pointing along +Z, walked once
+  // around its edge. local +Y is the surface normal, so extruding along Y
+  // stands the prism up off the ground:
+  //
+  //   +--------------------------------------+
+  //   |               tip (0, L)             |
+  //   |                  /  |                |
+  //   |    (-HW, ShaftEnd) -+- (HW, ShaftEnd)|
+  //   |            (-SW, ShaftEnd)           |
+  //   |                 |   |                |
+  //   |            (-SW, 0) +  (SW, 0)       |
+  //   +--------------------------------------+
+  const Vec2 Outline[] = {
+      {-ShaftHalfWidth, 0.f},       {ShaftHalfWidth, 0.f},
+      {ShaftHalfWidth, ShaftEnd},   {HeadHalfWidth, ShaftEnd},
+      {0.f, Length},                {-HeadHalfWidth, ShaftEnd},
+      {-ShaftHalfWidth, ShaftEnd}};
+  constexpr std::size_t OutlineCount = sizeof(Outline) / sizeof(Outline[0]);
+
+  // the outline lifted to each face of the prism
+  auto At = [HalfThickness](const Vec2& Point, float Side) {
+    return Vec3(Point.x, HalfThickness * Side, Point.y);
+  };
+
+  std::vector<Vec3> Triangles;
+  // the two flat faces. the outline is concave where the head overhangs the
+  // shaft, so it is cut into the shaft rectangle plus the head triangle
+  // rather than fanned from a single vertex
+  for (const float Side : {1.f, -1.f}) {
+    AddArrowQuad(&Triangles, At(Outline[0], Side), At(Outline[1], Side),
+                 At(Outline[2], Side), At(Outline[6], Side));
+    Triangles.insert(Triangles.end(), {At(Outline[3], Side),
+                                       At(Outline[4], Side),
+                                       At(Outline[5], Side)});
+  }
+
+  // and the wall joining them, one quad per outline edge. this is the part a
+  // flat arrow does not have, and the part that is still there to be seen
+  // when the camera drops towards the horizon
+  for (std::size_t Index = 0; Index < OutlineCount; ++Index) {
+    const Vec2& From = Outline[Index];
+    const Vec2& To = Outline[(Index + 1) % OutlineCount];
+    AddArrowQuad(&Triangles, At(From, 1.f), At(To, 1.f), At(To, -1.f),
+                 At(From, -1.f));
+  }
+  return Triangles;
+}
+
+// bgfx wants a matrix column by column, the transpose of Mat4's rows
+void ToBgfx(const Mat4& M, float Out[16]) {
+  for (int Row = 0; Row < 4; ++Row) {
+    for (int Col = 0; Col < 4; ++Col) {
+      Out[Col * 4 + Row] = M.M[Row][Col];
+    }
+  }
+}
+
+// the camera's projection takes depth to -1 to 1, as OpenGL (and Ogre) do.
+// Direct3D wants 0 to 1, so the depth row is halved and moved up by w
+Mat4 ForBackendDepth(Mat4 Projection, bool HomogeneousDepth) {
+  if (!HomogeneousDepth) {
+    for (int Col = 0; Col < 4; ++Col) {
+      Projection.M[2][Col] =
+          0.5f * Projection.M[2][Col] + 0.5f * Projection.M[3][Col];
+    }
+  }
+  return Projection;
+}
+
+// the viewport's relative space, 0 to 1 across and down from its top left,
+// onto clip space
+Mat4 UiProjection() {
+  Mat4 P = Mat4::Identity();
+  P.M[0][0] = 2.f;
+  P.M[0][3] = -1.f;
+  P.M[1][1] = -2.f;
+  P.M[1][3] = 1.f;
+  return P;
+}
+
+void SetVec4(bgfx::UniformHandle Uniform, float X, float Y, float Z, float W) {
+  const float Value[4] = {X, Y, Z, W};
+  bgfx::setUniform(Uniform, Value);
+}
+
+void SetColour(bgfx::UniformHandle Uniform, const Rgba& Colour) {
+  SetVec4(Uniform, Colour.R, Colour.G, Colour.B, Colour.A);
+}
+
+// a scene view and a UI view per viewport
+constexpr bgfx::ViewId kViewsPerViewPort = 2;
+
+// opaque, depth tested and culled the way Ogre's default pass was: clockwise
+// faces, as seen, are the back
+constexpr uint64_t kSolidState =
+    BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
+    BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA;
+// drawn over everything, whatever is in front of it, as FACING_ARROW and
+// PATH_PREVIEW were: depth neither tested nor written, blended, no culling
+constexpr uint64_t kOverlaidState =
+    BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
+    BGFX_STATE_MSAA;
+constexpr uint64_t kUiState =
+    BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA;
+
+// the window's close button, as SDL reports it while its events are pumped
+bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
+  if (Event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+    auto* Closed = static_cast<std::pair<SDL_WindowID, bool*>*>(User);
+    if (Event->window.windowID == Closed->first) {
+      *Closed->second = true;
+    }
+  }
+  return true;
+}
+std::pair<SDL_WindowID, bool*> CloseWatch;
 }  // namespace
 
+Mat4 UnitRenderObjects::Transform() const {
+  return Mat4::FromTransform(Position, Orientation, Scale);
+}
+
+Mat4 UnitRenderObjects::ArrowTransform() const {
+  // a child placed in its parent's space, by the parent's scale and
+  // orientation, but not turned by it
+  return Mat4::FromTransform(
+      Position + Orientation.Rotate(Arrow.Offset * Scale), Arrow.Orientation,
+      Scale);
+}
+
 RenderSystem::RenderSystem()
-    : OgreRoot(nullptr),
-      SceneManager(nullptr),
-      PrimaryWindow(nullptr),
-      OverlaySystem(nullptr),
-      OverlayControl(nullptr),
+    : OverlayControl(nullptr),
       IndicatorControl(nullptr),
       DefaultViewPort(nullptr),
       SDLWindow(nullptr),
-      ViewPortListener(nullptr),
       GlobeInt(nullptr),
-      ViewPorts(NULL),
+      ViewPorts(),
       RenderErrorReporter() {
   RenderBus = new EventBus();
   // only publishes to render bus so why bother specifying the bus each time
@@ -174,41 +283,258 @@ RenderSystem::RenderSystem()
   RenderConfig = new ConfigManager("VideoSettings", &RenderErrorReporter);
 }
 RenderSystem::~RenderSystem() {
+  if (Gpu) {
+    for (auto& [Name, Mesh] : Meshes) {
+      if (bgfx::isValid(Mesh.Vertices)) bgfx::destroy(Mesh.Vertices);
+      if (bgfx::isValid(Mesh.Indices)) bgfx::destroy(Mesh.Indices);
+    }
+    if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+    if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+    if (bgfx::isValid(GlyphAtlas)) bgfx::destroy(GlyphAtlas);
+    for (bgfx::UniformHandle Uniform :
+         {OwnerUniform, OwnedColourUniform, ColourUniform, GlyphSampler}) {
+      if (bgfx::isValid(Uniform)) bgfx::destroy(Uniform);
+    }
+    Shaders.Destroy();
+    BgfxDevice::Release();
+  }
   if (SDLWindow) {
+    SDL_RemoveEventWatch(WatchForClose, &CloseWatch);
     SDL_DestroyWindow(SDLWindow);
   }
   SDL_Quit();
-
-  // shutdown, destroy root and SceneMgr
 }
 // main render loop, run regardless of state to maintain responsiveness
 void RenderSystem::RenderFrame(float TickAlpha) {
   auto FrameStart = std::chrono::high_resolution_clock::now();
 
-  std::chrono::steady_clock::time_point CurrentTime =
-      std::chrono::high_resolution_clock::now();
-
   DeltaTime = std::chrono::duration<float>(FrameStart - LastFrameTime).count();
 
   LastFrameTime = FrameStart;
 
-  if (PrimaryWindow && !PrimaryWindow->isClosed()) {
-    Ogre::WindowEventUtilities::messagePump();
+  if (SDLWindow && !WindowClosed) {
     RenderQueue->Dispatch();
     PlaceUnitsBetweenTicks(TickAlpha);
     GlobeInt->Update();
-    // a resized window changes a camera's aspect ratio without moving it
-    for (ViewPortController* Controller : ViewPorts) {
-      Controller->ApplyCamera();
-    }
     UpdateUnitIndicators();
 
-    OgreRoot->renderOneFrame();
+    if (Gpu) {
+      int Width = 0, Height = 0;
+      SDL_GetWindowSizeInPixels(SDLWindow, &Width, &Height);
+      if (Width != BackbufferWidth || Height != BackbufferHeight) {
+        ResizeTo(Width, Height);
+      }
+      UploadWaiting();
+      const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
+      for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
+        const size_t SceneView = Index * kViewsPerViewPort;
+        if (SceneView + 1 >= MaxViews) {
+          break;
+        }
+        DrawViewPort(ViewPorts[Index], static_cast<bgfx::ViewId>(SceneView),
+                     static_cast<bgfx::ViewId>(SceneView + 1));
+      }
+      bgfx::frame();
+    }
     PublishCameraSnapshots();
   } else {
-    // window closed, shutdown app
+    // window closed, shutdown app. Ogre took the window away when its close
+    // button was pressed, so it goes from the screen here too
+    if (SDLWindow) {
+      SDL_HideWindow(SDLWindow);
+    }
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::RENDER_WINDOW_CLOSED));
+  }
+}
+
+void RenderSystem::ResizeTo(int Width, int Height) {
+  BackbufferWidth = Width;
+  BackbufferHeight = Height;
+  bgfx::reset(static_cast<uint32_t>(std::max(Width, 1)),
+              static_cast<uint32_t>(std::max(Height, 1)), BGFX_RESET_NONE);
+  for (ViewPortController* Controller : ViewPorts) {
+    Controller->SetWindowSize(Width, Height);
+  }
+}
+
+void RenderSystem::UploadWaiting() {
+  VisualMeshBufferData GlobeData;
+  if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
+    if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+    if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+    GlobeVertices = bgfx::createVertexBuffer(
+        bgfx::copy(GlobeData.VertexData.data(),
+                   static_cast<uint32_t>(GlobeData.VertexData.size() *
+                                         sizeof(float))),
+        GlobeLayout);
+    GlobeIndices = bgfx::createIndexBuffer(
+        bgfx::copy(GlobeData.IndexData.data(),
+                   static_cast<uint32_t>(GlobeData.IndexData.size() *
+                                         sizeof(uint32_t))),
+        BGFX_BUFFER_INDEX32);
+  }
+
+  for (auto& [Name, Mesh] : Meshes) {
+    if (bgfx::isValid(Mesh.Vertices) || Mesh.Data.Vertices.empty()) {
+      continue;
+    }
+    Mesh.Vertices = bgfx::createVertexBuffer(
+        bgfx::copy(Mesh.Data.Vertices.data(),
+                   static_cast<uint32_t>(Mesh.Data.Vertices.size() *
+                                         sizeof(float))),
+        MeshLayout);
+    Mesh.Indices = bgfx::createIndexBuffer(
+        bgfx::copy(Mesh.Data.Indices.data(),
+                   static_cast<uint32_t>(Mesh.Data.Indices.size() *
+                                         sizeof(uint32_t))),
+        BGFX_BUFFER_INDEX32);
+    Mesh.Data = MeshData();
+  }
+}
+
+// the globe, then every unit, then what is drawn over them: facing arrows
+// and path previews, which ignore depth and so have to come last. the view
+// draws in the order things are submitted
+void RenderSystem::DrawViewPort(ViewPortController* Controller,
+                                bgfx::ViewId SceneView, bgfx::ViewId UiView) {
+  const PixelRect Rect = Controller->GetPixelRect();
+  const uint16_t X = static_cast<uint16_t>(std::max(Rect.Left, 0));
+  const uint16_t Y = static_cast<uint16_t>(std::max(Rect.Top, 0));
+  const uint16_t W = static_cast<uint16_t>(std::max(Rect.Width, 0));
+  const uint16_t H = static_cast<uint16_t>(std::max(Rect.Height, 0));
+
+  bgfx::setViewRect(SceneView, X, Y, W, H);
+  // black, as an Ogre viewport's background was
+  bgfx::setViewClear(SceneView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
+                     0x000000ff, 1.f, 0);
+  bgfx::setViewMode(SceneView, bgfx::ViewMode::Sequential);
+
+  const OrbitCamera& Camera = Controller->GetCamera();
+  float View[16], Projection[16];
+  ToBgfx(Camera.View(), View);
+  ToBgfx(ForBackendDepth(Camera.Projection(Controller->Aspect()),
+                         bgfx::getCaps()->homogeneousDepth),
+         Projection);
+  bgfx::setViewTransform(SceneView, View, Projection);
+  bgfx::touch(SceneView);
+
+  // the player whose viewport this is, for the owner-aware shaders. 0 for
+  // the unclaimed menu viewport, as Ogre's viewingPlayerID was
+  const float Viewer = static_cast<float>(Controller->GetInstanceNumber());
+
+  if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices)) {
+    float Model[16];
+    ToBgfx(Mat4::FromTransform(GlobeInt->GetGlobeCentre(), Quat(), 1.f),
+           Model);
+    bgfx::setTransform(Model);
+    bgfx::setVertexBuffer(0, GlobeVertices);
+    bgfx::setIndexBuffer(GlobeIndices);
+    bgfx::setState(kSolidState);
+    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
+  }
+
+  for (const auto& [Unit, Objects] : UnitObjects) {
+    if (!Objects.HasMesh()) continue;
+    auto Found = Meshes.find(Objects.MeshName);
+    if (Found == Meshes.end() || !bgfx::isValid(Found->second.Vertices)) {
+      continue;
+    }
+    float Model[16];
+    ToBgfx(Objects.Transform(), Model);
+    bgfx::setTransform(Model);
+    SetVec4(OwnerUniform, Objects.OwnerId, Viewer, 0.f, 0.f);
+    SetColour(OwnedColourUniform,
+              RenderColours::OwnedUnitColour(Objects.Material));
+    bgfx::setVertexBuffer(0, Found->second.Vertices);
+    bgfx::setIndexBuffer(Found->second.Indices);
+    bgfx::setState(kSolidState);
+    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Unit));
+  }
+
+  // what is drawn without a buffer of its own: the vertices go in bgfx's
+  // per frame scratch space
+  auto SubmitPositions = [&](const std::vector<Vec3>& Points,
+                             const Mat4& Transform, float Owner,
+                             const Rgba& Colour, uint64_t Primitive) {
+    const uint32_t Count = static_cast<uint32_t>(Points.size());
+    if (Count == 0 ||
+        bgfx::getAvailTransientVertexBuffer(Count, PositionLayout) < Count) {
+      return;
+    }
+    bgfx::TransientVertexBuffer Buffer;
+    bgfx::allocTransientVertexBuffer(&Buffer, Count, PositionLayout);
+    std::memcpy(Buffer.data, Points.data(), Count * sizeof(Vec3));
+    float Model[16];
+    ToBgfx(Transform, Model);
+    bgfx::setTransform(Model);
+    SetVec4(OwnerUniform, Owner, Viewer, 0.f, 0.f);
+    SetColour(ColourUniform, Colour);
+    bgfx::setVertexBuffer(0, &Buffer);
+    bgfx::setState(kOverlaidState | Primitive);
+    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
+  };
+
+  for (const auto& [Unit, Objects] : UnitObjects) {
+    if (!Objects.HasArrow || !Objects.Arrow.Visible) continue;
+    SubmitPositions(Objects.Arrow.Triangles, Objects.ArrowTransform(),
+                    Objects.Arrow.OwnerId, RenderColours::kFacingArrow, 0);
+  }
+
+  for (const auto& [Owner, Preview] : PathPreviews) {
+    if (!Preview.Visible) continue;
+    SubmitPositions(Preview.Strip, Mat4::Identity(),
+                    static_cast<float>(Owner), RenderColours::kPathPreview,
+                    BGFX_STATE_PT_TRISTRIP);
+  }
+
+  bgfx::setViewRect(UiView, X, Y, W, H);
+  DrawOverlays(Controller, UiView);
+}
+
+void RenderSystem::DrawOverlays(ViewPortController* Controller,
+                                bgfx::ViewId UiView) {
+  bgfx::setViewMode(UiView, bgfx::ViewMode::Sequential);
+  float Projection[16];
+  ToBgfx(UiProjection(), Projection);
+  bgfx::setViewTransform(UiView, nullptr, Projection);
+
+  const PixelRect Rect = Controller->GetPixelRect();
+  OverlayControl->SetMeasuringViewport(Rect.Width, Rect.Height);
+
+  const UiDrawList List =
+      BuildUiDrawList(OverlayControl->GetModel(), Controller,
+                      OverlayControl->GetFont(), Controller->Aspect());
+  const uint32_t ColourCount = static_cast<uint32_t>(List.Colour.size());
+  const uint32_t TextCount = static_cast<uint32_t>(List.Text.size());
+  if (bgfx::getAvailTransientVertexBuffer(ColourCount, UiColourLayout) <
+          ColourCount ||
+      bgfx::getAvailTransientVertexBuffer(TextCount, UiTextLayout) <
+          TextCount) {
+    return;
+  }
+
+  bgfx::TransientVertexBuffer Colour, Text;
+  if (ColourCount > 0) {
+    bgfx::allocTransientVertexBuffer(&Colour, ColourCount, UiColourLayout);
+    std::memcpy(Colour.data, List.Colour.data(),
+                ColourCount * sizeof(UiColourVertex));
+  }
+  if (TextCount > 0) {
+    bgfx::allocTransientVertexBuffer(&Text, TextCount, UiTextLayout);
+    std::memcpy(Text.data, List.Text.data(), TextCount * sizeof(UiTextVertex));
+  }
+
+  for (const UiBatch& Batch : List.Batches) {
+    bgfx::setState(kUiState);
+    if (Batch.Kind == UiBatchKind::Colour) {
+      bgfx::setVertexBuffer(0, &Colour, Batch.First, Batch.Count);
+      bgfx::submit(UiView, Shaders.Get(ShaderProgram::UiColour));
+    } else {
+      bgfx::setVertexBuffer(0, &Text, Batch.First, Batch.Count);
+      bgfx::setTexture(0, GlyphSampler, GlyphAtlas);
+      bgfx::submit(UiView, Shaders.Get(ShaderProgram::UiText));
+    }
   }
 }
 
@@ -241,7 +567,6 @@ bool RenderSystem::TryGetCameraSnapshot(const InputDevice* Device,
   return true;
 }
 
-// creates Ogre3d root and creates primary render window
 SimulationLinks RenderSystem::LinksForSimulation() {
   // GlobeInt is only made in Init, and the globe later still, so both are
   // looked up each time rather than captured now
@@ -250,6 +575,7 @@ SimulationLinks RenderSystem::LinksForSimulation() {
           }};
 }
 
+// makes the window and starts bgfx on it
 void RenderSystem::Init() {
   if (IsInit) {
     return;
@@ -264,27 +590,6 @@ void RenderSystem::Init() {
         ErrorDetail::CreateError(ErrorCode::SDL_FAILED_INIT));
   }
 
-#ifdef _DEBUG
-  OgreRoot = new Ogre::Root("plugins_d.cfg", "", "ogre.log");
-#else
-  OgreRoot = new Ogre::Root("plugins.cfg", "", "ogre.log");
-#endif
-
-  const Ogre::RenderSystemList& RenderSystems =
-      OgreRoot->getAvailableRenderers();
-  auto SharedParams =
-      Ogre::GpuProgramManager::getSingleton().createSharedParameters(
-          "ViewerParams");
-  SharedParams->addConstantDefinition("viewingPlayerID", Ogre::GCT_FLOAT1);
-  SharedParams->setNamedConstant("viewingPlayerID", 0.0f);
-  if (RenderSystems.size() == 0) {
-    RenderErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM));
-  }
-  OgreRoot->setRenderSystem(RenderSystems[0]);
-
-  OgreRoot->initialise(false);
-
   RenderWindowSettings.Name =
       RenderConfig->GetValueOrDefault<std::string>("WindowName");
   RenderWindowSettings.Width =
@@ -294,29 +599,22 @@ void RenderSystem::Init() {
   RenderWindowSettings.FullScreen =
       RenderConfig->GetValueOrDefault<bool>("FullScreen");
 
-  PrimaryWindow = OgreRoot->createRenderWindow(
-      RenderWindowSettings.Name, RenderWindowSettings.Width,
-      RenderWindowSettings.Height, RenderWindowSettings.FullScreen);
-
-  ViewPortListener = new ViewPortUpdateListener();
-
-  PrimaryWindow->addListener(ViewPortListener);
-  // get the window handle to bind with SDL
-  size_t WindowHandle = 0;
-  PrimaryWindow->getCustomAttribute("WINDOW", &WindowHandle);
-
-  // SDL wraps Ogre's window rather than making its own, so input arrives for
-  // the window Ogre draws into
-  SDL_PropertiesID WindowProps = SDL_CreateProperties();
-  SDL_SetPointerProperty(WindowProps, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER,
-                         reinterpret_cast<void*>(WindowHandle));
-  SDLWindow = SDL_CreateWindowWithProperties(WindowProps);
-  SDL_DestroyProperties(WindowProps);
-  if (!SDLWindow) {
-    RenderErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::SDL_FAILED_BIND));
+  // the size asked for is the drawable area, in pixels, as the window Ogre
+  // made was. the process is DPI aware, so SDL doesn't scale it
+  SDL_WindowFlags Flags = SDL_WINDOW_RESIZABLE;
+  if (RenderWindowSettings.FullScreen) {
+    Flags |= SDL_WINDOW_FULLSCREEN;
   }
-  if (RenderConfig->GetValueOrDefault<bool>("FullScreen")) {
+  SDLWindow = SDL_CreateWindow(RenderWindowSettings.Name.c_str(),
+                               static_cast<int>(RenderWindowSettings.Width),
+                               static_cast<int>(RenderWindowSettings.Height),
+                               Flags);
+  if (!SDLWindow) {
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::SDL_FAILED_WINDOW,
+        fmt::format("SDL reported: {}", SDL_GetError())));
+  }
+  if (RenderWindowSettings.FullScreen) {
 #ifdef _WIN32
     while (::ShowCursor(TRUE) < 0);  // NOLINT [whitespace/empty_loop_body]
     ::SetCursor(
@@ -326,15 +624,11 @@ void RenderSystem::Init() {
   if (SDLWindow) {
     SDL_SetWindowRelativeMouseMode(SDLWindow, false);
     SDL_SetWindowMouseGrab(SDLWindow, false);
+    CloseWatch = {SDL_GetWindowID(SDLWindow), &WindowClosed};
+    SDL_AddEventWatch(WatchForClose, &CloseWatch);
+    SDL_GetWindowSizeInPixels(SDLWindow, &BackbufferWidth, &BackbufferHeight);
+    Gpu = InitGpu();
   }
-  SceneManager = OgreRoot->createSceneManager();
-  Ogre::MovableObject::setDefaultQueryFlags(0);
-  SceneManager->setAmbientLight(Ogre::ColourValue(0.5f, 0.5f, 0.5f));
-
-  OverlaySystem = new Ogre::OverlaySystem();
-  SceneManager->addRenderQueueListener(OverlaySystem);
-
-  InitBasicResourceGroups();
 
   GlobeInt = new GlobeInterface();
 
@@ -346,35 +640,84 @@ void RenderSystem::Init() {
 
   IndicatorControl = new UnitIndicatorController(OverlayControl, GlobeInt);
 
-  DefaultViewPort = CreateViewPort();
+  if (Gpu) {
+    const UiFont& Font = OverlayControl->GetFont();
+    if (Font.IsLoaded()) {
+      GlyphAtlas = bgfx::createTexture2D(
+          static_cast<uint16_t>(Font.AtlasWidth()),
+          static_cast<uint16_t>(Font.AtlasHeight()), false, 1,
+          bgfx::TextureFormat::R8, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
+          bgfx::copy(Font.AtlasPixels().data(),
+                     static_cast<uint32_t>(Font.AtlasPixels().size())));
+    }
+  }
 
-  DefaultViewPort->setOverlaysEnabled(true);
+  DefaultViewPort = CreateViewPort();
 
   InitRenderResponsibility();
   IsInit = true;
 }
 
+bool RenderSystem::InitGpu() {
+  bgfx::Init Setup;
+  Setup.type = bgfx::RendererType::Direct3D11;
+  Setup.platformData.nwh = SDL_GetPointerProperty(
+      SDL_GetWindowProperties(SDLWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+      nullptr);
+  Setup.resolution.width = static_cast<uint32_t>(std::max(BackbufferWidth, 1));
+  Setup.resolution.height =
+      static_cast<uint32_t>(std::max(BackbufferHeight, 1));
+  // no vsync, as Ogre's window had none
+  Setup.resolution.reset = BGFX_RESET_NONE;
+  if (!BgfxDevice::Acquire(Setup)) {
+    RenderErrorReporter.Report(
+        ErrorDetail::CreateError(ErrorCode::RENDERER_FAILED_INIT));
+    return false;
+  }
+
+  std::string Why;
+  if (!Shaders.Load(bgfx::getRendererType(), &Why)) {
+    RenderErrorReporter.Report(
+        ErrorDetail::CreateError(ErrorCode::RENDERER_FAILED_INIT, Why));
+  }
+  OwnerUniform = bgfx::createUniform("u_owner", bgfx::UniformType::Vec4);
+  OwnedColourUniform =
+      bgfx::createUniform("u_ownedColour", bgfx::UniformType::Vec4);
+  ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
+  GlyphSampler = bgfx::createUniform("s_glyphs", bgfx::UniformType::Sampler);
+
+  // as MeshData lays a vertex out
+  MeshLayout.begin()
+      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+      .end();
+  // as Globe::BuildVisualMeshData lays one out
+  GlobeLayout.begin()
+      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Color0, 3, bgfx::AttribType::Float)
+      .end();
+  PositionLayout.begin()
+      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+      .end();
+  UiColourLayout.begin()
+      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+      .end();
+  UiTextLayout.begin()
+      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+      .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+      .end();
+  return true;
+}
+
 // add a new camera to the game world, usually indicates a new split screen
 // instance but isnt exclusive
 ViewPortController* RenderSystem::CreateViewPort() {
-  Ogre::SceneManager::CameraList CameraList = SceneManager->getCameras();
-
-  Ogre::Camera* Camera =
-      SceneManager->createCamera(std::to_string(CameraList.size()));
-
-  Camera->setAutoAspectRatio(true);
-
-  // configure a scene node for the camera to be able to be moved
-  Ogre::SceneNode* CameraNode =
-      SceneManager->getRootSceneNode()->createChildSceneNode(
-          "CameraNode_" + std::to_string(CameraList.size()));
-
-  CameraNode->attachObject(Camera);
-
-  Ogre::Viewport* AddedViewPort = PrimaryWindow->addViewport(
-      Camera, CameraList.size());  // temporary Z order
-
-  ViewPortController* newController = new ViewPortController(AddedViewPort);
+  ViewPortController* newController =
+      new ViewPortController(BackbufferWidth, BackbufferHeight);
 
   ConfigureViewPortForGlobe(newController);
 
@@ -472,10 +815,10 @@ void RenderSystem::InitRenderResponsibility() {
   RenderBus->Subscribe<SyncUnitIndicatorsEvent>(std::bind(
       &RenderSystem::SyncUnitIndicators, this, std::placeholders::_1));
 
-  // core Ogre interactions
+  // units' render objects
   RenderBus->Subscribe<CreateSceneNodeEvent>(std::bind(
       &RenderSystem::CreateSceneNodeFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<CreateOgreEntityEvent>(std::bind(
+  RenderBus->Subscribe<CreateUnitMeshEvent>(std::bind(
       &RenderSystem::CreateEntityFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<ScaleEntityEvent>(std::bind(
       &RenderSystem::ScaleEntityFromEvent, this, std::placeholders::_1));
@@ -506,10 +849,6 @@ void RenderSystem::InitRenderResponsibility() {
   RenderBus->Subscribe<UpdatePathPreviewEvent>(
       std::bind(&RenderSystem::UpdatePathPreview, this, std::placeholders::_1));
 
-  // view port update events
-  RenderBus->Subscribe<RegisterOverlayToViewPortEvent>(
-      std::bind(&ViewPortUpdateListener::AssignOverlayToViewport,
-                ViewPortListener, std::placeholders::_1));
   // globe events
   RenderBus->Subscribe<ChangeGlobeVisibilityEvent>(std::bind(
       &GlobeInterface::ChangeGlobeVisibility, GlobeInt, std::placeholders::_1));
@@ -518,9 +857,10 @@ void RenderSystem::InitRenderResponsibility() {
   RenderBus->Subscribe<GlobeGeneratedEvent>(std::bind(
       &RenderSystem::ConfigureViewPortsForGlobe, this, std::placeholders::_1));
 
-  // config reloads. ogre is only safe to touch from the thread that drains
-  // this queue, so an options page announces on the application bus and the
-  // announcement is forwarded here rather than acted on where it was made
+  // config reloads. the render side is only safe to touch from the thread
+  // that drains this queue, so an options page announces on the application
+  // bus and the announcement is forwarded here rather than acted on where it
+  // was made
   RenderBus->Subscribe<ConfigAppliedEvent>(std::bind(
       &RenderSystem::ReloadConfiguration, this, std::placeholders::_1));
 }
@@ -549,43 +889,6 @@ void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   RenderConfig->LoadOrReload();
 }
 
-// initialise the basic resources (not game textures and mats etc)
-// complex meshes and material resource groups are managed by World
-// the resource groups here are basic solid colours for UI
-void RenderSystem::InitBasicResourceGroups() {
-  // no need to store a ptr, only used here
-  Ogre::ResourceGroupManager& Rgm = Ogre::ResourceGroupManager::getSingleton();
-
-  Rgm.createResourceGroup("Overlay");
-  Rgm.createResourceGroup("Font");
-  // solid colours for overlay
-  std::filesystem::path PathSolDir = std::filesystem::current_path();
-  Rgm.addResourceLocation(
-      PathSolDir.append(std::string("resources\\simple\\mat\\"))
-          .generic_string(),
-      "FileSystem", "Overlay");
-  PathSolDir = std::filesystem::current_path();
-  Rgm.addResourceLocation(
-      PathSolDir.append(std::string("resources\\simple\\mesh"))
-          .generic_string(),
-      "FileSystem", "Mesh");
-  PathSolDir = std::filesystem::current_path();
-  Rgm.addResourceLocation(
-      PathSolDir.append(std::string("resources\\font\\")).generic_string(),
-      "FileSystem", "Font");
-  PathSolDir = std::filesystem::current_path();
-  Rgm.addResourceLocation(
-      PathSolDir.append(std::string("resources\\globe\\mat")).generic_string(),
-      "FileSystem", "Font");
-  PathSolDir = std::filesystem::current_path();
-  Rgm.addResourceLocation(
-      PathSolDir.append(std::string("resources\\globe\\mesh")).generic_string(),
-      "FileSystem", "Font");
-  Ogre::ResourceGroupManager::getSingleton().initialiseResourceGroup("Overlay");
-  Ogre::ResourceGroupManager::getSingleton().initialiseResourceGroup("Mesh");
-  Ogre::ResourceGroupManager::getSingleton().initialiseResourceGroup("Font");
-}
-
 // the bars have to be re-pinned every frame, not only when the units change -
 // an orbiting camera moves every unit on screen without the world knowing
 // anything happened. called after RenderQueue is drained so this frame's
@@ -602,88 +905,38 @@ WindowDescription RenderSystem::GetPrimaryWindowInformation() {
   return RenderWindowSettings;
 }
 
-Ogre::SceneNode* RenderSystem::CreateSceneNode(std::string Name) {
-  return SceneManager->getRootSceneNode()->createChildSceneNode(Name);
-}
-
-Ogre::SceneNode* RenderSystem::GetSceneNodeFromName(std::string Name) {
-  try {
-    return SceneManager->getSceneNode(Name);
-  } catch (std::exception e) {
-    RenderErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::SCENE_NODE_DOESNT_EXIST,
-        fmt::format("the queried scene node {} didnt exist", Name)));
-    return nullptr;
-  }
-}
-
 ViewPortController* RenderSystem::GetPrimaryViewport() {
   return DefaultViewPort;
 }
 
-Ogre::Entity* RenderSystem::CreateEntity(std::string Name,
-                                         std::string MeshName) {
-  if (!EnsureMeshLoaded(MeshName)) {
-    return nullptr;
-  }
-  return SceneManager->createEntity(Name, MeshName);
-}
-
 bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
-  Ogre::MeshManager& Meshes = Ogre::MeshManager::getSingleton();
-  if (Meshes.resourceExists(MeshName)) {
+  if (Meshes.contains(MeshName)) {
     return true;
   }
 
-  MeshData Data;
+  LoadedMesh Mesh;
   std::string Why;
-  if (!LoadGltfMesh(MeshAssetPath(MeshName), &Data, &Why)) {
+  if (!LoadGltfMesh(MeshAssetPath(MeshName), &Mesh.Data, &Why)) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::MESH_LOAD_FAILED, Why));
     return false;
   }
-
-  Ogre::MeshPtr Mesh = Meshes.createManual(
-      MeshName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-  Ogre::SubMesh* Sub = Mesh->createSubMesh();
-  Sub->useSharedVertices = false;
-  // what every unit and city starts with, before its owner's tint replaces
-  // it (AddOwnerShipToEnt)
-  Sub->setMaterialName("WHITE");
-
-  Ogre::VertexData* Vertices = new Ogre::VertexData();
-  Sub->vertexData = Vertices;
-  Vertices->vertexCount = Data.VertexCount();
-  Ogre::VertexDeclaration* Decl = Vertices->vertexDeclaration;
-  Decl->addElement(0, 0, Ogre::VET_FLOAT3, Ogre::VES_POSITION);
-  Decl->addElement(0, 12, Ogre::VET_FLOAT3, Ogre::VES_NORMAL);
-  Decl->addElement(0, 24, Ogre::VET_FLOAT2, Ogre::VES_TEXTURE_COORDINATES);
-  Ogre::HardwareVertexBufferSharedPtr VertexBuffer =
-      Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(
-          MeshData::kFloatsPerVertex * sizeof(float), Data.VertexCount(),
-          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
-  VertexBuffer->writeData(0, VertexBuffer->getSizeInBytes(),
-                          Data.Vertices.data(), true);
-  Vertices->vertexBufferBinding->setBinding(0, VertexBuffer);
-
-  Sub->indexData->indexCount = Data.Indices.size();
-  Ogre::HardwareIndexBufferSharedPtr IndexBuffer =
-      Ogre::HardwareBufferManager::getSingleton().createIndexBuffer(
-          Ogre::HardwareIndexBuffer::IT_32BIT, Data.Indices.size(),
-          Ogre::HardwareBuffer::HBU_STATIC_WRITE_ONLY);
-  IndexBuffer->writeData(0, IndexBuffer->getSizeInBytes(),
-                         Data.Indices.data(), true);
-  Sub->indexData->indexBuffer = IndexBuffer;
-
-  // the box and sphere the .mesh files had, so the health bar's anchor (the
-  // mesh's height) is where it was. unpadded, as Ogre read them from those
-  // files: by default it grows a box it is given by 1%
-  const Ogre::Vector3 Min = ToOgre(Data.BoundsMin);
-  const Ogre::Vector3 Max = ToOgre(Data.BoundsMax);
-  Mesh->_setBounds(Ogre::AxisAlignedBox(Min, Max), /*pad=*/false);
-  Mesh->_setBoundingSphereRadius(std::max(Min.length(), Max.length()));
-  Mesh->load();
+  // the box the .mesh files had, so the health bar's anchor (the mesh's
+  // height) is where it was
+  Mesh.BoundsMin = Mesh.Data.BoundsMin;
+  Mesh.BoundsMax = Mesh.Data.BoundsMax;
+  Meshes.emplace(MeshName, std::move(Mesh));
   return true;
+}
+
+const LoadedMesh* RenderSystem::FindMesh(const std::string& MeshName) const {
+  auto Found = Meshes.find(MeshName);
+  return Found == Meshes.end() ? nullptr : &Found->second;
+}
+
+const PathPreviewObject* RenderSystem::GetPathPreview(int OwnerId) const {
+  auto Found = PathPreviews.find(OwnerId);
+  return Found == PathPreviews.end() ? nullptr : &Found->second;
 }
 
 UnitRenderObjects* RenderSystem::FindUnitObjects(entt::entity Unit) {
@@ -698,31 +951,23 @@ const UnitRenderObjects* RenderSystem::GetUnitRenderObjects(
 }
 
 void RenderSystem::CreateSceneNodeFromEvent(CreateSceneNodeEvent Event) {
-  // the name is only a label. a second unit asking for one already in use (a
-  // new match restarting Player's counters, say) gets an unnamed node of its
-  // own - handing it the existing node, as this used to, left two units
-  // sharing one, and the first death destroyed it under the other
-  Ogre::SceneNode* Root = SceneManager->getRootSceneNode();
-  Ogre::SceneNode* Node =
-      (Event.NodeName.empty() || SceneManager->hasSceneNode(Event.NodeName))
-          ? Root->createChildSceneNode()
-          : Root->createChildSceneNode(Event.NodeName);
-  Node->setPosition(ToOgre(Event.Position));
-
   // a fresh entry, replacing any left by an earlier owner of this exact
-  // entity value (only possible once a registry has been thrown away)
+  // entity value (only possible once a registry has been thrown away). the
+  // name is only a label, so two units with the same one are still two
   if (Event.Owner != entt::null) {
-    UnitObjects[Event.Owner] =
-        UnitRenderObjects{Node, nullptr, nullptr, nullptr,
-                          TickPositions(Event.Position)};
+    UnitRenderObjects Objects;
+    Objects.NodeName = Event.NodeName;
+    Objects.Position = Event.Position;
+    Objects.Motion = TickPositions(Event.Position);
+    UnitObjects[Event.Owner] = std::move(Objects);
   }
 }
-void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
+void RenderSystem::CreateEntityFromEvent(CreateUnitMeshEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
-  if (!Objects || !Objects->Node) {
+  if (!Objects) {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SCENE_NODE_DOESNT_EXIST,
-        fmt::format("entity {} had no scene node to attach to",
+        fmt::format("entity {} had no render objects to give a mesh to",
                     Event.EntityName)));
     return;
   }
@@ -731,37 +976,25 @@ void RenderSystem::CreateEntityFromEvent(CreateOgreEntityEvent Event) {
     return;  // reported. the unit is there, it just isn't drawn
   }
 
-  // a label, like the node's name - see CreateSceneNodeFromEvent
-  Ogre::Entity* Ent =
-      (Event.EntityName.empty() || SceneManager->hasEntity(Event.EntityName))
-          ? SceneManager->createEntity(Event.MeshName)
-          : SceneManager->createEntity(Event.EntityName, Event.MeshName);
-
-  Ent->setQueryFlags(Event.QueryFlags);
-
-  Ent->getUserObjectBindings().setUserAny(
-      "EnttHandle",
-      Ogre::Any(static_cast<uint32_t>(entt::to_integral(Event.Owner))));
-
-  Objects->Node->attachObject(Ent);
-  Objects->Mesh = Ent;
+  Objects->MeshName = Event.MeshName;
+  Objects->MeshLabel = Event.EntityName;
+  Objects->MeshTop = Meshes.at(Event.MeshName).BoundsMax.y;
 }
 void RenderSystem::RotateEntityToSurfaceNormal(
     RotateEntToSurfaceNormalEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->Node) return;
+  if (!Objects) return;
 
   // Event.SurfaceNormal now comes straight from GlobeRayHit::SurfaceNormal,
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
-  Ogre::Quaternion Rotation =
-      Ogre::Vector3::UNIT_Y.getRotationTo(ToOgre(Event.SurfaceNormal));
-  Objects->Node->setOrientation(Rotation);
+  Objects->Orientation =
+      Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal).Normalised();
 }
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->Node) return;
-  // the node itself is moved each frame, see PlaceUnitsBetweenTicks
+  if (!Objects) return;
+  // the unit itself is moved each frame, see PlaceUnitsBetweenTicks
   Objects->Motion.MoveTo(Event.Vec);
 }
 
@@ -773,32 +1006,22 @@ void RenderSystem::EndUnitTick(SimTickEndedEvent) {
 
 void RenderSystem::PlaceUnitsBetweenTicks(float TickAlpha) {
   for (auto& [Unit, Objects] : UnitObjects) {
-    if (Objects.Node) {
-      Objects.Node->setPosition(ToOgre(Objects.Motion.At(TickAlpha)));
-    }
+    Objects.Position = Objects.Motion.At(TickAlpha);
   }
   PinUnitIndicators();
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
-  Ogre::Entity* Ent = SceneManager->getEntity(Event.EntName);
-  Ogre::SceneNode* Node = Ent->getParentSceneNode();
   // to make my life easier ill just be scaling every axis
-  Node->scale(Event.NewScale, Event.NewScale, Event.NewScale);
+  for (auto& [Unit, Objects] : UnitObjects) {
+    if (Objects.MeshLabel == Event.EntName) {
+      Objects.Scale *= Event.NewScale;
+      return;
+    }
+  }
 }
 void RenderSystem::DestroyUnitRenderObjects(
     DestroyUnitRenderObjectsEvent Event) {
-  auto Found = UnitObjects.find(Event.Unit);
-  if (Found == UnitObjects.end()) return;
-
-  Ogre::SceneNode* Node = Found->second.Node;
-  UnitObjects.erase(Found);
-  if (!Node) return;
-
-  DestroyAttachedMovablesRecursive(SceneManager, Node);
-
-  Node->removeAndDestroyAllChildren();
-
-  SceneManager->destroySceneNode(Node);
+  UnitObjects.erase(Event.Unit);
 }
 
 void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
@@ -816,18 +1039,17 @@ void RenderSystem::PinUnitIndicators() {
     // a unit whose mesh hasn't been made yet has nothing to measure, and
     // nothing on screen for a bar to sit over either
     const UnitRenderObjects* Objects = FindUnitObjects(Entry.Unit);
-    if (!Objects || !Objects->Mesh) continue;
+    if (!Objects || !Objects->HasMesh()) continue;
 
     // where the unit is drawn this frame rather than where the tick left
     // it, so the bar stays over the unit as it walks between ticks
-    Entry.Position = ToSim(Objects->Node->getPosition());
+    Entry.Position = Objects->Position;
 
-    // the unit's node turns its local +Y onto the surface normal, so the top
+    // the unit is turned so its local +Y is the surface normal, so the top
     // of the mesh is its height along Up from where the unit stands.
     // measuring the mesh rather than guessing an offset is the one thing the
     // old billboard bar got right and is worth keeping
-    const float UnitTop = Objects->Mesh->getBoundingBox().getMaximum().y;
-    Entry.WorldAnchor = Entry.Position + Entry.Up * UnitTop;
+    Entry.WorldAnchor = Entry.Position + Entry.Up * Objects->MeshTop;
     Pinned.push_back(Entry);
   }
 
@@ -836,123 +1058,48 @@ void RenderSystem::PinUnitIndicators() {
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
-  if (!Objects || !Objects->Node || !Objects->Mesh) {
+  if (!Objects || !Objects->HasMesh()) {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::SCENE_NODE_DOESNT_EXIST,
-        "a facing arrow was asked for a unit with no scene node and mesh"));
+        "a facing arrow was asked for a unit with no render objects and "
+        "mesh"));
     return;
   }
 
-  const float Radius = GlobeInt->GetGlobeRadius();
-  const float Length = Radius * kFacingArrowLengthFraction;
-  const float HeadHalfWidth = Radius * kFacingArrowHeadHalfWidthFraction;
-  const float ShaftHalfWidth = Radius * kFacingArrowShaftHalfWidthFraction;
-  const float HalfThickness =
-      Radius * kFacingArrowThicknessFraction * 0.5f;
-  // where the shaft stops and the head starts. clamped so a badly tuned head
-  // length can shorten the shaft to nothing but never invert the arrow
-  const float ShaftEnd =
-      std::max(0.f, Length - (Radius * kFacingArrowHeadLengthFraction));
-
+  FacingArrowObject& Arrow = Objects->Arrow;
+  Arrow.Triangles = BuildFacingArrow(GlobeInt->GetGlobeRadius());
   // mounted half way up the unit's own measured mesh, so the arrow comes out
   // through the side of the body. measuring the mesh rather than picking a
   // globe-relative offset is what keeps this right across unit meshes of
   // different sizes, the same reason the health bar anchor measures it too
-  const float UnitTop = Objects->Mesh->getBoundingBox().getMaximum().y;
-  const Ogre::Vector3 LocalOffset(0.f, UnitTop * kFacingArrowMountFraction,
-                                  0.f);
-
-  Ogre::SceneNode* ArrowNode =
-      Objects->Node->createChildSceneNode(LocalOffset);
-  // position still inherits from ParentNode, but orientation is fully our
-  // own - see ComputeFacingOrientation for why. nothing here is ever
-  // recomputed against the camera: the arrow is world space geometry with a
-  // fixed orientation, so it holds the same shape and the same place on the
-  // unit however the viewer moves
-  ArrowNode->setInheritOrientation(false);
-  ArrowNode->setOrientation(ComputeFacingOrientation(
-      ToOgre(Event.WorldForward), ToOgre(Event.WorldUp)));
-
-  Ogre::ManualObject* Arrow = SceneManager->createManualObject();
-  Arrow->begin("FACING_ARROW", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-
-  // the arrow outline in the local XZ plane, pointing along +Z, walked once
-  // around its edge. local +Y is the surface normal, so extruding along Y
-  // stands the prism up off the ground:
-  //
-  //   +--------------------------------------+
-  //   |               tip (0, L)             |
-  //   |                  /  |                |
-  //   |    (-HW, ShaftEnd) -+- (HW, ShaftEnd)|
-  //   |            (-SW, ShaftEnd)           |
-  //   |                 |   |                |
-  //   |            (-SW, 0) +  (SW, 0)       |
-  //   +--------------------------------------+
-  const Ogre::Vector2 Outline[] = {
-      {-ShaftHalfWidth, 0.f},       {ShaftHalfWidth, 0.f},
-      {ShaftHalfWidth, ShaftEnd},   {HeadHalfWidth, ShaftEnd},
-      {0.f, Length},                {-HeadHalfWidth, ShaftEnd},
-      {-ShaftHalfWidth, ShaftEnd}};
-  constexpr std::size_t OutlineCount =
-      sizeof(Outline) / sizeof(Outline[0]);
-
-  // the outline lifted to each face of the prism
-  auto At = [HalfThickness](const Ogre::Vector2& Point, float Side) {
-    return Ogre::Vector3(Point.x, HalfThickness * Side, Point.y);
-  };
-
-  // the two flat faces. the outline is concave where the head overhangs the
-  // shaft, so it is cut into the shaft rectangle plus the head triangle
-  // rather than fanned from a single vertex
-  for (const float Side : {1.f, -1.f}) {
-    AddArrowQuad(Arrow, At(Outline[0], Side), At(Outline[1], Side),
-                 At(Outline[2], Side), At(Outline[6], Side));
-
-    Arrow->position(At(Outline[3], Side));
-    Arrow->position(At(Outline[4], Side));
-    Arrow->position(At(Outline[5], Side));
-  }
-
-  // and the wall joining them, one quad per outline edge. this is the part a
-  // flat arrow does not have, and the part that is still there to be seen
-  // when the camera drops towards the horizon
-  for (std::size_t Index = 0; Index < OutlineCount; ++Index) {
-    const Ogre::Vector2& From = Outline[Index];
-    const Ogre::Vector2& To = Outline[(Index + 1) % OutlineCount];
-
-    AddArrowQuad(Arrow, At(From, 1.f), At(To, 1.f), At(To, -1.f),
-                 At(From, -1.f));
-  }
-
-  Arrow->end();
-
-  // same per-section custom param unit materials read off SubEntity (see
-  // AddOwnerShipToEnt) - lets FACING_ARROW.material discard the arrow on
-  // every viewport except the owning player's, same mechanism as
-  // RED_UNIT/WHITE and PATH_PREVIEW
-  Arrow->getSection(0)->setCustomParameter(
-      0, Ogre::Vector4(static_cast<float>(Event.OwnerID), 0.0f, 0.0f, 0.0f));
-
-  ArrowNode->attachObject(Arrow);
-  ArrowNode->setVisible(false);
-
-  Objects->ArrowNode = ArrowNode;
-  Objects->ArrowObject = Arrow;
+  Arrow.Offset = Vec3(0.f, Objects->MeshTop * kFacingArrowMountFraction, 0.f);
+  // it moves with the unit, but its orientation is fully its own - see
+  // ComputeFacingOrientation for why. nothing here is ever recomputed
+  // against the camera: the arrow is world space geometry with a fixed
+  // orientation, so it holds the same shape and the same place on the unit
+  // however the viewer moves
+  Arrow.Orientation =
+      ComputeFacingOrientation(Event.WorldForward, Event.WorldUp);
+  // drawn on the owning player's viewport only (fs_owner_only), the same way
+  // a unit's selection colour and a path preview are
+  Arrow.OwnerId = static_cast<float>(Event.OwnerID);
+  Arrow.Visible = false;
+  Objects->HasArrow = true;
 }
 
 void RenderSystem::UpdateFacingArrowOrientation(
     UpdateFacingArrowOrientationEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->ArrowNode) return;
-  Objects->ArrowNode->setOrientation(ComputeFacingOrientation(
-      ToOgre(Event.WorldForward), ToOgre(Event.WorldUp)));
+  if (!Objects || !Objects->HasArrow) return;
+  Objects->Arrow.Orientation =
+      ComputeFacingOrientation(Event.WorldForward, Event.WorldUp);
 }
 
 void RenderSystem::ChangeFacingArrowVisibility(
     ChangeFacingArrowVisibilityEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->ArrowNode) return;
-  Objects->ArrowNode->setVisible(Event.Visible);
+  if (!Objects || !Objects->HasArrow) return;
+  Objects->Arrow.Visible = Event.Visible;
 }
 
 ViewPortController* RenderSystem::FindViewPortFromDevice(InputDevice* Device) {
@@ -966,67 +1113,45 @@ ViewPortController* RenderSystem::FindViewPortFromDevice(InputDevice* Device) {
 
 void RenderSystem::ChangeEntityMaterial(ChangeEntMaterialEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->Mesh) return;
-  try {
-    Objects->Mesh->setMaterialName(Event.MatName);
-  } catch (std::exception e) {
-    RenderErrorReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::MATERIAL_NOT_FOUND));
+  if (!Objects || !Objects->HasMesh()) return;
+  if (Event.MatName != "WHITE" && Event.MatName != "RED_UNIT") {
+    RenderErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::MATERIAL_NOT_FOUND,
+        fmt::format("a unit can be WHITE or RED_UNIT, not {}",
+                    Event.MatName)));
+    return;
   }
+  Objects->Material = Event.MatName;
 }
 
 std::vector<float> RenderSystem::GetRenderWindowDimensions() {
-  float WinW = PrimaryWindow->getWidth();
-  float WinH = PrimaryWindow->getHeight();
-  return std::vector<float>{WinW, WinH};
+  int Width = 0, Height = 0;
+  if (SDLWindow) {
+    SDL_GetWindowSizeInPixels(SDLWindow, &Width, &Height);
+  }
+  return std::vector<float>{static_cast<float>(Width),
+                            static_cast<float>(Height)};
 }
 
 void RenderSystem::AddOwnerShipToEnt(AddOwnerShipToEntEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->Node) return;
-  for (auto Ent : Objects->Node->getAttachedObjects()) {
-    Ogre::Entity* Entity = static_cast<Ogre::Entity*>(Ent);
-    for (unsigned i = 0; i < Entity->getNumSubEntities(); ++i) {
-      Entity->getSubEntity(i)->setCustomParameter(
-          0, Ogre::Vector4(Event.OwnershipId, 0.0f, 0.0f, 0.0f));
-    }
-  }
+  if (!Objects) return;
+  Objects->OwnerId = static_cast<float>(Event.OwnershipId);
 }
 
 void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
-  Ogre::ManualObject*& PathPreviewLine = PathPreviewLines[Event.OwnerID];
-  if (!PathPreviewLine) {
-    PathPreviewLine = SceneManager->createManualObject(
-        "PathPreviewLine_" + std::to_string(Event.OwnerID));
-    SceneManager->getRootSceneNode()->attachObject(PathPreviewLine);
-  }
+  PathPreviewObject& Preview = PathPreviews[Event.OwnerID];
 
   if (!Event.Visible || Event.Points.size() < 2) {
-    PathPreviewLine->setVisible(false);
+    Preview.Visible = false;
     return;
   }
 
   const float HalfWidth =
       GlobeInt->GetGlobeRadius() * kPathPreviewHalfWidthFraction;
-
-  PathPreviewLine->clear();
-  PathPreviewLine->begin("PATH_PREVIEW", Ogre::RenderOperation::OT_TRIANGLE_STRIP);
-  std::vector<Ogre::Vector3f> Points;
-  Points.reserve(Event.Points.size());
-  for (const Vec3& Point : Event.Points) {
-    Points.push_back(ToOgre(Point));
-  }
-  AppendPathPreviewRibbon(PathPreviewLine, Points,
-                          ToOgre(GlobeInt->GetGlobeCentre()), HalfWidth);
-  PathPreviewLine->end();
-
-  // same per-section custom param unit materials read off SubEntity (see
-  // AddOwnerShipToEnt) - lets PATH_PREVIEW.material discard the line on
-  // every viewport except the previewing player's
-  PathPreviewLine->getSection(0)->setCustomParameter(
-      0, Ogre::Vector4(static_cast<float>(Event.OwnerID), 0.0f, 0.0f, 0.0f));
-
-  PathPreviewLine->setVisible(true);
+  Preview.Strip = BuildPathPreviewRibbon(Event.Points,
+                                         GlobeInt->GetGlobeCentre(), HalfWidth);
+  Preview.Visible = true;
 }
 
 void RenderSystem::ChangeCameraOrbit(ChangeCameraOrbitAngleEvent Event) {
@@ -1037,7 +1162,7 @@ void RenderSystem::ChangeCameraDepth(ChangeCameraOrbitDepthEvent Event) {
   Event.ViewportToControl->MoveCameraDepth(Event.WheelDelta,
                                            GlobeInt->GetGlobeCentre());
 }
-// singleton access to prevent 2 Ogre roots being made
+// singleton access, so there is one window and one bgfx
 RenderSystem& RenderSystem::GetInstance() {
   static RenderSystem Instance;
   return Instance;

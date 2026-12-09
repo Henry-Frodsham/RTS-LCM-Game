@@ -3,18 +3,17 @@
 
 #include <algorithm>
 #include <filesystem>  // NOLINT(build/c++17)
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
+#include "BgfxDevice.h"
 #include "RenderColours.h"
 #include "ShaderLibrary.h"
 
-// the bgfx shaders and the colours that replace Ogre's material scripts.
-// nothing draws with them yet: these check the build compiled every shader,
-// that bgfx takes them and links each program with the uniforms the
-// renderer will set, and that the colours are the ones the materials held
+// the bgfx shaders and the colours that replaced Ogre's material scripts.
+// these check the build compiled every shader, that bgfx takes them and
+// links each program with the uniforms the renderer sets, and that the
+// colours are the ones the materials held
 
 namespace {
 constexpr ShaderProgram kAllPrograms[] = {
@@ -26,7 +25,8 @@ std::filesystem::path Dx11() {
 }
 
 // bgfx running on its backend that draws nothing, which still reads every
-// shader it is given
+// shader it is given. if RenderSystem has started bgfx on its window
+// already, an earlier test having made it, this shares that instead
 struct NoopBgfx {
   bool Running = false;
   NoopBgfx() {
@@ -34,11 +34,11 @@ struct NoopBgfx {
     Init.type = bgfx::RendererType::Noop;
     Init.resolution.width = 64;
     Init.resolution.height = 64;
-    Running = bgfx::init(Init);
+    Running = BgfxDevice::Acquire(Init);
   }
   ~NoopBgfx() {
     if (Running) {
-      bgfx::shutdown();
+      BgfxDevice::Release();
     }
   }
 };
@@ -137,36 +137,23 @@ TEST_CASE("ShaderLibrary - bgfx takes every shader, sees the uniforms the "
 
 TEST_CASE("RenderColours - each UI colour is the one its material script "
           "held") {
-  const std::filesystem::path Materials =
-      std::filesystem::current_path() / "resources" / "simple" / "mat";
-  int Checked = 0;
-  for (const auto& Entry : std::filesystem::directory_iterator(Materials)) {
-    if (Entry.path().extension() != ".material") {
-      continue;
-    }
-    const std::string Name = Entry.path().stem().string();
-    CAPTURE(Name);
-    std::ifstream In(Entry.path());
-    std::string Line;
-    Rgba FromScript;
-    bool Found = false;
-    while (std::getline(In, Line)) {
-      const auto At = Line.find("colour_op_ex source1 src_manual src_current");
-      if (At == std::string::npos) {
-        continue;
-      }
-      std::istringstream Values(Line.substr(At + 44));
-      Values >> FromScript.R >> FromScript.G >> FromScript.B;
-      Found = true;
-    }
-    REQUIRE(Found);
-
+  // each script's colour_op_ex source1 src_manual src_current, as the files
+  // in resources/simple/mat had them before they went with Ogre
+  struct Script {
+    const char* Name;
+    Rgba Colour;
+  };
+  const Script Scripts[] = {
+      {"BLACK", {0.f, 0.f, 0.f, 1.f}},  {"BLUE", {0.f, 0.f, 1.f, 1.f}},
+      {"GREEN", {0.f, 1.f, 0.f, 1.f}},  {"LIGHT_BLUE", {0.f, 1.f, 1.f, 1.f}},
+      {"ORANGE", {1.f, 0.5f, 0.f, 1.f}}, {"PURPLE", {1.f, 0.f, 1.f, 1.f}},
+      {"RED", {1.f, 0.f, 0.f, 1.f}},    {"YELLOW", {0.1f, 0.1f, 0.8f, 1.f}}};
+  for (const Script& From : Scripts) {
+    CAPTURE(From.Name);
     Rgba Ours;
-    REQUIRE(RenderColours::FlatColour(Name, &Ours));
-    CHECK(Ours == FromScript);
-    ++Checked;
+    REQUIRE(RenderColours::FlatColour(From.Name, &Ours));
+    CHECK(Ours == From.Colour);
   }
-  CHECK(Checked == 8);
 
   Rgba Untouched{0.5f, 0.5f, 0.5f, 0.5f};
   CHECK_FALSE(RenderColours::FlatColour("GREY", &Untouched));

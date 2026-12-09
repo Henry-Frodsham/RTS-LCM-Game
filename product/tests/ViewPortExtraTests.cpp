@@ -20,13 +20,24 @@ TEST_CASE("ViewPortController - RegisterControllingDevice makes "
   CHECK_FALSE(Obj->IsControllerByDevice(&DeviceB));
 }
 
-TEST_CASE("ViewPortController - Equals is false against an unrelated "
-         "viewport pointer") {
-  RenderSystem* RS = &RenderSystem::GetInstance();
-  RS->Init();
-  ViewPortController* Obj = RS->CreateViewPort();
+// each edge is cut down to a whole pixel, as an Ogre viewport worked out its
+// own, and the window's size is followed when it changes
+TEST_CASE("ViewPortController - its share of the window, in whole pixels") {
+  ViewPortController Obj(1001, 600);
+  Obj.ChangeViewPortDimensions(0.5f, 0.f, 0.5f, 1.f);
+  const PixelRect Rect = Obj.GetPixelRect();
+  CHECK(Rect.Left == 500);
+  CHECK(Rect.Top == 0);
+  CHECK(Rect.Width == 500);
+  CHECK(Rect.Height == 600);
+  CHECK(Obj.Aspect() == doctest::Approx(500.f / 600.f));
 
-  CHECK_FALSE(Obj->Equals(nullptr));
+  Obj.SetWindowSize(1920, 1080);
+  CHECK(Obj.GetActualDimensions() == std::vector<int>{960, 1080});
+
+  // no height yet, so no aspect ratio to speak of
+  ViewPortController Empty(0, 0);
+  CHECK(Empty.Aspect() == 1.f);
 }
 
 TEST_CASE("ViewPortController - InitOrbitCamera clamps the starting "

@@ -15,8 +15,8 @@ struct ScreenBoxVolume {
 };
 
 // a viewport's camera as plain data, so the thread an instance runs on can
-// turn its cursor into a ray itself. the camera is an Ogre object owned by
-// the render thread, so building the ray used to mean sending the cursor
+// turn its cursor into a ray itself. the camera is owned by the render
+// thread, so building the ray used to mean sending the cursor
 // there and waiting a frame or more for the answer - every frame, while the
 // hold-to-preview gesture was held.
 //

@@ -35,7 +35,7 @@ TEST_CASE("ErrorManifest - a WARNING level code resolves correctly") {
 }
 
 TEST_CASE("ErrorManifest - a FATAL level code resolves correctly") {
-  Error E = ErrorDetail::CreateError(ErrorCode::OGRE_NO_AVAILABLE_RENDER_SYSTEM);
+  Error E = ErrorDetail::CreateError(ErrorCode::RENDERER_FAILED_INIT);
   CHECK(E.Level == ErrorLevel::FATAL);
   CHECK(E.Origin == "RenderSystem");
 }

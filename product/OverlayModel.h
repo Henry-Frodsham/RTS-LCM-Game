@@ -8,9 +8,8 @@ class ViewPortController;
 
 // the screen space UI as plain data: every overlay, and every panel and
 // piece of text in it, where it is, what colour, what it says and whether it
-// shows. OverlayController keeps it, does its layout and hit tests on it, and
-// mirrors it into Ogre's overlays, which only draw it. whatever replaces
-// Ogre draws it instead
+// shows. OverlayController keeps it and does its layout and hit tests on it,
+// and RenderSystem draws it (UiDrawList.h)
 //
 // positions and sizes are in the overlay's viewport's relative space, 0 to 1
 // across and down, origin top left. a child's position is from its parent's
@@ -46,6 +45,8 @@ struct UiElement {
 
 struct UiOverlay {
   std::string Name;
+  // whether an overlay drawn over every viewport shows. one that belongs to
+  // a viewport always shows over it (see IsOverlayDrawnOver)
   bool Visible = false;
   // the viewport it is drawn over, or null for one drawn over every viewport
   ViewPortController* Viewport = nullptr;

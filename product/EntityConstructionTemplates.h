@@ -8,7 +8,6 @@
 #include "CityComponents.h"
 #include "CommonGameObjectComponents.h"
 #include "EventQueue.h"
-#include "RenderQueryFlags.h"
 #include "TransformComponent.h"
 #include "TraversalComponents.h"
 #include "UnitComponents.h"
@@ -58,9 +57,8 @@ inline entt::entity BuildGameObject(entt::registry* Registry,
 
   RenderQueue->Enqueue(
       CreateSceneNodeEvent(Entity, Spec.NodeName, Spec.InitialPosition));
-  RenderQueue->Enqueue(CreateOgreEntityEvent(Entity, Spec.EntityName,
-                                             Spec.MeshName,
-                                             RenderQueryFlags::kSelectableUnit));
+  RenderQueue->Enqueue(
+      CreateUnitMeshEvent(Entity, Spec.EntityName, Spec.MeshName));
   // the mesh reads its owner off a shader parameter, so a player's own
   // selection highlight only shows on their own viewport
   RenderQueue->Enqueue(AddOwnerShipToEntEvent(Entity, Spec.PlayerId));

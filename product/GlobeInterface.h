@@ -1,8 +1,5 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include <OgreMeshManager.h>
-#include <OgrePrerequisites.h>
-
 #include <atomic>
 #include <future>  // NOLINT(build/c++11)
 
@@ -30,8 +27,8 @@ class GlobeInterface {
   // start building the globe, reading NumSubdivisions, CreationSeed and
   // PlanetRadius from GlobeSettings.json (see ConfigManager). the tile and
   // mesh work is handed to a worker thread and this returns immediately - the
-  // finished data is picked up by Update, on the render thread, because only
-  // that thread may hand a mesh to ogre
+  // finished data is picked up by Update, on the render thread, so the globe
+  // is only ever published on the thread that draws it
   void BeginGeneration(GenerateGlobeEvent Event);
 
   // how far through the build is, between 0 and 1. read from whichever thread
@@ -68,6 +65,14 @@ class GlobeInterface {
 
   const Globe* GetGlobe() const { return CGlobe; }
 
+  // the built globe's vertex and index buffers, handed over once: true, with
+  // Out filled, the first time it is asked after a build, and false after.
+  // RenderSystem takes them to the GPU
+  bool TakeMeshData(VisualMeshBufferData* Out);
+
+  // whether the state the game is in wants the globe on screen
+  bool IsGlobeVisible() const { return GlobeVisible; }
+
  private:
   Globe* CGlobe;
 
@@ -75,28 +80,26 @@ class GlobeInterface {
 
   ConfigManager* GlobeConfig;
 
-  Ogre::SceneNode* GlobeSceneNode;
-  Ogre::Entity* GlobeEntity;
-
-  void InitialiseGlobeMaterials();
-
   // the globe the worker is filling in. it is only published as CGlobe once it
   // is complete, so nothing can be handed a half built world
   Globe* PendingGlobe;
   VisualMeshBufferData PendingMeshData;
+
+  // the built globe's buffers, waiting for TakeMeshData
+  VisualMeshBufferData BuiltMeshData;
+  bool MeshDataWaiting = false;
 
   std::future<void> GenerationTask;
   std::atomic<float> GenerationProgress{0.f};
   std::atomic<GlobeGenerationState> GenerationState{
       GlobeGenerationState::NotBuilt};
 
-  // hand the worker's output to ogre and put the globe on screen. only ever
-  // called from Update, so only ever on the render thread
+  // publish the worker's globe and keep its buffers for the renderer. only
+  // ever called from Update, so only ever on the render thread
   void FinaliseGeneration();
 
-  // whether the globe should be on screen, kept here rather than on the ogre
-  // entity because the state that decides it can say so before there is an
-  // entity to tell
+  // whether the globe should be on screen. the state that decides it can say
+  // so before there is a globe
   bool GlobeVisible;
 
   // the transform a globe is given when there is not one yet, so a camera

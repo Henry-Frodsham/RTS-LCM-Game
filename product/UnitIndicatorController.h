@@ -1,7 +1,5 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include <OGRE/Ogre.h>
-
 #include <string>  // NOLINT(build/include_order)
 #include <utility>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
@@ -11,7 +9,6 @@
 #include "GlobeInterface.h"
 #include "RenderEvent.h"
 #include "ViewPortController.h"
-#include "ViewPortUpdateEvent.h"
 
 class OverlayController;
 
@@ -64,9 +61,8 @@ class UnitIndicatorController {
     bool Visible;
   };
 
-  // every slot belonging to one viewport, on its own overlay so the existing
-  // per viewport show/hide in ViewPortUpdateListener::preViewportUpdate
-  // applies to it for free
+  // every slot belonging to one viewport, on an overlay of its own that is
+  // drawn over that viewport and no other (see OverlayModel)
   struct ViewPortPool {
     std::string IndicatorOverlay;
     std::vector<BarSlot> Slots;
