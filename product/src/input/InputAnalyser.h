@@ -3,6 +3,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "input/FrameRateAverage.h"
 #include "input/InputDevice.h"
 #include "input/InputTranslator.h"
 #include "input/Metrics.h"
@@ -19,6 +20,7 @@ class InputAnalyser {
 
   std::vector<InputTranslator*> Translators;
   std::unordered_map<InputMetric, InputTranslator*> InputMetrics;
+  FrameRateAverage FrameRate;
 
  public:
   static InputAnalyser& GetInstance();

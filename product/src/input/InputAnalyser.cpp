@@ -38,6 +38,7 @@ void InputAnalyser::RegisterNew(InputTranslator* NewTranslator) {
 // using events sent to main thread
 void InputAnalyser::Update(float DeltaTime) {
   RenderSystem& Renderer = RenderSystem::GetInstance();
+  const bool NewFrameRate = FrameRate.AddFrame(DeltaTime);
 
   for (int i = 0; i < Translators.size(); i++) {
     InputTranslator* TranslatorToUpdate = Translators[i];
@@ -53,12 +54,12 @@ void InputAnalyser::Update(float DeltaTime) {
         "M_MET_C" + std::to_string(i + 1), "DEBUG_" + std::to_string(i + 1),
         {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
         fmt::format("AXIS X : {} AXIS Y : {}", VecPos[0], VecPos[1])));
-    // avoid division by 0
-    if (DeltaTime != 0.f) {
+    if (NewFrameRate) {
       Renderer.RenderQueue->Enqueue(OverlayEditTextEvent(
           "M_FPS" + std::to_string(i + 1), "DEBUG_" + std::to_string(i + 1),
           {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
-          fmt::format("FPS - {}", 1 / DeltaTime)));
+          fmt::format("FPS - {:.0f} ({:.2f} ms)", FrameRate.Fps(),
+                      FrameRate.FrameMs())));
     }
   }
 }
