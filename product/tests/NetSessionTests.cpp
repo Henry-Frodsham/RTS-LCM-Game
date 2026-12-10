@@ -4,14 +4,14 @@
 #include <algorithm>
 #include <chrono>  // NOLINT(build/c++11)
 #include <functional>
-#include <future>  // NOLINT(build/c++11)
 #include <memory>
 #include <optional>
+#include <string>
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
 
-#include "NetSession.h"
-#include "PlayerNumbering.h"
+#include "net/NetSession.h"
+#include "input/PlayerNumbering.h"
 
 // real ENet sessions over the loopback address, in one process. the host
 // listens on whatever port is free, so these never clash with anything else
@@ -47,59 +47,197 @@ TickBundle BundleFrom(int Peer, uint64_t Tick) {
   return Bundle;
 }
 
-// a host and Guests machines joined to it
-struct Lobby {
-  std::unique_ptr<NetSession> Host;
-  std::vector<std::unique_ptr<NetSession>> Guests;
+// one machine's end of a lobby: its session, the lobby queue the session
+// posts to, and what it has heard there. it answers being asked for its
+// seats with Seats, and with Terms for its globe
+struct Machine {
+  EventBus Bus;
+  EventQueue Lobby{&Bus};
+  std::unique_ptr<NetSession> Session;
+  int Seats = 1;
+  MatchSettings Terms;
+  std::vector<LobbyStatusEvent> Statuses;
+  int AskedForSeats = 0;
+  std::optional<MatchSettings> Started;
+  std::optional<std::string> Ended;
 
-  explicit Lobby(int Guests) {
-    Host = NetSession::Listen(0);
-    REQUIRE(Host != nullptr);
-    MatchSettings Terms;
-    Terms.Peers = Guests + 1;
-    Terms.Seed = 77;
-    Terms.Subdivisions = 4;
-    Terms.Radius = 12.5f;
-    // the host waits on another thread while the guests join on this one
-    auto Waited = std::async(std::launch::async, [this, Terms]() {
-      return Host->WaitForPlayers(Terms, kPatience);
+  Machine() {
+    Bus.Subscribe<LobbyStatusEvent>(
+        [this](const LobbyStatusEvent& E) { Statuses.push_back(E); });
+    Bus.Subscribe<SeatsWantedEvent>([this](const SeatsWantedEvent&) {
+      ++AskedForSeats;
+      Session->Outgoing()->Enqueue(SeatsEvent{Seats, Terms});
     });
-    // and each guest waits for the match to start, so they join at once, as
-    // separate machines would
-    const uint16_t Port = Host->Port();
-    std::vector<std::future<std::unique_ptr<NetSession>>> Joining;
-    for (int Guest = 0; Guest < Guests; ++Guest) {
-      Joining.push_back(std::async(std::launch::async, [Port]() {
-        return NetSession::Join("127.0.0.1", Port, kPatience);
-      }));
+    Bus.Subscribe<MatchStartedEvent>(
+        [this](const MatchStartedEvent& E) { Started = E.Match; });
+    Bus.Subscribe<LobbyEndedEvent>(
+        [this](const LobbyEndedEvent& E) { Ended = E.Why; });
+  }
+
+  bool HeardStatus(int Joined, int Machines) const {
+    return !Statuses.empty() && Statuses.back().Joined == Joined &&
+           Statuses.back().Machines == Machines;
+  }
+};
+
+std::unique_ptr<Machine> Hosting(int Machines) {
+  auto Made = std::make_unique<Machine>();
+  Made->Session = NetSession::Listen(0, Machines, &Made->Lobby);
+  REQUIRE(Made->Session != nullptr);
+  return Made;
+}
+
+std::unique_ptr<Machine> Joining(const Machine& Host, int Seats = 1) {
+  auto Made = std::make_unique<Machine>();
+  Made->Seats = Seats;
+  Made->Session =
+      NetSession::Join("127.0.0.1", Host.Session->Port(), &Made->Lobby);
+  REQUIRE(Made->Session != nullptr);
+  return Made;
+}
+
+// dispatches every machine's lobby queue until Done says so, or patience
+// runs out. whether Done was met
+bool AwaitLobby(const std::vector<Machine*>& Machines,
+                const std::function<bool()>& Done) {
+  const auto Deadline = std::chrono::steady_clock::now() + kPatience;
+  while (!Done() && std::chrono::steady_clock::now() < Deadline) {
+    for (Machine* Each : Machines) {
+      Each->Lobby.Dispatch();
     }
-    for (auto& Joined : Joining) {
-      this->Guests.push_back(Joined.get());
-      REQUIRE(this->Guests.back() != nullptr);
+    std::this_thread::sleep_for(milliseconds(1));
+  }
+  return Done();
+}
+
+// a host and GuestCount machines, joined and started. Guests[N] is peer N + 1
+struct Lobby {
+  std::unique_ptr<Machine> Host;
+  std::vector<std::unique_ptr<Machine>> Guests;
+
+  explicit Lobby(int GuestCount, int HostSeats = 1,
+                 const std::vector<int>& GuestSeats = {}) {
+    Host = Hosting(GuestCount + 1);
+    Host->Seats = HostSeats;
+    Host->Terms.Seed = 77;
+    Host->Terms.Subdivisions = 4;
+    Host->Terms.Radius = 12.5f;
+    std::vector<Machine*> Everyone{Host.get()};
+    for (int Guest = 0; Guest < GuestCount; ++Guest) {
+      const int Seats =
+          Guest < static_cast<int>(GuestSeats.size()) ? GuestSeats[Guest] : 1;
+      Guests.push_back(Joining(*Host, Seats));
+      Everyone.push_back(Guests.back().get());
     }
-    REQUIRE(Waited.get());
-    // whoever got there first is peer 1: Guests[N] is peer N + 1 from here
-    std::sort(this->Guests.begin(), this->Guests.end(),
-              [](const auto& A, const auto& B) {
-                return A->Settings().LocalPeer < B->Settings().LocalPeer;
-              });
+    REQUIRE(AwaitLobby(Everyone, [&Everyone]() {
+      return std::all_of(
+          Everyone.begin(), Everyone.end(),
+          [](const Machine* M) { return M->Started.has_value(); });
+    }));
+    // whoever got there first is peer 1
+    std::sort(Guests.begin(), Guests.end(), [](const auto& A, const auto& B) {
+      return A->Started->LocalPeer < B->Started->LocalPeer;
+    });
+  }
+
+  NetSession* Session(int Peer) {
+    return Peer == 0 ? Host->Session.get() : Guests[Peer - 1]->Session.get();
   }
 };
 }  // namespace
 
-TEST_CASE("NetSession - machines that join are numbered 1 onwards, and "
-          "each is sent the host's match") {
-  Lobby Match(2);
-  CHECK_EQ(Match.Host->Settings().LocalPeer, 0);
+TEST_CASE("NetSession - machines that join are numbered 1 onwards, each is "
+          "sent the host's match, and player ids follow on from each "
+          "machine's seats") {
+  Lobby Match(2, 2, {3, 1});
+  const MatchSettings& Host = *Match.Host->Started;
+  CHECK_EQ(Host.LocalPeer, 0);
+  CHECK_EQ(Host.Peers, 3);
+  CHECK_EQ(Host.FirstPlayerId, 1);
+  CHECK_EQ(Match.Host->Session->Settings().FirstPlayerId, 1);
+  CHECK_EQ(Match.Host->AskedForSeats, 1);
+
+  // the host's 2 seats are players 1 and 2, then peer 1's, then peer 2's
+  int Next = 1 + Match.Host->Seats;
   for (int Guest = 0; Guest < 2; ++Guest) {
-    const MatchSettings& Theirs = Match.Guests[Guest]->Settings();
+    const MatchSettings& Theirs = *Match.Guests[Guest]->Started;
     CHECK_EQ(Theirs.LocalPeer, Guest + 1);
     CHECK_EQ(Theirs.Peers, 3);
+    CHECK_EQ(Theirs.FirstPlayerId, Next);
     CHECK_EQ(Theirs.Seed, 77u);
     CHECK_EQ(Theirs.Subdivisions, 4u);
     CHECK_EQ(Theirs.Radius, 12.5f);
-    CHECK_EQ(Theirs.InputDelay, Match.Host->Settings().InputDelay);
+    CHECK_EQ(Theirs.InputDelay, Host.InputDelay);
+    CHECK_EQ(Match.Guests[Guest]->AskedForSeats, 1);
+    CHECK_EQ(Match.Session(Guest + 1)->Settings().LocalPeer, Guest + 1);
+    Next += Match.Guests[Guest]->Seats;
   }
+  CHECK_EQ(Next, 1 + 2 + 3 + 1);
+}
+
+TEST_CASE("NetSession - the lobby shows every machine how many are in, and "
+          "nobody is asked for seats until all are") {
+  std::unique_ptr<Machine> Host = Hosting(3);
+  std::unique_ptr<Machine> First = Joining(*Host);
+  CHECK(AwaitLobby({Host.get(), First.get()}, [&]() {
+    return Host->HeardStatus(2, 3) && First->HeardStatus(2, 3);
+  }));
+  CHECK_EQ(Host->Statuses.front().Joined, 1);
+  CHECK_EQ(Host->AskedForSeats, 0);
+  CHECK_EQ(First->AskedForSeats, 0);
+  CHECK_FALSE(Host->Started.has_value());
+}
+
+TEST_CASE("NetSession - a guest leaving before the start is waited for "
+          "again, and the match starts without it") {
+  std::unique_ptr<Machine> Host = Hosting(3);
+  std::unique_ptr<Machine> Leaver = Joining(*Host);
+  REQUIRE(AwaitLobby({Host.get()}, [&]() { return Host->HeardStatus(2, 3); }));
+  Leaver.reset();
+  CHECK(AwaitLobby({Host.get()}, [&]() { return Host->HeardStatus(1, 3); }));
+
+  std::unique_ptr<Machine> A = Joining(*Host);
+  std::unique_ptr<Machine> B = Joining(*Host);
+  CHECK(AwaitLobby({Host.get(), A.get(), B.get()}, [&]() {
+    return Host->Started && A->Started && B->Started;
+  }));
+  REQUIRE(A->Started);
+  REQUIRE(B->Started);
+  CHECK_EQ(A->Started->LocalPeer + B->Started->LocalPeer, 1 + 2);
+}
+
+TEST_CASE("NetSession - a machine more than the match is for is turned away") {
+  Lobby Match(1);
+  std::unique_ptr<Machine> Late = Joining(*Match.Host);
+  CHECK(AwaitLobby({Late.get()}, [&]() { return Late->Ended.has_value(); }));
+  CHECK_FALSE(Late->Started.has_value());
+}
+
+TEST_CASE("NetSession - the host closing the lobby ends it for its guests") {
+  std::unique_ptr<Machine> Host = Hosting(3);
+  std::unique_ptr<Machine> Guest = Joining(*Host);
+  REQUIRE(
+      AwaitLobby({Guest.get()}, [&]() { return Guest->HeardStatus(2, 3); }));
+  Host.reset();
+  CHECK(AwaitLobby({Guest.get()}, [&]() { return Guest->Ended.has_value(); }));
+  CHECK_FALSE(Guest->Started.has_value());
+}
+
+TEST_CASE("NetSession - a host nobody runs ends the lobby, and a match of "
+          "the wrong size isn't hosted") {
+  // the port a session listened on, with nobody listening on it any more
+  std::unique_ptr<Machine> Gone = Hosting(2);
+  const uint16_t Empty = Gone->Session->Port();
+  Gone.reset();
+  Machine Nobody;
+  Nobody.Session =
+      NetSession::Join("127.0.0.1", Empty, &Nobody.Lobby, milliseconds(300));
+  REQUIRE(Nobody.Session != nullptr);
+  CHECK(AwaitLobby({&Nobody}, [&]() { return Nobody.Ended.has_value(); }));
+
+  EventQueue Unused;
+  CHECK(NetSession::Listen(0, 1, &Unused) == nullptr);
+  CHECK(NetSession::Listen(0, 17, &Unused) == nullptr);
 }
 
 TEST_CASE("NetSession - a bundle reaches every other machine, passed on by "
@@ -114,8 +252,8 @@ TEST_CASE("NetSession - a bundle reaches every other machine, passed on by "
           Got[Machine].push_back(Bundle);
         });
   }
-  NetSession* Sessions[3] = {Match.Host.get(), Match.Guests[0].get(),
-                             Match.Guests[1].get()};
+  NetSession* Sessions[3] = {Match.Session(0), Match.Session(1),
+                             Match.Session(2)};
 
   // guest 1 sends, and the host and guest 2 receive
   Sessions[1]->Outgoing()->Enqueue(SendBundleEvent{BundleFrom(1, 10)});
@@ -150,8 +288,8 @@ TEST_CASE("NetSession - a guest claiming to be someone else is taken for "
   std::optional<TickBundle> Got;
   EventBus Bus;
   Bus.Subscribe<TickBundle>([&Got](const TickBundle& B) { Got = B; });
-  Match.Guests[0]->Outgoing()->Enqueue(SendBundleEvent{BundleFrom(5, 3)});
-  REQUIRE(AwaitIncoming(Match.Host.get(), &Bus,
+  Match.Session(1)->Outgoing()->Enqueue(SendBundleEvent{BundleFrom(5, 3)});
+  REQUIRE(AwaitIncoming(Match.Session(0), &Bus,
                         [&Got]() { return Got.has_value(); }));
   CHECK_EQ(Got->Peer, 1);
 }
@@ -165,30 +303,11 @@ TEST_CASE("NetSession - a machine leaving is heard by the rest") {
   GuestBus.Subscribe<PeerLeftEvent>(
       [&GuestHeard](const PeerLeftEvent& E) { GuestHeard.push_back(E.Peer); });
 
-  Match.Guests[0].reset();
-  CHECK(AwaitIncoming(Match.Host.get(), &HostBus,
+  Match.Guests[0]->Session.reset();
+  CHECK(AwaitIncoming(Match.Session(0), &HostBus,
                       [&HostHeard]() { return !HostHeard.empty(); }));
-  CHECK(AwaitIncoming(Match.Guests[1].get(), &GuestBus,
+  CHECK(AwaitIncoming(Match.Session(2), &GuestBus,
                       [&GuestHeard]() { return !GuestHeard.empty(); }));
   CHECK(HostHeard == std::vector<int>{1});
   CHECK(GuestHeard == std::vector<int>{1});
-}
-
-TEST_CASE("NetSession - a match nobody joins, and a host nobody runs, give "
-          "up when their time is up") {
-  std::unique_ptr<NetSession> Host = NetSession::Listen(0);
-  REQUIRE(Host != nullptr);
-  MatchSettings Terms;
-  Terms.Peers = 2;
-  CHECK_FALSE(Host->WaitForPlayers(Terms, milliseconds(100)));
-
-  // the port a session listened on, with nobody listening on it any more
-  const uint16_t Empty = Host->Port();
-  Host.reset();
-  CHECK(NetSession::Join("127.0.0.1", Empty, milliseconds(300)) == nullptr);
-
-  std::unique_ptr<NetSession> TooBig = NetSession::Listen(0);
-  REQUIRE(TooBig != nullptr);
-  Terms.Peers = 17;
-  CHECK_FALSE(TooBig->WaitForPlayers(Terms, milliseconds(100)));
 }

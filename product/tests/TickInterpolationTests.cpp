@@ -4,12 +4,12 @@
 #include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
-#include "Player.h"
-#include "SimClock.h"
-#include "SimMath.h"
-#include "TickInterpolation.h"
-#include "UnitRenderEvent.h"
-#include "WorldManager.h"
+#include "instance/Player.h"
+#include "sim/SimClock.h"
+#include "core/SimMath.h"
+#include "render/TickInterpolation.h"
+#include "sim/UnitRenderEvent.h"
+#include "sim/WorldManager.h"
 
 // the simulation ticks 20 times a second and the render side draws far more
 // often, so it draws each unit between the last two ticks' positions, by how

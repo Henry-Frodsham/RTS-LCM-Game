@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "TransformationMatrix.h"
+#include "core/TransformationMatrix.h"
 
 TEST_CASE("TransformationMatrix - evaluation formula identity check") {
   Eigen::MatrixXf TestActionMatrix(2, 2);

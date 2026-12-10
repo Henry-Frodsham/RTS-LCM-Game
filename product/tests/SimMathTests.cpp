@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "OgreReference.h"
-#include "SimMath.h"
+#include "core/SimMath.h"
 
 // the simulation's Vec3 replaced Ogre::Vector3 in components. these check it
 // gives the same answers where the old code relied on Ogre's - most of all

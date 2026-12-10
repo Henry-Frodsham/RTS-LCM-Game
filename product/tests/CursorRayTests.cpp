@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "CursorRay.h"
-#include "Globe.h"
-#include "InputDevice.h"
-#include "InstanceInboxEvent.h"
+#include "sim/CursorRay.h"
+#include "sim/Globe.h"
+#include "input/InputDevice.h"
+#include "sim/InstanceInboxEvent.h"
 #include "OgreReference.h"
-#include "OrbitCamera.h"
-#include "RenderSystem.h"
-#include "ViewPortController.h"
+#include "render/OrbitCamera.h"
+#include "render/RenderSystem.h"
+#include "render/ViewPortController.h"
 
 // an instance builds its cursor ray from a snapshot of its camera, on its own
 // thread, instead of sending the cursor to the render thread and waiting for

@@ -33,7 +33,7 @@ void LoadingState::OnEnter() {
   Rs.RenderQueue->Enqueue(GenerateGlobeEvent());
 }
 
-// the worker reports into an atomic and the render thread publishes the
+// the worker reports into an atomic and the main thread publishes the
 // finished world, so nothing here blocks - this only reads where both of them
 // have got to and reacts to it
 void LoadingState::OnMaintain() {

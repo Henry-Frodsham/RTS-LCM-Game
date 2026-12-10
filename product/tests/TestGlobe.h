@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include "Globe.h"
+#include "sim/Globe.h"
 
 // one globe for every test that needs a real one. building it is the slow
 // part, and no test changes it, so it is built on first use and kept for

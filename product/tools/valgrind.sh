@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Henry Frodsham
 #
 # runs the tests under Valgrind, from a Linux build (see
-# documents/LinuxBuild.md). AGENTS.md rule 2: run this on a branch before it
+# docs/LinuxBuild.md). AGENTS.md rule 2: run this on a branch before it
 # is merged to production, and rule 4: use it on a change that might leak or
 # slow the game down.
 #

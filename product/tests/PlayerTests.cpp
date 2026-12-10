@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "Player.h"
+#include "instance/Player.h"
 
 TEST_CASE("Player - initial state defaults") {
   Player P(1);

@@ -3,9 +3,9 @@
 
 #include <vector>
 
-#include "InputDevice.h"
-#include "RenderSystem.h"
-#include "ViewPortController.h"
+#include "input/InputDevice.h"
+#include "render/RenderSystem.h"
+#include "render/ViewPortController.h"
 
 TEST_CASE("ViewPortController - RegisterControllingDevice makes "
          "IsControllerByDevice true for that device and false for others") {

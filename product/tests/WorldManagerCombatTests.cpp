@@ -6,10 +6,10 @@
 
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
-#include "Player.h"
-#include "SimMath.h"
-#include "TraversalComponents.h"
-#include "WorldManager.h"
+#include "instance/Player.h"
+#include "core/SimMath.h"
+#include "sim/TraversalComponents.h"
+#include "sim/WorldManager.h"
 
 namespace {
 // same world-space position for both entities so the attacker's arbitrary
@@ -303,7 +303,7 @@ TEST_CASE("WorldManager - unit production ticks progress into the owning "
   WorldManager WM(NoRenderer.Links());
   Player Producer(1);
   TestPlayerInbox Inbox;
-  Inbox.RegisterWith(WM.CompFactory, 1);
+  Inbox.RegisterWith(WM.CompFactory.get(), 1);
 
   WM.CompFactory->SpawnCity(SpawnCityCommand(
       "wm_producer", "unit.gltf", "wm_producer_ent", kSharedPosition,
@@ -331,8 +331,8 @@ TEST_CASE("WorldManager - unit progress waits per player until they have an "
 
   TestPlayerInbox Mine;
   TestPlayerInbox Theirs;
-  Mine.RegisterWith(WM.CompFactory, 1);
-  Theirs.RegisterWith(WM.CompFactory, 2);
+  Mine.RegisterWith(WM.CompFactory.get(), 1);
+  Theirs.RegisterWith(WM.CompFactory.get(), 2);
   WM.Step();  // sent at the end of the next tick, with that tick's own
 
   CHECK(Theirs.TakeUnitProgress() == 0.f);  // nobody else's
@@ -350,8 +350,8 @@ TEST_CASE("WorldManager - a selected unit killed in combat is reported to "
   WorldManager WM(NoRenderer.Links());
   TestPlayerInbox Killer;
   TestPlayerInbox Owner;
-  Killer.RegisterWith(WM.CompFactory, 1);
-  Owner.RegisterWith(WM.CompFactory, 2);
+  Killer.RegisterWith(WM.CompFactory.get(), 1);
+  Owner.RegisterWith(WM.CompFactory.get(), 2);
 
   const entt::entity Victim = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
       "wm_selected_victim", "unit.gltf", "wm_selected_victim_ent",

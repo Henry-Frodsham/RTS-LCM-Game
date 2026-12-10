@@ -5,12 +5,12 @@
 #include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
-#include "CommonGameObjectComponents.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "SimMath.h"
-#include "TransformComponent.h"
-#include "UnitComponents.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/ECSHelper.h"
+#include "core/ErrorReporter.h"
+#include "core/SimMath.h"
+#include "sim/TransformComponent.h"
+#include "sim/UnitComponents.h"
 
 // a unit shows its health bar and facing arrow while it is selected or has
 // recently been in a fight. that rule reads two pieces of registry state, and

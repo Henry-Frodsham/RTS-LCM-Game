@@ -1,0 +1,35 @@
+// Copyright (c) 2025 Henry Frodsham
+#pragma once
+#include "instance/PlayerConstructionInfo.h"
+
+// stores and handles player information, unique to a game instance thread
+class Player {
+ public:
+  explicit Player(int PlayerId);
+  ~Player() {}
+
+  // void PlaceCity(ECSHelper* Factory, Ogre::Vector3 Pos);
+
+  CityConstructionInfo PreCityPlace();
+  UnitConstructionInfo PreUnitPlace();
+
+  // unit production the simulation has credited this player with, from a
+  // UnitProgressEvent on the instance's inbox. called on the instance's
+  // thread, never the world's
+  void AddUnitProgress(float Progress);
+
+  int Cities = 0;
+  int Units = 0;
+  int AvailableCities = 1;
+  int AvailableUnits = 1;
+
+  int UnitProduction = 0;
+  // 0-100
+  float UnitProdProg = 0.f;
+
+ private:
+  void OnUnitPlace();
+  void OnIncome();
+
+  int Id;
+};

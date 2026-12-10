@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <string>
 
-#include "RenderEvent.h"
-#include "RenderSystem.h"
+#include "render/RenderEvent.h"
+#include "render/RenderSystem.h"
 
 // the facing arrow's whole job is to point somewhere and to keep looking like
 // it points there from any camera angle. two earlier versions failed that by

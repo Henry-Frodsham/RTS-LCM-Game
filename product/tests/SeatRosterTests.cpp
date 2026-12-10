@@ -3,7 +3,7 @@
 
 #include <vector>
 
-#include "SeatRoster.h"
+#include "input/SeatRoster.h"
 
 // who sits where: the keyboard and mouse from the start, pads by pressing a
 // button, and a parked seat waiting for the next free pad to press one. the
@@ -21,7 +21,6 @@ TEST_CASE("SeatRoster - the keyboard and mouse hold seat 0 from the start") {
   const std::vector<Seat*> New = Roster.TakeNewSeats();
   REQUIRE(New.size() == 1);
   CHECK_EQ(New[0]->Index, 0);
-  CHECK_EQ(New[0]->PlayerId, 1);
   CHECK(New[0]->Device->InputType == InputDeviceType::KBM);
   CHECK(New[0]->Pad == kKeyboardPad);
   CHECK_FALSE(New[0]->IsParked());
@@ -47,7 +46,6 @@ TEST_CASE("SeatRoster - a pad without a seat joins nothing until it presses "
   REQUIRE(Joined.Target != nullptr);
   CHECK(Joined.What == SeatRoster::Change::Joined);
   CHECK_EQ(Joined.Target->Index, 1);
-  CHECK_EQ(Joined.Target->PlayerId, 2);
   CHECK(Joined.Target->Device->InputType == InputDeviceType::CONTROLLER);
   CHECK(Joined.Target->Pad == kPadA);
 
@@ -157,29 +155,39 @@ TEST_CASE("SeatRoster - a pad whose serial matches no parked seat, or that "
   CHECK(Roster.Route(kPadB, true).Target == First);
 }
 
-TEST_CASE("SeatRoster - a machine that joined a match numbers its players "
-          "from its own block, and has kSeatsPerPeer seats at most") {
-  // back to offline however the test ends, for the tests after it
-  struct BackToOffline {
-    ~BackToOffline() { SetLocalPeer(0); }
-  } Reset;
-  SetLocalPeer(2);
-  SeatRoster Roster;
-  CHECK_EQ(Roster.Seats()[0]->PlayerId, 2 * kSeatsPerPeer + 1);
-  const Seat* Pad = Roster.Route(kPadA, true).Target;
-  REQUIRE(Pad != nullptr);
-  CHECK_EQ(Pad->Index, 1);
-  CHECK_EQ(Pad->PlayerId, 2 * kSeatsPerPeer + 2);
-  SetLocalPeer(0);
-
-  // the seats run out where the next machine's ids would start
+TEST_CASE("SeatRoster - a machine has kSeatsPerPeer seats at most") {
   SeatRoster Full;
   const size_t Most = kSeatsPerPeer;
   for (PadId Next = 100; Full.Seats().size() < Most; ++Next) {
     REQUIRE(Full.Route(Next, true).Target != nullptr);
   }
-  CHECK_EQ(Full.Seats().back()->PlayerId, kSeatsPerPeer);
+  CHECK_EQ(Full.Seats().back()->Index, kSeatsPerPeer - 1);
   const SeatRoster::Routing Refused = Full.Route(999, true);
   CHECK(Refused.Target == nullptr);
   CHECK(Refused.What == SeatRoster::Change::None);
+}
+
+TEST_CASE("SeatRoster - once closed for the game, no pad joins, but a "
+          "parked seat is still taken back") {
+  SeatRoster Roster;
+  REQUIRE(Roster.Route(kPadA, true).Target != nullptr);
+  Roster.TakeNewSeats();
+  CHECK_FALSE(Roster.IsClosed());
+
+  CHECK_EQ(Roster.Close(), 2);
+  CHECK(Roster.IsClosed());
+  CHECK_EQ(Roster.Close(), 2);  // closing again changes nothing
+
+  const SeatRoster::Routing Refused = Roster.Route(kPadB, true);
+  CHECK(Refused.Target == nullptr);
+  CHECK(Refused.What == SeatRoster::Change::None);
+  CHECK(Roster.TakeNewSeats().empty());
+
+  // the player whose pad came out keeps their seat
+  Seat* Parked = Roster.Unplug(kPadA);
+  REQUIRE(Parked != nullptr);
+  const SeatRoster::Routing Back = Roster.Route(kPadB, true);
+  CHECK(Back.Target == Parked);
+  CHECK(Back.What == SeatRoster::Change::Reclaimed);
+  CHECK_EQ(Roster.Seats().size(), 2);
 }

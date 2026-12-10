@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseOptionState.h"
-#include "InputDevice.h"
+#include "input/InputDevice.h"
 
 // the options page belonging to a single split screen instance, reached from
 // that instance's InstanceMenuState. MainOptionState stays the keyboard and

@@ -12,7 +12,7 @@ void MainOptionState::OnPageEnter() {
   Rs.RenderQueue->Enqueue(ChangeGlobeVisibilityEvent(false));
 }
 
-// every numeric key in the three config files, minus the ones this page has no
+// every numeric key in the config files, minus the ones this page has no
 // element for yet - the flags are waiting on a tickbox, and the key binds and
 // material names are text rather than a value on a track
 //
@@ -29,6 +29,12 @@ void MainOptionState::OnBindSettings() {
   BindSlider<unsigned int>("window_height", "Window Height", "VideoSettings",
                            "WindowHeight", 480.f, 2160.f);
 
+
+  // ---- online, the whole application's ----
+  // how many machines the host button waits for. the address and port to
+  // join are text, so they are set in the NetSettings file itself
+  BindSlider<unsigned int>("net_machines", "Machines To Host", "NetSettings",
+                           "Machines", 2.f, 16.f);
 
   // ---- input, this player's ----
   // the keyboard and mouse is instance 1, and its InputTranslator reads the

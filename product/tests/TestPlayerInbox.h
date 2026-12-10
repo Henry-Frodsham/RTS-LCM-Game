@@ -3,11 +3,11 @@
 #include <utility>
 #include <vector>
 
-#include "ECSHelper.h"
-#include "EventBus.h"
-#include "EventQueue.h"
-#include "InstanceInboxEvent.h"
-#include "SimulationLinks.h"
+#include "sim/ECSHelper.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
+#include "sim/InstanceInboxEvent.h"
+#include "sim/SimulationLinks.h"
 
 // stands in for a player's instance inbox (GameInstance::LocalQueue) in a
 // test: the simulation sends it what it has for the player, and the test

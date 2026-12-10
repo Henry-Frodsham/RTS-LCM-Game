@@ -2,8 +2,8 @@
 #include <doctest/doctest.h>
 #include <vector>
 
-#include "RenderSystem.h"
-#include "ViewPortController.h"
+#include "render/RenderSystem.h"
+#include "render/ViewPortController.h"
 
 TEST_CASE("ViewPortController - a new viewport is the whole window") {
   ViewPortController Obj(800, 600);
@@ -25,4 +25,20 @@ TEST_CASE("ViewPortController - change dimensions") {
   ViewPortController* Obj = RS->CreateViewPort();
   Obj->ChangeViewPortDimensions(1.f, 1.f, 1.f, 1.f);
   CHECK(Obj->GetViewPortDimensions() == std::vector<float>{1.f, 1.f, 1.f, 1.f});
+}
+
+TEST_CASE("ViewPortController - the viewer is the instance until the game "
+          "gives it a player id") {
+  ViewPortController Obj(800, 600);
+  CHECK_EQ(Obj.GetInstanceNumber(), 0);
+  CHECK_EQ(Obj.GetViewerPlayerId(), 0);  // the unclaimed menu viewport
+
+  Obj.RegisterControllingDevice(nullptr, 2);
+  CHECK_EQ(Obj.GetInstanceNumber(), 2);
+  CHECK_EQ(Obj.GetViewerPlayerId(), 2);
+
+  // a guest's second seat in a match, say: its overlays keep their names
+  Obj.SetViewerPlayerId(11);
+  CHECK_EQ(Obj.GetInstanceNumber(), 2);
+  CHECK_EQ(Obj.GetViewerPlayerId(), 11);
 }

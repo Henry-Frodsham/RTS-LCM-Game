@@ -3,8 +3,8 @@
 
 #include <vector>
 
-#include "EventBus.h"
-#include "EventQueue.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
 
 namespace {
 struct OrderedEvent {
@@ -27,9 +27,9 @@ TEST_CASE("EventQueue - multiple enqueued events dispatch in FIFO order") {
   Queue.Dispatch(Bus);
 
   REQUIRE(Seen.size() == 3);
-  CHECK(Seen[0] == 1);
-  CHECK(Seen[1] == 2);
-  CHECK(Seen[2] == 3);
+  CHECK_EQ(Seen[0], 1);
+  CHECK_EQ(Seen[1], 2);
+  CHECK_EQ(Seen[2], 3);
 }
 
 TEST_CASE("EventQueue - Reset clears queued events before they dispatch") {
@@ -65,5 +65,5 @@ TEST_CASE("EventQueue - Dispatch() with the default-constructed bus reaches "
   Queue.Enqueue(OrderedEvent(42));
   Queue.Dispatch();
 
-  CHECK(SeenValue == 42);
+  CHECK_EQ(SeenValue, 42);
 }

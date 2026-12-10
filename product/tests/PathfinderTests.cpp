@@ -5,10 +5,11 @@
 #include <deque>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
-#include "Globe.h"
-#include "Pathfinder.h"
+#include "sim/Globe.h"
+#include "sim/Pathfinder.h"
 
 namespace {
 
@@ -121,7 +122,8 @@ TEST_CASE(
   }
 }
 
-TEST_CASE("Pathfinder - Step() resumes correctly across a tight per-call budget") {
+TEST_CASE("Pathfinder - Step() resumes correctly across a tight per-call "
+          "budget") {
   Globe G = MakeUniformGlobe(3);  // more tiles, forces a multi-hop search
   const uint32_t Start = 0;
   const uint32_t Goal = FindTileAtHopDistance(G, Start, 4);

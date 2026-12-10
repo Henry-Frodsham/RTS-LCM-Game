@@ -4,14 +4,14 @@
 #include <memory>
 #include <vector>
 
-#include "CommandCodec.h"
+#include "net/CommandCodec.h"
 #include "DetachedRenderQueue.h"
-#include "NetMatch.h"
-#include "NetSession.h"
-#include "PlayerNumbering.h"
-#include "StateHash.h"
+#include "net/NetMatch.h"
+#include "net/NetSession.h"
+#include "input/PlayerNumbering.h"
+#include "sim/StateHash.h"
 #include "TestGlobe.h"
-#include "TransformComponent.h"
+#include "sim/TransformComponent.h"
 
 // two machines' matches wired together in memory, the way NetSession wires
 // them over the network: what one sends arrives on the other's Incoming. the
@@ -149,12 +149,37 @@ TEST_CASE("NetMatch - when the other machine leaves, the game goes on "
   Machine A(0), B(1);
   Start(&A, &B);
   RunBoth(&A, &B, 4);
-  // B's bundles reach as far as tick 5
+  // B's bundles reach as far as tick 5, so the host drops it from tick 6
   CHECK(A.Match.TryStep(&A.World));
   CHECK(A.Match.TryStep(&A.World));
   CHECK_FALSE(A.Match.TryStep(&A.World));
-  A.Incoming.Enqueue(PeerLeftEvent{1});
+  A.Incoming.Enqueue(PeerLeftEvent{1, 6});
   CHECK(A.Match.TryStep(&A.World));
   CHECK(A.Match.TryStep(&A.World));
   CHECK_EQ(A.Match.TicksRun(), 8u);
+}
+
+TEST_CASE("NetMatch - when the host leaves, the match ends and nothing more "
+          "runs") {
+  Machine A(0), B(1);
+  Start(&A, &B);
+  RunBoth(&A, &B, 3);
+  const uint64_t Before = B.Match.TicksRun();
+
+  B.Incoming.Enqueue(PeerLeftEvent{0, 0});
+  CHECK_FALSE(B.Match.TryStep(&B.World));
+  CHECK(B.Match.Ended());
+  // still over when the host's last bundles turn up after
+  Deliver(&A, &B);
+  CHECK_FALSE(B.Match.TryStep(&B.World));
+  CHECK_EQ(B.Match.TicksRun(), Before);
+  CHECK_FALSE(A.Match.Ended());
+}
+
+TEST_CASE("NetMatch - a machine leaving isn't the end of the match") {
+  Machine A(0), B(1);
+  Start(&A, &B);
+  A.Incoming.Enqueue(PeerLeftEvent{1, 0});
+  CHECK(A.Match.TryStep(&A.World));
+  CHECK_FALSE(A.Match.Ended());
 }

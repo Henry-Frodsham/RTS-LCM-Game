@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-#include "ErrorReporter.h"
+#include "core/ErrorReporter.h"
 
 namespace {
 // points std::cout at a string for as long as it lives

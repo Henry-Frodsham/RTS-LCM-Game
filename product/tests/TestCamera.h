@@ -2,8 +2,8 @@
 #pragma once
 #include <cmath>
 
-#include "CursorRay.h"
-#include "SimMath.h"
+#include "sim/CursorRay.h"
+#include "core/SimMath.h"
 
 // a camera snapshot as RenderSystem would publish it, for a camera at Eye
 // looking at Target, with no renderer behind it. UpHint says roughly which

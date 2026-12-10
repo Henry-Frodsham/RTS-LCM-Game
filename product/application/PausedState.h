@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "GenericButton.h"
+#include "ui/GenericButton.h"
 
 class PauseState : public BaseState {
  public:

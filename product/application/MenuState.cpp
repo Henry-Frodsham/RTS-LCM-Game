@@ -7,7 +7,9 @@ MenuState::MenuState(EventQueue* CallBacksQueue)
     : BaseState(CallBacksQueue, AppState::MENU, PrimaryStateOwner()),
       PlayButton(nullptr),
       OptionButton(nullptr),
-      WorldGenerationButton(nullptr) {}
+      WorldGenerationButton(nullptr),
+      HostButton(nullptr),
+      JoinButton(nullptr) {}
 
 void MenuState::OnInit() {
   // starting the game is the one thing here that is not just this instance's,
@@ -34,6 +36,20 @@ void MenuState::OnInit() {
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(
             ChangeStateEvent{AppState::GLOBE_OPTION, PrimaryStateOwner()});
+      },
+      AppQueue, PrimaryStateOwner());
+
+  // a match with other machines, as the NetSettings config describes it
+  HostButton = CreateElement<GenericButton>(
+      "menu_host", "host", std::vector<float>{0.5f, 0.68f}, nullptr,
+      [](EventQueue& Queue, float MouseX, float MouseY) {
+        Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Host});
+      },
+      AppQueue, PrimaryStateOwner());
+  JoinButton = CreateElement<GenericButton>(
+      "menu_join", "join", std::vector<float>{0.5f, 0.74f}, nullptr,
+      [](EventQueue& Queue, float MouseX, float MouseY) {
+        Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Join});
       },
       AppQueue, PrimaryStateOwner());
 }

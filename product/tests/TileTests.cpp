@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "Tile.h"
+#include "sim/Tile.h"
 
 TEST_CASE("Tile - default state") {
   Tile T;

@@ -4,13 +4,13 @@
 #include <vector>
 
 #include "DetachedRenderQueue.h"
-#include "Globe.h"
-#include "SimMath.h"
+#include "sim/Globe.h"
+#include "core/SimMath.h"
 #include "TestGlobe.h"
-#include "TransformComponent.h"
-#include "TraversalComponents.h"
-#include "UnitRenderEvent.h"
-#include "WorldManager.h"
+#include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitRenderEvent.h"
+#include "sim/WorldManager.h"
 
 // the simulation reaches its globe only through SimulationLinks::World, or a
 // GlobeBuiltEvent on its link inbox. these check both sides of that: with no

@@ -3,7 +3,7 @@
 
 #include <limits>  // NOLINT(build/include_order)
 
-#include "SimClock.h"
+#include "sim/SimClock.h"
 
 // the simulation used to be handed the render frame's length and stepped once
 // a frame by it, so how far a unit walked or how much damage landed depended
@@ -69,4 +69,36 @@ TEST_CASE("SimClock - the number of ticks doesn't depend on how a second is "
   }
   CHECK_EQ(FastTicks, 20);
   CHECK_EQ(SlowTicks, 20);
+}
+
+TEST_CASE("SimClock - refunded ticks are due again on the next frame") {
+  SimClock Clock;
+  REQUIRE_EQ(Clock.Advance(kSimTickSeconds * 3), 3);
+  Clock.Refund(2);
+  CHECK_EQ(Clock.Advance(0.f), 2);
+  CHECK_EQ(Clock.Advance(0.f), 0);
+}
+
+TEST_CASE("SimClock - the refunded backlog is capped like Advance's") {
+  SimClock Clock;
+  Clock.Refund(100);
+  CHECK_EQ(Clock.Advance(0.f), kMaxSimTicksPerFrame);
+  CHECK_EQ(Clock.Advance(0.f), 0);
+}
+
+TEST_CASE("SimClock - refunding nothing or less changes nothing") {
+  SimClock Clock;
+  Clock.Advance(kSimTickSeconds * 0.5f);
+  const float Before = Clock.Alpha();
+  Clock.Refund(0);
+  Clock.Refund(-3);
+  CHECK_EQ(Clock.Alpha(), Before);
+  CHECK_EQ(Clock.Advance(0.f), 0);
+}
+
+TEST_CASE("SimClock - while ticks are owed, units are drawn at the last "
+          "tick") {
+  SimClock Clock;
+  Clock.Refund(2);
+  CHECK_EQ(Clock.Alpha(), 1.f);
 }

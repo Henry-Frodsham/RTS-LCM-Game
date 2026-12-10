@@ -7,7 +7,7 @@
 
 #include <utility>
 
-#include "RenderSystem.h"
+#include "render/RenderSystem.h"
 
 TEST_CASE("RenderSystem - singleton behaviour") {
   CHECK_NOTHROW(RenderSystem::GetInstance());

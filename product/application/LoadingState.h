@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "GenericLoadingProgress.h"
-#include "GlobeEvent.h"
-#include "RenderSystem.h"
+#include "ui/GenericLoadingProgress.h"
+#include "render/GlobeEvent.h"
+#include "render/RenderSystem.h"
 
 // the gap between pressing play and the game being playable. the globe is
 // built here rather than at startup, so that the settings behind it are still
@@ -28,6 +28,6 @@ class LoadingState : public BaseState {
   // whether the build has been seen to start. a build that has started and is
   // no longer running without having produced a world is one that failed, and
   // there is no game to go to - but it takes a frame or two for the request to
-  // reach the render thread, so the two cannot be told apart without this
+  // reach the main thread, so the two cannot be told apart without this
   bool GenerationStarted;
 };

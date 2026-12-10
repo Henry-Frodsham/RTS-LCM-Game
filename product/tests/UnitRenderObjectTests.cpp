@@ -5,9 +5,9 @@
 
 #include <entt/entt.hpp>
 
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "RenderSystem.h"
+#include "sim/ECSHelper.h"
+#include "core/ErrorReporter.h"
+#include "render/RenderSystem.h"
 
 // each unit's render objects (its mesh, where it is drawn and its facing
 // arrow) live on the render side, in RenderSystem's own table keyed by the

@@ -5,19 +5,19 @@
 #include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "EventBus.h"
-#include "EventQueue.h"
-#include "Globe.h"
-#include "SimMath.h"
-#include "SimulationLinks.h"
+#include "sim/ECSHelper.h"
+#include "core/ErrorReporter.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
+#include "sim/Globe.h"
+#include "core/SimMath.h"
+#include "sim/SimulationLinks.h"
 #include "TestCamera.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
-#include "TraversalComponents.h"
-#include "UnitPicking.h"
-#include "WorldEvent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitPicking.h"
+#include "sim/WorldEvent.h"
 
 // a click is a ray the simulation picks with (SelectAtCursorCommand): the
 // first selectable entity it meets in front of the ground, or the ground.

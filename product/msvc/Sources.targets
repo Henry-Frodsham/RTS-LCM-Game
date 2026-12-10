@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Henry Frodsham -->
+<!--
+  every source on disk under the project's SourceGlob, as CMakeLists.txt
+  globs them, so adding a file needs no project edit. a file Visual Studio
+  also lists in the .vcxproj is excluded here, so it isn't compiled twice.
+  imported last, after the project's own items.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="$(SourceGlob)*.cpp" Exclude="@(ClCompile)" />
+    <ClInclude Include="$(SourceGlob)*.h" Exclude="@(ClInclude)" />
+  </ItemGroup>
+</Project>

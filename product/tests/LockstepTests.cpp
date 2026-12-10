@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "DetachedRenderQueue.h"
-#include "Lockstep.h"
-#include "StateHash.h"
-#include "TransformComponent.h"
-#include "WorldManager.h"
+#include "net/Lockstep.h"
+#include "sim/StateHash.h"
+#include "sim/TransformComponent.h"
+#include "sim/WorldManager.h"
 
 // lockstep runs every peer's simulation from the same commands: each peer's
 // own are put off by the input delay and sent to the rest, and no tick runs
@@ -189,4 +189,78 @@ TEST_CASE("Lockstep - bundles from strangers, from itself, or for ticks "
   A.Give({});
   REQUIRE(A.TryTick());
   CHECK(A.World.GetRegistry().view<TransformComponent>().empty());
+}
+
+TEST_CASE("Lockstep - a peer that leaves is waited for up to the tick the "
+          "host chose, and not from it") {
+  Peer A(1, {2}, 1), B(2, {1}, 1);
+  A.Give({});
+  REQUIRE(A.TryTick());
+  // the host relayed B's bundles up to tick 1, so B counts until tick 2
+  A.Step.Drop(2, 2);
+
+  A.Give({});
+  CHECK_FALSE(A.TryTick());
+  A.Step.Receive(B.Give({}));
+  CHECK(A.TryTick());
+
+  A.Give({});
+  CHECK(A.TryTick());
+  CHECK_EQ(A.Now, 3u);
+}
+
+// the leaver's last bundle reaches one peer before the news and the other
+// after it. dropping at the host's tick, both still apply it
+TEST_CASE("Lockstep - peers that hear of a leave at different times apply "
+          "the same commands") {
+  Peer A(1, {2, 3}, 1), B(2, {1, 3}, 1), C(3, {1, 2}, 1);
+  // everyone's bundles for tick 1, C's the last it sends
+  const TickBundle FromA = A.Give({});
+  const TickBundle FromB = B.Give({});
+  const TickBundle Last = C.Give({Given(Unit(3, "leaver_unit"))});
+  for (Peer* P : {&A, &B, &C}) {
+    REQUIRE(P->TryTick());
+  }
+  A.Step.Receive(FromB);
+  B.Step.Receive(FromA);
+
+  A.Step.Receive(Last);
+  A.Step.Drop(3, 2);
+  B.Step.Drop(3, 2);
+  CHECK(A.TryTick());
+  // B knows C has gone, but tick 1 still waits for C's bundle
+  CHECK_FALSE(B.TryTick());
+  B.Step.Receive(Last);
+  CHECK(B.TryTick());
+
+  CHECK_EQ(HashSimulation(A.World.GetRegistry()),
+           HashSimulation(B.World.GetRegistry()));
+  CHECK_EQ(A.World.GetRegistry().view<TransformComponent>().size(), 1u);
+}
+
+TEST_CASE("Lockstep - dropping itself, a stranger, or the same peer twice "
+          "changes nothing more") {
+  Peer A(1, {2}, 1), B(2, {1}, 1);
+  A.Step.Drop(1, 0);
+  A.Step.Drop(9, 0);
+  A.Step.Drop(2, 5);
+  // the first tick given stands
+  A.Step.Drop(2, 1);
+  A.Give({});
+  REQUIRE(A.TryTick());
+  A.Give({});
+  CHECK_FALSE(A.TryTick());
+  A.Step.Receive(B.Give({}));
+  CHECK(A.TryTick());
+}
+
+TEST_CASE("FirstPlayerIds - the host's seats come first, and each machine's "
+          "follow on from the one before") {
+  CHECK(FirstPlayerIds({1, 1}) == std::vector<int>{1, 2});
+  CHECK(FirstPlayerIds({3, 1, 2}) == std::vector<int>{1, 4, 5});
+  CHECK(FirstPlayerIds({kSeatsPerPeer, kSeatsPerPeer}) ==
+        std::vector<int>{1, kSeatsPerPeer + 1});
+  // offline: one machine, numbered as it always was
+  CHECK(FirstPlayerIds({4}) == std::vector<int>{kOfflineFirstPlayerId});
+  CHECK(FirstPlayerIds({}).empty());
 }

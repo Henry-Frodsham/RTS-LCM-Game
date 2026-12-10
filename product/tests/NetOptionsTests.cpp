@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "NetOptions.h"
+#include "net/NetOptions.h"
 
 TEST_CASE("ParseNetOptions - no options is offline") {
   const auto Options = ParseNetOptions({});

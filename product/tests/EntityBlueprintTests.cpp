@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "EntityBlueprints.h"
+#include "sim/EntityBlueprints.h"
 #include "TestCatalogue.h"
 
 // the blueprints every placeable entity is built from (EntityBlueprints.h).

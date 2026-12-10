@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "ActionCommand.h"
-#include "GameAction.h"
+#include "input/ActionCommand.h"
+#include "input/GameAction.h"
 
 TEST_CASE("ActionContext - constructor stores all fields") {
   InputDevice Device(nullptr, InputDeviceType::KBM);
@@ -11,7 +11,7 @@ TEST_CASE("ActionContext - constructor stores all fields") {
   CHECK(Ctx.MouseX == 0.25f);
   CHECK(Ctx.MouseY == 0.75f);
   CHECK(Ctx.JustPressed);
-  CHECK(Ctx.ThreadId == 3);
+  CHECK_EQ(Ctx.ThreadId, 3);
   CHECK(Ctx.ActioningDevice == &Device);
 }
 
@@ -24,7 +24,7 @@ TEST_CASE("PressActionCommand - stores its context and released flag") {
 
   CHECK_FALSE(Pressed.Released);
   CHECK(Released.Released);
-  CHECK(Pressed.Context.ThreadId == 1);
+  CHECK_EQ(Pressed.Context.ThreadId, 1);
 }
 
 TEST_CASE("ContextActionCommand - stores the context it was built from") {
@@ -44,6 +44,6 @@ TEST_CASE("UseActionCommand and BackActionCommand store their context") {
   UseActionCommand Use(Ctx);
   BackActionCommand Back(Ctx);
 
-  CHECK(Use.Context.ThreadId == 4);
-  CHECK(Back.Context.ThreadId == 4);
+  CHECK_EQ(Use.Context.ThreadId, 4);
+  CHECK_EQ(Back.Context.ThreadId, 4);
 }

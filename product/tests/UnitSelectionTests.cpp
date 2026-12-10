@@ -4,7 +4,7 @@
 #include <entt/entt.hpp>
 #include <vector>  // NOLINT(build/include_order)
 
-#include "UnitSelection.h"
+#include "ui/UnitSelection.h"
 
 // UnitSelection is the instance's copy of the selection the simulation holds
 // (see ClickSelectionTests.cpp for how the simulation changes it, and

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "Globe.h"
+#include "sim/Globe.h"
 
 TEST_CASE("Globe - default center is origin and radius is one before "
          "Generate") {

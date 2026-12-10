@@ -10,9 +10,9 @@
 #include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "SimCommand.h"
+#include "sim/ECSHelper.h"
+#include "core/ErrorReporter.h"
+#include "sim/SimCommand.h"
 
 // the simulation's inbox holds commands as plain data (SimCommand.h) and
 // hands them over a tick at a time, in a fixed order. these check the inbox

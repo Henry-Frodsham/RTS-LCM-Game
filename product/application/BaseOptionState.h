@@ -11,12 +11,12 @@
 #include <vector>
 
 #include "BaseState.h"
-#include "ConfigEvent.h"
-#include "ConfigManager.h"
-#include "ErrorReporter.h"
-#include "GenericButton.h"
-#include "GenericSlider.h"
-#include "InputDevice.h"
+#include "core/ConfigEvent.h"
+#include "core/ConfigManager.h"
+#include "core/ErrorReporter.h"
+#include "ui/GenericButton.h"
+#include "ui/GenericSlider.h"
+#include "input/InputDevice.h"
 
 // shared behaviour for any options page. it owns a ConfigManager per config
 // file the page touches, lays its controls out for itself, and already carries

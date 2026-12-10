@@ -1,0 +1,119 @@
+// Copyright (c) 2025 Henry Frodsham
+#pragma once
+#include <entt/entt.hpp>
+#include <set>     // NOLINT(build/include_order)
+#include <string>  // NOLINT(build/include_order)
+
+#include "sim/BaseComponents.h"
+#include "sim/CityComponents.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "core/EventQueue.h"
+#include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitComponents.h"
+#include "sim/UnitRenderEvent.h"
+#include "sim/WorldEvent.h"
+
+// builds the game's entities, each in one call on the world thread: the
+// entity, every component it starts with, and the requests for its render
+// objects. ECSHelper::SpawnCity / SpawnUnit call these for the spawn commands.
+//
+// the render requests go in the order the render side needs them: the scene
+// node first, since everything else about the unit is attached to it or
+// addressed through it, then the mesh, the owner's tint, the orientation and
+// (for a unit) the facing arrow. anything sent about the unit later, a death
+// included, queues behind them
+namespace EntityTemplates {
+// the shape a click picks (SelectableComponent) comes with each command: a
+// blueprint gives it as wide and as tall as its mesh, which stands on its
+// base at the origin with +Y up, the way TransformComponent::Up is drawn.
+// so does what the wheel may offer for it: DestroyableComponent, and what a
+// city trains
+
+namespace Detail {
+// what every placed game object shares: a mesh, where it stands, who owns it
+struct GameObjectSpec {
+  const std::string& NodeName;
+  const std::string& MeshName;
+  const std::string& EntityName;
+  const Vec3& InitialPosition;
+  const Vec3& SurfaceNormal;
+  int PlayerId;
+};
+
+inline entt::entity BuildGameObject(entt::registry* Registry,
+                                    EventQueue* RenderQueue,
+                                    const GameObjectSpec& Spec) {
+  const entt::entity Entity = Registry->create();
+
+  Registry->emplace<MeshComponent>(Entity, Spec.MeshName);
+  Registry->emplace<TransformComponent>(Entity, Spec.InitialPosition,
+                                        Spec.SurfaceNormal);
+  Registry->emplace<OwnershipComponent>(Entity, Spec.PlayerId);
+
+  RenderQueue->Enqueue(
+      CreateSceneNodeEvent(Entity, Spec.NodeName, Spec.InitialPosition));
+  RenderQueue->Enqueue(
+      CreateUnitMeshEvent(Entity, Spec.EntityName, Spec.MeshName));
+  // the mesh reads its owner off a shader parameter, so a player's own
+  // selection highlight only shows on their own viewport
+  RenderQueue->Enqueue(AddOwnerShipToEntEvent(Entity, Spec.PlayerId));
+  RenderQueue->Enqueue(
+      RotateEntToSurfaceNormalEvent(Entity, Spec.SurfaceNormal));
+
+  return Entity;
+}
+}  // namespace Detail
+
+inline entt::entity BuildCity(entt::registry* Registry,
+                              EventQueue* RenderQueue,
+                              const SpawnCityCommand& Command) {
+  const entt::entity Entity = Detail::BuildGameObject(
+      Registry, RenderQueue,
+      {Command.NodeName, Command.MeshName, Command.EntityName,
+       Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
+
+  Registry->emplace<SelectableComponent>(Entity, Command.PickRadius,
+                                         Command.PickHeight);
+  Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM,
+                                            Command.Trains);
+  Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
+  if (Command.Destroyable) {
+    Registry->emplace<DestroyableComponent>(Entity);
+  }
+
+  return Entity;
+}
+
+inline entt::entity BuildUnit(entt::registry* Registry,
+                              EventQueue* RenderQueue,
+                              const SpawnUnitCommand& Command) {
+  const entt::entity Entity = Detail::BuildGameObject(
+      Registry, RenderQueue,
+      {Command.NodeName, Command.MeshName, Command.EntityName,
+       Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
+
+  Registry->emplace<SelectableComponent>(Entity, Command.PickRadius,
+                                         Command.PickHeight);
+  if (Command.Destroyable) {
+    Registry->emplace<DestroyableComponent>(Entity);
+  }
+  Registry->emplace<HealthComponent>(Entity, Command.Health, Command.Health);
+  // a freshly placed unit has no movement history to take a direction from,
+  // so it starts facing an arbitrary tangent of the surface it stands on
+  const Vec3 Forward = Command.SurfaceNormal.Perpendicular();
+  Registry->emplace<FacingComponent>(Entity, Forward);
+  Registry->emplace<FacingArrowComponent>(Entity);
+  Registry->emplace<MeleeAttackComponent>(Entity, Command.Power);
+  Registry->emplace<RangeCacheComponent>(Entity, std::set<entt::entity>(),
+                                         Command.Radius);
+  Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
+  Registry->emplace<MovableComponent>(Entity, Command.AllowedBiomes,
+                                      Command.MoveSpeed);
+
+  RenderQueue->Enqueue(CreateFacingArrowEvent(
+      Entity, Command.PlayerId, Forward, Command.SurfaceNormal));
+
+  return Entity;
+}
+}  // namespace EntityTemplates

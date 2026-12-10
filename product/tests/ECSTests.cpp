@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "ErrorReporter.h"
+#include "core/ErrorReporter.h"
 
 // building entities is covered by EntitySpawnTests.cpp, without a renderer.
 // the two tests that used to be here built a bare scene node and a bare mesh

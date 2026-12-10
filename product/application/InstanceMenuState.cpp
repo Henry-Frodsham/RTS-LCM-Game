@@ -29,5 +29,4 @@ void InstanceMenuState::OnInit() {
         Queue.Enqueue(ChangeStateEvent{AppState::MAIN_OPTION, Instance});
       },
       AppQueue, Id);
-
 }

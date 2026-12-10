@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "BgfxDevice.h"
-#include "RenderColours.h"
-#include "ShaderLibrary.h"
+#include "render/BgfxDevice.h"
+#include "render/RenderColours.h"
+#include "render/ShaderLibrary.h"
 
 // the bgfx shaders and the colours that replaced Ogre's material scripts.
 // these check the build compiled every shader, that bgfx takes them and

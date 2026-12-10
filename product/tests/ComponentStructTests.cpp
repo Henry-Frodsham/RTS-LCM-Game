@@ -5,10 +5,10 @@
 
 #include <entt/entt.hpp>
 
-#include "CityComponents.h"
-#include "CommonGameObjectComponents.h"
-#include "TraversalComponents.h"
-#include "UnitComponents.h"
+#include "sim/CityComponents.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitComponents.h"
 
 TEST_CASE("MovableComponent - only the explicitly allowed biomes are "
          "movable") {

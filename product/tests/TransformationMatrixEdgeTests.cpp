@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "TransformationMatrix.h"
+#include "core/TransformationMatrix.h"
 
 TEST_CASE("TransformationMatrix - zero delta time always yields a zero "
          "result vector") {

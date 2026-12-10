@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseOptionState.h"
-#include "GlobeEvent.h"
-#include "RenderSystem.h"
+#include "render/GlobeEvent.h"
+#include "render/RenderSystem.h"
 
 // the world generation tab, opened from the keyboard and mouse options page
 // and belonging to that instance alone - a controller player has no say in the

@@ -1,0 +1,156 @@
+// Copyright (c) 2026 Henry Frodsham
+#pragma once
+#include <atomic>
+#include <chrono>  // NOLINT(build/c++11)
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <thread>  // NOLINT(build/c++11)
+#include <vector>
+
+#include "core/ErrorReporter.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
+#include "net/Lockstep.h"
+
+struct _ENetHost;
+struct _ENetPeer;
+
+// this machine's bundle for a tick, for the network thread to send to every
+// other machine. queued on NetSession::Outgoing by the world thread
+struct SendBundleEvent {
+  TickBundle Bundle;
+};
+
+// a machine has left. ticks from From on don't wait for it (Lockstep::Drop).
+// peer 0 is the host: without it no bundle reaches anyone, so the match ends
+struct PeerLeftEvent {
+  int Peer;
+  uint64_t From = 0;
+};
+
+// what the lobby posts to the queue it was given, for the main thread:
+
+// how many machines are in, this one included, of the Machines the match is
+// for. a guest hears it from the host
+struct LobbyStatusEvent {
+  int Joined = 0;
+  int Machines = 0;
+};
+
+// everyone is in and the match is starting: reply with a SeatsEvent saying
+// how many seats this machine plays, and add no more
+struct SeatsWantedEvent {};
+
+// the match has started, with this machine as Match.LocalPeer. from here
+// the session is the match's transport (Incoming, Outgoing)
+struct MatchStartedEvent {
+  MatchSettings Match;
+};
+
+// the lobby is over without a match: the host closed it, or couldn't be
+// reached. the session is no use any more
+struct LobbyEndedEvent {
+  std::string Why;
+};
+
+// the reply to a SeatsWantedEvent, on Outgoing. Terms are the host's globe
+// settings, which every machine builds; a guest's are ignored
+struct SeatsEvent {
+  int Seats = 1;
+  MatchSettings Terms;
+};
+
+// the connection to the other machines in a match, over ENet (reliable UDP).
+// the machines are a star: everyone connects to the host, and the host passes
+// each machine's bundles on to the rest.
+//
+// everything runs on a network thread of its own, the lobby included, so the
+// game goes on drawing while machines join: the main thread hears how the
+// lobby goes on the queue it handed in, and answers on Outgoing. once the
+// match starts the world thread talks to it through Incoming and Outgoing
+// (AGENTS.md rule 1)
+//
+// the lobby: guests connect to the host until there are Machines in all.
+// then every machine is asked for its seats, the host numbers the guests in
+// the order they came and gives each its first player id
+// (FirstPlayerIds), and the match starts. a guest that leaves before then
+// is waited for again
+class NetSession {
+ public:
+  // listens on Port, or on any free port for 0, for a match of Machines
+  // machines, this one included. null, reported, if the network can't be
+  // started, the port is taken, or Machines isn't 2 to 16
+  static std::unique_ptr<NetSession> Listen(uint16_t Port, int Machines,
+                                            EventQueue* Lobby);
+
+  // connects to the host at Address:Port. null, reported, if the address
+  // can't be read. a host that doesn't answer within ConnectTimeout ends
+  // the lobby (LobbyEndedEvent)
+  static std::unique_ptr<NetSession> Join(
+      const std::string& Address, uint16_t Port, EventQueue* Lobby,
+      std::chrono::milliseconds ConnectTimeout = std::chrono::seconds(5));
+
+  ~NetSession();
+  NetSession(const NetSession&) = delete;
+  NetSession& operator=(const NetSession&) = delete;
+
+  // the port the host is listening on
+  uint16_t Port() const;
+  // the match. only once its MatchStartedEvent has been received
+  const MatchSettings& Settings() const { return Match; }
+
+  // SendBundleEvents from the world thread, and SeatsEvents from the main
+  EventQueue* Outgoing() { return &OutgoingQueue; }
+  // TickBundles and PeerLeftEvents, for the world thread. it dispatches them
+  // onto its own bus
+  EventQueue* Incoming() { return &IncomingQueue; }
+
+ private:
+  explicit NetSession(EventQueue* Lobby);
+
+  enum class Stage { Connecting, Waiting, Seating, Playing, Ended };
+
+  bool StartEnet();
+  void StartThread();
+  void Run();
+  void OnConnect(_ENetPeer* Peer);
+  void OnDisconnect(_ENetPeer* Peer);
+  void Receive(_ENetPeer* From, const std::vector<uint8_t>& Message);
+  void Send(_ENetPeer* To, const std::vector<uint8_t>& Message);
+  void SendBundle(const TickBundle& Bundle);
+  void Left(int Peer);
+
+  // the lobby's steps, on the network thread
+  void PostStatus();
+  void AskForSeats();
+  void TakeSeats(int Peer, int Seats);
+  void StartMatch();
+  void EndLobby(const std::string& Why);
+
+  ErrorReporter Reporter;
+  EventQueue* LobbyQueue;
+  bool EnetStarted = false;
+  _ENetHost* Host = nullptr;
+  bool IsHost = false;
+  Stage At = Stage::Connecting;
+  std::chrono::steady_clock::time_point ConnectDeadline;
+  MatchSettings Match;
+  // the host's, in the lobby: the guests in the order they came, and how
+  // many seats each machine has said it plays, by peer
+  std::vector<_ENetPeer*> Guests;
+  std::map<int, int> SeatsOf;
+  // the machines this one is connected to, by peer: the host knows every
+  // other machine, the rest only the host
+  std::map<int, _ENetPeer*> Connected;
+  // the host's: the tick after the last bundle it relayed from each machine,
+  // which is where everyone stops waiting for one that leaves
+  std::map<int, uint64_t> RelayedUntil;
+
+  EventBus NetBus;
+  EventQueue OutgoingQueue{&NetBus};
+  EventQueue IncomingQueue;
+  std::atomic<bool> Stopping{false};
+  std::thread Thread;
+};

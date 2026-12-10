@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "RenderSystem.h"
+#include <vector>
+
+#include "render/RenderSystem.h"
 
 TEST_CASE("RenderSystem - GetPrimaryViewport returns a usable viewport "
          "after Init") {

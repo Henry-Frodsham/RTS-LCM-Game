@@ -5,10 +5,10 @@
 #include <cmath>   // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
-#include "CommonGameObjectComponents.h"
-#include "SimMath.h"
-#include "TransformComponent.h"
-#include "UnitPicking.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "core/SimMath.h"
+#include "sim/TransformComponent.h"
+#include "sim/UnitPicking.h"
 
 // what a click can land on is the simulation's to decide now: an upright
 // cylinder per selectable entity, tested against the cursor's ray. these

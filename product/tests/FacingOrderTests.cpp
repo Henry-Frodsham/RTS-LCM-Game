@@ -3,10 +3,10 @@
 
 #include <entt/entt.hpp>
 
-#include "SimMath.h"
-#include "TransformComponent.h"
-#include "TraversalComponents.h"
-#include "UnitComponents.h"
+#include "core/SimMath.h"
+#include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitComponents.h"
 
 // three things decide where a unit looks: the path it is walking, a click
 // ordering it to face somewhere, and whoever is currently hitting it. the

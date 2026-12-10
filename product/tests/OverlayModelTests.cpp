@@ -8,16 +8,16 @@
 #include <string>
 #include <vector>
 
-#include "ActionCommand.h"
-#include "EventQueue.h"
-#include "OverlayController.h"
-#include "OverlayModel.h"
-#include "RenderSystem.h"
-#include "RenderColours.h"
-#include "SharedInputEvent.h"
-#include "UnitIndicatorController.h"
-#include "UnitRenderEvent.h"
-#include "ViewPortController.h"
+#include "input/ActionCommand.h"
+#include "core/EventQueue.h"
+#include "ui/OverlayController.h"
+#include "ui/OverlayModel.h"
+#include "render/RenderSystem.h"
+#include "render/RenderColours.h"
+#include "input/SharedInputEvent.h"
+#include "render/UnitIndicatorController.h"
+#include "sim/UnitRenderEvent.h"
+#include "render/ViewPortController.h"
 
 // the overlays are kept as plain data, laid out and hit tested in the model,
 // which RmlUi draws as it is (OverlayMirror.h) and measures captions for.

@@ -6,8 +6,8 @@
 #include <fstream>
 #include <string>
 
-#include "MeshAsset.h"
-#include "RenderSystem.h"
+#include "render/MeshAsset.h"
+#include "render/RenderSystem.h"
 
 // unit.gltf and city.gltf were converted from the Ogre .mesh files the game
 // drew them with, so these are those files' numbers

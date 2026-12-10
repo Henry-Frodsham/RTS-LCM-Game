@@ -7,16 +7,16 @@
 #include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "InputTranslator.h"
-#include "InstanceInboxEvent.h"
-#include "InteractionWheel.h"
-#include "Player.h"
-#include "RenderSystem.h"
+#include "sim/ECSHelper.h"
+#include "core/ErrorReporter.h"
+#include "input/InputTranslator.h"
+#include "sim/InstanceInboxEvent.h"
+#include "ui/InteractionWheel.h"
+#include "instance/Player.h"
+#include "render/RenderSystem.h"
 #include "TestCatalogue.h"
 #include "TestPlayerInbox.h"
-#include "WheelOption.h"
+#include "sim/WheelOption.h"
 
 // the interaction wheel's buttons come from the components on what the
 // player has selected (ECSHelper::WheelOptionsFor): a city's

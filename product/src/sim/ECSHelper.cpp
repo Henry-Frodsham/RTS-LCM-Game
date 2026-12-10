@@ -1,0 +1,581 @@
+// Copyright (c) 2025 Henry Frodsham
+#include "sim/ECSHelper.h"
+
+#include <algorithm>
+#include <limits>
+#include <memory>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "sim/CursorRay.h"
+#include "sim/EntityConstructionTemplates.h"
+#include "sim/InstanceInboxEvent.h"
+#include "sim/UnitPicking.h"
+#include "sim/UnitRenderEvent.h"
+
+// helper class responsible for creating components
+// however, doesnt manage or evaluate components
+// (thats worldmanagers job)
+ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
+                     SimulationLinks WorldLinks)
+    : RegistryToUse(Registry),
+      ParentReporter(Reporter),
+      Links(std::move(WorldLinks)) {
+  CommandQueue = std::make_unique<CommandInbox>();
+  LinkBus = std::make_unique<EventBus>();
+  LinkInbox = std::make_unique<EventQueue>(LinkBus.get());
+  LinkBus->Subscribe<GlobeBuiltEvent>(
+      [this](const GlobeBuiltEvent& Event) { OnGlobeBuilt(Event); });
+  LinkBus->Subscribe<RegisterPlayerInboxEvent>(
+      [this](const RegisterPlayerInboxEvent& Event) {
+        OnRegisterPlayerInbox(Event);
+      });
+}
+
+namespace {
+// one lambda per alternative, for std::visit
+template <typename... Handlers>
+struct Overloaded : Handlers... {
+  using Handlers::operator()...;
+};
+template <typename... Handlers>
+Overloaded(Handlers...) -> Overloaded<Handlers...>;
+}  // namespace
+
+void ECSHelper::ApplyQueuedCommands() { ApplyCommands(CommandQueue->Take()); }
+
+void ECSHelper::ApplyCommands(const std::vector<QueuedCommand>& Commands) {
+  // first, so a tick's commands see the globe and inboxes sent before it
+  LinkInbox->Dispatch();
+  for (const QueuedCommand& Queued : Commands) {
+    Apply(Queued.Command);
+  }
+}
+
+void ECSHelper::Apply(const SimCommand& Command) {
+  // every alternative needs a case: one without fails to compile. each spawn
+  // command is one handler, so an entity is never seen with only some of its
+  // components - see EntityConstructionTemplates.h
+  std::visit(
+      Overloaded{
+          [this](const SpawnCityCommand& C) { SpawnCity(C); },
+          [this](const SpawnUnitCommand& C) { SpawnUnit(C); },
+          [this](const SpawnBlueprintCommand& C) { SpawnFromBlueprint(C); },
+          [this](const SelectAtCursorCommand& C) { SelectAtCursor(C); },
+          [this](const SelectInBoxCommand& C) { SelectInBox(C); },
+          [this](const ClearSelectionCommand& C) { ClearSelection(C); },
+          [this](const CancelPathPreviewCommand& C) { CancelPathPreview(C); },
+          [this](const MoveUnitCommand& C) { MoveUnit(C); },
+          [this](const PreviewPathCommand& C) { PreviewPath(C); },
+          [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
+      },
+      Command);
+}
+
+entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
+  return EntityTemplates::BuildCity(RegistryToUse, Links.RenderQueue, Command);
+}
+
+entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
+  // its range cache starts empty and is filled by the next
+  // WorldManager::RefreshUnitRanges, which runs before that tick's combat
+  return EntityTemplates::BuildUnit(RegistryToUse, Links.RenderQueue, Command);
+}
+
+entt::entity ECSHelper::SpawnFromBlueprint(
+    const SpawnBlueprintCommand& Command) {
+  const EntityBlueprint* Blueprint = Catalogue.Find(Command.Blueprint);
+  if (!Blueprint) {
+    ParentReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::UNKNOWN_BLUEPRINT,
+        fmt::format("player {} asked for \"{}\", which no blueprint is "
+                    "called",
+                    Command.PlayerId, Command.Blueprint)));
+    return entt::null;
+  }
+  if (!Blueprint->AllowsBiome(Command.Biome)) {
+    return entt::null;
+  }
+
+  // the same answer the player's wheel was given, so nothing can be placed
+  // that a selection couldn't have offered: a city's units need the city
+  // selected
+  const std::vector<WheelOption> Options = WheelOptionsFor(Command.PlayerId);
+  const bool Offered =
+      std::any_of(Options.begin(), Options.end(),
+                  [&Command](const WheelOption& Option) {
+                    return Option.Kind == WheelActionKind::Spawn &&
+                           Option.Blueprint == Command.Blueprint;
+                  });
+  if (!Offered) {
+    return entt::null;
+  }
+
+  switch (Blueprint->Archetype) {
+    case EntityArchetype::City: {
+      SpawnCityCommand City(Command.NodeName, Blueprint->Mesh,
+                            Command.EntityName, Command.Position,
+                            Command.SurfaceNormal, Blueprint->Biomes,
+                            Blueprint->UnitsPerMinute, Command.PlayerId);
+      City.Trains = Blueprint->Trains;
+      City.Destroyable = Blueprint->Destroyable;
+      City.PickRadius = Blueprint->PickRadius;
+      City.PickHeight = Blueprint->PickHeight;
+      return SpawnCity(City);
+    }
+    case EntityArchetype::Unit: {
+      SpawnUnitCommand Unit(Command.NodeName, Blueprint->Mesh,
+                            Command.EntityName, Command.Position,
+                            Command.SurfaceNormal, Blueprint->Biomes,
+                            Blueprint->Health, Blueprint->Range,
+                            Blueprint->Power, Command.PlayerId,
+                            Blueprint->Speed);
+      Unit.Destroyable = Blueprint->Destroyable;
+      Unit.PickRadius = Blueprint->PickRadius;
+      Unit.PickHeight = Blueprint->PickHeight;
+      return SpawnUnit(Unit);
+    }
+  }
+  return entt::null;
+}
+
+std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
+  std::vector<WheelOption> Options;
+  const auto AddSpawn = [this, &Options](const std::string& Name) {
+    const EntityBlueprint* Blueprint = Catalogue.Find(Name);
+    if (!Blueprint) {
+      return;  // a component naming something the catalogue doesn't have
+    }
+    const bool Already = std::any_of(
+        Options.begin(), Options.end(),
+        [&Name](const WheelOption& O) { return O.Blueprint == Name; });
+    if (Already) {
+      return;
+    }
+    WheelOption Option;
+    Option.Kind = WheelActionKind::Spawn;
+    Option.Label = Blueprint->Label;
+    Option.Blueprint = Blueprint->Name;
+    Option.Archetype = Blueprint->Archetype;
+    Option.Biomes = Blueprint->Biomes;
+    Options.push_back(std::move(Option));
+  };
+
+  const std::vector<entt::entity> Selected = SelectionOf(PlayerId);
+  if (Selected.empty()) {
+    for (const std::string& Name : Catalogue.FoundWithoutSelection()) {
+      AddSpawn(Name);
+    }
+    return Options;
+  }
+
+  bool AnyDestroyable = false;
+  for (const entt::entity Entity : Selected) {
+    if (const ProducesUnitsComponent* Producer =
+            RegistryToUse->try_get<ProducesUnitsComponent>(Entity)) {
+      for (const std::string& Name : Producer->Trains) {
+        AddSpawn(Name);
+      }
+    }
+    AnyDestroyable =
+        AnyDestroyable || RegistryToUse->all_of<DestroyableComponent>(Entity);
+  }
+  if (AnyDestroyable) {
+    WheelOption Destroy;
+    Destroy.Kind = WheelActionKind::Destroy;
+    Destroy.Label = Catalogue.DestroyLabel();
+    Options.push_back(std::move(Destroy));
+  }
+  return Options;
+}
+
+// ------------------------------------------------------------- selection
+
+void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
+  // the ground first, since it limits how far the ray can reach a unit: one
+  // on the far side of the globe is behind it
+  GlobeRayHit Ground;
+  if (const Globe* WorldGlobe = CurrentGlobe()) {
+    Ground = CastWorldRayAtGlobe(*WorldGlobe, Command.Ray);
+  }
+  const float Reach =
+      Ground.DidHit ? Ground.Distance : std::numeric_limits<float>::max();
+  const SelectablePick Pick =
+      PickSelectable(*RegistryToUse, Command.Ray, Reach);
+
+  SelectionResult Result;
+  const OwnershipComponent* Owner =
+      Pick.HasEntity()
+          ? RegistryToUse->try_get<OwnershipComponent>(Pick.Entity)
+          : nullptr;
+
+  if (Owner && Owner->PlayerID == Command.PlayerId) {
+    // one of the player's own. shift-clicking one that's already selected
+    // takes it back out, which is the only way to drop one unit from a group
+    // without rebuilding the group
+    const SelectedComponent* Already =
+        RegistryToUse->try_get<SelectedComponent>(Pick.Entity);
+    if (Command.Additive && Already &&
+        Already->PlayerID == Command.PlayerId) {
+      Unselect(Pick.Entity);
+    } else {
+      if (!Command.Additive) {
+        UnselectAllOf(Command.PlayerId);
+      }
+      Select(Pick.Entity, Command.PlayerId);
+    }
+  } else if (Pick.HasEntity()) {
+    // a unit the player can't select: an order to face it. towards the unit
+    // itself rather than the ground the ray meets behind it, which at a low
+    // camera angle can be well off to one side. it never empties the
+    // selection: that is BACK's job
+    FaceSelectionTowards(
+        Command.PlayerId,
+        RegistryToUse->get<TransformComponent>(Pick.Entity).Position);
+  } else if (Ground.DidHit) {
+    // open ground: an order to face that way, and where the wheel places
+    // new cities and units
+    FaceSelectionTowards(Command.PlayerId, Ground.HitPoint);
+    Result.Ground = Ground;
+  }
+
+  Result.Selection = SelectionOf(Command.PlayerId);
+  PostSelectionResult(Command.PlayerId, std::move(Result));
+}
+
+void ECSHelper::SelectInBox(const SelectInBoxCommand& Command) {
+  if (!Command.Additive) {
+    UnselectAllOf(Command.PlayerId);
+  }
+
+  // in entity order, so units selected together are ordered the same way
+  // every run
+  const ScreenBoxVolume Volume = Command.Camera.BoxVolume(
+      Command.X0, Command.Y0, Command.X1, Command.Y1);
+  for (const entt::entity Entity :
+       SelectablesInBox(*RegistryToUse, Volume, Command.Camera.Position,
+                        CurrentGlobe())) {
+    const OwnershipComponent* Owner =
+        RegistryToUse->try_get<OwnershipComponent>(Entity);
+    if (!Owner || Owner->PlayerID != Command.PlayerId) {
+      continue;  // somebody else's army is not a box drag away
+    }
+    const SelectedComponent* Already =
+        RegistryToUse->try_get<SelectedComponent>(Entity);
+    if (Already && Already->PlayerID == Command.PlayerId) {
+      continue;  // a box only ever adds, and keeps the lead where it was
+    }
+    Select(Entity, Command.PlayerId);
+  }
+
+  SelectionResult Result;
+  Result.Selection = SelectionOf(Command.PlayerId);
+  PostSelectionResult(Command.PlayerId, std::move(Result));
+}
+
+void ECSHelper::ClearSelection(const ClearSelectionCommand& Command) {
+  UnselectAllOf(Command.PlayerId);
+  PostSelectionResult(Command.PlayerId, SelectionResult());
+}
+
+void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
+  // collected first, for the same reason as UnselectAllOf
+  std::vector<entt::entity> Searching;
+  auto Requests =
+      RegistryToUse->view<PathPreviewRequestComponent, OwnershipComponent>();
+  for (auto [Entity, Request, Ownership] : Requests.each()) {
+    if (Ownership.PlayerID == Command.PlayerId) {
+      Searching.push_back(Entity);
+    }
+  }
+  for (const entt::entity Entity : Searching) {
+    RegistryToUse->remove<PathPreviewRequestComponent>(Entity);
+  }
+
+  auto Movers = RegistryToUse->view<MovableComponent, OwnershipComponent>();
+  for (auto [Entity, Mover, Ownership] : Movers.each()) {
+    if (Ownership.PlayerID == Command.PlayerId) {
+      Mover.PreviewPath.clear();
+    }
+  }
+
+  // sent from this thread, so it lands behind any line a search finished
+  // earlier this tick
+  Links.RenderQueue->Enqueue(UpdatePathPreviewEvent({}, false,
+                                                    Command.PlayerId));
+}
+
+void ECSHelper::OnGlobeBuilt(const GlobeBuiltEvent& Event) {
+  Links.World = Event.World;
+}
+
+void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
+  if (Event.Inbox == nullptr) {
+    PlayerInboxes.erase(Event.PlayerId);
+    return;
+  }
+  PlayerInboxes[Event.PlayerId] = Event.Inbox;
+
+  // whatever was held for them, in the order it happened
+  const auto Held = HeldResults.find(Event.PlayerId);
+  if (Held != HeldResults.end()) {
+    for (SelectionResult& Result : Held->second) {
+      Event.Inbox->Enqueue(SelectionResultEvent(std::move(Result)));
+    }
+    HeldResults.erase(Held);
+    return;
+  }
+
+  // with nothing held, their selection as it stands, so their wheel has its
+  // buttons before they have clicked anything: a new player has to be able
+  // to found their first city
+  SelectionResult Current;
+  Current.Selection = SelectionOf(Event.PlayerId);
+  PostSelectionResult(Event.PlayerId, std::move(Current));
+}
+
+void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
+  Result.Options = WheelOptionsFor(PlayerId);
+  const auto Inbox = PlayerInboxes.find(PlayerId);
+  if (Inbox != PlayerInboxes.end()) {
+    Inbox->second->Enqueue(SelectionResultEvent(std::move(Result)));
+    return;
+  }
+  std::vector<SelectionResult>& Held = HeldResults[PlayerId];
+  if (Held.size() >= kMaxHeldResults) {
+    Held.erase(Held.begin());
+  }
+  Held.push_back(std::move(Result));
+}
+
+void ECSHelper::PostUnitProgress(int PlayerId, float Progress) {
+  PendingUnitProgress[PlayerId] += Progress;
+}
+
+void ECSHelper::SendUnitProgress() {
+  for (auto Pending = PendingUnitProgress.begin();
+       Pending != PendingUnitProgress.end();) {
+    const auto Inbox = PlayerInboxes.find(Pending->first);
+    if (Inbox == PlayerInboxes.end()) {
+      ++Pending;  // kept, summed, until they have an inbox
+      continue;
+    }
+    Inbox->second->Enqueue(UnitProgressEvent(Pending->second));
+    Pending = PendingUnitProgress.erase(Pending);
+  }
+}
+
+void ECSHelper::Select(entt::entity Entity, int PlayerId) {
+  Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Entity, "RED_UNIT"));
+
+  // the indicators are deliberately not touched here. being selected is one
+  // of two reasons a unit shows a health bar and an arrow, and the other
+  // (having recently been damaged) is not visible from this function - so
+  // the answer is left to the one pass that can see both
+  // (WorldManager::RefreshUnitIndicators), and all this does is record who
+  // did the selecting
+  RegistryToUse->emplace_or_replace<SelectedComponent>(Entity, PlayerId,
+                                                      NextSelectionOrder++);
+}
+
+void ECSHelper::Unselect(entt::entity Entity) {
+  Links.RenderQueue->Enqueue(ChangeEntMaterialEvent(Entity, "WHITE"));
+
+  // a unit deselected mid fight keeps its indicators until the damage window
+  // runs out - see Select
+  RegistryToUse->remove<SelectedComponent>(Entity);
+}
+
+void ECSHelper::UnselectAllOf(int PlayerId) {
+  // collected first: removing a component from the view being walked would
+  // move the one after it into its place
+  for (const entt::entity Entity : SelectionOf(PlayerId)) {
+    Unselect(Entity);
+  }
+}
+
+std::vector<entt::entity> ECSHelper::SelectionOf(int PlayerId) const {
+  std::vector<std::pair<uint64_t, entt::entity>> Ordered;
+  auto Selected = RegistryToUse->view<const SelectedComponent>();
+  for (auto [Entity, Selection] : Selected.each()) {
+    if (Selection.PlayerID == PlayerId) {
+      Ordered.emplace_back(Selection.Order, Entity);
+    }
+  }
+  std::sort(Ordered.begin(), Ordered.end());
+
+  std::vector<entt::entity> Entities;
+  Entities.reserve(Ordered.size());
+  for (const auto& [Order, Entity] : Ordered) {
+    Entities.push_back(Entity);
+  }
+  return Entities;
+}
+
+// a click on the map is an order to face that way. nothing about a unit's
+// position or its path changes - only which way it is pointing, which is what
+// decides whether IsTargetWithinFrontArc will let its attacks land. anything
+// selected with nothing to turn (a city) is left alone
+void ECSHelper::FaceSelectionTowards(int PlayerId, const Vec3& Point) {
+  for (const entt::entity Entity : SelectionOf(PlayerId)) {
+    TransformComponent* Transform =
+        RegistryToUse->try_get<TransformComponent>(Entity);
+    FacingComponent* Facing = RegistryToUse->try_get<FacingComponent>(Entity);
+    if (!Transform || !Facing) {
+      continue;
+    }
+
+    if (!ComputeSurfaceFacing(Transform->Position, Point, Transform->Up,
+                              &Facing->Forward)) {
+      continue;
+    }
+
+    if (RegistryToUse->all_of<FacingArrowComponent>(Entity)) {
+      Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+          Entity, Facing->Forward, Transform->Up));
+    }
+  }
+}
+
+void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
+  if (!RegistryToUse->valid(Event.Entity)) {
+    return;
+  }
+  OwnershipComponent* OComp =
+      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
+  TransformComponent* Transform =
+      RegistryToUse->try_get<TransformComponent>(Event.Entity);
+  MovableComponent* MovComp =
+      RegistryToUse->try_get<MovableComponent>(Event.Entity);
+  if (!OComp || !Transform || !MovComp) {
+    return;
+  }
+  if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
+    return;
+  }
+  if (OComp->PlayerID == Event.PlayerId) {
+    // success - resolve the tile-graph endpoints and hand off to the
+    // incremental pathfinder rather than teleporting directly. The actual
+    // walk happens in WorldManager::AdvanceMovingEntities once a path is
+    // found (WorldManager::AdvancePathRequests)
+    const auto Tiles = ResolveMoveTiles(Transform->Position, Event.Position);
+    if (!Tiles) {
+      ParentReporter->Report(
+          ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
+      return;
+    }
+    const auto [StartTile, GoalTile] = *Tiles;
+
+    // a new move order stops the unit where it is and re-routes, rather
+    // than letting it glide on the old path while the new search resolves.
+    // also drops any in-flight preview so it can't linger once the unit is
+    // actually walking a different path
+    MovComp->Path.clear();
+    MovComp->PreviewPath.clear();
+    RegistryToUse->remove<PathPreviewRequestComponent>(Event.Entity);
+    Links.RenderQueue->Enqueue(
+        UpdatePathPreviewEvent({}, false, OComp->PlayerID));
+
+    RegistryToUse->emplace_or_replace<PathRequestComponent>(
+        Event.Entity, GoalTile,
+        Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
+  }
+}
+
+void ECSHelper::PreviewPath(const PreviewPathCommand& Event) {
+  if (!RegistryToUse->valid(Event.Entity)) {
+    return;
+  }
+  OwnershipComponent* OComp =
+      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
+  TransformComponent* Transform =
+      RegistryToUse->try_get<TransformComponent>(Event.Entity);
+  MovableComponent* MovComp =
+      RegistryToUse->try_get<MovableComponent>(Event.Entity);
+  if (!OComp || !Transform || !MovComp) {
+    return;
+  }
+  if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
+    return;
+  }
+  if (OComp->PlayerID != Event.PlayerId) {
+    return;
+  }
+
+  // unlike a real move order, a preview missing its tiles is a constant,
+  // expected occurrence while dragging over water/mountains - not an error
+  const auto Tiles = ResolveMoveTiles(Transform->Position, Event.Position);
+  if (!Tiles) {
+    return;
+  }
+  const auto [StartTile, GoalTile] = *Tiles;
+
+  RegistryToUse->emplace_or_replace<PathPreviewRequestComponent>(
+      Event.Entity, GoalTile,
+      Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
+}
+
+std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(
+    const Vec3& StartWorldPos, const Vec3& DestinationWorldPos) {
+  // no globe yet means no tiles to walk between. the callers then go no
+  // further, so neither reaches the pathfinder without a globe
+  const Globe* WorldGlobe = CurrentGlobe();
+  if (!WorldGlobe) {
+    return std::nullopt;
+  }
+  const uint32_t GoalTile =
+      WorldGlobe->FindTileAt(DestinationWorldPos - WorldGlobe->GetCenter());
+  const uint32_t StartTile =
+      WorldGlobe->FindTileAt(StartWorldPos - WorldGlobe->GetCenter());
+
+  if (GoalTile == InvalidTileID || StartTile == InvalidTileID) {
+    return std::nullopt;
+  }
+  return std::make_pair(StartTile, GoalTile);
+}
+
+void ECSHelper::TryDestroyEntity(const DestroyEntityCommand& Event) {
+  if (!RegistryToUse->valid(Event.Entity)) {
+    return;
+  }
+  const OwnershipComponent* Owner =
+      RegistryToUse->try_get<OwnershipComponent>(Event.Entity);
+  if (!Owner || Owner->PlayerID != Event.PlayerId) {
+    return;  // only an entity's owner can order it destroyed
+  }
+  if (!RegistryToUse->all_of<DestroyableComponent>(Event.Entity)) {
+    return;  // and only one the wheel could have offered to destroy
+  }
+  DestroyEntity(Event.Entity);
+}
+
+void ECSHelper::DestroyEntity(entt::entity Entity) {
+  // the render objects and the entity go together. destroying only the
+  // render side used to leave the entity behind with
+  // OgreComponent/MeshComponent pointing at freed Ogre objects, which combat
+  // then read the next tick.
+  //
+  // objects the render side hasn't made yet are made and then destroyed in
+  // turn - see DestroyUnitRenderObjectsEvent
+  Links.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(Entity));
+
+  const SelectedComponent* Selected =
+      RegistryToUse->try_get<SelectedComponent>(Entity);
+  const std::optional<int> SelectedBy =
+      Selected ? std::optional<int>(Selected->PlayerID) : std::nullopt;
+
+  // anything else still holding this handle (range caches,
+  // AttackedByComponent's Attacker) checks registry.valid() before using it
+  RegistryToUse->destroy(Entity);
+
+  // the player's copy of their selection still has it. this is how they hear
+  // it has gone: it used to check every handle against the registry from
+  // its own thread, while this thread was destroying them
+  if (SelectedBy) {
+    SelectionResult Result;
+    Result.Selection = SelectionOf(*SelectedBy);
+    PostSelectionResult(*SelectedBy, std::move(Result));
+  }
+}

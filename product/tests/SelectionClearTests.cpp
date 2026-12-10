@@ -7,15 +7,15 @@
 #include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "ErrorReporter.h"
-#include "InteractionWheel.h"
-#include "InputTranslator.h"
-#include "InstanceInboxEvent.h"
-#include "Player.h"
-#include "RenderSystem.h"
+#include "sim/ECSHelper.h"
+#include "core/ErrorReporter.h"
+#include "ui/InteractionWheel.h"
+#include "input/InputTranslator.h"
+#include "sim/InstanceInboxEvent.h"
+#include "instance/Player.h"
+#include "render/RenderSystem.h"
 #include "TestGlobe.h"
-#include "TraversalComponents.h"
+#include "sim/TraversalComponents.h"
 
 // BACK (Q on a keyboard, B on a pad) is what empties the selection: a click
 // away from your units is an order to face (see ClickSelectionTests.cpp).
@@ -193,6 +193,23 @@ TEST_CASE("Selection clearing - BACK empties a selection holding several "
   Fixture.RoundTrip();
 
   CHECK_FALSE(Fixture.Wheel->HasSelection());
+}
+
+TEST_CASE("Selection - once the game gives the wheel a player id, its "
+          "commands carry that id rather than its instance number") {
+  WheelFixture Fixture;
+  CHECK_EQ(Fixture.Wheel->PlayerId(), Fixture.PlayerId);
+  const int Given = Fixture.PlayerId + 100;
+  Fixture.Wheel->SetPlayerId(Given);
+  CHECK_EQ(Fixture.Wheel->PlayerId(), Given);
+
+  // a unit under the new id, selected under it, and emptied by BACK
+  const entt::entity Unit = Fixture.MakeUnit(Given);
+  Fixture.Registry.emplace<SelectedComponent>(Unit, Given, 0u);
+  REQUIRE(Fixture.Factory.SelectionOf(Given).size() == 1);
+  Fixture.PressBack();
+  Fixture.Factory.ApplyQueuedCommands();
+  CHECK(Fixture.Factory.SelectionOf(Given).empty());
 }
 
 TEST_CASE("Selection clearing - BACK with nothing selected is harmless") {

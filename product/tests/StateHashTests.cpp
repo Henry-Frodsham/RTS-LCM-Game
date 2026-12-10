@@ -3,11 +3,11 @@
 
 #include <cmath>
 
-#include "CommonGameObjectComponents.h"
-#include "StateHash.h"
-#include "TransformComponent.h"
-#include "TraversalComponents.h"
-#include "UnitComponents.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/StateHash.h"
+#include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitComponents.h"
 
 namespace {
 entt::entity Place(entt::registry* Registry, float X, int Owner) {

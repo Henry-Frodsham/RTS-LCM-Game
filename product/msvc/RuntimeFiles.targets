@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Henry Frodsham -->
+<!--
+  copies what the game and tests read at run time beside them, before
+  product's C++ is compiled, as CMakeLists.txt's runtime_files does: resources\,
+  the default config and the vendored UI font. config\custom is the player's,
+  so the game makes it and it is never copied over. unchanged files are skipped.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <RuntimeResource Include="$(ProductRoot)resources\**\*" />
+    <RuntimeConfig Include="$(ProductRoot)config\default\**\*" />
+    <!-- UiFontPath in RmlUiBackend.h. licence beside it in Vendor\ -->
+    <RuntimeFont Include="$(ProductRoot)Vendor\DejaVuFonts\DejaVuSans.ttf" />
+  </ItemGroup>
+
+  <Target Name="CopyRuntimeFiles" BeforeTargets="ClCompile">
+    <Copy SourceFiles="@(RuntimeResource)"
+          DestinationFiles="@(RuntimeResource->'$(OutDir)resources\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(RuntimeConfig)"
+          DestinationFiles="@(RuntimeConfig->'$(OutDir)config\default\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(RuntimeFont)" DestinationFolder="$(OutDir)resources\font\"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -6,8 +6,8 @@
 #include <iterator>
 #include <string>
 
-#include "ConfigManager.h"
-#include "ErrorReporter.h"
+#include "core/ConfigManager.h"
+#include "core/ErrorReporter.h"
 
 namespace {
 // the custom files these tests write are real files in the running
@@ -60,7 +60,7 @@ TEST_CASE("ConfigManager - a missing key returns a default-constructed "
   ConfigManager Config("GlobeSettings", &Reporter, "_cm_test_3");
   int Missing = 0;
   CHECK_NOTHROW(Missing = Config.GetValueOrDefault<int>("ThisKeyDoesNotExist"));
-  CHECK(Missing == 0);
+  CHECK_EQ(Missing, 0);
 }
 
 TEST_CASE("ConfigManager - construction with no matching custom override "
@@ -165,7 +165,7 @@ TEST_CASE("ConfigManager - the custom file is created seeded with the whole "
   const nlohmann::json Written = nlohmann::json::parse(
       ReadWhole(CustomPathFor("GlobeSettings_cm_test_11")));
 
-  CHECK(Written["NumSubdivisions"] == 200);
+  CHECK_EQ(Written["NumSubdivisions"], 200);
   CHECK(Written.contains("CreationSeed"));
   CHECK(Written.contains("PlanetRadius"));
 

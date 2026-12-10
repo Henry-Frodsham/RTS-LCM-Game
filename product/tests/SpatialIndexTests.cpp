@@ -7,8 +7,8 @@
 
 #include <entt/entt.hpp>
 
-#include "SimMath.h"
-#include "SpatialIndex.h"
+#include "core/SimMath.h"
+#include "sim/SpatialIndex.h"
 
 namespace {
 entt::entity E(uint32_t Id) { return static_cast<entt::entity>(Id); }

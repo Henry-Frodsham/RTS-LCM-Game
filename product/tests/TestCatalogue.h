@@ -5,7 +5,7 @@
 #include <optional>
 #include <string>
 
-#include "EntityBlueprints.h"
+#include "sim/EntityBlueprints.h"
 
 // a catalogue written out here rather than read from resources/entities, so
 // a change to the game's blueprints can't change what these tests mean. it

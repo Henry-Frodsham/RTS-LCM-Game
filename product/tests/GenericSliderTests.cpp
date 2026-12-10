@@ -3,8 +3,8 @@
 
 #include <vector>
 
-#include "GenericSlider.h"
-#include "RenderSystem.h"
+#include "ui/GenericSlider.h"
+#include "render/RenderSystem.h"
 
 TEST_CASE("GenericSlider - construction does not throw") {
   RenderSystem::GetInstance().Init();

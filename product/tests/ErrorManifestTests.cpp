@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "ErrorManifest.h"
+#include "core/ErrorManifest.h"
 
 TEST_CASE("ErrorManifest - CreateError returns the manifest entry for an "
          "ERR level code") {

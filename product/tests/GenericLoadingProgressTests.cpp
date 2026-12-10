@@ -3,8 +3,8 @@
 
 #include <vector>
 
-#include "GenericLoadingProgress.h"
-#include "RenderSystem.h"
+#include "ui/GenericLoadingProgress.h"
+#include "render/RenderSystem.h"
 
 TEST_CASE("GenericLoadingProgress - construction does not throw") {
   RenderSystem::GetInstance().Init();

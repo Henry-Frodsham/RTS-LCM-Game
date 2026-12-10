@@ -2,7 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
-#include "RenderSystem.h"
+#include "render/RenderSystem.h"
 
 // doctest's own main, but for the renderer: the tests that draw share its
 // singleton, which is shut down here once they have all run, as the game's

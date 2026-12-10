@@ -7,8 +7,8 @@
 #include <sstream>
 #include <string>
 
-#include "RenderSystem.h"
-#include "RmlUiBackend.h"
+#include "render/RenderSystem.h"
+#include "render/RmlUiBackend.h"
 
 // RmlUi lays the UI out and RmlUiRenderer draws it with bgfx, in a context
 // for each viewport (RenderSystem::GetUiContext)

@@ -7,10 +7,10 @@
 
 #include <entt/entt.hpp>
 
-#include "OrbitCamera.h"
-#include "RenderColours.h"
-#include "RenderSystem.h"
-#include "ViewFrustum.h"
+#include "render/OrbitCamera.h"
+#include "render/RenderColours.h"
+#include "render/RenderSystem.h"
+#include "render/ViewFrustum.h"
 
 // units are drawn one instanced draw per mesh per view, and only those whose
 // bounding sphere is in the view's frustum (RenderSystem::DrawViewPort).

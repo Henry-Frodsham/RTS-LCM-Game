@@ -1,10 +1,10 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "GenericButton.h"
-#include "GenericSlider.h"
-#include "GlobeEvent.h"
-#include "RenderSystem.h"
+#include "ui/GenericButton.h"
+#include "ui/GenericSlider.h"
+#include "render/GlobeEvent.h"
+#include "render/RenderSystem.h"
 
 class GameState : public BaseState {
  public:

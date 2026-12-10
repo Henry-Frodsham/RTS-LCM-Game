@@ -1,7 +1,8 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "GenericButton.h"
+#include "LobbyState.h"
+#include "ui/GenericButton.h"
 
 class MenuState : public BaseState {
  public:
@@ -14,4 +15,6 @@ class MenuState : public BaseState {
   GenericButton* PlayButton;
   GenericButton* OptionButton;
   GenericButton* WorldGenerationButton;
+  GenericButton* HostButton;
+  GenericButton* JoinButton;
 };

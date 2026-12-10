@@ -3,7 +3,8 @@
 # the game, its library and its tests, for building outside Visual Studio:
 # on Linux (with GCC or Clang) and, if wanted, on Windows. product.sln stays
 # the Windows build; this one builds the same sources with the same vcpkg
-# manifest (vcpkg.json), and lays the output out the same way, with
+# manifest (vcpkg.json) and the same settings (msvc/Common.props: change the
+# two together), and lays the output out the same way, with
 # resources/, config/ and the compiled shaders beside the executables, which
 # is where the game and the tests expect to be run from.
 #
@@ -12,7 +13,7 @@
 #   ctest --preset linux-debug
 #
 # the presets (CMakePresets.json) take vcpkg from $VCPKG_ROOT. see
-# documents/LinuxBuild.md for the packages a Linux machine needs first
+# docs/LinuxBuild.md for the packages a Linux machine needs first
 cmake_minimum_required(VERSION 3.25)
 project(product LANGUAGES C CXX)
 
@@ -26,6 +27,23 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 foreach(Config IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${Config} ${CMAKE_BINARY_DIR})
 endforeach()
+
+# the settings msvc/Common.props gives the Visual Studio build. warnings are
+# off, as there. the simulation must round floats the same way on every
+# platform for lockstep, so nothing may fuse or reorder its arithmetic
+add_compile_definitions(ENTT_USE_ATOMIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
+if(MSVC)
+  add_compile_options(/W0 /fp:precise /utf-8)
+else()
+  add_compile_options(-w -ffp-contract=off -fno-fast-math)
+endif()
+
+# a ThreadSanitizer build (the linux-tsan preset, tools/tsan.sh)
+option(PRODUCT_TSAN "build with ThreadSanitizer" OFF)
+if(PRODUCT_TSAN)
+  add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=thread)
+endif()
 
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(EnTT CONFIG REQUIRED)
@@ -89,8 +107,8 @@ add_custom_target(shaders DEPENDS ${COMPILED_SHADERS})
 # ------------------------------------------------- files read at run time
 
 # resources/ and config/default/ as they are in the source tree, and the
-# vendored files that live under resources/ once built (Vendor/vendor.targets
-# does the same for Visual Studio). config/custom is the player's, so it is
+# vendored files that live under resources/ once built
+# (msvc/RuntimeFiles.targets does the same for Visual Studio). config/custom is the player's, so it is
 # made by the game, never copied over
 add_custom_target(runtime_files
   COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -106,29 +124,22 @@ add_custom_target(runtime_files
 
 # ---------------------------------------------------------------- product
 
-# the game itself, as product.vcxproj builds it: every source at the top of
-# the tree but main.cpp, which is a stub for Visual Studio's project type
-file(GLOB PRODUCT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/*.cpp)
-list(REMOVE_ITEM PRODUCT_SOURCES ${CMAKE_SOURCE_DIR}/main.cpp)
+# the game itself, as product.vcxproj builds it: every source under src/
+file(GLOB_RECURSE PRODUCT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
 add_library(product STATIC ${PRODUCT_SOURCES})
 target_include_directories(product PUBLIC
-  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/Vendor/FastNoiseLite
   ${CGLTF_INCLUDE_DIR}
   ${ENET_INCLUDE_DIR}
   ${THREAD_POOL_INCLUDE_DIR})
-target_compile_definitions(product
-  PUBLIC ENTT_USE_ATOMIC NOMINMAX _CRT_SECURE_NO_WARNINGS
-  PRIVATE DOCTEST_CONFIG_DISABLE)
+target_compile_definitions(product PRIVATE DOCTEST_CONFIG_DISABLE)
 target_link_libraries(product PUBLIC
   nlohmann_json::nlohmann_json EnTT::EnTT fmt::fmt Eigen3::Eigen
   SDL3::SDL3 RmlUi::RmlUi bgfx::bgfx bgfx::bimg bgfx::bx Threads::Threads
   ${ENET_LIBRARY})
 if(WIN32)
   target_link_libraries(product PUBLIC ws2_32 winmm)
-endif()
-if(MSVC)
-  target_compile_options(product PUBLIC /utf-8)
 endif()
 add_dependencies(product shaders runtime_files)
 

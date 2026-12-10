@@ -7,10 +7,10 @@
 #include <entt/entt.hpp>
 
 #include "DetachedRenderQueue.h"
-#include "ECSHelper.h"
-#include "EntityConstructionTemplates.h"
-#include "ErrorReporter.h"
-#include "UnitRenderEvent.h"
+#include "sim/ECSHelper.h"
+#include "sim/EntityConstructionTemplates.h"
+#include "core/ErrorReporter.h"
+#include "sim/UnitRenderEvent.h"
 
 // a city or unit is built by one handler from one command. it used to be a
 // chain of about a dozen events, each adding one component, and the instance

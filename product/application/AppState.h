@@ -1,12 +1,12 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include "PlayerNumbering.h"
 // the different states the game can be in, used to prevent too much logic being
 // processed when unnecessary
 // LOADING is the gap between pressing play and the game being playable - the
 // globe is built there rather than at startup, so it is a state of its own
 // with the progress bar as its UI
-enum AppState { GAME, MENU, PAUSE, MAIN_OPTION, GLOBE_OPTION, LOADING };
+// LOBBY is hosting or joining a match, until every machine is in
+enum AppState { GAME, MENU, PAUSE, MAIN_OPTION, GLOBE_OPTION, LOADING, LOBBY };
 
 // split screen means a state is not the application's, it is one player's - one
 // player sitting in their options page has no bearing on where anybody else is.
@@ -24,6 +24,6 @@ constexpr int StateOwnerAll = 0;
 
 // the first instance registered, which is the keyboard and mouse. it owns the
 // main menu and main options pages, and is the only instance that can start the
-// game, so it is the only one whose menu offers play rather than ready. 1
-// offline; online, this machine's first player id (PlayerNumbering.h)
-inline int PrimaryStateOwner() { return FirstLocalPlayerId(); }
+// game, so it is the only one whose menu offers play rather than ready. its
+// local number, 1, online or not (PlayerNumbering.h)
+inline int PrimaryStateOwner() { return 1; }

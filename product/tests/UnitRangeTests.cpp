@@ -5,9 +5,9 @@
 #include <string>
 
 #include "DetachedRenderQueue.h"
-#include "SimMath.h"
-#include "TransformComponent.h"
-#include "WorldManager.h"
+#include "core/SimMath.h"
+#include "sim/TransformComponent.h"
+#include "sim/WorldManager.h"
 
 // which enemies a unit can reach is worked out by the simulation every tick
 // (WorldManager::RefreshUnitRanges), from its own positions. it used to be an

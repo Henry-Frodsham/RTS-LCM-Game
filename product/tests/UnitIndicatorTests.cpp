@@ -3,9 +3,9 @@
 
 #include <algorithm>
 
-#include "GlobeInterface.h"
-#include "RenderSystem.h"
-#include "ViewPortController.h"
+#include "render/GlobeInterface.h"
+#include "render/RenderSystem.h"
+#include "render/ViewPortController.h"
 
 // the two pieces of the screen space indicator pipeline that can be tested
 // without a running game: the horizon rejection that stops a bar being drawn

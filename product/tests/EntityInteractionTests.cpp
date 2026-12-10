@@ -1,8 +1,8 @@
 // Copyright (c) 2025 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "EntityInteractionEvaluator.h"
-#include "MatrixableInteractionEvent.h"
+#include "sim/EntityInteractionEvaluator.h"
+#include "sim/MatrixableInteractionEvent.h"
 
 TEST_CASE("basic matrixable interaction") {
   EntityInteractionEvaluator TestEvaluator = EntityInteractionEvaluator();

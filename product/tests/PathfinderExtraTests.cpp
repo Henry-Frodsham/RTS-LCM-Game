@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
-#include "Globe.h"
-#include "Pathfinder.h"
+#include "sim/Globe.h"
+#include "sim/Pathfinder.h"
 
 namespace {
 
@@ -67,7 +69,7 @@ PathStatus RunToCompletion(AStarState& State, const Globe& G,
 TEST_CASE("Pathfinder - BeginSearch seeds the open set with the start tile") {
   Globe G = MakeUniformGlobe();
   AStarState State = Pathfinder::BeginSearch(G, 0, G.GetTile(0).GetNeighbor(0));
-  CHECK(State.Start == 0);
+  CHECK_EQ(State.Start, 0);
   CHECK_FALSE(State.OpenSet.empty());
   CHECK(State.GScore.at(0) == 0.f);
 }

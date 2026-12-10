@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "CommandCodec.h"
+#include "net/CommandCodec.h"
 
 // every command the simulation takes goes over the wire as bytes and comes
 // back as the same command, tick, player and sequence, bit for bit
@@ -195,10 +195,11 @@ TEST_CASE("CommandCodec - a tick's bundle comes back whole, and a broken one "
 }
 
 TEST_CASE("CommandCodec - a match's terms come back as sent, and a machine "
-          "outside the match is refused") {
+          "outside the match, or a player id below 1, is refused") {
   MatchSettings Sent;
   Sent.LocalPeer = 2;
   Sent.Peers = 4;
+  Sent.FirstPlayerId = 6;
   Sent.Seed = 4242;
   Sent.Subdivisions = 6;
   Sent.Radius = 30.5f;
@@ -211,6 +212,7 @@ TEST_CASE("CommandCodec - a match's terms come back as sent, and a machine "
   CHECK_EQ(Offset, Wire.size());
   CHECK_EQ(Got->LocalPeer, 2);
   CHECK_EQ(Got->Peers, 4);
+  CHECK_EQ(Got->FirstPlayerId, 6);
   CHECK_EQ(Got->Seed, 4242u);
   CHECK_EQ(Got->Subdivisions, 6u);
   CHECK_EQ(Got->Radius, 30.5f);
@@ -221,6 +223,14 @@ TEST_CASE("CommandCodec - a match's terms come back as sent, and a machine "
     Outside.LocalPeer = Peer;
     std::vector<uint8_t> Bad;
     CommandCodec::EncodeMatch(Outside, &Bad);
+    Offset = 0;
+    CHECK_FALSE(CommandCodec::DecodeMatch(Bad, &Offset).has_value());
+  }
+  for (int First : {0, -3}) {
+    MatchSettings NoPlayer = Sent;
+    NoPlayer.FirstPlayerId = First;
+    std::vector<uint8_t> Bad;
+    CommandCodec::EncodeMatch(NoPlayer, &Bad);
     Offset = 0;
     CHECK_FALSE(CommandCodec::DecodeMatch(Bad, &Offset).has_value());
   }
