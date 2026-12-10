@@ -9,9 +9,8 @@
 // the shared ones, so it is built with no instance name; a setting that really
 // is per player is reached with Config("InputSettings", "1") instead
 //
-// world generation has a tab of its own, reached from here, because those
-// settings are read once when the globe is built rather than applied where
-// they stand - see GlobeOptionState
+// the world generation settings are the lobby's, since they are read once,
+// when the globe is built - see LobbyState
 class MainOptionState : public BaseOptionState {
  public:
   explicit MainOptionState(EventQueue* CallBacksQueue);

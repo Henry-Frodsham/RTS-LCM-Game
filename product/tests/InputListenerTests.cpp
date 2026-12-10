@@ -117,13 +117,16 @@ TEST_CASE("InputListener - a pad joins by pressing, and after being "
   RS.Init();
   InputListener Obj(RS.GetSDLWindow());
   Obj.TakeNewSeats();
+  Obj.OpenSeats();
 
   // a button coming up joins nothing
   Obj.HandleEvent(PadButton(kFakePadA, false));
-  CHECK(Obj.TakeNewSeats().empty());
+  CHECK_EQ(Obj.GetRoster().Seats().size(), 1);
 
-  // the press joins, and is spent doing it
+  // the press joins, and is spent doing it. the seat is the game's
   Obj.HandleEvent(PadButton(kFakePadA, true));
+  CHECK_EQ(Obj.GetRoster().Seats().size(), 2);
+  Obj.CloseSeats();
   const std::vector<Seat*> Joined = Obj.TakeNewSeats();
   REQUIRE(Joined.size() == 1);
   Seat* PadSeat = Joined[0];
@@ -158,8 +161,10 @@ TEST_CASE("InputListener - a pad's triggers reach its seat as trigger "
   RS.Init();
   InputListener Obj(RS.GetSDLWindow());
   Obj.TakeNewSeats();
+  Obj.OpenSeats();
 
   Obj.HandleEvent(PadButton(kFakePadA, true));
+  Obj.CloseSeats();
   Seat* PadSeat = Obj.TakeNewSeats().at(0);
   SeatInbox Inbox;
   PadSeat->Inbox = &Inbox.Queue;
@@ -175,6 +180,53 @@ TEST_CASE("InputListener - a pad's triggers reach its seat as trigger "
   CHECK_EQ(Inbox.Sticks, 2);
   CHECK(InputListener::NormalizeTrigger(SDL_JOYSTICK_AXIS_MAX / 2) ==
         doctest::Approx(0.5f).epsilon(0.001));
+}
+
+TEST_CASE("InputListener - in the lobby only A takes a seat and B gives it "
+          "up; in the game B is input") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  InputListener Obj(RS.GetSDLWindow());
+  Obj.TakeNewSeats();
+  const SeatRoster& Roster = Obj.GetRoster();
+
+  // shut, as on the main menu: nobody joins
+  Obj.HandleEvent(PadButton(kFakePadA, true));
+  CHECK_EQ(Roster.Seats().size(), 1);
+
+  Obj.OpenSeats();
+  Obj.HandleEvent(PadButton(kFakePadA, true, SDL_GAMEPAD_BUTTON_WEST));
+  Obj.HandleEvent(PadButton(kFakePadA, true, SDL_GAMEPAD_BUTTON_EAST));
+  CHECK_EQ(Roster.Seats().size(), 1);
+
+  Obj.HandleEvent(PadButton(kFakePadA, true));
+  Obj.HandleEvent(PadButton(kFakePadB, true));
+  REQUIRE(Roster.Seats().size() == 3);
+  Obj.HandleEvent(PadButton(kFakePadA, true, SDL_GAMEPAD_BUTTON_EAST));
+  REQUIRE(Roster.Seats().size() == 2);
+  CHECK_EQ(Roster.SeatOf(kFakePadB)->Index, 1);
+
+  // unplugged in the lobby, the seat goes too
+  Obj.HandleEvent(PadRemoved(kFakePadB));
+  CHECK_EQ(Roster.Seats().size(), 1);
+
+  // leaving the lobby takes every pad's seat
+  Obj.HandleEvent(PadButton(kFakePadA, true));
+  REQUIRE(Roster.Seats().size() == 2);
+  Obj.ShutSeats();
+  CHECK_EQ(Roster.Seats().size(), 1);
+
+  // in the game, B is the seat's input
+  Obj.OpenSeats();
+  Obj.HandleEvent(PadButton(kFakePadA, true));
+  Obj.CloseSeats();
+  Seat* PadSeat = Obj.TakeNewSeats().at(0);
+  SeatInbox Inbox;
+  PadSeat->Inbox = &Inbox.Queue;
+  Obj.HandleEvent(PadButton(kFakePadA, true, SDL_GAMEPAD_BUTTON_EAST));
+  Inbox.Queue.Dispatch();
+  CHECK_EQ(Inbox.Buttons, 1);
+  CHECK_EQ(Roster.Seats().size(), 2);
 }
 
 namespace {

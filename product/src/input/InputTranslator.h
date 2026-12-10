@@ -105,6 +105,9 @@ class InputTranslator {
   // InstanceAction)
   std::vector<InstanceAction> TakeActions();
 
+  // closes an open select gesture without picking anything
+  void CancelSelectDrag() { EndSelectDrag(/*Cancelled=*/true); }
+
   void ResizeViewPortDimensions(ResizedViewPortEvent Event);
 
   // this instance's settings file has been rewritten - drop every cached copy
@@ -142,6 +145,7 @@ class InputTranslator {
   void ApplyDigitalAction(GameAction Action, bool Pressed);
   void PublishActionCommand(GameAction Action, const ActionContext& Context);
   void PublishPressCommand(bool Released);
+  void PublishTypedText(TextEdit Edit, const std::string& Text = "");
 
   // ---- select gesture ----
   // left mouse and the right trigger are the same verb, so both drive the one

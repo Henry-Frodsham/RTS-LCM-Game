@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <RmlUi/Core.h>
+
 #include <string>
 #include <vector>
 
@@ -14,6 +16,9 @@
 #include "ui/InteractionWheel.h"
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
+#include "render/ViewPortController.h"
+#include "ui/OverlayController.h"
+#include "ui/UiStyle.h"
 #include "TestCatalogue.h"
 #include "TestPlayerInbox.h"
 #include "sim/WheelOption.h"
@@ -501,4 +506,52 @@ TEST_CASE("Wheel - the destroy button destroys the selection") {
   CHECK_FALSE(World.Wheel->HasSelection());
   // back to what a player with nothing selected can do
   CHECK(Labels(World.Wheel->ShownOptions()) == Captions{"CITY"});
+}
+
+TEST_CASE("Wheel - each button is fitted to its label, in one column from "
+         "where the wheel was opened, whatever shape the viewport is") {
+  WheelWorld World;
+  RenderSystem& RS = RenderSystem::GetInstance();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  Viewport->RegisterControllingDevice(&World.Device, World.PlayerId);
+  World.OwnCity();
+  World.Toggle();  // at the middle of the viewport
+  REQUIRE(Labels(World.Wheel->ShownOptions()) ==
+          Captions{"UNIT", "BOAT", "DES"});
+  RS.RenderQueue->Dispatch();
+
+  OverlayController& Control = *RS.GetOverlayController();
+  Rml::Context* Context = RS.GetUiContext(Viewport);
+  const UiStyle& Style = UiStyle::Game();
+  const float Height = Style.TextHeight + 2.f * Style.ButtonPaddingY;
+  const float Pitch = Height + Style.ButtonPaddingY;
+  // full screen, then split side by side
+  for (const Rml::Vector2i Shape : {Rml::Vector2i(1600, 900),
+                                    Rml::Vector2i(800, 900)}) {
+    CAPTURE(Shape.x);
+    Context->SetDimensions(Shape);
+    Control.RefitContext(Context);
+    Context->Update();
+    for (int Slot = 0; Slot < 3; ++Slot) {
+      CAPTURE(Slot);
+      const std::string Name = "interaction_wheel_" + std::to_string(Slot) +
+                               "_" + std::to_string(World.PlayerId);
+      const UiElement* Box = Control.GetModel().Find(Name);
+      REQUIRE(Box != nullptr);
+      Rml::Element* Text = Control.FindDrawn(Name + "_text");
+      REQUIRE(Text != nullptr);
+      REQUIRE_EQ(Text->GetContext(), Context);
+      CHECK(Box->Visible);
+      CHECK(Box->Left == doctest::Approx(0.5f));
+      CHECK(Box->Top == doctest::Approx(0.5f - Pitch * Slot));
+      CHECK(Box->Height == doctest::Approx(Height));
+      const float Caption = static_cast<float>(
+          Rml::ElementUtilities::GetStringWidth(
+              Text, Control.GetModel().Find(Name + "_text")->Caption));
+      CHECK_GT(Caption, 0.f);
+      CHECK(Box->Width * Shape.x ==
+            doctest::Approx(Caption + 2.f * Style.ButtonPaddingX * Shape.y)
+                .epsilon(0.001));
+    }
+  }
 }

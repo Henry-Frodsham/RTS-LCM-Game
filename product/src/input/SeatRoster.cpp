@@ -38,7 +38,8 @@ SeatRoster::Routing SeatRoster::Route(PadId Pad, bool IsPress,
     return {Reclaimed, Change::Reclaimed};
   }
 
-  if (Closed || AllSeats.size() >= static_cast<size_t>(kSeatsPerPeer)) {
+  if (!Open || Closed ||
+      AllSeats.size() >= static_cast<size_t>(kSeatsPerPeer)) {
     return {};
   }
   return {AddSeat(Pad, InputDeviceType::CONTROLLER, Serial), Change::Joined};
@@ -53,6 +54,10 @@ Seat* SeatRoster::Unplug(PadId Pad) {
     return nullptr;
   }
   Seat* Parking = Found->second;
+  if (!Closed) {
+    RemoveSeat(Parking);  // nobody is playing it yet, so it isn't kept
+    return nullptr;
+  }
   SeatsByPad.erase(Found);
   Parking->Pad.reset();
   ParkedSeats.push_back(Parking);
@@ -64,14 +69,58 @@ Seat* SeatRoster::SeatOf(PadId Pad) const {
   return Found == SeatsByPad.end() ? nullptr : Found->second;
 }
 
+void SeatRoster::OpenSeats() {
+  if (!Closed) {
+    Open = true;
+  }
+}
+
+void SeatRoster::ShutSeats() {
+  if (Closed) {
+    return;
+  }
+  Open = false;
+  while (AllSeats.size() > 1) {
+    RemoveSeat(AllSeats.back().get());
+  }
+}
+
+bool SeatRoster::Leave(PadId Pad) {
+  Seat* Leaving = Pad == kKeyboardPad ? nullptr : SeatOf(Pad);
+  if (Closed || Leaving == nullptr) {
+    return false;
+  }
+  RemoveSeat(Leaving);
+  return true;
+}
+
+void SeatRoster::RemoveSeat(Seat* Leaving) {
+  if (Leaving->Pad) {
+    SeatsByPad.erase(*Leaving->Pad);
+  }
+  NewSeats.erase(std::remove(NewSeats.begin(), NewSeats.end(), Leaving),
+                 NewSeats.end());
+  AllSeats.erase(AllSeats.begin() + Leaving->Index);
+  for (size_t Index = 0; Index < AllSeats.size(); ++Index) {
+    AllSeats[Index]->Index = static_cast<int>(Index);
+  }
+}
+
 int SeatRoster::Close() {
   Closed = true;
+  Open = false;
   return static_cast<int>(AllSeats.size());
 }
 
 std::vector<Seat*> SeatRoster::TakeNewSeats() {
+  // a pad's seat waits for the game, so the keyboard and mouse's is the only
+  // one handed over before it
   std::vector<Seat*> Taken;
-  Taken.swap(NewSeats);
+  std::vector<Seat*> Waiting;
+  for (Seat* New : NewSeats) {
+    (Closed || New->Index == 0 ? Taken : Waiting).push_back(New);
+  }
+  NewSeats.swap(Waiting);
   return Taken;
 }
 

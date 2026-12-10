@@ -2,16 +2,17 @@
 #pragma once
 #include <BS_thread_pool.hpp>
 #include <memory>  // NOLINT(build/include_order)
+#include <optional>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
 #include "ApplicationStateManager.h"
 #include "BaseState.h"
+#include "BrowserState.h"
 #include "core/ConfigEvent.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "GamePlayState.h"
-#include "GlobeOptionState.h"
 #include "input/InputAnalyser.h"
 #include "input/InputListener.h"
 #include "input/InputTranslator.h"
@@ -21,6 +22,8 @@
 #include "LobbyState.h"
 #include "MainOptionState.h"
 #include "MenuState.h"
+#include "net/LanBrowser.h"
+#include "net/LobbySeats.h"
 #include "net/NetMatch.h"
 #include "net/NetOptions.h"
 #include "net/NetSession.h"
@@ -69,13 +72,26 @@ class Application {
   NetOptions StartupNet;
   // whether this machine is the lobby's host, for what the lobby shows
   bool Hosting = false;
+  // online, in the lobby: how many machines are in, every machine's seats as
+  // the host last said, and what this machine last told the others of its
+  // seats and (hosting) its globe settings
+  int MachinesIn = 1;
+  std::vector<LobbySeat> OnlineSeats;
+  std::vector<LobbySeat> SentSeats;
+  std::optional<MatchSettings> SentTerms;
+  // the games on this network, looked for only while the join page is open,
+  // and as it last listed them
+  std::unique_ptr<LanBrowser> Lan;
+  std::vector<LanGame> LanGames;
+  // tells the other machines what changed since the last frame
+  void SendLobbyChanges();
   MenuState Menu;
   LoadingState Loading;
   GameState Game;
   PauseState Pause;
   MainOptionState Options;
-  GlobeOptionState GlobeOptions;
   LobbyState Lobby;
+  BrowserState Browse;
 
   // every state built at startup, as the base type - the only list Init needs
   std::vector<BaseState*> AllStates();
@@ -97,18 +113,34 @@ class Application {
   // app's inbox (NetSession.h)
   void OpenLobby(const NetOptions& Net);
   void OnOpenLobby(const OpenLobbyEvent& Event);
-  void LeaveLobby();
+  // the lobby's start button
+  void OnStartGame();
+  // the lobby's seat list, from the roster, while the lobby is open
+  void ShowLobbySeats();
   void OnLobbyStatus(const LobbyStatusEvent& Event);
   void OnSeatsWanted();
   void OnMatchStarted(const MatchStartedEvent& Event);
   void OnLobbyEnded(const LobbyEndedEvent& Event);
+  // starts or stops looking for games as the join page opens or closes
+  void FollowBrowser();
+  void OnJoinLanGame(const JoinLanGameEvent& Event);
 
   // the game is starting: seats are settled and player ids given out
   // (PlayerNumbering.h), offline here, online when the match starts
   void OnChangeState(const ChangeStateEvent& Event);
 
+  // an instance's pause button, sent up from its thread
+  void OnPauseRequest(const PauseActionCommand& Cmd);
+  // the whole application is on the pause menu. offline, the world stops
+  bool Paused = false;
+
+  // tells Instance whether its player is in the game, which only the GAME
+  // state is: anywhere else the world is out of reach (GameplayActiveEvent)
+  void SendGameplayActive(GameInstance* Instance);
+
   std::vector<std::unique_ptr<InstanceMenuState>> InstanceMenus;
   std::vector<std::unique_ptr<InstanceOptionState>> InstanceOptions;
+  std::vector<std::unique_ptr<PauseState>> InstancePauses;
 
   // instances already dealt with, so an instance is never handed a second set
   // of pages, and one deliberately skipped is not reconsidered every frame

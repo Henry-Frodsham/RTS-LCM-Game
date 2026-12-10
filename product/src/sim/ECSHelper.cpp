@@ -32,6 +32,8 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       [this](const RegisterPlayerInboxEvent& Event) {
         OnRegisterPlayerInbox(Event);
       });
+  LinkBus->Subscribe<ClearWorldEvent>(
+      [this](const ClearWorldEvent&) { DestroyAllEntities(); });
 }
 
 namespace {
@@ -577,5 +579,15 @@ void ECSHelper::DestroyEntity(entt::entity Entity) {
     SelectionResult Result;
     Result.Selection = SelectionOf(*SelectedBy);
     PostSelectionResult(*SelectedBy, std::move(Result));
+  }
+}
+
+void ECSHelper::DestroyAllEntities() {
+  // copied first: destroying while iterating the registry's own list
+  // invalidates it
+  auto All = RegistryToUse->view<entt::entity>();
+  const std::vector<entt::entity> Doomed(All.begin(), All.end());
+  for (entt::entity Entity : Doomed) {
+    DestroyEntity(Entity);
   }
 }

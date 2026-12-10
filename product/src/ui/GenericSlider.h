@@ -28,7 +28,13 @@ class GenericSlider : public UIElement {
                 EventQueue* QueueForCallBack, int ThreadId);
 
   void ChangeVisibility(bool Visible) override;
-  void MaintainScaling() override;
+  // placed in its viewport's relative space, which the render side rescales
+  // itself. resending it every frame made the page relay its UI every frame
+  void MaintainScaling() override {}
+  // the fill and the label are inside the track
+  std::vector<std::string> BoundedNames() const override {
+    return {State->TrackName};
+  }
 
   float GetValue() const;
   void SetValue(float NewValue);

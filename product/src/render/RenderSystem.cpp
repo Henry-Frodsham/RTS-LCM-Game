@@ -248,6 +248,14 @@ constexpr uint64_t kUiState = kBlended;
 std::pair<SDL_WindowID, bool*> CloseWatch;
 }  // namespace
 
+uint32_t BgfxDebugFlags(bool ShowFrameStats) {
+#ifdef NDEBUG
+  return BGFX_DEBUG_NONE;
+#else
+  return ShowFrameStats ? BGFX_DEBUG_STATS : BGFX_DEBUG_NONE;
+#endif
+}
+
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
   if (Event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
     auto* Closed = static_cast<std::pair<SDL_WindowID, bool*>*>(User);
@@ -336,6 +344,20 @@ void RenderSystem::RenderFrame(float TickAlpha) {
 
   if (SDLWindow && !WindowClosed) {
     RenderQueue->Dispatch();
+    if (OverlayControl) {
+      OverlayControl->AdvanceCaret(DeltaTime);
+      // text input can bring up an on screen keyboard or an IME, so it is on
+      // only while there is somewhere for the text to go
+      const bool Typing = OverlayControl->IsTyping();
+      if (Typing != TextInputOn) {
+        TextInputOn = Typing;
+        if (Typing) {
+          SDL_StartTextInput(SDLWindow);
+        } else {
+          SDL_StopTextInput(SDLWindow);
+        }
+      }
+    }
     PlaceUnitsBetweenTicks(TickAlpha);
     GlobeInt->Update();
     UpdateUnitIndicators();
@@ -539,8 +561,14 @@ void RenderSystem::DrawUiContext(Rml::Context* Context,
   // out at the first viewport's and drawn over each in the same proportions,
   // as an overlay drawn over every viewport always was
   if (Context != SharedUiContext || Controller == ViewPorts.front().get()) {
-    Context->SetDimensions(
-        Rml::Vector2i(std::max(Rect.Width, 1), std::max(Rect.Height, 1)));
+    const Rml::Vector2i Size(std::max(Rect.Width, 1), std::max(Rect.Height, 1));
+    // a context is made at the window's size, and a viewport changes size
+    // when the window does or the screen is split, so captions fitted at the
+    // old size are measured again before anything is drawn at the new one
+    if (Context->GetDimensions() != Size) {
+      Context->SetDimensions(Size);
+      if (OverlayControl) OverlayControl->RefitContext(Context);
+    }
     Context->Update();
   }
   const Rml::Vector2i Layout = Context->GetDimensions();
@@ -562,11 +590,13 @@ bool RenderSystem::InitRmlUi() {
         ErrorCode::UI_LIBRARY_MESSAGE, "RmlUi would not start"));
     return false;
   }
-  // the UI's font, and the fallback for any family a document names
-  if (!Rml::LoadFontFace(UiFontPath().string(), true)) {
-    RenderErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::UI_LIBRARY_MESSAGE,
-        "no UI font at " + UiFontPath().string()));
+  // the UI's font, then the fallback for any glyph or family it lacks
+  for (const auto& [Path, Fallback] : {std::pair{UiFontPath(), false},
+                                       std::pair{UiFallbackFontPath(), true}}) {
+    if (!Rml::LoadFontFace(Path.string(), Fallback)) {
+      RenderErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::UI_LIBRARY_MESSAGE, "no UI font at " + Path.string()));
+    }
   }
   SharedUiContext = Rml::CreateContext(
       "shared", Rml::Vector2i(std::max(BackbufferWidth, 1),
@@ -726,6 +756,9 @@ bool RenderSystem::InitGpu() {
     return false;
   }
 
+  bgfx::setDebug(
+      BgfxDebugFlags(RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
+
   std::string Why;
   if (!Shaders.Load(bgfx::getRendererType(), &Why)) {
     RenderErrorReporter.Report(
@@ -850,6 +883,12 @@ void RenderSystem::InitRenderResponsibility() {
   RenderBus->Subscribe<OverlayFitPanelToTextEvent>(
       std::bind(&OverlayController::FitPanelToText, Overlays,
                 std::placeholders::_1));
+  RenderBus->Subscribe<OverlayGroupEvent>(std::bind(
+      &OverlayController::GroupElements, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
+      &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<TypedTextCommand>(std::bind(
+      &OverlayController::TypeText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayEditTextEvent>(std::bind(
       &OverlayController::EditText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<CreateOverlayEvent>(
@@ -937,7 +976,8 @@ void RenderSystem::InitRenderResponsibility() {
 // once, at startup, and every viewport, overlay and input translator in the
 // application is laid out against the size it was built at - resizing it from
 // under all of them mid session moves things nobody asked to move, so the new
-// size is what the next launch starts with
+// size is what the next launch starts with. the frame stats overlay moves
+// nothing, so it is turned on or off straight away
 void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   if (Event.ConfigName == "GlobeSettings") {
     if (GlobeInt) {
@@ -951,6 +991,10 @@ void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   }
 
   RenderConfig->LoadOrReload();
+  if (Gpu) {
+    bgfx::setDebug(BgfxDebugFlags(
+        RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
+  }
 }
 
 // the bars have to be re-pinned every frame, not only when the units change -

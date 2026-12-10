@@ -42,6 +42,10 @@ class PlayerGeneralControl {
   // the only place that decides which - see DragSelectCommand
   void OnSelectDrag(DragSelectCommand Cmd);
 
+  // the game was paused or left: a box being dragged or a move being
+  // previewed is put away, not carried out
+  void Interrupt();
+
   // the camera and globe the render side last drew for this player, from a
   // CameraFrameEvent on the instance's inbox. kept until the next one
   void OnCameraFrame(const CameraFrameEvent& Frame);

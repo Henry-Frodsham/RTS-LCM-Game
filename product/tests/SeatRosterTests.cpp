@@ -13,6 +13,17 @@ namespace {
 constexpr PadId kPadA = 10;
 constexpr PadId kPadB = 11;
 constexpr PadId kPadC = 12;
+
+// the lobby opened, Pads pressed their way in, in order, and the game started
+// with every seat handed to the overseer
+void SeatForGame(SeatRoster* Roster, const std::vector<PadId>& Pads) {
+  Roster->OpenSeats();
+  for (PadId Pad : Pads) {
+    REQUIRE(Roster->Route(Pad, true).Target != nullptr);
+  }
+  Roster->Close();
+  Roster->TakeNewSeats();
+}
 }  // namespace
 
 TEST_CASE("SeatRoster - the keyboard and mouse hold seat 0 from the start") {
@@ -36,6 +47,7 @@ TEST_CASE("SeatRoster - a pad without a seat joins nothing until it presses "
          "a button") {
   SeatRoster Roster;
   Roster.TakeNewSeats();
+  Roster.OpenSeats();
 
   // its sticks drifting, or a button coming up, belong to nobody
   CHECK(Roster.Route(kPadA, false).Target == nullptr);
@@ -54,19 +66,14 @@ TEST_CASE("SeatRoster - a pad without a seat joins nothing until it presses "
   CHECK(Next.Target == Joined.Target);
   CHECK(Next.What == SeatRoster::Change::None);
   CHECK(Roster.SeatOf(kPadA) == Joined.Target);
-
-  const std::vector<Seat*> New = Roster.TakeNewSeats();
-  REQUIRE(New.size() == 1);
-  CHECK(New[0] == Joined.Target);
-  CHECK(Roster.TakeNewSeats().empty());
 }
 
 TEST_CASE("SeatRoster - an unplugged pad parks its seat, and the next free "
          "pad to press a button takes it back, device and all") {
   SeatRoster Roster;
-  Seat* Held = Roster.Route(kPadA, true).Target;
+  SeatForGame(&Roster, {kPadA});
+  Seat* Held = Roster.SeatOf(kPadA);
   InputDevice* Device = Held->Device.get();
-  Roster.TakeNewSeats();
 
   CHECK(Roster.Unplug(kPadA) == Held);
   CHECK(Held->IsParked());
@@ -91,9 +98,9 @@ TEST_CASE("SeatRoster - an unplugged pad parks its seat, and the next free "
 TEST_CASE("SeatRoster - a free pad takes a parked seat rather than joining, "
          "longest parked first") {
   SeatRoster Roster;
-  Seat* First = Roster.Route(kPadA, true).Target;
-  Seat* Second = Roster.Route(kPadB, true).Target;
-  Roster.TakeNewSeats();
+  SeatForGame(&Roster, {kPadA, kPadB});
+  Seat* First = Roster.SeatOf(kPadA);
+  Seat* Second = Roster.SeatOf(kPadB);
 
   Roster.Unplug(kPadB);
   Roster.Unplug(kPadA);
@@ -102,13 +109,6 @@ TEST_CASE("SeatRoster - a free pad takes a parked seat rather than joining, "
   // and the pad unplugged first can come back for the other
   CHECK(Roster.Route(kPadB, true).Target == First);
   CHECK(Roster.TakeNewSeats().empty());
-
-  // with nobody parked, a free pad joins a new seat again
-  Roster.Unplug(kPadC);
-  Roster.Route(kPadC, true);  // takes Second back
-  const SeatRoster::Routing Joined = Roster.Route(kPadA, true);
-  CHECK(Joined.What == SeatRoster::Change::Joined);
-  CHECK_EQ(Joined.Target->Index, 3);
 }
 
 TEST_CASE("SeatRoster - unplugging a pad without a seat, or the keyboard, "
@@ -123,8 +123,10 @@ TEST_CASE("SeatRoster - unplugging a pad without a seat, or the keyboard, "
 TEST_CASE("SeatRoster - a pad that reports a serial goes back to the parked "
          "seat it last drove, ahead of the one parked longest") {
   SeatRoster Roster;
+  Roster.OpenSeats();
   Seat* First = Roster.Route(kPadA, true, "serial-a").Target;
   Seat* Second = Roster.Route(kPadB, true, "serial-b").Target;
+  Roster.Close();
   CHECK_EQ(First->Serial, "serial-a");
   Roster.Unplug(kPadA);
   Roster.Unplug(kPadB);
@@ -140,8 +142,10 @@ TEST_CASE("SeatRoster - a pad that reports a serial goes back to the parked "
 TEST_CASE("SeatRoster - a pad whose serial matches no parked seat, or that "
          "reports none, is offered the one parked longest") {
   SeatRoster Roster;
+  Roster.OpenSeats();
   Seat* First = Roster.Route(kPadA, true, "serial-a").Target;
   Seat* Second = Roster.Route(kPadB, true).Target;
+  Roster.Close();
   Roster.Unplug(kPadA);
   Roster.Unplug(kPadB);
 
@@ -157,6 +161,7 @@ TEST_CASE("SeatRoster - a pad whose serial matches no parked seat, or that "
 
 TEST_CASE("SeatRoster - a machine has kSeatsPerPeer seats at most") {
   SeatRoster Full;
+  Full.OpenSeats();
   const size_t Most = kSeatsPerPeer;
   for (PadId Next = 100; Full.Seats().size() < Most; ++Next) {
     REQUIRE(Full.Route(Next, true).Target != nullptr);
@@ -170,18 +175,21 @@ TEST_CASE("SeatRoster - a machine has kSeatsPerPeer seats at most") {
 TEST_CASE("SeatRoster - once closed for the game, no pad joins, but a "
           "parked seat is still taken back") {
   SeatRoster Roster;
+  Roster.OpenSeats();
   REQUIRE(Roster.Route(kPadA, true).Target != nullptr);
-  Roster.TakeNewSeats();
   CHECK_FALSE(Roster.IsClosed());
 
   CHECK_EQ(Roster.Close(), 2);
   CHECK(Roster.IsClosed());
+  CHECK_FALSE(Roster.IsOpen());
   CHECK_EQ(Roster.Close(), 2);  // closing again changes nothing
 
   const SeatRoster::Routing Refused = Roster.Route(kPadB, true);
   CHECK(Refused.Target == nullptr);
   CHECK(Refused.What == SeatRoster::Change::None);
-  CHECK(Roster.TakeNewSeats().empty());
+  // opening it again does nothing now
+  Roster.OpenSeats();
+  CHECK(Roster.Route(kPadB, true).Target == nullptr);
 
   // the player whose pad came out keeps their seat
   Seat* Parked = Roster.Unplug(kPadA);
@@ -190,4 +198,88 @@ TEST_CASE("SeatRoster - once closed for the game, no pad joins, but a "
   CHECK(Back.Target == Parked);
   CHECK(Back.What == SeatRoster::Change::Reclaimed);
   CHECK_EQ(Roster.Seats().size(), 2);
+}
+
+TEST_CASE("SeatRoster - pads join only while the lobby is open, and leaving "
+          "the lobby takes every pad's seat") {
+  SeatRoster Roster;
+  CHECK_FALSE(Roster.IsOpen());
+  CHECK(Roster.Route(kPadA, true).Target == nullptr);
+
+  Roster.OpenSeats();
+  REQUIRE(Roster.Route(kPadA, true).Target != nullptr);
+  REQUIRE(Roster.Route(kPadB, true).Target != nullptr);
+  CHECK_EQ(Roster.Seats().size(), 3);
+
+  Roster.ShutSeats();
+  CHECK_FALSE(Roster.IsOpen());
+  REQUIRE(Roster.Seats().size() == 1);
+  CHECK(Roster.Seats()[0]->Pad == kKeyboardPad);
+  CHECK(Roster.SeatOf(kPadA) == nullptr);
+  CHECK(Roster.Route(kPadA, true).Target == nullptr);
+
+  // the next lobby starts numbering after the keyboard and mouse again
+  Roster.OpenSeats();
+  const SeatRoster::Routing Again = Roster.Route(kPadB, true);
+  REQUIRE(Again.Target != nullptr);
+  CHECK_EQ(Again.Target->Index, 1);
+}
+
+TEST_CASE("SeatRoster - in the lobby a pad leaves its seat, and the seats "
+          "after it move up") {
+  SeatRoster Roster;
+  Roster.OpenSeats();
+  Seat* First = Roster.Route(kPadA, true).Target;
+  Roster.Route(kPadB, true);
+  Seat* Third = Roster.Route(kPadC, true).Target;
+  REQUIRE(Third != nullptr);
+  CHECK_EQ(Third->Index, 3);
+
+  CHECK(Roster.Leave(kPadB));
+  CHECK(Roster.SeatOf(kPadB) == nullptr);
+  CHECK_EQ(First->Index, 1);
+  CHECK_EQ(Third->Index, 2);
+  CHECK_EQ(Roster.Seats().size(), 3);
+
+  // it may sit down again, at the end
+  CHECK_EQ(Roster.Route(kPadB, true).Target->Index, 3);
+
+  // nobody leaves who has no seat, nor the keyboard and mouse
+  CHECK_FALSE(Roster.Leave(999));
+  CHECK_FALSE(Roster.Leave(kKeyboardPad));
+
+  // and once the game starts nobody leaves
+  Roster.Close();
+  CHECK_FALSE(Roster.Leave(kPadA));
+  CHECK_EQ(Roster.Seats().size(), 4);
+}
+
+TEST_CASE("SeatRoster - a pad unplugged in the lobby gives up its seat "
+          "rather than parking it") {
+  SeatRoster Roster;
+  Roster.OpenSeats();
+  Roster.Route(kPadA, true);
+  Seat* Second = Roster.Route(kPadB, true).Target;
+
+  CHECK(Roster.Unplug(kPadA) == nullptr);
+  CHECK(Roster.Parked().empty());
+  CHECK_EQ(Roster.Seats().size(), 2);
+  CHECK_EQ(Second->Index, 1);
+}
+
+TEST_CASE("SeatRoster - a pad's seat reaches the overseer only once the game "
+          "starts, and one that left never does") {
+  SeatRoster Roster;
+  REQUIRE(Roster.TakeNewSeats().size() == 1);  // the keyboard and mouse
+
+  Roster.OpenSeats();
+  Roster.Route(kPadA, true);
+  Seat* Stays = Roster.Route(kPadB, true).Target;
+  CHECK(Roster.TakeNewSeats().empty());
+  CHECK(Roster.Leave(kPadA));
+
+  Roster.Close();
+  const std::vector<Seat*> New = Roster.TakeNewSeats();
+  CHECK(New == std::vector<Seat*>{Stays});
+  CHECK(Roster.TakeNewSeats().empty());
 }

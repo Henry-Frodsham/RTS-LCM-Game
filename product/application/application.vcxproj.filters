@@ -72,9 +72,6 @@
     <ClInclude Include="InstanceOptionState.h">
       <Filter>Header Files\States</Filter>
     </ClInclude>
-    <ClInclude Include="GlobeOptionState.h">
-      <Filter>Header Files\States</Filter>
-    </ClInclude>
     <ClInclude Include="LoadingState.h">
       <Filter>Header Files\States</Filter>
     </ClInclude>
@@ -114,9 +111,6 @@
       <Filter>Source Files\States</Filter>
     </ClCompile>
     <ClCompile Include="InstanceOptionState.cpp">
-      <Filter>Source Files\States</Filter>
-    </ClCompile>
-    <ClCompile Include="GlobeOptionState.cpp">
       <Filter>Source Files\States</Filter>
     </ClCompile>
     <ClCompile Include="LoadingState.cpp">

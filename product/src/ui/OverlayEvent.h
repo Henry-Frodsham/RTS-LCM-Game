@@ -2,6 +2,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/EventQueue.h"
@@ -18,15 +19,22 @@ struct OverlayAddBoxEvent {
   std::string Name;
   std::string MaterialName;
   std::string OverlayToUse;
+  // outlined in the UiStyle's border, as a button is
+  bool Bordered;
+  // UiElement::Layer: below 0 draws it behind the rest of its overlay
+  int Layer;
 
   OverlayAddBoxEvent(std::vector<float> Position, std::vector<float> Dimensions,
                      std::string Name, std::string MaterialName,
-                     std::string OverlayToUse)
+                     std::string OverlayToUse, bool Bordered = false,
+                     int Layer = 0)
       : Position(Position),
         Dimensions(Dimensions),
         Name(Name),
         MaterialName(MaterialName),
-        OverlayToUse(OverlayToUse) {}
+        OverlayToUse(OverlayToUse),
+        Bordered(Bordered),
+        Layer(Layer) {}
 };
 
 // an event used to add text to the screen
@@ -196,7 +204,15 @@ struct OverlayAddBoxToPanelEvent {
 // resize a panel so the text it already holds fits inside it, with Padding
 // left clear on each edge, then centre the pair on Centre. only the render
 // side knows the font and the viewport it is measured against, so an element
-// asks for a fit rather than guessing a box size for its own caption
+// asks for a fit rather than guessing a box size for its own caption.
+//
+// Padding is {horizontal, vertical} in viewport heights, the unit the text is
+// sized in, so a button keeps its proportions in a viewport of any shape. the
+// fit is kept: the render side redoes it whenever the viewport changes size,
+// and sending it again (after a new caption) replaces it.
+//
+// AnchorX is how far across the box Centre[0] falls: 0.5 centres it there,
+// 0 puts its left edge there. it is never narrower than MinWidth
 struct OverlayFitPanelToTextEvent {
   std::string PanelName;
   std::string TextName;
@@ -204,14 +220,79 @@ struct OverlayFitPanelToTextEvent {
 
   std::vector<float> Centre;
   std::vector<float> Padding;
+  float AnchorX = 0.5f;
+  float MinWidth = 0.f;
 
   OverlayFitPanelToTextEvent(std::string Panel, std::string Text,
                              std::string OverlayToUse,
                              std::vector<float> CentredOn,
-                             std::vector<float> EdgePadding)
+                             std::vector<float> EdgePadding,
+                             float Anchor = 0.5f, float Narrowest = 0.f)
       : PanelName(Panel),
         TextName(Text),
         OverlayToFindIn(OverlayToUse),
         Centre(CentredOn),
-        Padding(EdgePadding) {}
+        Padding(EdgePadding),
+        AnchorX(Anchor),
+        MinWidth(Narrowest) {}
+};
+
+
+// a panel behind Members, sized to enclose them and everything inside them,
+// with twice a button's side padding clear on every side. it is kept round
+// them as they move, resize, show and hide, and hidden while none of them
+// shows.
+//
+// a member may itself be a group, which puts this one a level deeper: further
+// behind, in the next of the style's GroupColours, and padded clear of it so
+// the two edges never meet. members must already be in OverlayToUse
+struct OverlayGroupEvent {
+  std::string GroupName;
+  std::string OverlayToUse;
+  std::vector<std::string> Members;
+
+  OverlayGroupEvent(std::string Group, std::string OverlayName,
+                    std::vector<std::string> Grouped)
+      : GroupName(Group), OverlayToUse(OverlayName), Members(Grouped) {}
+};
+
+// a box to type into (UITextEntry): Width wide, a line of text tall, its top
+// left at Position. pressing it focuses it, showing a blinking caret after its
+// text, and pressing anywhere else unfocuses it. typed text (TypedTextCommand)
+// goes to the focused one, which grows to fit it, and shrinks back to Width
+// when unfocused, its text cut off there. at most MaxLength characters.
+//
+// OnChange is called with the whole text whenever typing changes it, with
+// CallQueue, as a press callback is. a DigitsOnly entry drops anything typed
+// that isn't 0 to 9
+struct OverlayAddTextEntryEvent {
+  std::string BoxName;
+  std::string TextName;
+  std::string CaretName;
+  std::string OverlayToUse;
+  std::vector<float> Position;
+  float Width;
+  std::string Text;
+  size_t MaxLength;
+  std::function<void(EventQueue&, const std::string&)> OnChange;
+  EventQueue* CallQueue;
+  bool DigitsOnly;
+
+  OverlayAddTextEntryEvent(
+      std::string Box, std::string TextElement, std::string Caret,
+      std::string Overlay, std::vector<float> TopLeft, float BoxWidth,
+      std::string Initial, size_t Longest,
+      std::function<void(EventQueue&, const std::string&)> Changed,
+      EventQueue* Queue, bool Digits = false)
+      : BoxName(std::move(Box)),
+        TextName(std::move(TextElement)),
+        CaretName(std::move(Caret)),
+        OverlayToUse(std::move(Overlay)),
+        Position(std::move(TopLeft)),
+        Width(BoxWidth),
+        Text(std::move(Initial)),
+        MaxLength(Longest),
+        OnChange(std::move(Changed)),
+        CallQueue(Queue),
+        DigitsOnly(Digits) {}
 };

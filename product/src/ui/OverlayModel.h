@@ -35,12 +35,19 @@ struct UiElement {
   std::string Material;
   bool Transparent = false;
   bool Visible = true;
+  // panels only: drawn with the UiStyle's border, inside its box
+  bool Bordered = false;
+  // drawn behind everything in its overlay on a higher layer: a grouped
+  // bound box sits below 0, so it never covers what it encloses
+  int Layer = 0;
 
   // text only
   std::string Caption;
   float CharHeight = 0.025f;
   // centred text grows either side of Left, otherwise to its right
   bool Centred = false;
+  // cut off at its box rather than running past it
+  bool Clipped = false;
 };
 
 struct UiOverlay {

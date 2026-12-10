@@ -10,11 +10,11 @@ class MenuState : public BaseState {
 
  protected:
   void OnInit() override;
+  // the menu is drawn over no world, a game left from the pause menu included
+  void OnEnter() override;
 
  private:
   GenericButton* PlayButton;
   GenericButton* OptionButton;
-  GenericButton* WorldGenerationButton;
-  GenericButton* HostButton;
   GenericButton* JoinButton;
 };

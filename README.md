@@ -24,7 +24,7 @@ TECHNOLOGIES (all installed and version pinned by vcpkg, see product/vcpkg.json)
 - bshoshany thread pool: the worker threads
 - ENet: the network, reliable UDP
 
-FastNoise Lite and the DejaVu fonts are in product/Vendor/.
+FastNoise Lite and the UI's fonts (Marcellus, DejaVu Sans as its fallback) are in product/Vendor/, each with its licence.
 
 DIRECTORY STRUCTURE
 

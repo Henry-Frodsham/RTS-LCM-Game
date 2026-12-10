@@ -7,6 +7,9 @@ enum GameAction {
   USE,
   CONTXT,
   BACK,
+  // open or close the pause menu: escape, or the button in the middle of a
+  // pad. not PAUSE, which AppState's unscoped names already have
+  TOGGLE_PAUSE,
 };
 
 // context around a given game action

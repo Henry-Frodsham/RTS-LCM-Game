@@ -15,8 +15,8 @@ struct Rgba {
 };
 
 namespace RenderColours {
-// a UI material's colour by its name ("RED", "BLUE" ...). false, leaving Out
-// alone, for a name that isn't one
+// a UI material's colour by its name ("RED", "BLUE" ...) or as hex, "#RRGGBB"
+// or "#RRGGBBAA". false, leaving Out alone, for anything else
 bool FlatColour(const std::string& Material, Rgba* Out);
 
 // the owned colour vs_unit takes per instance: what the owner sees, white

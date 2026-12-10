@@ -80,6 +80,9 @@ class ECSHelper {
   // registry which of its handles are still alive. world thread only
   void DestroyEntity(entt::entity Entity);
 
+  // DestroyEntity for every entity there is. world thread only
+  void DestroyAllEntities();
+
   // unit production for PlayerId: the world thread adds to it as cities
   // produce, and SendUnitProgress sends each player their total at the end
   // of the tick (UnitProgressEvent, InstanceInboxEvent.h). world thread only

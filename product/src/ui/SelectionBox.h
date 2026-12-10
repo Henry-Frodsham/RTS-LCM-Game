@@ -28,6 +28,8 @@ class SelectionBox : public UIElement {
   // 0-1 space, so a resized viewport rescales them without being asked
   void MaintainScaling() override {}
 
+  std::vector<std::string> BoundedNames() const override { return EdgeNames; }
+
   // move the band to span these two corners, given in the normalised 0-1
   // viewport space ActionContext::MouseX/Y uses. the corners may be in any
   // order, so a drag up and to the left draws the same box as one down and to

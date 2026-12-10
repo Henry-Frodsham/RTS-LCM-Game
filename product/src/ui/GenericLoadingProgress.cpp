@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "ui/UiStyle.h"
+
 GenericLoadingProgress::GenericLoadingProgress(
     std::string BarName, std::vector<float> Position,
     std::vector<float> Dimensions, InputDevice* DeviceToAttachTo,
@@ -26,11 +28,14 @@ GenericLoadingProgress::GenericLoadingProgress(
 
   RS.RenderQueue->Enqueue(CreateOverlayEvent(OverlayName, DeviceToAttachTo));
 
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent(Pos, Size, TrackName, "BLACK", OverlayName));
+  const UiStyle& Style = UiStyle::Game();
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
+      Pos, Size, TrackName, Style.ProgressBackdropColour, OverlayName, true));
 
+  // drawn only inside the track's border, however far it reaches
   RS.RenderQueue->Enqueue(OverlayAddBoxToPanelEvent(
-      TrackName, FillName, "RED", {0.f, 0.f}, {0.f, Size[1]}));
+      TrackName, FillName, Style.ProgressFillColour, {0.f, 0.f},
+      {0.f, Size[1]}));
 }
 
 void GenericLoadingProgress::ChangeVisibility(bool Visible) {
@@ -43,19 +48,13 @@ void GenericLoadingProgress::ChangeVisibility(bool Visible) {
       ChangeOverlayVisibilityEvent(OverlayName, FillName, Visible));
 }
 
-void GenericLoadingProgress::MaintainScaling() {
-  RenderSystem& RS = RenderSystem::GetInstance();
-
-  RS.RenderQueue->Enqueue(
-      OverlayEditPanelEvent(TrackName, OverlayName, Size, Pos, "USE_OLD"));
-
-  PushFill(Progress.load(std::memory_order_relaxed));
-}
-
 void GenericLoadingProgress::SetProgress(float Fraction) {
   const float Clamped = std::clamp(Fraction, 0.f, 1.f);
 
-  Progress.store(Clamped, std::memory_order_relaxed);
+  // set every frame while a world loads, and most frames it hasn't moved
+  if (Progress.exchange(Clamped, std::memory_order_relaxed) == Clamped) {
+    return;
+  }
   PushFill(Clamped);
 }
 

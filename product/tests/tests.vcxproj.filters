@@ -167,6 +167,9 @@
     <ClCompile Include="NetMatchTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="LanDiscoveryTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="NetOptionsTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

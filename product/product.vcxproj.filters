@@ -72,6 +72,12 @@
     <ClCompile Include="src\net\NetMatch.cpp">
       <Filter>net</Filter>
     </ClCompile>
+    <ClCompile Include="src\net\LanDiscovery.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\net\LanBrowser.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
     <ClCompile Include="src\net\NetOptions.cpp">
       <Filter>net</Filter>
     </ClCompile>
@@ -255,6 +261,12 @@
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="src\net\NetMatch.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\net\LanDiscovery.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\net\LanBrowser.h">
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="src\net\NetOptions.h">

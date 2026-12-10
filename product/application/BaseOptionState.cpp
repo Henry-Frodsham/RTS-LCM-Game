@@ -12,24 +12,14 @@ namespace {
 // controls fill a column top to bottom and then start the next one, so a page
 // with a lot of settings on it grows sideways instead of off the bottom of the
 // screen. a slider draws its label above its track, so the row spacing has to
-// clear both
-constexpr float FirstColumnX = 0.05f;
+// clear both, and the boxes of two groups stacked in a column between them.
+// seven rows fit the largest group of settings, the input ones, in a column
 constexpr float ColumnSpacing = 0.31f;
-constexpr int RowsPerColumn = 6;
-
-constexpr float FirstRowY = 0.22f;
-constexpr float RowSpacing = 0.115f;
+constexpr int RowsPerColumn = 7;
+constexpr float RowSpacing = 0.1f;
 
 constexpr float SliderWidth = 0.26f;
 constexpr float SliderHeight = 0.03f;
-
-// back sits where it does on every other page, and apply opposite it, so the
-// two presses - one that leaves the page unchanged and one that changes it -
-// are never confused for each other
-constexpr float BackX = 0.05f;
-constexpr float BackY = 0.05f;
-constexpr float ApplyX = 0.9f;
-constexpr float ApplyY = 0.9f;
 }  // namespace
 
 BaseOptionState::BaseOptionState(EventQueue* CallBacksQueue,
@@ -48,24 +38,47 @@ BaseOptionState::BaseOptionState(EventQueue* CallBacksQueue,
 // out under them rather than around them
 void BaseOptionState::OnInit() {
   const int Owner = GetOwner();
+  Shape = Layout();
+  if (Shape.Popup.size() >= 4) {
+    CreateElement<UIBackdrop>(
+        PageElementName("popup"),
+        std::vector<float>{Shape.Popup[0], Shape.Popup[1]},
+        std::vector<float>{Shape.Popup[2], Shape.Popup[3]}, Owner);
+  }
 
   BackButton = CreateElement<GenericButton>(
-      PageElementName("back"), "back", std::vector<float>{BackX, BackY},
-      Device,
+      PageElementName("back"), Shape.BackCaption, Shape.Back, Device,
       [this, Owner](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(ChangeStateEvent{GetBackState(), Owner});
       },
       AppQueue, Owner);
 
   ApplyButton = CreateElement<GenericButton>(
-      PageElementName("apply"), "apply", std::vector<float>{ApplyX, ApplyY},
-      Device,
+      PageElementName("apply"), ApplyCaption(), Shape.Apply, Device,
       [this](EventQueue& Queue, float MouseX, float MouseY) {
         ApplyStagedSettings();
+        OnApplied();
       },
       AppQueue, Owner);
 
   OnBindSettings();
+
+  if (!Ungrouped.empty()) {
+    CreateElement<UIGroupedBoundBox>(PageElementName("page"), Ungrouped,
+                                     Owner);
+  }
+}
+
+UIGroupedBoundBox* BaseOptionState::GroupControls(
+    std::string GroupName, const std::vector<const UIElement*>& Controls) {
+  for (const UIElement* Control : Controls) {
+    Ungrouped.erase(std::remove(Ungrouped.begin(), Ungrouped.end(), Control),
+                    Ungrouped.end());
+  }
+  UIGroupedBoundBox* Created = CreateElement<UIGroupedBoundBox>(
+      PageElementName(GroupName), Controls, GetOwner());
+  Ungrouped.push_back(Created);
+  return Created;
 }
 
 void BaseOptionState::OnEnter() {
@@ -89,6 +102,9 @@ void BaseOptionState::OnExit() {
 // so. a config nobody edited is left alone rather than being rewritten and
 // announced, so a reader is never made to reload for nothing
 void BaseOptionState::ApplyStagedSettings() {
+  for (const std::function<void()>& Stager : Stagers) {
+    Stager();
+  }
   for (const std::pair<const std::string, std::unique_ptr<ConfigManager>>&
            Entry : Configs) {
     ConfigManager* Managed = Entry.second.get();
@@ -127,14 +143,20 @@ void BaseOptionState::AddRefresher(std::function<void()> Refresher) {
   }
 }
 
+void BaseOptionState::AddStager(std::function<void()> Stager) {
+  if (Stager) {
+    Stagers.push_back(std::move(Stager));
+  }
+}
+
 std::vector<float> BaseOptionState::TakeNextSlot() {
   const int Column = BoundControls / RowsPerColumn;
   const int Row = BoundControls % RowsPerColumn;
   BoundControls++;
 
   return std::vector<float>{
-      FirstColumnX + (ColumnSpacing * static_cast<float>(Column)),
-      FirstRowY + (RowSpacing * static_cast<float>(Row))};
+      Shape.FirstSlot[0] + (ColumnSpacing * static_cast<float>(Column)),
+      Shape.FirstSlot[1] + (RowSpacing * static_cast<float>(Row))};
 }
 
 std::vector<float> BaseOptionState::SliderSize() {
@@ -227,6 +249,7 @@ GenericSlider* BaseOptionState::BindComponentSlider(
 
   *Handle = Created;
   Created->SetValue(Stored);
+  Ungrouped.push_back(Created);
 
   AddRefresher([Created, Label, ReadComponent]() {
     const float Current = ReadComponent();
@@ -234,6 +257,29 @@ GenericSlider* BaseOptionState::BindComponentSlider(
     Created->SetLabelText(Label + ": " + fmt::format("{:.2f}", Current));
   });
 
+  return Created;
+}
+
+UINumberEntry* BaseOptionState::BindNumberEntry(
+    std::string ElementName, std::string LabelText,
+    const std::string& ConfigBaseName, std::string Key) {
+  ConfigManager* Target = Config(ConfigBaseName);
+  UINumberEntry* Created = CreateElement<UINumberEntry>(
+      PageElementName(ElementName), std::move(LabelText), TakeNextSlot(),
+      SliderWidth, Device, AppQueue, GetOwner(),
+      Target->GetValueOrDefault<unsigned int>(Key));
+  Ungrouped.push_back(Created);
+
+  // a number unchanged isn't an edit, and doesn't rewrite the file
+  Stagers.push_back([Created, Target, Key]() {
+    const unsigned int Typed = Created->GetNumber();
+    if (Typed != Target->GetValueOrDefault<unsigned int>(Key)) {
+      Target->StageValue<unsigned int>(Key, Typed);
+    }
+  });
+  AddRefresher([Created, Target, Key]() {
+    Created->SetNumber(Target->GetValueOrDefault<unsigned int>(Key));
+  });
   return Created;
 }
 
@@ -270,6 +316,7 @@ GenericButton* BaseOptionState::BindToggle(std::string ElementName,
       AppQueue, GetOwner());
 
   *Handle = Created;
+  Ungrouped.push_back(Created);
 
   AddRefresher([Created, Target, Key, Label]() {
     Created->SetText(

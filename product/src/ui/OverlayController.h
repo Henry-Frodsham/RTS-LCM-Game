@@ -2,6 +2,7 @@
 #pragma once
 #include <fmt/core.h>
 
+#include <functional>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -36,8 +37,56 @@ class OverlayController {
   // the model's element as RmlUi draws it, after any change to it
   void Redraw(const std::string& Name) { Mirror.Sync(Model, Name); }
 
+  // every panel fitted to its text, by panel name, refitted when its
+  // viewport changes size (RefitContext)
+  std::unordered_map<std::string, OverlayFitPanelToTextEvent> Fits;
+  void ApplyFit(const OverlayFitPanelToTextEvent& Fit);
+
   // false, reported, for a material that isn't one of the UI's colours
   bool IsKnownMaterial(const std::string& Material) const;
+
+  // a grouped bound box (OverlayGroupEvent)
+  struct Group {
+    std::string Name;
+    std::vector<std::string> Members;
+    // 0 round no other group, else one more than the deepest it encloses
+    int Depth = 0;
+    // as it was last shown or hidden. hidden anyway while no member shows
+    bool Shown = true;
+  };
+  // in the order they were made. a group's members are made before it, so
+  // refitting in this order fits a group after every group inside it
+  std::vector<Group> Groups;
+  Group* FindGroup(const std::string& Name);
+  // fits every shown group in Overlay, or in every overlay for an empty
+  // name, round its members as they are now
+  void RefitGroups(const std::string& Overlay);
+  // a text entry (OverlayAddTextEntryEvent)
+  struct TextEntry {
+    std::string Box;
+    std::string Text;
+    std::string Caret;
+    std::string Overlay;
+    // its width unfocused, and the least it is focused
+    float Width = 0.f;
+    size_t MaxLength = 0;
+    std::function<void(EventQueue&, const std::string&)> OnChange;
+    EventQueue* CallQueue = nullptr;
+    bool DigitsOnly = false;
+    bool Focused = false;
+    // seconds into the caret's blink, which restarts whenever it moves
+    float Blink = 0.f;
+  };
+  std::vector<TextEntry> Entries;
+  // lays Entry out round its text, as wide as its focus allows, with its
+  // caret after the text, shown if it is focused and the blink is on
+  void FitEntry(TextEntry* Entry);
+  // focuses the entry in Overlay that the point is on, and no other
+  void FocusEntryAt(const std::string& Overlay, float X, float Y);
+
+  // the box Name and everything inside it cover as drawn, with its context's
+  // styles already current. false if none of it shows
+  bool DrawnExtent(const std::string& Name, UiBox* Extent);
 
  public:
   // handlers for OverlayEvents on the renderQueue
@@ -52,6 +101,18 @@ class OverlayController {
   void AddBoxToPanel(OverlayAddBoxToPanelEvent Event);
   void EditPanel(OverlayEditPanelEvent Event);
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
+  void GroupElements(OverlayGroupEvent Event);
+  void AddTextEntry(OverlayAddTextEntryEvent Event);
+  // typing, to whichever entry in the typist's overlay is focused
+  void TypeText(TypedTextCommand Cmd);
+  // moves every focused entry's caret blink on by Seconds
+  void AdvanceCaret(float Seconds);
+  // an entry is focused, so the platform should be sending typed text
+  bool IsTyping() const;
+  // redoes the fit of every panel drawn in Context, and every group, once it
+  // is laid out at a new size: a caption's share of the viewport changes with
+  // the viewport
+  void RefitContext(Rml::Context* Context);
 
   void EditText(OverlayEditTextEvent Event);
 
@@ -63,6 +124,10 @@ class OverlayController {
   void OverlayPressedCheck(PressActionCommand Cmd);
   void RegisterOnPressCallBack(RegisterOnPressCallBackEvent Event);
   void OverlayHovered(const std::string& Name, OverlayInfo* Info);
+  // the highest Layer of Overlay's pressable elements at the point, or
+  // INT_MIN for none. only those on it are pointed at or pressed, so a list
+  // drawn over others takes a press and what is under it doesn't
+  int TopLayerAt(const UiOverlay& Overlay, float X, float Y);
   void OverlayPressed(const std::string& Name, OverlayInfo* Info, float MouseX,
                       float MouseY);
   void OverlayReleased(const std::string& Name, OverlayInfo* Info);

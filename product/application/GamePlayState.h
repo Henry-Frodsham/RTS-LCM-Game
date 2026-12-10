@@ -13,7 +13,8 @@ class GameState : public BaseState {
  protected:
   void OnInit() override;
   void OnEnter() override;
-  void OnExit() override;
+  // nothing on leaving: the pause menu is drawn over the world, and a state
+  // that needs it out of the way (the menu) hides it as it is entered
 
  private:
   void SetGlobeVisible(bool Visible);

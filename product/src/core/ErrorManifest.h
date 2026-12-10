@@ -35,6 +35,7 @@ enum ErrorCode : uint32_t {
   NET_LOBBY_PROGRESS = 2009,
   // warning
   BAD_SDL_ID_ON_REQUEST = 3001,
+  NET_DISCOVERY_FAILED = 3002,
   // error
   UNSET_INPUT_LISTENER_QUEUE = 4001,
   SDL_CONTROLLER_FAILED_INIT = 4002,
@@ -72,6 +73,7 @@ enum ErrorCode : uint32_t {
   NET_DESYNC = 4038,
   NET_BAD_OPTIONS = 4039,
   NET_MATCH_ENDED = 4040,
+  UI_GROUP_MEMBER_INVALID = 4041,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -142,6 +144,11 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::BAD_SDL_ID_ON_REQUEST, ErrorLevel::WARNING,
       "a dead SDL ID was used when requesting an input device",
       "InputListener"}},
+    {ErrorCode::NET_DISCOVERY_FAILED,
+     {ErrorCode::NET_DISCOVERY_FAILED, ErrorLevel::WARNING,
+      "games on this network can't be listed or found, but can still be "
+      "joined by address",
+      "Network"}},
 
     {ErrorCode::SDL_DEAD_DEVICE_ID,
      {ErrorCode::SDL_DEAD_DEVICE_ID, ErrorLevel::WARNING,
@@ -224,6 +231,10 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
     {ErrorCode::OVERLAY_MISSING_INFO,
      {ErrorCode::OVERLAY_MISSING_INFO, ErrorLevel::ERR,
       "an overlay is missing info, does it exist?", "OverlayController"}},
+    {ErrorCode::ILLEGAL_OVERLAY_COMMAND,
+     {ErrorCode::ILLEGAL_OVERLAY_COMMAND, ErrorLevel::ERR,
+      "an overlay command was malformed, so it was ignored",
+      "OverlayController"}},
     {ErrorCode::CALLBACK_FAILED,
      {ErrorCode::CALLBACK_FAILED, ErrorLevel::ERR,
       "An Overlay's interaction callback failed", "OverlayController"}},
@@ -297,6 +308,11 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::NET_MATCH_ENDED, ErrorLevel::ERR,
       "the match can't go on, so this machine's game has stopped",
       "Network"}},
+    {ErrorCode::UI_GROUP_MEMBER_INVALID,
+     {ErrorCode::UI_GROUP_MEMBER_INVALID, ErrorLevel::ERR,
+      "a grouped bound box was given a member that isn't in its overlay, so "
+      "it is drawn without it",
+      "OverlayController"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

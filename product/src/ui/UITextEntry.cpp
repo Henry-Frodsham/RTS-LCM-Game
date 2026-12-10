@@ -1,0 +1,68 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "ui/UITextEntry.h"
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "render/RenderSystem.h"
+#include "ui/Utf8Text.h"
+
+UITextEntry::UITextEntry(
+    std::string EntryName, std::vector<float> Position, float Width,
+    InputDevice* DeviceToRespondTo,
+    std::function<void(EventQueue&, const std::string&)> ChangeCallback,
+    EventQueue* QueueForCallback, int ThreadId, std::string InitialText,
+    size_t MaxLength, bool DigitsOnly)
+    : State(std::make_shared<EntryState>()), Longest(MaxLength) {
+  const std::string Suffix = "_" + std::to_string(ThreadId);
+  BoxName = EntryName + Suffix;
+  TextName = EntryName + "_text" + Suffix;
+  OverlayName = "UI_Overlay_" + std::to_string(ThreadId);
+  if (Position.size() < 2) {
+    Position = {0.f, 0.f};
+  }
+
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(CreateOverlayEvent(OverlayName, DeviceToRespondTo));
+
+  State->Text = Utf8AppendWithin("", InitialText, MaxLength);
+  std::shared_ptr<EntryState> Shared = State;
+  RS.RenderQueue->Enqueue(OverlayAddTextEntryEvent(
+      BoxName, TextName, EntryName + "_caret" + Suffix, OverlayName, Position,
+      Width, std::move(InitialText), MaxLength,
+      [Shared, Callback = std::move(ChangeCallback)](EventQueue& Queue,
+                                                    const std::string& Text) {
+        {
+          std::lock_guard<std::mutex> Lock(Shared->Guard);
+          Shared->Text = Text;
+        }
+        if (Callback) Callback(Queue, Text);
+      },
+      QueueForCallback, DigitsOnly));
+}
+
+void UITextEntry::ChangeVisibility(bool Visible) {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(
+      ChangeOverlayVisibilityEvent(OverlayName, BoxName, Visible));
+  RS.RenderQueue->Enqueue(
+      ChangeOverlayVisibilityEvent(OverlayName, TextName, Visible));
+}
+
+std::string UITextEntry::GetText() const {
+  std::lock_guard<std::mutex> Lock(State->Guard);
+  return State->Text;
+}
+
+void UITextEntry::SetText(std::string NewText) {
+  NewText = Utf8AppendWithin("", NewText, Longest);
+  {
+    std::lock_guard<std::mutex> Lock(State->Guard);
+    State->Text = NewText;
+  }
+  RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
+      TextName, OverlayName, {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
+      std::move(NewText)));
+}

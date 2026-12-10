@@ -22,6 +22,12 @@ struct AssignPlayerIdEvent {
   int PlayerId;
 };
 
+// whether this instance's player is in the game, rather than on a menu or
+// paused. on its inbox, from the main thread
+struct GameplayActiveEvent {
+  bool Active;
+};
+
 class GameInstance {
  public:
   // the instance owns its player and everything built for it. Device is the
@@ -71,6 +77,11 @@ class GameInstance {
 
   // hands an action the translator produced this frame to whoever acts on it
   void HandleAction(const InstanceAction& Action);
+
+  // off, the world is out of the player's reach: only the cursor and the
+  // pause button still work, for the menus. off until the game starts
+  bool GameplayActive = false;
+  void SetGameplayActive(bool Active);
 
   // the camera orbit, cursor and zoom a frame of PlayerControl asked for
   void ApplyControlFrame(const ControlFrame& Frame);

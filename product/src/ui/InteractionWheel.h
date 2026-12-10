@@ -50,6 +50,7 @@ class InteractionWheel {
   const std::vector<WheelOption>& ShownOptions() const { return Shown; }
 
   bool IsOpen() const { return Visibility; }
+  void Close();
 
   // a press of the button in Slot, as the main thread sends it. a slot
   // the open wheel isn't showing does nothing
@@ -123,12 +124,10 @@ class InteractionWheel {
   std::vector<WheelOption> LatestOptions;
   std::vector<WheelOption> Shown;
 
-  // where the wheel was last opened, in the viewport's relative space, and
-  // the horizontal scale a square button needs there. kept so it can be laid
-  // out again when new options arrive while it is open
+  // where the wheel was last opened, in the viewport's relative space. kept
+  // so it can be laid out again when new options arrive while it is open
   float OpenX = 0.f;
   float OpenY = 0.f;
-  float ScaleX = 1.f;
 
   // how many buttons have been made on the render side, each a panel with a
   // caption, all hidden until shown

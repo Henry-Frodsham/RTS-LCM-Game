@@ -1,5 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <string>
+#include <utility>
 #include <variant>
 
 #include "input/GameAction.h"
@@ -16,6 +18,26 @@ struct UseActionCommand {
 struct BackActionCommand {
   ActionContext Context;
   explicit BackActionCommand(ActionContext Cntx) : Context(Cntx) {}
+};
+
+// the pause button. the instance hands it up to the main thread, which owns
+// the application's state
+struct PauseActionCommand {
+  ActionContext Context;
+  explicit PauseActionCommand(ActionContext Cntx) : Context(Cntx) {}
+};
+
+// what typing does to the text entry the player has focused, if any: put
+// Text in after what is there, take the last character away (backspace), or
+// finish (enter), which unfocuses it. goes to the render side, which owns the
+// focus as it owns every other UI hit test
+enum class TextEdit { Insert, Erase, Submit };
+struct TypedTextCommand {
+  int ThreadId;
+  TextEdit Edit;
+  std::string Text;
+  TypedTextCommand(int Thread, TextEdit What, std::string Typed = "")
+      : ThreadId(Thread), Edit(What), Text(std::move(Typed)) {}
 };
 
 // mouse button or left trigger pressed
@@ -79,5 +101,5 @@ struct DragSelectCommand {
 // (GameInstance::HandleAction) - it used to go round a queue and a bus on the
 // same thread. USE has no handler on the instance side and PRESS only goes to
 // the main thread (the overlay hit test), so neither is here
-using InstanceAction =
-    std::variant<ContextActionCommand, BackActionCommand, DragSelectCommand>;
+using InstanceAction = std::variant<ContextActionCommand, BackActionCommand,
+                                    DragSelectCommand, PauseActionCommand>;

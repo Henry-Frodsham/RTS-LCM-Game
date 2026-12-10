@@ -133,6 +133,11 @@ struct PathPreviewObject {
 // with this; it is here so it can be tested without closing that window
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event);
 
+// the flags for bgfx::setDebug. VideoSettings' DebugFrameStats puts bgfx's
+// frame time overlay on screen, in a debug build only: a release build always
+// gets none
+uint32_t BgfxDebugFlags(bool ShowFrameStats);
+
 // base rendering system in singleton pattern
 // SDL makes the window and bgfx draws into it: each viewport's share of the
 // window gets the globe, the units, their facing arrows and the path previews
@@ -156,6 +161,8 @@ class RenderSystem {
   // set when the window's close button is pressed. the window is hidden,
   // nothing more is drawn, and the app leaves its loop (IsWindowClosed)
   bool WindowClosed = false;
+  // SDL is sending typed text, which it only does while an entry is focused
+  bool TextInputOn = false;
 
   std::unique_ptr<OverlayController> OverlayControl;
 

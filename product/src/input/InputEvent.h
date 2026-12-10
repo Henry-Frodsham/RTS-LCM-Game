@@ -3,6 +3,8 @@
 #include <SDL3/SDL.h>
 
 #include <chrono>
+#include <string>
+#include <utility>
 
 // raw SDL keyboard events from the poll event loop (see InputListener)
 // the event is then translated by an input translator
@@ -65,6 +67,13 @@ struct RawMouseWheelEvent {
   SDL_MouseWheelEvent WheelEvent;
   explicit RawMouseWheelEvent(SDL_MouseWheelEvent WheelEv)
       : WheelEvent(WheelEv) {}
+};
+
+// text typed on the keyboard, as SDL composed it (shift, layout and accents
+// applied), UTF-8. only sent while something is being typed into
+struct RawTextEvent {
+  std::string Text;
+  explicit RawTextEvent(std::string Typed) : Text(std::move(Typed)) {}
 };
 
 struct ReconnectControllerPromptEvent {

@@ -31,15 +31,30 @@ class OverlayMirror {
   void Sync(const OverlayModel& Model, const std::string& Name);
 
   // how wide the text element's caption is laid out, in its viewport's
-  // relative space. 0 for an element that isn't mirrored
-  float MeasureCaption(const OverlayModel& Model, const std::string& Name);
+  // relative space. 0 for an element that isn't mirrored. its context is
+  // updated first, a whole layout, unless the caller has just done so
+  float MeasureCaption(const OverlayModel& Model, const std::string& Name,
+                       bool UpdateFirst = true);
+
+  // the height of the element's viewport over its width, as its context is
+  // laid out: what turns a length in viewport heights into one in widths.
+  // 1 for an element that isn't mirrored
+  float HeightToWidth(const OverlayModel& Model,
+                      const std::string& Name) const;
 
   // the element mirroring Name, or null
   Rml::Element* Find(const OverlayModel& Model, const std::string& Name) const;
+
+  // draws the overlay again in the context its viewport now has, for one
+  // that was drawn over every viewport until it was given its own. RmlUi
+  // can't move a document between contexts, so the old one is closed
+  void Rehome(const OverlayModel& Model, const std::string& OverlayName);
 
  private:
   ContextFinder FindContext;
   std::unordered_map<std::string, Rml::ElementDocument*> Documents;
 
   Rml::ElementDocument* DocumentFor(const UiOverlay& Overlay);
+  // Name, then everything inside it, so a parent is always there first
+  void SyncTree(const OverlayModel& Model, const std::string& Name);
 };

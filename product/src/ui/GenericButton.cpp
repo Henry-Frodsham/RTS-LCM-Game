@@ -5,13 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace {
-// clearance left between the caption and the edge of the box. x is a fraction
-// of the viewport's width and y of its height, so equal values already read as
-// the wider horizontal margin a button wants
-constexpr float PaddingX = 0.008f;
-constexpr float PaddingY = 0.008f;
-}  // namespace
+#include "ui/UiStyle.h"
 
 // generic button class
 // helper class that automatically defines a button with a specified behaviour
@@ -36,8 +30,9 @@ GenericButton::GenericButton(
 
   // the box starts empty because only the render side can measure the caption
   // it has to wrap around - FitToText gives it its real size and position
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent(Centre, {0.f, 0.f}, BoxName, "RED", OverlayName));
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
+      Centre, {0.f, 0.f}, BoxName, UiStyle::Game().ButtonColour, OverlayName,
+      true));
 
   RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
       BoxName, TextName, ButtonText, "WHITE", {0.f, 0.f}, {1.f, 1.f}});
@@ -70,13 +65,14 @@ void GenericButton::SetText(std::string NewText) const {
   FitToText();
 }
 
-// the caption's width depends on the viewport's aspect, so the fit has to be
-// redone rather than kept, exactly like any other rescaled element
-void GenericButton::MaintainScaling() { FitToText(); }
+// the render side keeps the fit and redoes it when the viewport changes size
+void GenericButton::MaintainScaling() {}
 
 void GenericButton::FitToText() const {
   RenderSystem& RS = RenderSystem::GetInstance();
 
+  const UiStyle& Style = UiStyle::Game();
   RS.RenderQueue->Enqueue(OverlayFitPanelToTextEvent(
-      BoxName, TextName, OverlayName, Centre, {PaddingX, PaddingY}));
+      BoxName, TextName, OverlayName, Centre,
+      {Style.ButtonPaddingX, Style.ButtonPaddingY}));
 }

@@ -53,6 +53,7 @@ find_package(Eigen3 CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
 find_package(bgfx CONFIG REQUIRED)
+find_package(Tracy CONFIG REQUIRED)
 find_path(CGLTF_INCLUDE_DIR cgltf.h REQUIRED)
 # the enet port has no CMake config of its own
 find_path(ENET_INCLUDE_DIR enet/enet.h REQUIRED)
@@ -120,6 +121,9 @@ add_custom_target(runtime_files
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           ${CMAKE_SOURCE_DIR}/Vendor/DejaVuFonts/DejaVuSans.ttf
           ${CMAKE_BINARY_DIR}/resources/font/DejaVuSans.ttf
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          ${CMAKE_SOURCE_DIR}/Vendor/MarcellusFont/Marcellus-Regular.ttf
+          ${CMAKE_BINARY_DIR}/resources/font/Marcellus-Regular.ttf
   COMMENT "copying resources and config beside the executables")
 
 # ---------------------------------------------------------------- product
@@ -151,6 +155,13 @@ add_executable(application ${APPLICATION_SOURCES})
 target_include_directories(application PRIVATE ${CMAKE_SOURCE_DIR}/application)
 target_compile_definitions(application PRIVATE DOCTEST_CONFIG_DISABLE)
 target_link_libraries(application PRIVATE product doctest::doctest)
+# Tracy (docs/Profiling.md) profiles the game in Debug only, as
+# application.vcxproj does. its header is seen in every build, where its
+# macros expand to nothing. the tests never link it, so Valgrind never meets it
+target_include_directories(application PRIVATE
+  $<TARGET_PROPERTY:Tracy::TracyClient,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(application PRIVATE
+  $<$<CONFIG:Debug>:Tracy::TracyClient>)
 
 # -------------------------------------------------------------- the tests
 

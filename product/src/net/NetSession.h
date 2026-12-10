@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
@@ -12,6 +13,8 @@
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
+#include "net/LanDiscovery.h"
+#include "net/LobbySeats.h"
 #include "net/Lockstep.h"
 
 struct _ENetHost;
@@ -32,15 +35,39 @@ struct PeerLeftEvent {
 
 // what the lobby posts to the queue it was given, for the main thread:
 
-// how many machines are in, this one included, of the Machines the match is
-// for. a guest hears it from the host
+// how many machines are in, this one included, of the most the match takes.
+// a guest hears it from the host
 struct LobbyStatusEvent {
   int Joined = 0;
   int Machines = 0;
 };
 
-// everyone is in and the match is starting: reply with a SeatsEvent saying
-// how many seats this machine plays, and add no more
+// every machine's seats, the host's first, then each guest's in the order
+// it joined: the order their players are numbered in. sent whenever a
+// machine's seats change, or a machine comes or goes
+struct LobbyRosterEvent {
+  std::vector<LobbySeat> Seats;
+};
+
+// the host's globe settings (Seed, Subdivisions and Radius), for its guests
+// to show. on the host's Outgoing whenever they change; a guest hears them
+// on its lobby queue
+struct LobbyTermsEvent {
+  MatchSettings Terms;
+};
+
+// on Outgoing, from the main thread: this machine's seats, whenever they
+// change in the lobby. only whether each is a controller is read
+struct LocalSeatsEvent {
+  std::vector<LobbySeat> Seats;
+};
+
+// on the host's Outgoing: start the match with every machine in. does
+// nothing until at least one guest is
+struct StartMatchRequestEvent {};
+
+// the host has started the match: reply with a SeatsEvent saying how many
+// seats this machine plays, and add no more
 struct SeatsWantedEvent {};
 
 // the match has started, with this machine as Match.LocalPeer. from here
@@ -72,18 +99,23 @@ struct SeatsEvent {
 // match starts the world thread talks to it through Incoming and Outgoing
 // (AGENTS.md rule 1)
 //
-// the lobby: guests connect to the host until there are Machines in all.
-// then every machine is asked for its seats, the host numbers the guests in
-// the order they came and gives each its first player id
-// (FirstPlayerIds), and the match starts. a guest that leaves before then
-// is waited for again
+// the lobby: guests connect to the host, up to Machines in all, and every
+// machine is shown every machine's seats as they change (LobbyRosterEvent)
+// and the host's globe settings (LobbyTermsEvent). when the host starts it,
+// every machine is asked for its seats, the host numbers the guests in the
+// order they came and gives each its first player id (FirstPlayerIds), and
+// the match starts. a guest that leaves before then is forgotten, and the
+// host has to start again. while it waits for machines, a host given a
+// LanAdvert also answers LAN browsers' probes (LanDiscovery.h)
 class NetSession {
  public:
-  // listens on Port, or on any free port for 0, for a match of Machines
-  // machines, this one included. null, reported, if the network can't be
-  // started, the port is taken, or Machines isn't 2 to 16
-  static std::unique_ptr<NetSession> Listen(uint16_t Port, int Machines,
-                                            EventQueue* Lobby);
+  // listens on Port, or on any free port for 0, for a match of up to
+  // Machines machines, this one included. null, reported, if the network
+  // can't be started, the port is taken, or Machines isn't 2 to 16. a host
+  // whose Advert can't be bound is reported, and only joined by address
+  static std::unique_ptr<NetSession> Listen(
+      uint16_t Port, int Machines, EventQueue* Lobby,
+      const std::optional<LanAdvert>& Advert = std::nullopt);
 
   // connects to the host at Address:Port. null, reported, if the address
   // can't be read. a host that doesn't answer within ConnectTimeout ends
@@ -98,6 +130,8 @@ class NetSession {
 
   // the port the host is listening on
   uint16_t Port() const;
+  // the port the host answers probes on, or 0 if it isn't advertised
+  uint16_t DiscoveryPort() const;
   // the match. only once its MatchStartedEvent has been received
   const MatchSettings& Settings() const { return Match; }
 
@@ -124,10 +158,17 @@ class NetSession {
 
   // the lobby's steps, on the network thread
   void PostStatus();
+  // the host's: every machine's seats, to its own lobby and every guest
+  void PostRoster();
+  // a guest's: its seats, to the host
+  void SendSeats();
+  void SendTerms(_ENetPeer* To);
   void AskForSeats();
   void TakeSeats(int Peer, int Seats);
   void StartMatch();
   void EndLobby(const std::string& Why);
+  // the host's, while it waits for machines: replies to every probe
+  void AnswerProbes();
 
   ErrorReporter Reporter;
   EventQueue* LobbyQueue;
@@ -137,9 +178,17 @@ class NetSession {
   Stage At = Stage::Connecting;
   std::chrono::steady_clock::time_point ConnectDeadline;
   MatchSettings Match;
-  // the host's, in the lobby: the guests in the order they came, and how
-  // many seats each machine has said it plays, by peer
+  // the host's: the most machines the match takes
+  int MostMachines = 0;
+  // this machine's seats, as the main thread last said
+  std::vector<LobbySeat> LocalSeats;
+  // the host's globe settings, once it has said
+  bool HasTerms = false;
+  // the host's, in the lobby: the guests in the order they came, the seats
+  // each has said it has, and how many seats each machine has said it plays
+  // once asked, by peer
   std::vector<_ENetPeer*> Guests;
+  std::map<_ENetPeer*, std::vector<bool>> GuestSeats;
   std::map<int, int> SeatsOf;
   // the machines this one is connected to, by peer: the host knows every
   // other machine, the rest only the host
@@ -147,6 +196,10 @@ class NetSession {
   // the host's: the tick after the last bundle it relayed from each machine,
   // which is where everyone stops waiting for one that leaves
   std::map<int, uint64_t> RelayedUntil;
+  // the host's, if advertised: the socket probes arrive on, and what it
+  // replies (Joined and Machines are filled in as it does)
+  std::unique_ptr<LanSocket> Advertiser;
+  LanReply Advert;
 
   EventBus NetBus;
   EventQueue OutgoingQueue{&NetBus};
