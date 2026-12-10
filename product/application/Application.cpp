@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include <tracy/Tracy.hpp>
+
 #include "core/ConfigManager.h"
 
 // in the order the members are declared, which is the order they are built
@@ -256,7 +258,10 @@ void Application::Loop() {
     // units are drawn as far between the simulation's last two ticks as the
     // clock has got into the next one. both were last moved on in the
     // previous frame, and its ticks have all finished by now
-    RenderSingleton.RenderFrame(SimTicks.Alpha());
+    {
+      ZoneScopedN("RenderFrame");
+      RenderSingleton.RenderFrame(SimTicks.Alpha());
+    }
     float DT = RenderSingleton.GetDeltaTime();
     // the simulation moves in fixed ticks, as many as this frame's time
     // makes due - often none at a high frame rate. the clock is only touched
@@ -265,7 +270,9 @@ void Application::Loop() {
     std::future<int> TicksRun;
     if (Ticks > 0) {
       TicksRun = Workers.submit_task([this, Ticks]() {
+        ZoneScopedN("SimTicks");
         for (int i = 0; i < Ticks; ++i) {
+          ZoneScopedN("SimTick");
           if (!Match) {
             WM.Step();
           } else if (!Match->TryStep(&WM)) {
@@ -282,9 +289,14 @@ void Application::Loop() {
     // thread alongside ReviseAndUpdate, so the two could touch them at once.
     // input polled here also reaches the instances this frame rather than
     // the next
-    Input.Update();
-
-    Instances.ReviseAndUpdate(DT);
+    {
+      ZoneScopedN("InputUpdate");
+      Input.Update();
+    }
+    {
+      ZoneScopedN("InstancesUpdate");
+      Instances.ReviseAndUpdate(DT);
+    }
 
     // an instance registered by the update above has no pages yet, and both it
     // and the render system it builds them through are only safe to touch from
@@ -293,11 +305,17 @@ void Application::Loop() {
 
     Futures.push_back(
         Workers.submit_task([&InputAnalysisSingleton, DT]() {
+          ZoneScopedN("InputAnalysis");
           InputAnalysisSingleton.Update(DT);
         }));
 
-    StateManager.MaintainActiveStateUI();
+    {
+      ZoneScopedN("StateUI");
+      StateManager.MaintainActiveStateUI();
+    }
 
+    // time here is the main thread idle, held up by the pool
+    ZoneScopedN("WaitForWorkers");
     for (auto& Future : Futures) {
       Future.wait();
     }
@@ -309,5 +327,6 @@ void Application::Loop() {
         SimTicks.Refund(Owed);
       }
     }
+    FrameMark;
   }
 }

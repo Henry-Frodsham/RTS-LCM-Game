@@ -27,6 +27,25 @@ The Valgrind tools cover the same two questions (see LinuxBuild.md):
 - `tools/valgrind.sh massif`: heap growth over time, read with ms_print
 - `tools/valgrind.sh`: memcheck, which reports leaks and invalid memory use, and is also the pre-merge check for rule 2
 
+## Frame timing in a Debug build
+
+Two tools help judge how the frame's time is spent, and both are in Debug builds only.
+
+### bgfx's frame stats overlay
+
+Set `"DebugFrameStats": true` in `config/custom/VideoSettings.json`, or in `config/default` to turn it on for every run. bgfx then draws its stats over the game: CPU and GPU frame time, the time the CPU waited for the GPU, draw calls, and which renderer it chose. If the GPU time is far below the CPU time, the game is held back by the CPU, not the graphics card. A Release build ignores the setting.
+
+The frame rate stays locked to the monitor while the graphics driver forces vsync. The game asks for none (`BGFX_RESET_NONE`), so turn off vsync and any frame limit in the driver's settings for `application.exe`. Intel's PresentMon shows whether frames are still waiting on the display. Either way, judge frames in milliseconds, not frames per second.
+
+### Tracy
+
+[Tracy](https://github.com/wolfpld/tracy), from vcpkg, is linked into the Debug game (not the tests). `Application::Loop` marks each frame and each stage of it as a zone: `RenderFrame`, `InputUpdate`, `InstancesUpdate`, `StateUI`, and `WaitForWorkers`, which is the main thread idle while the pool finishes. On the pool threads it marks `SimTicks`, each `SimTick` inside it, and `InputAnalysis`. The timeline shows which thread each frame waited on, and the frame time histogram shows how evenly frames come.
+
+1. Get the Tracy viewer at the same version as vcpkg's client, 0.11.1 at the current baseline (see `vcpkg_installed/*/share/tracy/vcpkg.spdx.json`). On Windows, take `Tracy-0.11.1.7z` from the project's GitHub releases. On Linux, build `profiler/` from the v0.11.1 source.
+2. Run the Debug game, then press Connect in the viewer. Capture is on demand: nothing is recorded or kept until a viewer connects, so a Debug run without one doesn't use any more memory.
+
+To time something else, add `ZoneScopedN("Name");` from `<tracy/Tracy.hpp>` at the start of a block in `application/`. Code in `src/` is also built into the tests, which run under Valgrind, and so it has no zones.
+
 ## What to look at
 
 - A change to something that runs every frame or every tick: CPU Usage or callgrind over the tests that exercise it, before and after.

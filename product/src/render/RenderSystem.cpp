@@ -248,6 +248,14 @@ constexpr uint64_t kUiState = kBlended;
 std::pair<SDL_WindowID, bool*> CloseWatch;
 }  // namespace
 
+uint32_t BgfxDebugFlags(bool ShowFrameStats) {
+#ifdef NDEBUG
+  return BGFX_DEBUG_NONE;
+#else
+  return ShowFrameStats ? BGFX_DEBUG_STATS : BGFX_DEBUG_NONE;
+#endif
+}
+
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
   if (Event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
     auto* Closed = static_cast<std::pair<SDL_WindowID, bool*>*>(User);
@@ -726,6 +734,9 @@ bool RenderSystem::InitGpu() {
     return false;
   }
 
+  bgfx::setDebug(
+      BgfxDebugFlags(RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
+
   std::string Why;
   if (!Shaders.Load(bgfx::getRendererType(), &Why)) {
     RenderErrorReporter.Report(
@@ -937,7 +948,8 @@ void RenderSystem::InitRenderResponsibility() {
 // once, at startup, and every viewport, overlay and input translator in the
 // application is laid out against the size it was built at - resizing it from
 // under all of them mid session moves things nobody asked to move, so the new
-// size is what the next launch starts with
+// size is what the next launch starts with. the frame stats overlay moves
+// nothing, so it is turned on or off straight away
 void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   if (Event.ConfigName == "GlobeSettings") {
     if (GlobeInt) {
@@ -951,6 +963,10 @@ void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   }
 
   RenderConfig->LoadOrReload();
+  if (Gpu) {
+    bgfx::setDebug(BgfxDebugFlags(
+        RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
+  }
 }
 
 // the bars have to be re-pinned every frame, not only when the units change -

@@ -52,6 +52,23 @@ TEST_CASE("ConfigManager - reads real values from the VideoSettings default "
   CHECK(Config.GetValueOrDefault<int>("WindowWidth") == 1920);
   CHECK(Config.GetValueOrDefault<bool>("FullScreen") == false);
   CHECK(Config.GetValueOrDefault<std::string>("WindowName") == "RTS LCM GAME");
+  CHECK(Config.KeyExists("DebugFrameStats"));
+  CHECK(Config.GetValueOrDefault<bool>("DebugFrameStats") == false);
+}
+
+TEST_CASE("ConfigManager - a DebugFrameStats that isn't a bool leaves the "
+         "frame stats off") {
+  const std::string Name = "VideoSettings_cm_test_frame_stats";
+  std::filesystem::create_directories(CustomPathFor(Name).parent_path());
+  {
+    std::ofstream File(CustomPathFor(Name));
+    File << R"({ "DebugFrameStats": "yes" })";
+  }
+  ErrorReporter Reporter;
+  ConfigManager Config("VideoSettings", &Reporter, "_cm_test_frame_stats");
+
+  CHECK(Config.GetValueOrDefault<bool>("DebugFrameStats") == false);
+  RemoveCustomFile(Name);
 }
 
 TEST_CASE("ConfigManager - a missing key returns a default-constructed "

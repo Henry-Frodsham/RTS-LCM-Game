@@ -9,6 +9,25 @@
 
 #include "render/RenderSystem.h"
 
+TEST_CASE("RenderSystem - the frame stats overlay is only asked of bgfx in "
+         "a debug build") {
+#ifdef NDEBUG
+  CHECK_EQ(BgfxDebugFlags(true), BGFX_DEBUG_NONE);
+#else
+  CHECK_EQ(BgfxDebugFlags(true), BGFX_DEBUG_STATS);
+#endif
+}
+
+TEST_CASE("RenderSystem - the frame stats overlay is off when not asked for") {
+  CHECK_EQ(BgfxDebugFlags(false), BGFX_DEBUG_NONE);
+}
+
+TEST_CASE("RenderSystem - asking for frame stats turns on nothing else") {
+  const uint32_t Others = BGFX_DEBUG_WIREFRAME | BGFX_DEBUG_IFH |
+                          BGFX_DEBUG_TEXT | BGFX_DEBUG_PROFILER;
+  CHECK_EQ(BgfxDebugFlags(true) & Others, 0u);
+}
+
 TEST_CASE("RenderSystem - singleton behaviour") {
   CHECK_NOTHROW(RenderSystem::GetInstance());
 }
