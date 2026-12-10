@@ -240,6 +240,19 @@ TEST_CASE("NetSession - a host nobody runs ends the lobby, and a match of "
   CHECK(NetSession::Listen(0, 17, &Unused) == nullptr);
 }
 
+TEST_CASE("NetSession - a port can't be listened on twice, and is free again "
+          "once the session holding it has gone") {
+  std::unique_ptr<Machine> First = Hosting(2);
+  const uint16_t Taken = First->Session->Port();
+  EventQueue Unused;
+  CHECK(NetSession::Listen(Taken, 2, &Unused) == nullptr);
+
+  First.reset();
+  std::unique_ptr<NetSession> Again = NetSession::Listen(Taken, 2, &Unused);
+  REQUIRE(Again != nullptr);
+  CHECK_EQ(Again->Port(), Taken);
+}
+
 TEST_CASE("NetSession - a bundle reaches every other machine, passed on by "
           "the host, and comes back as it was sent") {
   Lobby Match(2);

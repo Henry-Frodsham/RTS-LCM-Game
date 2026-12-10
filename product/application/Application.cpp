@@ -81,6 +81,10 @@ bool Application::Init() {
 }
 
 void Application::OpenLobby(const NetOptions& Net) {
+  // the last session lets go of its port before a new one is opened, and the
+  // match reading its queues goes first
+  Match.reset();
+  Session.reset();
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOBBY});
   Hosting = Net.Mode == NetOptions::Role::Host;
   if (Hosting) {
