@@ -100,6 +100,31 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   Mirrored->SetInnerRML(Rml::StringUtilities::EncodeRml(Element->Caption));
 }
 
+void OverlayMirror::Rehome(const OverlayModel& Model,
+                           const std::string& OverlayName) {
+  const UiOverlay* Overlay = Model.FindOverlay(OverlayName);
+  auto Found = Documents.find(OverlayName);
+  if (Overlay == nullptr || Found == Documents.end() ||
+      Found->second->GetContext() == FindContext(Overlay->Viewport)) {
+    return;
+  }
+  Found->second->Close();
+  Documents.erase(Found);
+  for (const std::string& Name : Overlay->Elements) {
+    SyncTree(Model, Name);
+  }
+}
+
+void OverlayMirror::SyncTree(const OverlayModel& Model,
+                             const std::string& Name) {
+  Sync(Model, Name);
+  if (const UiElement* Element = Model.Find(Name)) {
+    for (const std::string& Child : Element->Children) {
+      SyncTree(Model, Child);
+    }
+  }
+}
+
 float OverlayMirror::MeasureCaption(const OverlayModel& Model,
                                     const std::string& Name) {
   const UiElement* Element = Model.Find(Name);

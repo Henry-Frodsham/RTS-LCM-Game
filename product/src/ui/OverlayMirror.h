@@ -43,9 +43,16 @@ class OverlayMirror {
   // the element mirroring Name, or null
   Rml::Element* Find(const OverlayModel& Model, const std::string& Name) const;
 
+  // draws the overlay again in the context its viewport now has, for one
+  // that was drawn over every viewport until it was given its own. RmlUi
+  // can't move a document between contexts, so the old one is closed
+  void Rehome(const OverlayModel& Model, const std::string& OverlayName);
+
  private:
   ContextFinder FindContext;
   std::unordered_map<std::string, Rml::ElementDocument*> Documents;
 
   Rml::ElementDocument* DocumentFor(const UiOverlay& Overlay);
+  // Name, then everything inside it, so a parent is always there first
+  void SyncTree(const OverlayModel& Model, const std::string& Name);
 };

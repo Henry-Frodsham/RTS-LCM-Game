@@ -98,8 +98,15 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
   // viewport it is given sticks
   if (!Model.AddOverlay(Event.OverlayName, Viewport)) {
     UiOverlay* Existing = Model.FindOverlay(Event.OverlayName);
-    if (Existing->Viewport == nullptr) {
+    if (Existing->Viewport == nullptr && Viewport != nullptr) {
       Existing->Viewport = Viewport;
+      // the main menu makes player 1's overlay before player 1 has a
+      // viewport, so what it already holds is on the layer drawn over every
+      // viewport. it moves to its own, and is measured again there
+      Mirror.Rehome(Model, Event.OverlayName);
+      for (const auto& [PanelName, Fit] : Fits) {
+        if (Fit.OverlayToFindIn == Event.OverlayName) ApplyFit(Fit);
+      }
     }
   }
 }

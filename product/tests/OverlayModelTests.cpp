@@ -430,6 +430,59 @@ TEST_CASE("OverlayController - a refit touches only the context that was "
   CHECK(Box->Top + Box->Height * 0.5f == doctest::Approx(0.75f));
 }
 
+TEST_CASE("OverlayController - an overlay given its viewport after it has "
+          "elements is moved off the shared layer onto that viewport") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Controller();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  ViewPortController* Other = RS.CreateViewPort();
+  // as the main menu makes player 1's overlay: no device, so no viewport
+  const std::string Overlay = "T909_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  FitButton(Control, Overlay, "T909_Button", "Play", 0.01f, 0.01f);
+  Control.AddBoxToPanel(OverlayAddBoxToPanelEvent(
+      "T909_Button", "T909_Inner", "GREEN", {0.f, 0.f}, {0.01f, 0.01f}));
+  Control.SetVisible("T909_Inner", false);
+  REQUIRE_EQ(Control.FindDrawn("T909_Button")->GetContext(),
+             RS.GetSharedUiContext());
+
+  // later the player's own UI names it with their device's viewport
+  Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Viewport));
+  CHECK_EQ(Control.GetModel().FindOverlay(Overlay)->Viewport, Viewport);
+  for (const char* Name : {"T909_Button", "T909_Button_Text", "T909_Inner"}) {
+    CAPTURE(Name);
+    REQUIRE(Control.FindDrawn(Name) != nullptr);
+    CHECK_EQ(Control.FindDrawn(Name)->GetContext(), RS.GetUiContext(Viewport));
+    CheckDrawn(Control, Name, Viewport);
+  }
+
+  // measured again where it is now drawn
+  Resize(Control, RS.GetUiContext(Viewport), 500, 1000);
+  const FittedPixels Fit = Pixels(Control, "T909_Button");
+  CHECK(Fit.BoxWidth ==
+        doctest::Approx(Fit.Caption + 2.f * 0.01f * 1000.f).epsilon(0.001));
+
+  // the first viewport it is given sticks
+  Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Other));
+  CHECK_EQ(Control.GetModel().FindOverlay(Overlay)->Viewport, Viewport);
+  CHECK_EQ(Control.FindDrawn("T909_Button")->GetContext(),
+           RS.GetUiContext(Viewport));
+}
+
+TEST_CASE("OverlayController - an overlay given its viewport before it has "
+          "anything in it is drawn there from the start") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Controller();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  const std::string Overlay = "T910_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Viewport));
+  FitButton(Control, Overlay, "T910_Button", "Back", 0.01f, 0.01f);
+  CHECK_EQ(Control.FindDrawn("T910_Button")->GetContext(),
+           RS.GetUiContext(Viewport));
+  CheckDrawn(Control, "T910_Button", Viewport);
+}
+
 TEST_CASE("OverlayController - a fit missing its centre or padding is "
           "refused and never redone") {
   RenderSystem& RS = RenderSystem::GetInstance();
