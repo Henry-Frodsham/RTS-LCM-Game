@@ -10,10 +10,10 @@
 #include "ui/UILabel.h"
 #include "ui/UINumberEntry.h"
 
-// the main menu's play and join buttons, and the lobby's session choice: a
-// lobby for a game on this machine (Offline), or for hosting or joining a
-// match. the address, port and most machines come from the NetSettings
-// config
+// the main menu's play button, the join page's join button, and the lobby's
+// session choice: a lobby for a game on this machine (Offline), or for
+// hosting or joining a match. the address, port and most machines come from
+// the NetSettings config
 struct OpenLobbyEvent {
   NetOptions::Role Mode;
 };

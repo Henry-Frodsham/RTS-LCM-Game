@@ -200,6 +200,10 @@ class BaseOptionState : public BaseState {
   // rest rather than being left showing a discarded edit
   void AddRefresher(std::function<void()> Refresher);
 
+  // called as apply is pressed, before anything is written, for a hand built
+  // control that stages its value only then
+  void AddStager(std::function<void()> Stager);
+
   // the position the next bound control will be given, and the one after it.
   // a page laying something out by hand takes a slot so it does not land on
   // top of a setting bound after it

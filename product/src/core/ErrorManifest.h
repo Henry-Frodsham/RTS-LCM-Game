@@ -35,6 +35,7 @@ enum ErrorCode : uint32_t {
   NET_LOBBY_PROGRESS = 2009,
   // warning
   BAD_SDL_ID_ON_REQUEST = 3001,
+  NET_DISCOVERY_FAILED = 3002,
   // error
   UNSET_INPUT_LISTENER_QUEUE = 4001,
   SDL_CONTROLLER_FAILED_INIT = 4002,
@@ -143,6 +144,11 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::BAD_SDL_ID_ON_REQUEST, ErrorLevel::WARNING,
       "a dead SDL ID was used when requesting an input device",
       "InputListener"}},
+    {ErrorCode::NET_DISCOVERY_FAILED,
+     {ErrorCode::NET_DISCOVERY_FAILED, ErrorLevel::WARNING,
+      "games on this network can't be listed or found, but can still be "
+      "joined by address",
+      "Network"}},
 
     {ErrorCode::SDL_DEAD_DEVICE_ID,
      {ErrorCode::SDL_DEAD_DEVICE_ID, ErrorLevel::WARNING,

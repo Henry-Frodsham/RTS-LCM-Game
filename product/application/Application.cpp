@@ -15,6 +15,14 @@
 #include "core/ConfigManager.h"
 #include "net/LobbySeats.h"
 
+namespace {
+// where hosts answer LAN browsers, as the NetSettings config says
+uint16_t ConfiguredDiscoveryPort(ConfigManager* Net) {
+  return static_cast<uint16_t>(
+      Net->GetValueOrDefault<unsigned int>("DiscoveryPort"));
+}
+}  // namespace
+
 // in the order the members are declared, which is the order they are built
 Application::Application(const NetOptions& Net)
     : Appbus(std::make_unique<EventBus>()),
@@ -31,7 +39,8 @@ Application::Application(const NetOptions& Net)
       Game(AppQueue.get()),
       Pause(AppQueue.get(), nullptr, PrimaryStateOwner()),
       Options(AppQueue.get()),
-      Lobby(AppQueue.get()) {
+      Lobby(AppQueue.get()),
+      Browse(AppQueue.get()) {
   // the globe is built after the simulation exists. the render side sends
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
@@ -39,7 +48,7 @@ Application::Application(const NetOptions& Net)
 }
 
 std::vector<BaseState*> Application::AllStates() {
-  return {&Menu, &Loading, &Game, &Pause, &Options, &Lobby};
+  return {&Menu, &Loading, &Game, &Pause, &Options, &Lobby, &Browse};
 }
 
 // initialises game into the correct state, by default the game starts at the
@@ -81,6 +90,14 @@ bool Application::Init() {
       std::bind(&Application::OnMatchStarted, this, std::placeholders::_1));
   Appbus->Subscribe<LobbyEndedEvent>(
       std::bind(&Application::OnLobbyEnded, this, std::placeholders::_1));
+  Appbus->Subscribe<LanGamesEvent>([this](const LanGamesEvent& Event) {
+    if (Lan) {
+      LanGames = Event.Games;
+      Browse.ShowGames(LanGames);
+    }
+  });
+  Appbus->Subscribe<JoinLanGameEvent>(
+      std::bind(&Application::OnJoinLanGame, this, std::placeholders::_1));
   Appbus->Subscribe<PauseActionCommand>(
       std::bind(&Application::OnPauseRequest, this, std::placeholders::_1));
 
@@ -107,7 +124,13 @@ void Application::OpenLobby(const NetOptions& Net) {
   SentTerms.reset();
   Lobby.SetRole(Hosting ? LobbyState::Role::Host : LobbyState::Role::Guest);
   if (Hosting) {
-    Session = NetSession::Listen(Net.Port, Net.Machines, AppQueue.get());
+    // listed in LAN browsers under the NetSettings config's name
+    ErrorReporter Reporter;
+    ConfigManager Config("NetSettings", &Reporter);
+    const LanAdvert Advert{Config.GetValueOrDefault<std::string>("LobbyName"),
+                           ConfiguredDiscoveryPort(&Config)};
+    Session =
+        NetSession::Listen(Net.Port, Net.Machines, AppQueue.get(), Advert);
   } else {
     Session = NetSession::Join(Net.Address, Net.Port, AppQueue.get());
     if (Session) {
@@ -247,10 +270,40 @@ void Application::OnPauseRequest(const PauseActionCommand& Cmd) {
   }
 }
 
+void Application::FollowBrowser() {
+  if (StateManager.GetStateFor(PrimaryStateOwner()) != AppState::BROWSER) {
+    Lan.reset();
+    LanGames.clear();
+    return;
+  }
+  if (Lan) {
+    return;
+  }
+  ErrorReporter Reporter;
+  ConfigManager Net("NetSettings", &Reporter);
+  Lan = LanBrowser::Start(AppQueue.get(), ConfiguredDiscoveryPort(&Net));
+  Browse.ShowSearching(Lan ? "looking for games on this network"
+                           : "can't look for games here: join by address");
+}
+
+// the row's game as last listed. a host gone since is found not to answer
+void Application::OnJoinLanGame(const JoinLanGameEvent& Event) {
+  if (!Lan || Event.Row >= LanGames.size()) {
+    return;
+  }
+  const LanGame& Chosen = LanGames[Event.Row];
+  NetOptions Options;
+  Options.Mode = NetOptions::Role::Join;
+  Options.Address = Chosen.Address;
+  Options.Port = Chosen.Host.Port;
+  OpenLobby(Options);
+}
+
 void Application::OnChangeState(const ChangeStateEvent& Event) {
   if (Event.Owner == StateOwnerAll) {
     Paused = Event.NewState == AppState::PAUSE;
   }
+  FollowBrowser();
   for (const auto& Instance : Instances.GetInstances()) {
     SendGameplayActive(Instance.get());
   }

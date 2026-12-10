@@ -143,6 +143,12 @@ void BaseOptionState::AddRefresher(std::function<void()> Refresher) {
   }
 }
 
+void BaseOptionState::AddStager(std::function<void()> Stager) {
+  if (Stager) {
+    Stagers.push_back(std::move(Stager));
+  }
+}
+
 std::vector<float> BaseOptionState::TakeNextSlot() {
   const int Column = BoundControls / RowsPerColumn;
   const int Row = BoundControls % RowsPerColumn;

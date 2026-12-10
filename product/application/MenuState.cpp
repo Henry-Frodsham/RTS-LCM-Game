@@ -26,11 +26,12 @@ void MenuState::OnInit() {
       },
       AppQueue, PrimaryStateOwner());
 
-  // a match another machine hosts, as the NetSettings config describes it
+  // a match another machine hosts, found on this network or by address
   JoinButton = CreateElement<GenericButton>(
       "menu_join", "join", std::vector<float>{0.5f, 0.62f}, nullptr,
       [](EventQueue& Queue, float MouseX, float MouseY) {
-        Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Join});
+        Queue.Enqueue(
+            ChangeStateEvent{AppState::BROWSER, PrimaryStateOwner()});
       },
       AppQueue, PrimaryStateOwner());
 }

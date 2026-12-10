@@ -8,6 +8,7 @@
 
 #include "ApplicationStateManager.h"
 #include "BaseState.h"
+#include "BrowserState.h"
 #include "core/ConfigEvent.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
@@ -21,6 +22,7 @@
 #include "LobbyState.h"
 #include "MainOptionState.h"
 #include "MenuState.h"
+#include "net/LanBrowser.h"
 #include "net/LobbySeats.h"
 #include "net/NetMatch.h"
 #include "net/NetOptions.h"
@@ -77,6 +79,10 @@ class Application {
   std::vector<LobbySeat> OnlineSeats;
   std::vector<LobbySeat> SentSeats;
   std::optional<MatchSettings> SentTerms;
+  // the games on this network, looked for only while the join page is open,
+  // and as it last listed them
+  std::unique_ptr<LanBrowser> Lan;
+  std::vector<LanGame> LanGames;
   // tells the other machines what changed since the last frame
   void SendLobbyChanges();
   MenuState Menu;
@@ -85,6 +91,7 @@ class Application {
   PauseState Pause;
   MainOptionState Options;
   LobbyState Lobby;
+  BrowserState Browse;
 
   // every state built at startup, as the base type - the only list Init needs
   std::vector<BaseState*> AllStates();
@@ -114,6 +121,9 @@ class Application {
   void OnSeatsWanted();
   void OnMatchStarted(const MatchStartedEvent& Event);
   void OnLobbyEnded(const LobbyEndedEvent& Event);
+  // starts or stops looking for games as the join page opens or closes
+  void FollowBrowser();
+  void OnJoinLanGame(const JoinLanGameEvent& Event);
 
   // the game is starting: seats are settled and player ids given out
   // (PlayerNumbering.h), offline here, online when the match starts

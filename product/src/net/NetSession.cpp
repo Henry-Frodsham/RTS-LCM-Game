@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -63,6 +64,7 @@ NetSession::~NetSession() {
     enet_host_flush(Host);
     enet_host_destroy(Host);
   }
+  Advertiser.reset();
   if (EnetStarted) {
     enet_deinitialize();
   }
@@ -78,8 +80,9 @@ bool NetSession::StartEnet() {
   return true;
 }
 
-std::unique_ptr<NetSession> NetSession::Listen(uint16_t Port, int Machines,
-                                               EventQueue* Lobby) {
+std::unique_ptr<NetSession> NetSession::Listen(
+    uint16_t Port, int Machines, EventQueue* Lobby,
+    const std::optional<LanAdvert>& Advert) {
   std::unique_ptr<NetSession> Session(new NetSession(Lobby));
   if (Machines < 2 || static_cast<size_t>(Machines) > kMaxPeers) {
     Session->Reporter.Report(ErrorDetail::CreateError(
@@ -103,6 +106,20 @@ std::unique_ptr<NetSession> NetSession::Listen(uint16_t Port, int Machines,
   }
   Session->IsHost = true;
   Session->MostMachines = Machines;
+  if (Advert) {
+    // shared, so a second host on this machine can answer on the same port
+    Session->Advertiser = LanSocket::Open(Advert->DiscoveryPort, true);
+    if (!Session->Advertiser) {
+      Session->Reporter.Report(ErrorDetail::CreateError(
+          ErrorCode::NET_DISCOVERY_FAILED,
+          fmt::format("could not answer LAN browsers on port {}",
+                      Advert->DiscoveryPort)));
+    }
+    std::random_device Random;
+    Session->Advert.Id = Random();
+    Session->Advert.Port = Session->Port();
+    Session->Advert.Name = Advert->Name;
+  }
   Session->At = Stage::Waiting;
   Session->Reporter.Report(ErrorDetail::CreateError(
       ErrorCode::NET_LOBBY_PROGRESS,
@@ -150,6 +167,10 @@ std::unique_ptr<NetSession> NetSession::Join(
 
 uint16_t NetSession::Port() const {
   return Host == nullptr ? 0 : Host->address.port;
+}
+
+uint16_t NetSession::DiscoveryPort() const {
+  return Advertiser ? Advertiser->Port() : 0;
 }
 
 void NetSession::StartThread() {
@@ -218,6 +239,22 @@ void NetSession::Run() {
         std::chrono::steady_clock::now() >= ConnectDeadline) {
       EndLobby("the host didn't answer");
     }
+    if (Advertiser) {
+      AnswerProbes();
+    }
+  }
+}
+
+// probes are read whatever the stage, so none pile up for later, but only
+// answered while machines can still join
+void NetSession::AnswerProbes() {
+  while (std::optional<LanSocket::Datagram> Probe = Advertiser->Receive()) {
+    if (At != Stage::Waiting || !IsLanProbe(Probe->Bytes)) {
+      continue;
+    }
+    Advert.Joined = static_cast<uint8_t>(Guests.size() + 1);
+    Advert.Machines = static_cast<uint8_t>(MostMachines);
+    Advertiser->Send(Probe->From, Probe->FromPort, EncodeLanReply(Advert));
   }
 }
 
