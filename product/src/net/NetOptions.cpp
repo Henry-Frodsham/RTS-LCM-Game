@@ -1,0 +1,62 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "net/NetOptions.h"
+
+#include <fmt/format.h>
+
+#include <charconv>
+#include <string>
+#include <vector>
+
+#include "core/ErrorReporter.h"
+
+namespace {
+// a whole number from Min to Max, or nothing
+std::optional<int> Number(const std::string& Text, int Min, int Max) {
+  int Value = 0;
+  const char* End = Text.data() + Text.size();
+  const auto [Stop, Failure] = std::from_chars(Text.data(), End, Value);
+  if (Failure != std::errc() || Stop != End || Value < Min || Value > Max) {
+    return std::nullopt;
+  }
+  return Value;
+}
+}  // namespace
+
+std::optional<NetOptions> ParseNetOptions(
+    const std::vector<std::string>& Args) {
+  NetOptions Options;
+  std::string Problem;
+  for (size_t Index = 0; Index < Args.size() && Problem.empty(); ++Index) {
+    const std::string& Option = Args[Index];
+    const bool HasValue = Index + 1 < Args.size();
+    const std::string Value = HasValue ? Args[Index + 1] : "";
+    if (Option != "--host" && Option != "--join" && Option != "--port") {
+      Problem = fmt::format("{} isn't an option", Option);
+    } else if (!HasValue) {
+      Problem = fmt::format("{} needs a value", Option);
+    } else if (Option == "--port") {
+      const std::optional<int> Port = Number(Value, 1, 65535);
+      if (!Port) Problem = fmt::format("{} isn't a port", Value);
+      Options.Port = static_cast<uint16_t>(Port.value_or(0));
+    } else if (Options.Mode != NetOptions::Role::Offline) {
+      Problem = "only one of --host and --join";
+    } else if (Option == "--host") {
+      const std::optional<int> Machines = Number(Value, 2, 16);
+      if (!Machines) {
+        Problem = fmt::format("--host {}: a match is 2 to 16 machines", Value);
+      }
+      Options.Mode = NetOptions::Role::Host;
+      Options.Machines = Machines.value_or(0);
+    } else {
+      Options.Mode = NetOptions::Role::Join;
+      Options.Address = Value;
+    }
+    ++Index;  // past the value
+  }
+  if (!Problem.empty()) {
+    ErrorReporter().Report(
+        ErrorDetail::CreateError(ErrorCode::NET_BAD_OPTIONS, Problem));
+    return std::nullopt;
+  }
+  return Options;
+}

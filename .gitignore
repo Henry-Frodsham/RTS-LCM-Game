@@ -48,3 +48,5 @@ CMakeUserPresets.json
 *.tmp
 
 ~$*.doc*
+# CMake build folders (product/CMakePresets.json)
+build/

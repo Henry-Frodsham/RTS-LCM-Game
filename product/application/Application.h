@@ -1,44 +1,116 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <BS_thread_pool.hpp>
-#include <iostream>  // NOLINT(build/include_order)
-#include <thread>  // NOLINT(build/include_order)
+#include <memory>  // NOLINT(build/include_order)
+#include <unordered_set>  // NOLINT(build/include_order)
+#include <vector>  // NOLINT(build/include_order)
 
 #include "ApplicationStateManager.h"
-#include "EventBus.h"
-#include "EventQueue.h"
+#include "BaseState.h"
+#include "core/ConfigEvent.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
 #include "GamePlayState.h"
-#include "InputAnalyser.h"
-#include "InputListener.h"
-#include "InputTranslator.h"
+#include "GlobeOptionState.h"
+#include "input/InputAnalyser.h"
+#include "input/InputListener.h"
+#include "input/InputTranslator.h"
+#include "InstanceMenuState.h"
+#include "InstanceOptionState.h"
+#include "LoadingState.h"
+#include "LobbyState.h"
+#include "MainOptionState.h"
 #include "MenuState.h"
+#include "net/NetMatch.h"
+#include "net/NetOptions.h"
+#include "net/NetSession.h"
 #include "PausedState.h"
-#include "RenderSystem.h"
+#include "render/RenderSystem.h"
+#include "sim/SimClock.h"
 #include "StateEvent.h"
-#include "WorldManager.h"
-#include "instanceOverseer.h"
+#include "sim/WorldManager.h"
+#include "instance/instanceOverseer.h"
 class Application {
  public:
-  Application();
-  ~Application() {}
+  // Net is how the command line asked this machine to play: offline, which
+  // leaves the choice to the menu, or straight into hosting or joining
+  explicit Application(const NetOptions& Net = NetOptions());
   void Start();
 
  private:
-  EventBus* Appbus;
-  EventQueue* AppQueue;
+  // the main thread's one inbox. the states' UI callbacks, the options pages
+  // and the instances' camera requests all arrive here, and Loop dispatches
+  // it once a frame, first. anything already on the main thread calls the
+  // class it wants directly. declared before everything handed it, so it is
+  // built first
+  std::unique_ptr<EventBus> Appbus;
+  std::unique_ptr<EventQueue> AppQueue;
   bool Init();
 
   void Loop();
   SDL_Window* InitAndGetWindow(RenderSystem& Render);
   InputListener& UpdateAndReturn();
-  BS::thread_pool IndependantThreads;
+  // the one worker pool: the simulation's ticks, every instance's frame and
+  // the input analysis run on it, and are all waited on before a frame ends
+  BS::thread_pool<> Workers;
   ApplicationStateManager StateManager;
   RenderSystem& RenderSingleton;
 
   InputListener Input;
   WorldManager WM;
+  // how many of the simulation's fixed ticks each frame runs
+  SimClock SimTicks;
   InstanceOverseer Instances;
+  // the connection to the other machines, from the lobby on, or null
+  // offline. before the match, which holds its queues
+  std::unique_ptr<NetSession> Session;
+  // the match the simulation steps in, or null offline (NetMatch.h)
+  std::unique_ptr<NetMatch> Match;
+  NetOptions StartupNet;
+  // whether this machine is the lobby's host, for what the lobby shows
+  bool Hosting = false;
   MenuState Menu;
+  LoadingState Loading;
   GameState Game;
   PauseState Pause;
+  MainOptionState Options;
+  GlobeOptionState GlobeOptions;
+  LobbyState Lobby;
+
+  // every state built at startup, as the base type - the only list Init needs
+  std::vector<BaseState*> AllStates();
+
+  // start driving a state: it is scaled with the rest, follows every later
+  // transition, builds its UI, and is brought up to whichever state the app is
+  // already in, so a state added mid run is no different to one added at boot
+  void RegisterState(BaseState* State);
+
+  // hand a config reload to the render system and to every instance, each on
+  // the thread it is safe to touch it from
+  void BroadcastConfigChange(ConfigAppliedEvent Event);
+
+  // a controller instance only exists once its pad has been plugged in, so its
+  // pages are built the first frame after that rather than up front
+  void SyncInstanceStates();
+
+  // the lobby, on the main thread. the session's lobby events arrive in the
+  // app's inbox (NetSession.h)
+  void OpenLobby(const NetOptions& Net);
+  void OnOpenLobby(const OpenLobbyEvent& Event);
+  void LeaveLobby();
+  void OnLobbyStatus(const LobbyStatusEvent& Event);
+  void OnSeatsWanted();
+  void OnMatchStarted(const MatchStartedEvent& Event);
+  void OnLobbyEnded(const LobbyEndedEvent& Event);
+
+  // the game is starting: seats are settled and player ids given out
+  // (PlayerNumbering.h), offline here, online when the match starts
+  void OnChangeState(const ChangeStateEvent& Event);
+
+  std::vector<std::unique_ptr<InstanceMenuState>> InstanceMenus;
+  std::vector<std::unique_ptr<InstanceOptionState>> InstanceOptions;
+
+  // instances already dealt with, so an instance is never handed a second set
+  // of pages, and one deliberately skipped is not reconsidered every frame
+  std::unordered_set<int> InstancesWithPages;
 };

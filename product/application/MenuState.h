@@ -1,18 +1,20 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include "GenericButton.h"
-#include "StateEvent.h"
+#include "BaseState.h"
+#include "LobbyState.h"
+#include "ui/GenericButton.h"
 
-class MenuState {
- private:
-  EventQueue* AppQueue;
-
+class MenuState : public BaseState {
  public:
   explicit MenuState(EventQueue* CallBacksQueue);
-  ~MenuState() {}
 
+ protected:
+  void OnInit() override;
+
+ private:
   GenericButton* PlayButton;
-
-  void Init();
-  void OnChangeState(ChangeStateEvent Event);
+  GenericButton* OptionButton;
+  GenericButton* WorldGenerationButton;
+  GenericButton* HostButton;
+  GenericButton* JoinButton;
 };

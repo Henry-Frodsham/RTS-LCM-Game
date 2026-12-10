@@ -1,19 +1,20 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include "BaseState.h"
+#include "ui/GenericButton.h"
+#include "ui/GenericSlider.h"
+#include "render/GlobeEvent.h"
+#include "render/RenderSystem.h"
 
-#include "GenericButton.h"
-#include "StateEvent.h"
-#include "GlobeEvent.h"
-#include "RenderSystem.h"
-
-class GameState {
- private:
-  EventQueue* AppQueue;
-
+class GameState : public BaseState {
  public:
-  GameState(EventQueue* CallBacksQueue);
-  ~GameState() {}
+  explicit GameState(EventQueue* CallBacksQueue);
 
-  void Init();
-  void OnChangeState(ChangeStateEvent Event);
+ protected:
+  void OnInit() override;
+  void OnEnter() override;
+  void OnExit() override;
+
+ private:
+  void SetGlobeVisible(bool Visible);
 };

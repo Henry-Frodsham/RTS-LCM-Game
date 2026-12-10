@@ -1,62 +1,76 @@
 PROJECT GENERAL DESCRIPTION
 
-A real time strategy game supporting local multiplayer (via splitscreen). 
-The game map is a geosadic sphere with varying biomes and terrain, procedurally generated using FastNoise.
-In its current prototype state the game has cities and generic units, multiple local player support, units can be moved (continously using A* pathing algorithm), units can attack, and some prototyped ui (healthbars, unit direction, interaction wheel, play button etc).
+A real time strategy game for several players, on one machine (split screen, a seat per keyboard and mouse or gamepad) or across several (deterministic lockstep over ENet, each machine with its own seats).
+The map is a geodesic sphere of varying biomes and terrain, procedurally generated with FastNoise Lite.
+In its current prototype state the game has cities and generic units: cities produce units, units are moved along A* paths and fight, and the UI shows health bars, unit facing, an interaction wheel and the menus.
 
 TECHNICAL OVERVIEW
 
-This project aims to maintain low latency throughout operation, targeting scenarios with high player and entity counts. ECS and REA are used to achieve this end, significantly reducing the processing cost of one entity (ECS) and multi entity interactions (REA).
+The game is built to keep latency low with many players and entities. The simulation is an entity component system (EnTT) stepped on a fixed tick on its own thread, and it changes only through commands (product/src/sim/SimCommand.h), applied in one fixed order. That makes it deterministic: the same commands from the same start give the same state, which is what lets machines run it in lockstep and compare hashes of it to catch a desync (product/src/net/Lockstep.h, product/src/sim/StateHash.h). Threads talk only through event queues (product/src/core/EventQueue.h). Game logic knows nothing of the renderer, the platform or the input devices.
 
-TECHNOLOGIES (all managed and version stamped via vcpkg, see vcpkg.json)
+See docs/SoftRestartPlan.md for how the game got to its current shape, and AGENTS.md for the rules code in this repository follows.
 
-- OGRE3D (non ogre-next), lightweight and supports multiple viewport
+TECHNOLOGIES (all installed and version pinned by vcpkg, see product/vcpkg.json)
 
-- SDL2, industry standard input library
+- SDL3: windows, input and gamepads
+- bgfx: rendering, Direct3D 11 on Windows and OpenGL on Linux, with shaders compiled by its shaderc at build time
+- RmlUi: UI layout and drawing, with FreeType for text
+- cgltf: glTF meshes
+- EnTT: entity component system
+- Eigen: the matrices of the resource entity action pattern
+- doctest: unit tests
+- fmt: string formatting
+- nlohmann json: config files
+- bshoshany thread pool: the worker threads
+- ENet: the network, reliable UDP
 
-- Entt, Entity component system using sparse set
+FastNoise Lite and the DejaVu fonts are in product/Vendor/.
 
-- Eigen (required for resource matrixes in documented resource entity action pattern), industry standard for matrix calculations
+DIRECTORY STRUCTURE
 
-- doctest (required for unit tests and test driven development methodology)
+docs/ - the soft restart plan, and the Linux build and profiling guides
 
-- fmt, convenient string formatting library
+product/ - the code (product.sln, and CMakeLists.txt for Linux; msvc/ holds the settings the Visual Studio projects share)
+product/src/ - the game's library, by module: core (events, errors, config, maths), sim (the deterministic simulation), net (lockstep and the network), render, ui, input and instance (each player's thread)
+product/application/ - the executable
+product/tests/ - the doctest unit tests
+product/shaders/ - bgfx shader sources, compiled into resources/shaders/ by the build
+product/resources/ - entity and globe assets, copied beside the executable
+product/config/default - the default config files, used when a player has no config of their own
+product/config/custom - player specific config files, named InputSettings{PlayerID} and so on
+product/tools/ - the local pipeline, and the Linux, Valgrind, ThreadSanitizer and profiling scripts
+product/Vendor/ - third party code that isn't in vcpkg, each with its licence
 
-- nlhomann json, json parsing library
+BUILDING ON WINDOWS
 
-- bshoshanny thread pool, used for thread pooling pattern
+* Install Visual Studio 2022 with the C++ workload, and vcpkg integrated with it (vcpkg integrate install).
+* Install cpplint: pip install cpplint. The local pipeline lints the code (see below).
+* Open product/product.sln. "product" is a static library, "application" the game and "tests" the unit tests.
+* Build. vcpkg installs every dependency the first time, which takes a while.
+* Run application or tests from the output directory (x64/Debug or x64/Release): set each project's debugging working directory to $(OutDir). The build copies the resources, config and compiled shaders there.
 
-DIRECTORY STRUCTURE:
-documents/ - project documents including reports
+BUILDING ON LINUX
 
-product/ - the code directory for the product project (product.sln)
+See docs/LinuxBuild.md: cmake --preset linux-debug, then cmake --build --preset linux-debug, from product/. tools/valgrind.sh runs the tests under Valgrind, and tools/linux.sh linux-tsan under ThreadSanitizer.
 
-application/ - the executable code directory (the code that runs not the directory storing built exes)
+THE LOCAL PIPELINE
 
-tests/ - the visual studio project used exclusively for unit tests via doctest
+product/tools/pipeline.ps1 runs everything a branch must pass before it is merged, on this machine, never in the cloud: cpplint, a check that the simulation uses no platform specific maths, the Windows build and tests, and the Linux build and tests in WSL. -Tsan adds ThreadSanitizer, -Valgrind a memcheck run, and -Full both and the Release build. The tests pin a globe and a battle to golden hashes (product/tests/DeterminismTests.cpp), so both platforms passing means they compute the same game, bit for bit, as lockstep needs.
 
-resources/font - contains true type fonts for rendering text
+PLAYING ONLINE
 
-resources/simple/mat - contains simplistic materials denoting solid flat colours
-resources/simple/mesh - contains basic meshes, mainly for testing purposes
-resources/globe/mat - contains materials used on the globes surface, along with any glsl shaders
-resources/globe/mesh - contains complex meshes used on the globes surface
+One machine hosts and the rest join, from the main menu's host and join buttons. They read the NetSettings config: a config/custom/NetSettings.json in the output directory overrides any of config/default/NetSettings.json's keys:
 
-config/default - the default config files, used as a fallback if a specific config file doesnt exist
-config/custom - player specific config files, denoted as InputSettings{PlayerID} etc
+* HostAddress   the host's address, for join (on a LAN, the host's IPv4 address from ipconfig)
+* Port          the UDP port, 7777 by default
+* Machines      how many machines host waits for, itself included (2 to 16). The options page has a slider for it
 
-Vendor/ - single header third party dependancies, along with their license
+The command line does the same, straight from launch: application --host 2, or application --join 192.168.1.20, with --port P on either.
 
+The lobby shows how many machines are in. When the last one joins, the match starts: every machine's seats are settled then (plug in and join with pads before that, since no new seat can join once the game has started), the host's players are numbered first and each machine's follow, and the game loads on every machine. Every machine builds the host's globe, whatever its own globe options say. The host's port must be reachable: open UDP 7777 in its firewall, and forward it on its router to play over the internet. If a machine leaves the lobby, the host waits for another; if one leaves the match, the rest play on without it. If the machines ever fall out of step, the console says so (error 4038).
 
-DEPLOYMENT INSTRUCTIONS (for more guidance, see the youtube video link in documents/Deployment video link.txt):
+THIRD PARTY LIBRARIES
 
-* Open product.sln (if a retarget prompt appears then refer to deployment perquisites) \newline
-* This project uses cpplint in pre build events, run "pip install cpplint" (important that this is done in the vs python command prompt and not a regular command prompt) \newline
-* You'll be presented with 3 different projects in visual studio, "product" is a static lib and "tests" + "application" is an exe \newline
-* Before compiling, configure "multiple startup projects" and make sure that the static lib isn't run but the other 2 are \newline
-* Clean then rebuild all using visual studio, vcpkg will download and install dependencies (usually takes ~2-~3 hours) \newline
-* Please note that if the first run fails it means that vcpkg automatic linking failed. as a fallback, post build events will copy all required DLLs to the output dir meaning the second run wont fail. \newline
-* Please note that this project requires OpenGL to be installed, the glsl shader will not function when this project is used with DirectX
-* *VERY IMPORTANT* if you are running my project from inside visual studio you must change the debugging directory (working directory in the debugging section) for each individual project (application, product, tests)  to \$(OutDir) (must be uniform between projects), prebuild events will copy the right ogre config to the outdir so please keep in mind if you decide to build my project to a different directory (outside of visual studio) then you need to recreate this behaviour.\newline
+Each library the game links is credited by a licence file in product/licenses/ (<Name>License.txt), or beside it in product/Vendor/. None restricts commercial redistribution.
 
-* *VERY IMPORTANT* you must ensure that the pre and post build events have been preserved after cloning this repository. Without these, the dependancy DLLs and resource folders wont be copied to the output directory.
+The UI is laid out by RmlUi (MIT), which draws its text with FreeType. Portions of this software are copyright © 2025 The FreeType Project (www.freetype.org). All rights reserved.

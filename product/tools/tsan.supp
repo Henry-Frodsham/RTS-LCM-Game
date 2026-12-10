@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Henry Frodsham
+#
+# ThreadSanitizer suppressions for races that are not the game's (see
+# tools/linux.sh linux-tsan). give each one a note saying whose it is.
+
+# Mesa's software renderer (llvmpipe, under WSL and headless machines). its
+# worker threads share mutexes with bgfx's GL context set up in
+# RenderSystem::InitGpu. uninstrumented driver code
+race:libgallium

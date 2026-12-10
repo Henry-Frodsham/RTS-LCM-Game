@@ -5,8 +5,8 @@
 #include <vector>
 #include <string>
 
-#include "EventBus.h"
-#include "EventQueue.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
 
 struct TestEvent {
   std::string data = "test";

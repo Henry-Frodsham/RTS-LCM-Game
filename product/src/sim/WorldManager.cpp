@@ -1,0 +1,521 @@
+// Copyright (c) 2025 Henry Frodsham
+#include "sim/WorldManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "sim/Pathfinder.h"
+#include "instance/Player.h"
+#include "sim/TransformComponent.h"
+#include "sim/UnitRenderEvent.h"
+
+namespace {
+// how long a unit keeps showing its health bar and facing arrow after it
+// was last in a fight. long enough to read a bar that is being chipped away
+// and to see which way an attacker is pointing, short enough that a quiet map
+// is a clean one
+constexpr float kCombatIndicatorSeconds = 3.f;
+
+// how long a defender keeps facing the attacker that claimed it after that
+// attacker's last landed hit. short, because it only has to outlast the gap
+// between two ticks of a continuing assault - once an attacker really has
+// disengaged the defender should be free for whoever is still on it
+constexpr float kAttackerFacingHoldSeconds = 1.5f;
+}  // namespace
+
+WorldManager::WorldManager(SimulationLinks WorldLinks)
+    : Links(std::move(WorldLinks)),
+      ECSReporter(std::make_unique<ErrorReporter>()),
+      CompFactory(
+          std::make_unique<ECSHelper>(&Registry, ECSReporter.get(), Links)) {
+  // read here, before the world thread exists, and the factory's own copy
+  // from then on. without it the game runs, but nobody can place anything
+  std::string Why;
+  if (std::optional<EntityCatalogue> Blueprints =
+          EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why)) {
+    CompFactory->SetCatalogue(std::move(*Blueprints));
+  } else {
+    ECSReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
+  }
+}
+
+bool WorldManager::Step() { return RunTick(nullptr); }
+
+bool WorldManager::Step(const std::vector<QueuedCommand>& Commands) {
+  return RunTick(&Commands);
+}
+
+bool WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
+  // the tick runs on a pool thread, so anything thrown here would vanish
+  // without a word. it is reported instead, and the next tick starts afresh.
+  // whatever was left of the commands being applied when it threw is lost,
+  // which in a match means this machine is out of step (NetMatch)
+  bool Ran = true;
+  try {
+    Tick(kSimTickSeconds, Commands);
+  } catch (const std::exception& e) {
+    Ran = false;
+    ECSReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::WORLD_TICK_FAILED,
+        fmt::format("a simulation tick threw, and the rest of it was "
+                    "skipped \n original error: {}",
+                    e.what())));
+  }
+  // sent even after a tick that threw, so the render side's ticks stay in
+  // step with the simulation's
+  Links.RenderQueue->Enqueue(SimTickEndedEvent{});
+  return Ran;
+}
+
+void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
+  if (Commands != nullptr) {
+    CompFactory->ApplyCommands(*Commands);
+  } else {
+    CompFactory->ApplyQueuedCommands();
+  }
+  // after spawns, so a unit placed this tick can fight in it, and before
+  // combat, which only reads the ranges
+  RefreshUnitRanges();
+  EvaluateTickerComponents(DT);
+  AdvancePathRequests();
+  AdvancePathPreviewRequests();
+  AdvanceMovingEntities(DT);
+  TurnUnitsToFaceAttackers(DT);
+  RefreshUnitIndicators(DT);
+  // last, so a player hears one total for the tick
+  CompFactory->SendUnitProgress();
+}
+
+void WorldManager::AdvancePathRequests() {
+  // a search is only ever started against a globe (ECSHelper::ResolveMoveTiles)
+  // but there is nothing to step without one
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
+  if (!WorldGlobe) {
+    return;
+  }
+
+  auto View = Registry.view<PathRequestComponent, MovableComponent>();
+
+  // requests can't be removed from the registry mid-view, so collect
+  // resolved entities and remove their PathRequestComponent afterwards
+  std::vector<entt::entity> Resolved;
+
+  for (auto [Entity, Request, Mover] : View.each()) {
+    const PathStatus Status =
+        Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
+                         Pathfinder::kMaxExpansionsPerTick);
+
+    if (Status == PathStatus::Found) {
+      Mover.Path = Pathfinder::ReconstructPath(Request.Search);
+      Resolved.push_back(Entity);
+    } else if (Status == PathStatus::Failed) {
+      ECSReporter->Report(
+          ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
+      Resolved.push_back(Entity);
+    }
+    // PathStatus::InProgress - leave the component for next tick's budget
+  }
+
+  for (entt::entity Entity : Resolved) {
+    Registry.remove<PathRequestComponent>(Entity);
+  }
+}
+
+void WorldManager::AdvancePathPreviewRequests() {
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
+  if (!WorldGlobe) {
+    return;
+  }
+
+  auto View = Registry.view<PathPreviewRequestComponent, MovableComponent,
+                            TransformComponent, OwnershipComponent>();
+  std::vector<entt::entity> Resolved;
+
+  for (auto [Entity, Request, Mover, Transform, Ownership] : View.each()) {
+    const PathStatus Status =
+        Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
+                         Pathfinder::kMaxExpansionsPerTick);
+
+    if (Status == PathStatus::Found) {
+      Mover.PreviewPath = Pathfinder::ReconstructPath(Request.Search);
+      Resolved.push_back(Entity);
+
+      std::vector<Vec3> Points;
+      Points.reserve(Mover.PreviewPath.size() + 1);
+      Points.push_back(Transform.Position);
+      for (uint32_t TileID : Mover.PreviewPath) {
+        Points.push_back(WorldGlobe->GetTileSurfacePosition(TileID));
+      }
+
+      Links.RenderQueue->Enqueue(
+          UpdatePathPreviewEvent(Points, true, Ownership.PlayerID));
+    } else if (Status == PathStatus::Failed) {
+      // unlike a real move, a preview that can't find a route is expected
+      // and constant while dragging over water/mountains - no error report
+      Mover.PreviewPath.clear();
+      Resolved.push_back(Entity);
+      Links.RenderQueue->Enqueue(
+          UpdatePathPreviewEvent({}, false, Ownership.PlayerID));
+    }
+    // PathStatus::InProgress - leave the component for next tick's budget
+  }
+
+  for (entt::entity Entity : Resolved) {
+    Registry.remove<PathPreviewRequestComponent>(Entity);
+  }
+}
+
+void WorldManager::AdvanceMovingEntities(float DT) {
+  // a path is made of the globe's tiles, so no globe means nothing is moving
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
+  if (!WorldGlobe) {
+    return;
+  }
+
+  constexpr float kArrivalEpsilonSq = 1e-6f;
+
+  auto View = Registry.view<MovableComponent, TransformComponent>();
+  for (auto [Entity, Mover, Transform] : View.each()) {
+    if (!Mover.IsMoving()) {
+      continue;
+    }
+
+    FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
+    FacingArrowComponent* Arrow =
+        Registry.try_get<FacingArrowComponent>(Entity);
+
+    // the walk happens on the transform. the render side is only told the
+    // result, and ignores it for a unit whose objects it hasn't made yet
+    float Budget = Mover.Speed * DT;
+
+    while (Budget > 0.f && !Mover.Path.empty()) {
+      const uint32_t NextTile = Mover.Path.front();
+      const Vec3 TargetPos = WorldGlobe->GetTileSurfacePosition(NextTile);
+      const Vec3 Delta = TargetPos - Transform.Position;
+      const float DistSq = Delta.SquaredLength();
+
+      if (Facing && DistSq > kArrivalEpsilonSq) {
+        // ComputeSurfaceFacing projects onto the tangent plane of the surface
+        // the unit is standing on, so Forward stays a unit-length tangent
+        // vector usable for the front-arc attack check, rather than a raw
+        // chord direction
+        if (ComputeSurfaceFacing(Transform.Position, TargetPos, Transform.Up,
+                                 &Facing->Forward) &&
+            Arrow) {
+          Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+              Entity, Facing->Forward, Transform.Up));
+        }
+      }
+
+      if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) <= Budget) {
+        Transform.Position = TargetPos;
+        Transform.Up = WorldGlobe->GetTileSurfaceNormal(NextTile);
+        Budget -= std::sqrt(DistSq);
+        Mover.Path.pop_front();
+        Links.RenderQueue->Enqueue(
+            RotateEntToSurfaceNormalEvent(Entity, Transform.Up));
+      } else {
+        Transform.Position += Delta * (Budget / std::sqrt(DistSq));
+        Budget = 0.f;
+      }
+    }
+
+    Links.RenderQueue->Enqueue(SetEntPositionEvent(Entity, Transform.Position));
+  }
+}
+
+void WorldManager::RefreshUnitRanges() {
+  // the same units the render-side check used to count: ones that can fight
+  // and be fought. a city has no health or range, so it is neither
+  auto Units = Registry.view<HealthComponent, OwnershipComponent,
+                             RangeCacheComponent, TransformComponent>();
+
+  // a cell as wide as the longest range keeps every query to the 27 cells
+  // around the unit asking
+  float LongestRange = 0.f;
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    LongestRange = std::max(LongestRange, Range.Range);
+  }
+  UnitIndex.Reset(LongestRange);
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    UnitIndex.Insert(Entity, Transform.Position);
+  }
+
+  // measured between the units' positions. the Ogre query measured to the
+  // edge of the other unit's bounding box, which for a mesh standing at an
+  // angle on the globe reached a little further in some directions than
+  // others
+  std::vector<entt::entity> Near;
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    UnitIndex.QueryRadius(Transform.Position, Range.Range, &Near);
+
+    Range.EntitiesInRange.clear();
+    for (const entt::entity Other : Near) {
+      if (Other != Entity &&
+          Units.get<OwnershipComponent>(Other).PlayerID != Ownership.PlayerID) {
+        Range.EntitiesInRange.insert(Other);
+      }
+    }
+  }
+}
+
+void WorldManager::EvaluateTickerComponents(float DT) {
+  // Unit production
+  std::unordered_map<int, std::vector<entt::entity>> PlayerProductionMap;
+
+  auto View = Registry.view<ProducesUnitsComponent, OwnershipComponent>();
+
+  for (auto [Entity, Produces, Ownership] : View.each()) {
+    PlayerProductionMap[Ownership.PlayerID].push_back(Entity);
+  }
+
+  for (auto& [PlayerID, Entities] : PlayerProductionMap) {
+    for (entt::entity Entity : Entities) {
+      auto& Produces = View.get<ProducesUnitsComponent>(Entity);
+
+      const float ProgressPerSecond = (Produces.NumPerMinute / 60.f) * 100.f;
+      CompFactory->PostUnitProgress(PlayerID, ProgressPerSecond * DT);
+    }
+  }
+
+  // combat evaluation
+
+  auto AttackView = Registry.view<HealthComponent, MeleeAttackComponent,
+                                  RangeCacheComponent, TransformComponent>();
+
+  // units killed this tick. they are destroyed only once the loop below has
+  // finished: destroying one mid-loop removes its components by moving the
+  // last component of each type into the freed slot, which can be the current
+  // attacker's - leaving Range (and the set being walked), Attack, Health and
+  // Transform below pointing at freed storage. it also shuffles the view
+  // under the loop, so an attacker could be visited twice. until then a unit
+  // with no health left counts as dead: it neither attacks nor is attacked
+  // again
+  std::vector<entt::entity> Killed;
+
+  for (auto Entity : AttackView) {
+    auto& Range = AttackView.get<RangeCacheComponent>(Entity);
+    auto& Attack = AttackView.get<MeleeAttackComponent>(Entity);
+    auto& Health = AttackView.get<HealthComponent>(Entity);
+    auto& Transform = AttackView.get<TransformComponent>(Entity);
+    FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
+
+    if (Health.Health <= 0) {
+      continue;  // killed earlier this tick
+    }
+
+    std::erase_if(Range.EntitiesInRange,
+                  [&](entt::entity e) { return !Registry.valid(e); });
+
+    for (auto EntInRange : Range.EntitiesInRange) {
+      if (!Registry.valid(EntInRange)) {
+        continue;
+      }
+      auto& EntHealth = Registry.get<HealthComponent>(EntInRange);
+      const TransformComponent* EntTransform =
+          Registry.try_get<TransformComponent>(EntInRange);
+      if (EntHealth.Health <= 0) {
+        continue;  // already killed this tick, see Killed above
+      }
+
+      // secondary front-arc check - RangeCacheComponent above still governs
+      // what counts as "in range" for targeting; this additionally requires
+      // the attacker to be facing roughly towards the target before any
+      // damage lands. falls back to always-allow if the target has no
+      // position or the attacker has no FacingComponent, so this can never
+      // newly block an attack that would previously have landed
+      // unconditionally
+      if (Facing && EntTransform &&
+          !IsTargetWithinFrontArc(Facing->Forward, Transform.Position,
+                                  EntTransform->Position)) {
+        continue;
+      }
+
+      try {
+        Evaluator.ProcessAttackEvent(
+            AttackEvent(Attack.Damage, &EntHealth.Health, DT));
+
+        if (EntHealth.Health <= 0) {
+          Killed.push_back(EntInRange);
+        } else {
+          // nothing is pushed to the render side from here any more. landing
+          // a hit only opens the window during which these two are worth
+          // showing indicators for - what those indicators then say is read
+          // straight off HealthComponent by RefreshUnitIndicators, so there
+          // is no second copy of anybody's health to keep in step.
+          //
+          // both sides, not just the one being hit: the attacker's facing is
+          // exactly what a player needs to see while it is swinging, since
+          // facing is what IsTargetWithinFrontArc above gates the hit on
+          Registry.emplace_or_replace<InCombatComponent>(
+              EntInRange, kCombatIndicatorSeconds);
+          Registry.emplace_or_replace<InCombatComponent>(
+              Entity, kCombatIndicatorSeconds);
+
+          // and note who the defender should be turning on. the actual
+          // turning is TurnUnitsToFaceAttackers' job - all that happens here
+          // is deciding whether this attacker gets to claim it.
+          //
+          // only for a defender that can actually turn: a city has no
+          // FacingComponent, so TurnUnitsToFaceAttackers never walks it, and
+          // a claim recorded on one would sit there going stale forever
+          if (Registry.all_of<FacingComponent>(EntInRange)) {
+            AttackedByComponent* Engaged =
+                Registry.try_get<AttackedByComponent>(EntInRange);
+            const bool ExistingIsAlive =
+                Engaged != nullptr && Registry.valid(Engaged->Attacker);
+
+            if (ShouldFaceNewAttacker(Engaged, ExistingIsAlive)) {
+              Registry.emplace_or_replace<AttackedByComponent>(
+                  EntInRange, Entity, kAttackerFacingHoldSeconds);
+            } else if (Engaged->Attacker == Entity) {
+              // the attacker that already holds this defender is still on it,
+              // so its claim is renewed rather than left to lapse
+              Engaged->Remaining = kAttackerFacingHoldSeconds;
+            }
+          }
+        }
+      }
+
+      catch (std::exception& e) {
+        ECSReporter->Report(
+            ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
+      }
+    }
+  }
+
+  // each unit is in Killed at most once: it is skipped as soon as its health
+  // runs out, so nothing can push it a second time
+  for (entt::entity Dead : Killed) {
+    // the same way an ordered destroy goes, which also tells whoever had it
+    // selected
+    CompFactory->DestroyEntity(Dead);
+  }
+}
+
+void WorldManager::RefreshUnitIndicators(float DT) {
+  // age out the combat windows first, so a unit whose window closed this tick
+  // is already gone by the time the snapshot below is built
+  std::vector<entt::entity> Expired;
+  auto CombatView = Registry.view<InCombatComponent>();
+  for (auto [Entity, Combat] : CombatView.each()) {
+    Combat.Remaining -= DT;
+    if (Combat.Remaining <= 0.f) {
+      Expired.push_back(Entity);
+    }
+  }
+  for (entt::entity Entity : Expired) {
+    Registry.remove<InCombatComponent>(Entity);
+  }
+
+  // health bars. each entry says where the unit stands; the render side pins
+  // the bar to the top of the unit's mesh from there (see
+  // RenderSystem::SyncUnitIndicators)
+  std::vector<UnitIndicatorEntry> Snapshot;
+  auto BarView = Registry.view<HealthComponent, TransformComponent>();
+  for (auto [Entity, Health, Transform] : BarView.each()) {
+    if (Health.MaxHealth <= 0.f) {
+      continue;
+    }
+
+    const SelectedComponent* Selected =
+        Registry.try_get<SelectedComponent>(Entity);
+    const bool Fighting = Registry.all_of<InCombatComponent>(Entity);
+    if (!Selected && !Fighting) {
+      continue;
+    }
+
+
+    // a unit that is both selected and in a fight is public - a fight is not
+    // a secret, and it would be odd for the same bar to be private to one
+    // player only while nobody happens to be hitting it
+    const int Exclusive = Fighting ? 0 : Selected->PlayerID;
+
+    Snapshot.emplace_back(Entity, Transform.Position, Transform.Up,
+                          Health.Health / Health.MaxHealth, Exclusive);
+  }
+
+  // sent unconditionally, empty included - an empty snapshot is how the last
+  // bar left on screen gets taken off it
+  Links.RenderQueue->Enqueue(SyncUnitIndicatorsEvent(std::move(Snapshot)));
+
+  // facing arrows. these are real scene nodes rather than pooled screen
+  // space panels, so unlike the bars they are only touched on a change -
+  // FacingArrowComponent::Shown is what the render side was last told
+  auto ArrowView = Registry.view<FacingArrowComponent>();
+  for (auto [Entity, Arrow] : ArrowView.each()) {
+    const bool ShouldShow = Registry.all_of<SelectedComponent>(Entity) ||
+                            Registry.all_of<InCombatComponent>(Entity);
+    if (ShouldShow == Arrow.Shown) {
+      continue;
+    }
+
+    Arrow.Shown = ShouldShow;
+    Links.RenderQueue->Enqueue(
+        ChangeFacingArrowVisibilityEvent(Entity, ShouldShow));
+  }
+}
+
+void WorldManager::TurnUnitsToFaceAttackers(float DT) {
+  // how nearly parallel two forward vectors have to be before the turn is
+  // treated as having already happened. without it a defender under sustained
+  // attack would push a render event every single tick to say it is still
+  // pointing where it already points
+  constexpr float kAlreadyFacingDot = 0.9999f;
+
+  std::vector<entt::entity> Released;
+
+  auto View = Registry.view<AttackedByComponent, FacingComponent,
+                            TransformComponent>();
+  for (auto [Entity, Engaged, Facing, Transform] : View.each()) {
+    Engaged.Remaining -= DT;
+    if (Engaged.Remaining <= 0.f || !Registry.valid(Engaged.Attacker)) {
+      Released.push_back(Entity);
+      continue;
+    }
+
+    // walking somewhere wins - see the note on this function in the header
+    const MovableComponent* Mover =
+        Registry.try_get<MovableComponent>(Entity);
+    if (Mover && Mover->IsMoving()) {
+      continue;
+    }
+
+    const TransformComponent* AttackerTransform =
+        Registry.try_get<TransformComponent>(Engaged.Attacker);
+    if (!AttackerTransform) {
+      continue;
+    }
+
+    const Vec3 Previous = Facing.Forward;
+    if (!ComputeSurfaceFacing(Transform.Position, AttackerTransform->Position,
+                              Transform.Up, &Facing.Forward)) {
+      continue;
+    }
+
+    if (Facing.Forward.Dot(Previous) > kAlreadyFacingDot) {
+      continue;
+    }
+
+    FacingArrowComponent* Arrow =
+        Registry.try_get<FacingArrowComponent>(Entity);
+    if (Arrow) {
+      Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+          Entity, Facing.Forward, Transform.Up));
+    }
+  }
+
+  // removed after the walk rather than during it, the same way
+  // RefreshUnitIndicators ages out its own window
+  for (entt::entity Entity : Released) {
+    Registry.remove<AttackedByComponent>(Entity);
+  }
+}

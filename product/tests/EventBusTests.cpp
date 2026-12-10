@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "EventBus.h"
+#include "core/EventBus.h"
 
 struct TestEvent {};
 

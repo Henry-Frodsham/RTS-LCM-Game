@@ -1,0 +1,104 @@
+// Copyright (c) 2025 Henry Frodsham
+#include "instance/GameInstance.h"
+
+#include <memory>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+#include "instance/InstanceEvent.h"
+#include "sim/InstanceInboxEvent.h"
+
+// a game instance class, a self contained class responsible for coordinating
+// and running an instance thread
+GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
+                           InputDevice* Device,
+                           std::unique_ptr<Player> InstancePlayer,
+                           std::unique_ptr<InputTranslator> DeviceTranslator,
+                           std::unique_ptr<InteractionWheel> UIWheel,
+                           std::unique_ptr<PlayerUI> PlayerInterface,
+                           int ThreadNumber)
+    : InstanceDevice(Device),
+      InstanceNumber(ThreadNumber),
+      ParentReporter(ParentR),
+      UpstreamQueue(ParentQ),
+      GamePlayer(std::move(InstancePlayer)),
+      InstanceTranslator(std::move(DeviceTranslator)),
+      LocalBus(std::make_unique<EventBus>()),
+      LocalQueue(std::make_unique<EventQueue>(LocalBus.get())),
+      InstanceUIWheel(std::move(UIWheel)),
+      PlayerUIOverlay(std::move(PlayerInterface)) {
+  // raw input, reconnect prompts, resizes and config reloads all land on the
+  // translator, and the wheel's button presses on the wheel
+  InstanceTranslator->Listen(*LocalBus);
+  InstanceUIWheel->Listen(*LocalBus, LocalQueue.get());
+
+  InstanceCursor =
+      std::make_unique<Cursor>(InstanceTranslator.get(), InstanceNumber);
+
+  PlayerControl = std::make_unique<PlayerGeneralControl>(
+      InstanceTranslator.get(), UpstreamQueue, InstanceUIWheel.get());
+
+  LocalBus->Subscribe<AssignPlayerIdEvent>(
+      [this](const AssignPlayerIdEvent& Event) {
+        InstanceUIWheel->SetPlayerId(Event.PlayerId);
+      });
+
+  // what the render and world threads send about the game
+  LocalBus->Subscribe<CameraFrameEvent>(
+      [this](const CameraFrameEvent& Event) {
+        PlayerControl->OnCameraFrame(Event);
+      });
+  LocalBus->Subscribe<SelectionResultEvent>(
+      [this](const SelectionResultEvent& Event) {
+        InstanceUIWheel->ApplySelectionResult(Event.Result);
+      });
+  LocalBus->Subscribe<UnitProgressEvent>(
+      [this](const UnitProgressEvent& Event) {
+        GamePlayer->AddUnitProgress(Event.Progress);
+      });
+}
+
+void GameInstance::Run(float DT) {
+  // this frame's input is built from what arrived since the last one
+  InstanceTranslator->BeginFrame();
+  LocalQueue->Dispatch();
+  InstanceTranslator->Update(DT);
+  for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
+    HandleAction(Action);
+  }
+
+  PlayerUIOverlay->Update();
+  ApplyControlFrame(PlayerControl->Update(DT));
+}
+
+void GameInstance::HandleAction(const InstanceAction& Action) {
+  std::visit(
+      [this](const auto& Cmd) {
+        using Command = std::decay_t<decltype(Cmd)>;
+        if constexpr (std::is_same_v<Command, ContextActionCommand>) {
+          InstanceUIWheel->OnContextActionCommand(Cmd);
+        } else if constexpr (std::is_same_v<Command, BackActionCommand>) {
+          InstanceUIWheel->OnBackActionCommand(Cmd);
+        } else if constexpr (std::is_same_v<Command, DragSelectCommand>) {
+          PlayerControl->OnSelectDrag(Cmd);
+        }
+      },
+      Action);
+}
+
+void GameInstance::ApplyControlFrame(const ControlFrame& Frame) {
+  // the relative motion is read here rather than carried in the frame, so
+  // the orbit uses the translator's value as it is now
+  if (Frame.OrbitCamera) {
+    UpstreamQueue->Enqueue(UpstreamOrbitViewport2DEvent(
+        InstanceTranslator->GetRelativeMotion(), this));
+  }
+  if (Frame.CursorMoved) {
+    InstanceCursor->Update();
+  }
+  if (Frame.Zoom) {
+    UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(
+        InstanceTranslator->GetPreciseMouseWheelY(), this));
+  }
+}

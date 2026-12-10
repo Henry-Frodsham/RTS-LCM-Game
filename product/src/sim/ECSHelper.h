@@ -1,0 +1,188 @@
+// Copyright (c) 2025 Henry Frodsham
+#pragma once
+#include <entt/entt.hpp>
+#include <memory>         // NOLINT
+#include <optional>       // NOLINT(build/include_order)
+#include <string>         // NOLINT(build/include_order)
+#include <unordered_map>  // NOLINT(build/include_order)
+#include <utility>        // NOLINT(build/include_order)
+#include <vector>         // NOLINT(build/include_order)
+
+#include "sim/BaseComponents.h"
+#include "sim/CityComponents.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/ECSFactoryEvent.h"
+#include "sim/EntityBlueprints.h"
+#include "core/ErrorReporter.h"
+#include "sim/SimCommand.h"
+#include "sim/SimulationLinks.h"
+#include "core/SimMath.h"
+#include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/UnitComponents.h"
+#include "sim/WorldEvent.h"
+
+// creates ECS entities
+// seperated from WorldManager to consider future implementation of multiple ECS
+// registries this class doesnt wrap entt::registry itself or change its
+// behaviour, it simply contains construction templates for common components
+class ECSHelper {
+ public:
+  ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
+            SimulationLinks WorldLinks);
+
+  // entt::registry::try_get is only defined for a handle the registry still
+  // knows about. world thread only, like everything else that reads the
+  // registry: a player's selection hears of deaths from the simulation
+  // instead (see DestroyEntity)
+  bool IsValidEntity(entt::entity Entity) const {
+    return RegistryToUse != nullptr && RegistryToUse->valid(Entity);
+  }
+
+  template <typename T>
+  T* TryGetComponent(entt::entity entity) {
+    return RegistryToUse->try_get<T>(entity);
+  }
+
+  // build a whole city or unit at once and return it (see
+  // EntityConstructionTemplates.h). the spawn commands on CommandQueue come
+  // here; code already on the world thread, tests included, can call them
+  // directly
+  entt::entity SpawnCity(const SpawnCityCommand& Command);
+  entt::entity SpawnUnit(const SpawnUnitCommand& Command);
+
+  // what SpawnBlueprintCommand's blueprints are looked up in. WorldManager
+  // hands it the one from resources/entities before the world thread
+  // starts; until then there are none, so no wheel offers to place anything.
+  // world thread only once the simulation is running
+  void SetCatalogue(EntityCatalogue Blueprints) {
+    Catalogue = std::move(Blueprints);
+  }
+  const EntityCatalogue& GetCatalogue() const { return Catalogue; }
+
+  // the buttons PlayerId's interaction wheel gets for their selection as it
+  // stands, worked out from the components of what is in it (WheelOption.h):
+  // first everything a selected entity trains, in selection order and in the
+  // order each lists them, then destroy if any of them is destroyable. with
+  // nothing selected, what the catalogue lets a player found on their own.
+  // none appears twice. world thread only
+  std::vector<WheelOption> WheelOptionsFor(int PlayerId) const;
+
+  // places the blueprint if it is one of PlayerId's wheel options and allows
+  // the biome it is placed on, and returns it; entt::null otherwise. world
+  // thread only
+  entt::entity SpawnFromBlueprint(const SpawnBlueprintCommand& Command);
+
+  // the one way an entity leaves the simulation, whether it was killed in
+  // combat or destroyed on its owner's order: its render objects go, then the
+  // entity. if it was in a player's selection, that player is posted their
+  // selection without it, so nothing outside the world thread has to ask the
+  // registry which of its handles are still alive. world thread only
+  void DestroyEntity(entt::entity Entity);
+
+  // unit production for PlayerId: the world thread adds to it as cities
+  // produce, and SendUnitProgress sends each player their total at the end
+  // of the tick (UnitProgressEvent, InstanceInboxEvent.h). world thread only
+  void PostUnitProgress(int PlayerId, float Progress);
+  void SendUnitProgress();
+
+  // the globe the simulation works on: SimulationLinks::World until a
+  // GlobeBuiltEvent arrives on LinkInbox. null before there is one. world
+  // thread only
+  const Globe* CurrentGlobe() const { return Links.World; }
+
+  // PlayerId's selection as the simulation holds it, the longest selected
+  // first. world thread only, like everything else that reads the registry
+  std::vector<entt::entity> SelectionOf(int PlayerId) const;
+
+  // the simulation's one inbox (SimCommand.h). any thread may queue a
+  // command here; the world thread applies them at the start of every tick
+  // (WorldManager::Tick calls ApplyQueuedCommands). code already on the
+  // world thread calls the handlers' public counterparts directly instead
+  std::unique_ptr<CommandInbox> CommandQueue;
+
+  // how the simulation is wired to the rest of the game (SimulationLinks.h):
+  // the built globe, and each player's inbox. any thread may queue here;
+  // ApplyQueuedCommands dispatches it first, on the world thread
+  std::unique_ptr<EventQueue> LinkInbox;
+
+  // dispatches LinkInbox, then takes everything queued on CommandQueue so far
+  // and applies it, sorted by (tick, player, sequence) - see CommandInbox.
+  // world thread only
+  void ApplyQueuedCommands();
+
+  // dispatches LinkInbox, then applies Commands in the order given. how a
+  // tick runs in lockstep, where the commands are every peer's (Lockstep.h)
+  // rather than this inbox's. world thread only
+  void ApplyCommands(const std::vector<QueuedCommand>& Commands);
+
+  // applies one command now, on this thread. world thread only
+  void Apply(const SimCommand& Command);
+
+ private:
+  // the render queue and globe this factory was handed (SimulationLinks.h)
+  SimulationLinks Links;
+
+  EntityCatalogue Catalogue;
+
+  ErrorReporter* ParentReporter;
+
+  entt::registry* RegistryToUse = nullptr;
+
+  // the select commands (WorldEvent.h). each changes SelectedComponent
+  // and posts the player a SelectionResult
+  void SelectAtCursor(const SelectAtCursorCommand& Command);
+  void SelectInBox(const SelectInBoxCommand& Command);
+  void ClearSelection(const ClearSelectionCommand& Command);
+
+  // drops PlayerId's preview searches and hides their preview line
+  void CancelPathPreview(const CancelPathPreviewCommand& Command);
+
+  // what LinkInbox's events are published on, on the world thread
+  std::unique_ptr<EventBus> LinkBus;
+  void OnGlobeBuilt(const GlobeBuiltEvent& Event);
+  void OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event);
+
+  // each player's instance inbox, from RegisterPlayerInboxEvent. world
+  // thread only, like everything below
+  std::unordered_map<int, EventQueue*> PlayerInboxes;
+
+  // sends PlayerId a SelectionResultEvent, or holds it until their inbox is
+  // registered
+  void PostSelectionResult(int PlayerId, SelectionResult Result);
+  // results for players with no inbox yet, oldest first
+  std::unordered_map<int, std::vector<SelectionResult>> HeldResults;
+  // the most results held for a player with no inbox. each carries the whole
+  // selection, so only the oldest click's ground is lost when one is dropped
+  static constexpr std::size_t kMaxHeldResults = 32;
+
+  // this tick's production, by player, until SendUnitProgress. a player with
+  // no inbox yet keeps theirs summed here, one float however long it waits
+  std::unordered_map<int, float> PendingUnitProgress;
+
+  // hands out SelectedComponent::Order
+  uint64_t NextSelectionOrder = 0;
+
+  // add Entity to PlayerId's selection / take it out, along with the
+  // selected tint on the render side
+  void Select(entt::entity Entity, int PlayerId);
+  void Unselect(entt::entity Entity);
+  void UnselectAllOf(int PlayerId);
+
+  // turns each of PlayerId's selected units to look at a world point: what a
+  // click that didn't land on one of their own means
+  void FaceSelectionTowards(int PlayerId, const Vec3& Point);
+
+  void MoveUnit(const MoveUnitCommand& Event);
+
+  void PreviewPath(const PreviewPathCommand& Event);
+
+  // resolves the tile-graph start/goal for a move (real or preview) given
+  // the unit's current position and a destination world position - shared
+  // by MoveUnit and PreviewPath since both need the
+  // identical lookup. empty when there is no globe yet
+  std::optional<std::pair<uint32_t, uint32_t>> ResolveMoveTiles(
+      const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
+
+  void TryDestroyEntity(const DestroyEntityCommand& Event);
+};

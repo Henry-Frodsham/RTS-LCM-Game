@@ -1,16 +1,9 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include "GenericButton.h"
-#include "StateEvent.h"
+#include "BaseState.h"
+#include "ui/GenericButton.h"
 
-class PauseState {
- private:
-  EventQueue* AppQueue;
-
+class PauseState : public BaseState {
  public:
   explicit PauseState(EventQueue* CallBacksQueue);
-  ~PauseState() {}
-
-  void Init();
-  void OnChangeState(ChangeStateEvent Event);
 };

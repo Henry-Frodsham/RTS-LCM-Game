@@ -2,9 +2,9 @@
 
 #include <doctest/doctest.h>
 
-#include "Globe.h"
+#include "sim/Globe.h"
 
-TEST_CASE("Generate Globe success") { 
-	Globe TestGlobe = Globe();
+TEST_CASE("Generate Globe success") {
+  Globe TestGlobe = Globe();
   TestGlobe.Generate(3, 8352345);
 }

@@ -35,6 +35,162 @@
     <ClCompile Include="PathfinderTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="GenericButtonTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GenericSliderTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GenericLoadingProgressTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PlayerTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="TileTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PathfinderExtraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ErrorManifestTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GameActionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="TransformationMatrixEdgeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="EntityInteractionEvaluatorExtraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ConfigManagerTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ComponentStructTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="EventQueueEdgeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="EventBusExtraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ViewPortExtraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="RenderSystemExtraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="EntitySpawnTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="EntityBlueprintTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="WheelOptionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldManagerCombatTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SimulationGlobeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitSelectionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SelectionBoxTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitIndicatorTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitIndicatorPolicyTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="FacingArrowTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="FacingOrderTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SelectionClearTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SimMathTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CursorRayTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitPickingTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ClickSelectionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SpatialIndexTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SimClockTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SimCommandTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SeatRosterTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="MeshAssetTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderLibraryTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="OverlayModelTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="OrbitCameraTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="RmlUiBackendTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="NetSessionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="NetMatchTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="NetOptionsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="StateHashTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="LockstepTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CommandCodecTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitInstancingTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="TickInterpolationTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitRangeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitRenderObjectTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Headers">

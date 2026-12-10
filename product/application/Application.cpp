@@ -1,19 +1,44 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "Application.h"
 
+#include <fmt/format.h>
+
+#include <future>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
 #include <vector>
-Application::Application()
-    : IndependantThreads(std::thread::hardware_concurrency()),
+
+#include "core/ConfigManager.h"
+
+// in the order the members are declared, which is the order they are built
+Application::Application(const NetOptions& Net)
+    : Appbus(std::make_unique<EventBus>()),
+      AppQueue(std::make_unique<EventQueue>(Appbus.get())),
+      Workers(std::thread::hardware_concurrency()),
       RenderSingleton(RenderSystem::GetInstance()),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
-      WM(WorldManager()),
-      Instances(InstanceOverseer(&UpdateAndReturn(), WM.CompFactory)),
-      StateManager(ApplicationStateManager()),
-      Appbus(new EventBus()),
-      AppQueue(new EventQueue(Appbus)),
-      Menu(MenuState(AppQueue)),
-      Game(GameState(AppQueue)),
-      Pause(PauseState(AppQueue)) {}
+      WM(RenderSingleton.LinksForSimulation()),
+      Instances(&UpdateAndReturn(), WM.CompFactory.get(), Appbus.get(),
+                AppQueue.get(), &Workers),
+      StartupNet(Net),
+      Menu(AppQueue.get()),
+      Loading(AppQueue.get()),
+      Game(AppQueue.get()),
+      Pause(AppQueue.get()),
+      Options(AppQueue.get()),
+      GlobeOptions(AppQueue.get()),
+      Lobby(AppQueue.get()) {
+  // the globe is built after the simulation exists. the render side sends
+  // it to the simulation's inbox once it is, rather than the world thread
+  // reading it from the render side
+  RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+}
+
+std::vector<BaseState*> Application::AllStates() {
+  return {&Menu, &Loading, &Game, &Pause, &Options, &GlobeOptions, &Lobby};
+}
 
 // initialises game into the correct state, by default the game starts at the
 // menu so MENU state
@@ -24,21 +49,181 @@ void Application::Start() {
 
 // initialise the app and its states
 bool Application::Init() {
-  Menu.Init();
-  Game.Init();
-  Pause.Init();
-
   Appbus->Subscribe<ChangeStateEvent>(
       std::bind(&ApplicationStateManager::ChangeApplicationState, &StateManager,
                 std::placeholders::_1));
-  Appbus->Subscribe<ChangeStateEvent>(
-      std::bind(&MenuState::OnChangeState, &Menu, std::placeholders::_1));
-  Appbus->Subscribe<ChangeStateEvent>(
-      std::bind(&GameState::OnChangeState, &Game, std::placeholders::_1));
-  Appbus->Subscribe<ChangeStateEvent>(
-      std::bind(&PauseState::OnChangeState, &Pause, std::placeholders::_1));
+  Appbus->Subscribe<ConfigAppliedEvent>(std::bind(
+      &Application::BroadcastConfigChange, this, std::placeholders::_1));
 
+  Appbus->Subscribe<ChangeStateEvent>(
+      std::bind(&Application::OnChangeState, this, std::placeholders::_1));
+  Appbus->Subscribe<OpenLobbyEvent>(
+      std::bind(&Application::OnOpenLobby, this, std::placeholders::_1));
+  Appbus->Subscribe<LeaveLobbyEvent>(
+      [this](const LeaveLobbyEvent&) { LeaveLobby(); });
+  Appbus->Subscribe<LobbyStatusEvent>(
+      std::bind(&Application::OnLobbyStatus, this, std::placeholders::_1));
+  Appbus->Subscribe<SeatsWantedEvent>(
+      [this](const SeatsWantedEvent&) { OnSeatsWanted(); });
+  Appbus->Subscribe<MatchStartedEvent>(
+      std::bind(&Application::OnMatchStarted, this, std::placeholders::_1));
+  Appbus->Subscribe<LobbyEndedEvent>(
+      std::bind(&Application::OnLobbyEnded, this, std::placeholders::_1));
+
+  for (BaseState* State : AllStates()) {
+    RegisterState(State);
+  }
+
+  if (StartupNet.Mode != NetOptions::Role::Offline) {
+    OpenLobby(StartupNet);
+  }
   return false;
+}
+
+void Application::OpenLobby(const NetOptions& Net) {
+  AppQueue->Enqueue(ChangeStateEvent{AppState::LOBBY});
+  Hosting = Net.Mode == NetOptions::Role::Host;
+  if (Hosting) {
+    Session = NetSession::Listen(Net.Port, Net.Machines, AppQueue.get());
+  } else {
+    Session = NetSession::Join(Net.Address, Net.Port, AppQueue.get());
+    if (Session) {
+      Lobby.ShowStatus(fmt::format("joining {}:{}", Net.Address, Net.Port));
+    }
+  }
+  if (!Session) {
+    Lobby.ShowStatus("the match couldn't be set up: see the console");
+  }
+}
+
+// the menu's buttons: the rest of the options are the NetSettings config's
+void Application::OnOpenLobby(const OpenLobbyEvent& Event) {
+  ErrorReporter Reporter;
+  ConfigManager Net("NetSettings", &Reporter);
+  NetOptions Options;
+  Options.Mode = Event.Mode;
+  Options.Address = Net.GetValueOrDefault<std::string>("HostAddress");
+  Options.Port =
+      static_cast<uint16_t>(Net.GetValueOrDefault<unsigned int>("Port"));
+  Options.Machines =
+      static_cast<int>(Net.GetValueOrDefault<unsigned int>("Machines"));
+  OpenLobby(Options);
+}
+
+// lobby events still queued from the session are ignored once it has gone
+void Application::LeaveLobby() {
+  Session.reset();
+  AppQueue->Enqueue(ChangeStateEvent{AppState::MENU});
+}
+
+void Application::OnLobbyStatus(const LobbyStatusEvent& Event) {
+  if (!Session) {
+    return;
+  }
+  const std::string Where =
+      Hosting ? fmt::format("hosting on port {}: ", Session->Port()) : "";
+  Lobby.ShowStatus(fmt::format("{}{} of {} machines are in", Where,
+                               Event.Joined, Event.Machines));
+}
+
+void Application::OnSeatsWanted() {
+  if (!Session) {
+    return;
+  }
+  Lobby.ShowStatus("starting the match");
+  // the host's globe settings are the match's: a guest's are ignored
+  ErrorReporter Reporter;
+  ConfigManager Globe("GlobeSettings", &Reporter);
+  SeatsEvent Reply;
+  Reply.Seats = Input.CloseSeats();
+  Reply.Terms.Seed = Globe.GetValueOrDefault<unsigned int>("CreationSeed");
+  Reply.Terms.Subdivisions =
+      Globe.GetValueOrDefault<unsigned int>("NumSubdivisions");
+  Reply.Terms.Radius = Globe.GetValueOrDefault<float>("PlanetRadius");
+  Session->Outgoing()->Enqueue(std::move(Reply));
+}
+
+void Application::OnMatchStarted(const MatchStartedEvent& Event) {
+  if (!Session) {
+    return;
+  }
+  const MatchSettings& Terms = Event.Match;
+  Instances.AssignPlayerIds(Terms.FirstPlayerId);
+  Match = std::make_unique<NetMatch>(Terms, Session->Incoming(),
+                                     Session->Outgoing());
+  RenderSingleton.GetGlobeInterface()->FixSettings(
+      Terms.Seed, Terms.Subdivisions, Terms.Radius);
+  AppQueue->Enqueue(ChangeStateEvent{AppState::LOADING});
+}
+
+void Application::OnLobbyEnded(const LobbyEndedEvent& Event) {
+  if (!Session) {
+    return;
+  }
+  Session.reset();
+  Lobby.ShowStatus(Event.Why);
+}
+
+void Application::OnChangeState(const ChangeStateEvent& Event) {
+  if (Event.NewState != AppState::LOADING) {
+    return;
+  }
+  Input.CloseSeats();
+  // online, the match has given them out already, and this does nothing
+  Instances.AssignPlayerIds(kOfflineFirstPlayerId);
+}
+
+// states start with their UI hidden, so a state is entered here through the
+// same path as every later transition rather than being trusted to show itself
+void Application::RegisterState(BaseState* State) {
+  StateManager.RegisterState(State);
+  Appbus->Subscribe<ChangeStateEvent>(
+      std::bind(&BaseState::OnChangeState, State, std::placeholders::_1));
+  State->Init();
+  State->OnChangeState(
+      ChangeStateEvent{StateManager.GetStateFor(State->GetOwner()),
+                       State->GetOwner()});
+}
+
+// an options page has written a config file, and the things that read it are
+// spread across the main thread and every instance thread. neither is safe
+// to call into from here, so both are handed the news through the queue they
+// already drain on their own thread - the render queue inside RenderFrame and
+// each instance's LocalQueue inside its Run. the overseer is on this thread,
+// so it is called directly and does the forwarding to its instances
+//
+// every subscriber is told about every file. a reader knows which config is
+// its own far better than this does, and filtering here would mean this
+// function had to be edited every time something new started reading a config
+void Application::BroadcastConfigChange(ConfigAppliedEvent Event) {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(Event);
+  Instances.ForwardConfigChange(Event);
+}
+
+// give every controller instance its own menu and options pages. the keyboard
+// and mouse instance is left on the main menu, since it is the one that starts
+// the game, so it is the only one whose menu offers play instead of ready
+void Application::SyncInstanceStates() {
+  for (const auto& Instance : Instances.GetInstances()) {
+    if (InstancesWithPages.count(Instance->InstanceNumber) > 0) {
+      continue;
+    }
+    InstancesWithPages.insert(Instance->InstanceNumber);
+
+    if (Instance->InstanceNumber == PrimaryStateOwner() ||
+        Instance->InstanceDevice == nullptr ||
+        Instance->InstanceDevice->InputType != InputDeviceType::CONTROLLER) {
+      continue;
+    }
+
+    InstanceMenus.push_back(std::make_unique<InstanceMenuState>(
+        AppQueue.get(), Instance->InstanceDevice, Instance->InstanceNumber));
+    RegisterState(InstanceMenus.back().get());
+
+    InstanceOptions.push_back(std::make_unique<InstanceOptionState>(
+        AppQueue.get(), Instance->InstanceDevice, Instance->InstanceNumber));
+    RegisterState(InstanceOptions.back().get());
+  }
 }
 
 // helper method to enforce correct initialising order of worldmanager
@@ -51,41 +236,74 @@ InputListener& Application::UpdateAndReturn() {
   Input.Update();
   return Input;
 }
-// state reactive loop
+// state reactive loop, until the game window is closed. every frame's work
+// has finished by the end of its iteration, so leaving between two leaves
+// nothing running, and main shuts the rest down: closing the window ends the
+// process, console and all
 void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
-  while (true) {
+  while (!RenderSingleton.IsWindowClosed()) {
     AppQueue->Dispatch();
     std::vector<std::future<void>> Futures;
-    Futures.reserve(3);
+    Futures.reserve(1);
 
-    RenderSingleton.RenderFrame();  // all interactions with ogre need to be run
-                                    // in the main thread
+    // all drawing needs to be run on the main thread. the
+    // units are drawn as far between the simulation's last two ticks as the
+    // clock has got into the next one. both were last moved on in the
+    // previous frame, and its ticks have all finished by now
+    RenderSingleton.RenderFrame(SimTicks.Alpha());
     float DT = RenderSingleton.GetDeltaTime();
-    Futures.push_back(
-        IndependantThreads.submit_task([this, DT]() { WM.update(DT); }));
+    // the simulation moves in fixed ticks, as many as this frame's time
+    // makes due - often none at a high frame rate. the clock is only touched
+    // here, on the main thread, and the ticks run on a pool thread as before
+    const int Ticks = SimTicks.Advance(DT);
+    std::future<int> TicksRun;
+    if (Ticks > 0) {
+      TicksRun = Workers.submit_task([this, Ticks]() {
+        for (int i = 0; i < Ticks; ++i) {
+          if (!Match) {
+            WM.Step();
+          } else if (!Match->TryStep(&WM)) {
+            return i;  // waiting on another machine: the frame goes on
+          }
+        }
+        return Ticks;
+      });
+    }
 
-    Futures.push_back(
-        IndependantThreads.submit_task([this]() { Input.Update(); }));
+    // on this thread, before the instances run. SDL wants its events pumped
+    // on the thread that owns the window, and the overseer reads and writes
+    // the listener's devices and queues below - it used to run on a pool
+    // thread alongside ReviseAndUpdate, so the two could touch them at once.
+    // input polled here also reaches the instances this frame rather than
+    // the next
+    Input.Update();
 
     Instances.ReviseAndUpdate(DT);
 
+    // an instance registered by the update above has no pages yet, and both it
+    // and the render system it builds them through are only safe to touch from
+    // this thread
+    SyncInstanceStates();
+
     Futures.push_back(
-        IndependantThreads.submit_task([&InputAnalysisSingleton, DT]() {
+        Workers.submit_task([&InputAnalysisSingleton, DT]() {
           InputAnalysisSingleton.Update(DT);
         }));
 
-    if (StateManager.CurrentState == AppState::GAME) {
-    } else if (StateManager.CurrentState == AppState::MENU) {
-      Menu.PlayButton->MaintainScaling();
-    } else if (StateManager.CurrentState == AppState::PAUSE) {
-    } else {
-      // invalid state
-      return;
-    }
+    StateManager.MaintainActiveStateUI();
+
     for (auto& Future : Futures) {
       Future.wait();
+    }
+    // ticks a match couldn't run yet are run by later frames, unless the
+    // match is over
+    if (TicksRun.valid()) {
+      const int Owed = Ticks - TicksRun.get();
+      if (!Match || !Match->Ended()) {
+        SimTicks.Refund(Owed);
+      }
     }
   }
 }
