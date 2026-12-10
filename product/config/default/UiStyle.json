@@ -1,0 +1,9 @@
+{
+  "TextHeight": 0.025,
+  "TextColour": "#FFFFFF",
+  "ButtonColour": "#FF0000",
+  "HoverColour": "#0000FF",
+  "PressedColour": "#FF00FF",
+  "ButtonPaddingX": 0.015,
+  "ButtonPaddingY": 0.008
+}

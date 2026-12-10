@@ -8,6 +8,7 @@
 
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
+#include "ui/UiStyle.h"
 
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
@@ -191,7 +192,8 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
   Text.Top = Event.Position[1];
   Text.Width = Event.Dimensions[0];
   Text.Height = Event.Dimensions[1];
-  // no material: text is drawn white whatever the event asked for
+  Text.CharHeight = UiStyle::Game().TextHeight;
+  // no material: text is drawn in the style's colour whatever the event asked
   Text.Caption = Event.Text;
   Model.AddElement(Panel);
   Model.AddElement(Text);
@@ -223,7 +225,8 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
     return;
   }
 
-  // the material is never applied to text in a panel, it is drawn white
+  // the material is never applied to text in a panel, it is drawn in the
+  // style's text colour
   UiElement Text;
   Text.Name = Event.TextName;
   Text.Kind = UiElementKind::Text;
@@ -233,6 +236,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   Text.Top = Event.Position[1];
   Text.Width = Event.Dimensions[0];
   Text.Height = Event.Dimensions[1];
+  Text.CharHeight = UiStyle::Game().TextHeight;
   Text.Caption = Event.Text;
   Model.AddElement(Text);
   Redraw(Text.Name);
@@ -491,7 +495,7 @@ void OverlayController::OverlayHovered(const std::string& Name,
   if (!Info->HighlightOnInteraction) {
     return;
   }
-  SetMaterial(Name, "BLUE");
+  SetMaterial(Name, UiStyle::Game().HoverColour);
 }
 void OverlayController::OverlayReleased(const std::string& Name,
                                         OverlayInfo* Info) {
@@ -504,7 +508,7 @@ void OverlayController::OverlayPressed(const std::string& Name,
                                        OverlayInfo* Info, float MouseX,
                                        float MouseY) {
   if (Info->HighlightOnInteraction) {
-    SetMaterial(Name, "PURPLE");
+    SetMaterial(Name, UiStyle::Game().PressedColour);
   }
 
   if (Info->PressCallBack != nullptr && Info->CallQueue != nullptr) {

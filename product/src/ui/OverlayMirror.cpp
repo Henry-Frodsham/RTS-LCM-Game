@@ -6,22 +6,27 @@
 #include <string>
 
 #include "render/RenderColours.h"
+#include "ui/UiStyle.h"
 
 namespace {
 std::string Vw(float Relative) { return fmt::format("{}vw", Relative * 100.f); }
 std::string Vh(float Relative) { return fmt::format("{}vh", Relative * 100.f); }
 
-// a panel's colour: its material's, or nothing for a transparent panel and
-// for a material that isn't a flat colour, which Ogre's overlays left undrawn
-std::string Background(const UiElement& Element) {
+// a UI colour as RCSS has one, or transparent for one that isn't a colour
+std::string Css(const std::string& Material) {
   Rgba Colour;
-  if (Element.Transparent ||
-      !RenderColours::FlatColour(Element.Material, &Colour)) {
+  if (!RenderColours::FlatColour(Material, &Colour)) {
     return "transparent";
   }
   auto Byte = [](float C) { return static_cast<int>(C * 255.f + 0.5f); };
   return fmt::format("rgba({}, {}, {}, {})", Byte(Colour.R), Byte(Colour.G),
                      Byte(Colour.B), Byte(Colour.A));
+}
+
+// a panel's colour: its material's, or nothing for a transparent panel and
+// for a material that isn't a flat colour, which Ogre's overlays left undrawn
+std::string Background(const UiElement& Element) {
+  return Element.Transparent ? "transparent" : Css(Element.Material);
 }
 }  // namespace
 
@@ -91,8 +96,8 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
     Mirrored->SetProperty("background-color", Background(*Element));
     return;
   }
-  // text is drawn in the font's white whatever its material, as it was
-  Mirrored->SetProperty("color", "white");
+  // text is drawn in the style's colour whatever its material
+  Mirrored->SetProperty("color", Css(UiStyle::Game().TextColour));
   Mirrored->SetProperty("font-size", Vh(Element->CharHeight));
   Mirrored->SetProperty("line-height", "1.0");
   Mirrored->SetProperty("white-space", "nowrap");

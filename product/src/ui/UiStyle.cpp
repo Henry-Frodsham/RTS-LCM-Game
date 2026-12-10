@@ -1,0 +1,64 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "ui/UiStyle.h"
+
+#include <fmt/core.h>
+
+#include <string>
+
+#include "render/RenderColours.h"
+
+namespace {
+void Reject(ErrorReporter* Reporter, const std::string& Key,
+            const std::string& Why) {
+  Reporter->Report(ErrorDetail::CreateError(
+      ErrorCode::CONFIG_VALUE_OUT_OF_RANGE,
+      fmt::format("UiStyle's {} {}, so the built-in one is used", Key, Why)));
+}
+
+void ReadSize(ConfigManager* Config, ErrorReporter* Reporter,
+              const std::string& Key, float Lowest, float Highest,
+              float* Into) {
+  const float Value = Config->GetValueOrDefault<float>(Key);
+  // written so a NaN fails it too
+  if (Value >= Lowest && Value <= Highest) {
+    *Into = Value;
+  } else {
+    Reject(Reporter, Key,
+           fmt::format("must be from {} to {}, not {}", Lowest, Highest,
+                       Value));
+  }
+}
+
+void ReadColour(ConfigManager* Config, ErrorReporter* Reporter,
+                const std::string& Key, std::string* Into) {
+  const std::string Value = Config->GetValueOrDefault<std::string>(Key);
+  if (RenderColours::FlatColour(Value, nullptr)) {
+    *Into = Value;
+  } else {
+    Reject(Reporter, Key,
+           fmt::format("\"{}\" is neither a UI colour nor #RRGGBB(AA)", Value));
+  }
+}
+}  // namespace
+
+UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
+  UiStyle Style;
+  // text taller than its viewport, or none at all, can't be laid out
+  ReadSize(Config, Reporter, "TextHeight", 0.001f, 1.f, &Style.TextHeight);
+  ReadSize(Config, Reporter, "ButtonPaddingX", 0.f, 0.5f,
+           &Style.ButtonPaddingX);
+  ReadSize(Config, Reporter, "ButtonPaddingY", 0.f, 0.5f,
+           &Style.ButtonPaddingY);
+  ReadColour(Config, Reporter, "TextColour", &Style.TextColour);
+  ReadColour(Config, Reporter, "ButtonColour", &Style.ButtonColour);
+  ReadColour(Config, Reporter, "HoverColour", &Style.HoverColour);
+  ReadColour(Config, Reporter, "PressedColour", &Style.PressedColour);
+  return Style;
+}
+
+const UiStyle& UiStyle::Game() {
+  static ErrorReporter Reporter;
+  static ConfigManager Config("UiStyle", &Reporter);
+  static const UiStyle Style = Load(&Config, &Reporter);
+  return Style;
+}

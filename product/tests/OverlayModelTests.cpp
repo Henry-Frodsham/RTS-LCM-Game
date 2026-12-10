@@ -12,6 +12,7 @@
 #include "core/EventQueue.h"
 #include "ui/OverlayController.h"
 #include "ui/OverlayModel.h"
+#include "ui/UiStyle.h"
 #include "render/RenderSystem.h"
 #include "render/RenderColours.h"
 #include "input/SharedInputEvent.h"
@@ -226,7 +227,8 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
   // a cursor over it highlights it, off it puts the colour back
   Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.2f, 0.15f},
                                                  Thread, nullptr));
-  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material, "BLUE");
+  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material,
+           UiStyle::Game().HoverColour);
   CheckDrawn(Control, "T901_Button");
   Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.5f, 0.5f}, Thread,
                                                  nullptr));
@@ -237,7 +239,8 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
                                                  false));
   CHECK_EQ(Presses, 1);
   CHECK(PressX == 0.25f);
-  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material, "PURPLE");
+  CHECK_EQ(Control.GetModel().Find("T901_Button")->Material,
+           UiStyle::Game().PressedColour);
   CheckDrawn(Control, "T901_Button");
   Control.OverlayPressedCheck(PressActionCommand(At(0.3f, 0.2f, Thread),
                                                  false));
