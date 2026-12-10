@@ -385,7 +385,7 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
 
   Panel->Width = PanelWidth;
   Panel->Height = PanelHeight;
-  Panel->Left = Fit.Centre[0] - (PanelWidth * 0.5f);
+  Panel->Left = Fit.Centre[0] - (PanelWidth * Fit.AnchorX);
   Panel->Top = Fit.Centre[1] - (PanelHeight * 0.5f);
 
   // a child is offset from its parent's corner rather than scaled by its box,

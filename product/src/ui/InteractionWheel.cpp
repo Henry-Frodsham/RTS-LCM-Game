@@ -7,14 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace {
-// a button's side, in the viewport's relative space: square once the width
-// is scaled by the viewport's aspect
-constexpr float kSlotSize = 0.03f;
-// buttons laid out in rows this many wide, from where the wheel was opened
-// rightwards and then upwards
-constexpr int kSlotsPerRow = 2;
-}  // namespace
+#include "ui/UiStyle.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play) {
@@ -150,11 +143,8 @@ void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
     return;
   }
 
-  std::vector<float> Dimensions = DeviceState->GetViewPortDimensions();
-  std::vector<float> SDimensions = DeviceState->GetScreenDimensions();
   OpenX = Context.MouseX;
   OpenY = Context.MouseY;
-  ScaleX = SDimensions[0] / static_cast<float>(Dimensions[0]);
   ShowOpenWheel();
 }
 
@@ -163,9 +153,10 @@ void InteractionWheel::EnsureSlots(int Count) {
   for (; SlotsMade < Count; ++SlotsMade) {
     const int Slot = SlotsMade;
     // events processed in serial so chaining like this isnt careless
-    RS.RenderQueue->Enqueue(OverlayAddBoxEvent({0.f, 0.f},
-                                               {kSlotSize, kSlotSize},
-                                               SlotName(Slot), "RED",
+    // sized around its label when it is shown (ShowOpenWheel)
+    RS.RenderQueue->Enqueue(OverlayAddBoxEvent({0.f, 0.f}, {0.f, 0.f},
+                                               SlotName(Slot),
+                                               UiStyle::Game().ButtonColour,
                                                OverlayName()));
     RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
         SlotName(Slot), SlotTextName(Slot), "", "WHITE", {0.f, 0.f},
@@ -200,23 +191,31 @@ void InteractionWheel::ShowOpenWheel() {
   const int Count = static_cast<int>(Shown.size());
   EnsureSlots(Count);
   RenderSystem& RS = RenderSystem::GetInstance();
+
+  // one column, its first button's top left corner at the cursor and the
+  // rest stacked above it. every button is the same height, so the stack can
+  // be laid out here, but only the render side knows how wide each label is,
+  // so each is fitted to its own
+  const UiStyle& Style = UiStyle::Game();
+  const float Height = Style.TextHeight + 2.f * Style.ButtonPaddingY;
+  const float Pitch = Height + Style.ButtonPaddingY;
   for (int Slot = 0; Slot < SlotsMade; ++Slot) {
     const bool Visible = Slot < Count;
-    if (Visible) {
-      const int Column = Slot % kSlotsPerRow;
-      const int Row = Slot / kSlotsPerRow;
-      RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
-          SlotName(Slot), OverlayName(), {kSlotSize, kSlotSize},
-          {OpenX + kSlotSize * ScaleX * static_cast<float>(Column),
-           OpenY - kSlotSize * static_cast<float>(Row)}));
-      RS.RenderQueue->Enqueue(OverlayEditTextEvent(
-          SlotTextName(Slot), OverlayName(), {-1.f, -1.f}, {-1.f, -1.f},
-          "USE_OLD", Shown[Slot].Label));
-    }
     RS.RenderQueue->Enqueue(
         ChangeOverlayVisibilityEvent(OverlayName(), SlotName(Slot), Visible));
     RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
         OverlayName(), SlotTextName(Slot), Visible));
+    if (!Visible) {
+      continue;
+    }
+    RS.RenderQueue->Enqueue(OverlayEditTextEvent(
+        SlotTextName(Slot), OverlayName(), {-1.f, -1.f}, {-1.f, -1.f},
+        "USE_OLD", Shown[Slot].Label));
+    const float CentreY =
+        OpenY + Height * 0.5f - Pitch * static_cast<float>(Slot);
+    RS.RenderQueue->Enqueue(OverlayFitPanelToTextEvent(
+        SlotName(Slot), SlotTextName(Slot), OverlayName(), {OpenX, CentreY},
+        {Style.ButtonPaddingX, Style.ButtonPaddingY}, 0.f));
   }
 }
 

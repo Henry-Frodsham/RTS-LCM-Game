@@ -123,12 +123,10 @@ class InteractionWheel {
   std::vector<WheelOption> LatestOptions;
   std::vector<WheelOption> Shown;
 
-  // where the wheel was last opened, in the viewport's relative space, and
-  // the horizontal scale a square button needs there. kept so it can be laid
-  // out again when new options arrive while it is open
+  // where the wheel was last opened, in the viewport's relative space. kept
+  // so it can be laid out again when new options arrive while it is open
   float OpenX = 0.f;
   float OpenY = 0.f;
-  float ScaleX = 1.f;
 
   // how many buttons have been made on the render side, each a panel with a
   // caption, all hidden until shown

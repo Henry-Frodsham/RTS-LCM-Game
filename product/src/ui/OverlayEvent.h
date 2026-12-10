@@ -201,7 +201,10 @@ struct OverlayAddBoxToPanelEvent {
 // Padding is {horizontal, vertical} in viewport heights, the unit the text is
 // sized in, so a button keeps its proportions in a viewport of any shape. the
 // fit is kept: the render side redoes it whenever the viewport changes size,
-// and sending it again (after a new caption) replaces it
+// and sending it again (after a new caption) replaces it.
+//
+// AnchorX is how far across the box Centre[0] falls: 0.5 centres it there,
+// 0 puts its left edge there
 struct OverlayFitPanelToTextEvent {
   std::string PanelName;
   std::string TextName;
@@ -209,14 +212,17 @@ struct OverlayFitPanelToTextEvent {
 
   std::vector<float> Centre;
   std::vector<float> Padding;
+  float AnchorX = 0.5f;
 
   OverlayFitPanelToTextEvent(std::string Panel, std::string Text,
                              std::string OverlayToUse,
                              std::vector<float> CentredOn,
-                             std::vector<float> EdgePadding)
+                             std::vector<float> EdgePadding,
+                             float Anchor = 0.5f)
       : PanelName(Panel),
         TextName(Text),
         OverlayToFindIn(OverlayToUse),
         Centre(CentredOn),
-        Padding(EdgePadding) {}
+        Padding(EdgePadding),
+        AnchorX(Anchor) {}
 };

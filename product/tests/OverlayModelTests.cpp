@@ -486,6 +486,32 @@ TEST_CASE("OverlayController - an overlay given its viewport before it has "
   CheckDrawn(Control, "T910_Button", Viewport);
 }
 
+TEST_CASE("OverlayController - a fit anchored at 0 puts the box's left edge "
+          "on the point, at any size") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Controller();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  const std::string Overlay = "T911_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Viewport));
+  FitButton(Control, Overlay, "T911_Button", "Destroy", 0.01f, 0.01f);
+  Control.FitPanelToText(OverlayFitPanelToTextEvent(
+      "T911_Button", "T911_Button_Text", Overlay, {0.3f, 0.6f},
+      {0.01f, 0.01f}, 0.f));
+  Rml::Context* Context = Control.FindDrawn("T911_Button")->GetContext();
+  for (int Width : {1600, 800}) {
+    CAPTURE(Width);
+    Resize(Control, Context, Width, 900);
+    const UiElement* Box = Control.GetModel().Find("T911_Button");
+    CHECK(Box->Left == doctest::Approx(0.3f));
+    CHECK(Box->Top + Box->Height * 0.5f == doctest::Approx(0.6f));
+    const FittedPixels Fit = Pixels(Control, "T911_Button");
+    CHECK(Fit.BoxWidth ==
+          doctest::Approx(Fit.Caption + 2.f * 0.01f * 900.f).epsilon(0.001));
+    CheckDrawn(Control, "T911_Button", Viewport);
+    CheckDrawn(Control, "T911_Button_Text", Viewport);
+  }
+}
+
 TEST_CASE("OverlayController - a fit missing its centre or padding is "
           "refused and never redone") {
   RenderSystem& RS = RenderSystem::GetInstance();
