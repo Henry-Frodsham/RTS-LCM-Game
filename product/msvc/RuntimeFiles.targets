@@ -10,7 +10,9 @@
   <ItemGroup>
     <RuntimeResource Include="$(ProductRoot)resources\**\*" />
     <RuntimeConfig Include="$(ProductRoot)config\default\**\*" />
-    <!-- UiFontPath in RmlUiBackend.h. licence beside it in Vendor\ -->
+    <!-- UiFontPath and UiFallbackFontPath in RmlUiBackend.h. licences
+         beside them in Vendor\ -->
+    <RuntimeFont Include="$(ProductRoot)Vendor\MarcellusFont\Marcellus-Regular.ttf" />
     <RuntimeFont Include="$(ProductRoot)Vendor\DejaVuFonts\DejaVuSans.ttf" />
   </ItemGroup>
 

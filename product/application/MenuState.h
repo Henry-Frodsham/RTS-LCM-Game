@@ -3,7 +3,6 @@
 #include "BaseState.h"
 #include "LobbyState.h"
 #include "ui/GenericButton.h"
-#include "ui/UITextEntry.h"
 
 class MenuState : public BaseState {
  public:
@@ -20,6 +19,4 @@ class MenuState : public BaseState {
   GenericButton* WorldGenerationButton;
   GenericButton* HostButton;
   GenericButton* JoinButton;
-  // to try typing into, until a page has a real use for one
-  UITextEntry* TestEntry;
 };

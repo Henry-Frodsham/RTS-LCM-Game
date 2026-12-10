@@ -121,6 +121,9 @@ add_custom_target(runtime_files
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           ${CMAKE_SOURCE_DIR}/Vendor/DejaVuFonts/DejaVuSans.ttf
           ${CMAKE_BINARY_DIR}/resources/font/DejaVuSans.ttf
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          ${CMAKE_SOURCE_DIR}/Vendor/MarcellusFont/Marcellus-Regular.ttf
+          ${CMAKE_BINARY_DIR}/resources/font/Marcellus-Regular.ttf
   COMMENT "copying resources and config beside the executables")
 
 # ---------------------------------------------------------------- product

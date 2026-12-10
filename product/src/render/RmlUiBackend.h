@@ -13,9 +13,12 @@
 // lay out and draw its documents: the time and a log (RmlUiSystem), and a
 // way to draw triangles (RmlUiRenderer). RmlUi draws nothing itself
 
-// the UI's font: DejaVu Sans, vendored in Vendor/DejaVuFonts with its
+// the UI's font, Marcellus (SIL OFL 1.1), and the font for any character it
+// has no glyph for, DejaVu Sans. each is vendored under Vendor/ with its
 // licence and copied beside the executables by the build
+inline constexpr const char* kUiFontFamily = "Marcellus";
 std::filesystem::path UiFontPath();
+std::filesystem::path UiFallbackFontPath();
 
 // RmlUi's clock and log. its warnings and errors go to the game's reporter
 class RmlUiSystem : public Rml::SystemInterface {

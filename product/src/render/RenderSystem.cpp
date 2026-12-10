@@ -590,11 +590,13 @@ bool RenderSystem::InitRmlUi() {
         ErrorCode::UI_LIBRARY_MESSAGE, "RmlUi would not start"));
     return false;
   }
-  // the UI's font, and the fallback for any family a document names
-  if (!Rml::LoadFontFace(UiFontPath().string(), true)) {
-    RenderErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::UI_LIBRARY_MESSAGE,
-        "no UI font at " + UiFontPath().string()));
+  // the UI's font, then the fallback for any glyph or family it lacks
+  for (const auto& [Path, Fallback] : {std::pair{UiFontPath(), false},
+                                       std::pair{UiFallbackFontPath(), true}}) {
+    if (!Rml::LoadFontFace(Path.string(), Fallback)) {
+      RenderErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::UI_LIBRARY_MESSAGE, "no UI font at " + Path.string()));
+    }
   }
   SharedUiContext = Rml::CreateContext(
       "shared", Rml::Vector2i(std::max(BackbufferWidth, 1),

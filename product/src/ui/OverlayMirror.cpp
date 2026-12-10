@@ -6,6 +6,7 @@
 #include <string>
 
 #include "render/RenderColours.h"
+#include "render/RmlUiBackend.h"
 #include "ui/UiStyle.h"
 
 namespace {
@@ -45,7 +46,7 @@ Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
   }
   Document->SetProperty("width", "100%");
   Document->SetProperty("height", "100%");
-  Document->SetProperty("font-family", "DejaVu Sans");
+  Document->SetProperty("font-family", kUiFontFamily);
   Document->Show();
   Documents.emplace(Overlay.Name, Document);
   return Document;

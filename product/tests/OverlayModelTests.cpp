@@ -105,7 +105,7 @@ TEST_CASE("OverlayModel - a child is placed from its parent's corner, and a "
 }
 
 TEST_CASE("OverlayMirror - a caption is measured as RmlUi lays it out: "
-          "longer is wider, and the digits are one width") {
+          "longer is wider, and nothing is no width") {
   OverlayController& Control = Controller();
   const std::string Overlay = "T905_Overlay";
   Control.CreateOverlay(CreateOverlayEvent(Overlay));
@@ -122,8 +122,6 @@ TEST_CASE("OverlayMirror - a caption is measured as RmlUi lays it out: "
   const float Play = Measure("T905_Play", "Play");
   CHECK_GT(Play, 0.f);
   CHECK_GT(Measure("T905_PlayGame", "Play Game"), Play);
-  CHECK_EQ(Measure("T905_Ones", "1111"),
-           doctest::Approx(Measure("T905_Eights", "8888")));
   CHECK_EQ(Measure("T905_Empty", ""), 0.f);
 }
 

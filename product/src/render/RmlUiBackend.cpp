@@ -27,6 +27,11 @@ Rml::TextureHandle FromTexture(bgfx::TextureHandle Handle) {
 
 std::filesystem::path UiFontPath() {
   return std::filesystem::current_path() / "resources" / "font" /
+         "Marcellus-Regular.ttf";
+}
+
+std::filesystem::path UiFallbackFontPath() {
+  return std::filesystem::current_path() / "resources" / "font" /
          "DejaVuSans.ttf";
 }
 

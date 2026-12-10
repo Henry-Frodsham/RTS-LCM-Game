@@ -162,3 +162,34 @@ TEST_CASE("RmlUiRenderer - textures it can't make are refused, and images "
   CHECK_EQ(Occurrences(Out.Text(), "4033"), 1u);
   CHECK_NE(Out.Text().find("picture.png"), std::string::npos);
 }
+
+TEST_CASE("UI font - Marcellus is the UI's face, DejaVu Sans draws what it "
+          "can't, and a family never loaded falls back to DejaVu Sans") {
+  UiFixture F;
+  Rml::ElementDocument* Doc = F.Context->LoadDocumentFromMemory(R"(
+<rml><head><style>
+  body { font-family: Marcellus; font-size: 20px; }
+  span { display: inline-block; }
+</style></head><body>
+  <span id="ui">Main Menu</span>
+  <span id="dejavu" style="font-family: 'DejaVu Sans'">Main Menu</span>
+  <span id="unknown" style="font-family: 'No Such Font'">Main Menu</span>
+  <span id="cyrillic">&#x416;</span>
+</body></rml>)");
+  REQUIRE(Doc != nullptr);
+  Doc->Show();
+  F.Context->Update();
+  const auto Width = [Doc](const char* Id) {
+    Rml::Element* Span = Doc->GetElementById(Id);
+    REQUIRE(Span != nullptr);
+    return Span->GetOffsetWidth();
+  };
+
+  CHECK_GT(Width("ui"), 0.f);
+  CHECK_NE(Width("ui"), doctest::Approx(Width("dejavu")));
+  CHECK_EQ(Width("unknown"), doctest::Approx(Width("dejavu")));
+  // Cyrillic is beyond Marcellus, so the fallback draws it
+  CHECK_GT(Width("cyrillic"), 0.f);
+  Doc->Close();
+  F.Context->Update();
+}
