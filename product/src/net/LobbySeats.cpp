@@ -15,21 +15,24 @@ std::vector<LobbySeat> LobbySeatsOf(const SeatRoster& Roster, int Machine) {
   return Seats;
 }
 
-std::vector<std::string> LobbySeatLines(const std::vector<LobbySeat>& Seats,
-                                        bool Online) {
-  std::vector<std::string> Lines;
+std::vector<LobbySeatLine> LobbySeatLines(const std::vector<LobbySeat>& Seats,
+                                          bool Online) {
+  std::vector<LobbySeatLine> Lines;
   for (size_t Index = 0; Index < Seats.size(); ++Index) {
     const LobbySeat& Seat = Seats[Index];
+    const bool Branch =
+        Index > 0 && Seats[Index - 1].Machine == Seat.Machine;
     const char* Device =
         Seat.Controller ? "controller" : "keyboard and mouse";
-    if (!Online) {
-      Lines.push_back(fmt::format("Player {}: {}", Index + 1, Device));
-    } else if (Seat.Machine == 0) {
-      Lines.push_back(fmt::format("Player {}: host, {}", Index + 1, Device));
-    } else {
-      Lines.push_back(fmt::format("Player {}: machine {}, {}", Index + 1,
-                                  Seat.Machine + 1, Device));
+    std::string Where;
+    if (Online) {
+      Where = Seat.Machine == 0 ? "host, "
+                                : fmt::format("machine {}, ", Seat.Machine + 1);
     }
+    Lines.push_back(LobbySeatLine{
+        fmt::format("{}Player {}: {}{}", Branch ? "- " : "", Index + 1, Where,
+                    Device),
+        Branch});
   }
   return Lines;
 }

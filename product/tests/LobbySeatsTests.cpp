@@ -17,22 +17,38 @@ TEST_CASE("LobbySeats - a roster's seats, in order, each as its machine's") {
   CHECK(Seats == std::vector<LobbySeat>{{2, false}, {2, true}});
 }
 
-TEST_CASE("LobbySeats - offline, each line is the player and their device") {
-  const std::vector<std::string> Lines =
-      LobbySeatLines({{0, false}, {0, true}, {0, true}}, false);
-  CHECK(Lines == std::vector<std::string>{"Player 1: keyboard and mouse",
-                                          "Player 2: controller",
-                                          "Player 3: controller"});
+namespace {
+using Lines = std::vector<LobbySeatLine>;
+}  // namespace
+
+TEST_CASE("LobbySeats - offline, each line is the player and their device, "
+          "and split screen seats branch off the first") {
+  CHECK(LobbySeatLines({{0, false}, {0, true}, {0, true}}, false) ==
+        Lines{{"Player 1: keyboard and mouse", false},
+              {"- Player 2: controller", true},
+              {"- Player 3: controller", true}});
 }
 
 TEST_CASE("LobbySeats - online, each line names the machine, the host's "
-          "first") {
-  const std::vector<std::string> Lines =
-      LobbySeatLines({{0, false}, {1, false}, {1, true}}, true);
-  CHECK(Lines ==
-        std::vector<std::string>{"Player 1: host, keyboard and mouse",
-                                 "Player 2: machine 2, keyboard and mouse",
-                                 "Player 3: machine 2, controller"});
+          "first, and each machine's split screen seats branch off its "
+          "own first") {
+  CHECK(LobbySeatLines({{0, false}, {0, true}, {1, false}, {1, true},
+                        {1, true}, {2, false}},
+                       true) ==
+        Lines{{"Player 1: host, keyboard and mouse", false},
+              {"- Player 2: host, controller", true},
+              {"Player 3: machine 2, keyboard and mouse", false},
+              {"- Player 4: machine 2, controller", true},
+              {"- Player 5: machine 2, controller", true},
+              {"Player 6: machine 3, keyboard and mouse", false}});
+}
+
+TEST_CASE("LobbySeats - one seat per machine is no branches") {
+  CHECK(LobbySeatLines({{0, false}, {1, false}}, true) ==
+        Lines{{"Player 1: host, keyboard and mouse", false},
+              {"Player 2: machine 2, keyboard and mouse", false}});
+  CHECK(LobbySeatLines({{0, true}}, false) ==
+        Lines{{"Player 1: controller", false}});
 }
 
 TEST_CASE("LobbySeats - no seats is no lines") {

@@ -14,11 +14,18 @@
 
 namespace {
 // the seat list runs down the right of the popup, beside the globe settings
-// on its left. more seats than rows end in a line saying how many more
-constexpr int SeatRowCount = 14;
-constexpr float SeatColumnX = 0.68f;
+// on its left, each row starting at SeatColumnX, or BranchIndent further
+// right for a split screen seat. a row's box is about 0.063 tall, so rows are
+// spaced clear of each other. more seats than rows end in a line saying how
+// many more
+constexpr int SeatRowCount = 8;
+constexpr float SeatColumnX = 0.53f;
+constexpr float BranchIndent = 0.03f;
 constexpr float FirstSeatY = 0.27f;
-constexpr float SeatRowSpacing = 0.04f;
+constexpr float SeatRowSpacing = 0.072f;
+float SeatRowY(size_t Row) {
+  return FirstSeatY + SeatRowSpacing * static_cast<float>(Row);
+}
 // under the globe settings, the middle of their column
 constexpr float LeftColumnX = 0.26f;
 // what each of the session choices opens: a local game, then hosting
@@ -77,11 +84,19 @@ void LobbyState::OnBindSettings() {
   TermsText = Caption("terms", "", {LeftColumnX, 0.37f});
   Caption("join_hint", "controllers: A to join, B to leave",
           {LeftColumnX, 0.63f});
+  // each seat in a box of its own, and those in one round them all
+  std::vector<const UIElement*> SeatBoxes;
   for (int Row = 0; Row < SeatRowCount; ++Row) {
-    SeatRows.push_back(Caption(
-        fmt::format("seat_{}", Row), "",
-        {SeatColumnX, FirstSeatY + SeatRowSpacing * static_cast<float>(Row)}));
+    UILabel* Line = CreateElement<UILabel>(
+        PageElementName(fmt::format("seat_{}", Row)), "",
+        std::vector<float>{SeatColumnX, SeatRowY(Row)}, GetOwner(), 0.f);
+    SeatRows.push_back(Line);
+    SeatBoxes.push_back(CreateElement<UIGroupedBoundBox>(
+        PageElementName(fmt::format("seat_box_{}", Row)),
+        std::vector<const UIElement*>{Line}, GetOwner()));
   }
+  CreateElement<UIGroupedBoundBox>(PageElementName("seats"), SeatBoxes,
+                                   GetOwner());
 }
 
 // the world isn't built yet, and the last one isn't the next one
@@ -132,7 +147,7 @@ void LobbyState::ShowStatus(const std::string& Text) const {
   StatusText->SetText(Text);
 }
 
-void LobbyState::ShowSeats(const std::vector<std::string>& Lines) {
+void LobbyState::ShowSeats(const std::vector<LobbySeatLine>& Lines) {
   if (Lines == Seats) {
     return;
   }
@@ -151,8 +166,10 @@ void LobbyState::DrawSeats() {
       continue;
     }
     const bool Overflows = Row == Rows - 1 && Seats.size() > Rows;
+    const bool Branch = !Overflows && Seats[Row].Branch;
+    Line->MoveTo({SeatColumnX + (Branch ? BranchIndent : 0.f), SeatRowY(Row)});
     Line->SetText(Overflows ? fmt::format("and {} more", Seats.size() - Row)
-                            : Seats[Row]);
+                            : Seats[Row].Text);
     Line->ChangeVisibility(true);
   }
 }

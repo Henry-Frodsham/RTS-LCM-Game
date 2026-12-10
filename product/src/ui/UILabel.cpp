@@ -14,7 +14,8 @@ constexpr char kClear[] = "#00000000";
 }  // namespace
 
 UILabel::UILabel(std::string LabelName, std::string Text,
-                 std::vector<float> Position, int ThreadId) {
+                 std::vector<float> Position, int ThreadId, float AnchorX)
+    : Anchor(AnchorX) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
   BoxName = LabelName + Suffix;
   TextName = LabelName + "_text" + Suffix;
@@ -47,9 +48,17 @@ void UILabel::SetText(std::string NewText) const {
   FitToText();
 }
 
+void UILabel::MoveTo(std::vector<float> Position) {
+  if (Position.size() < 2 || Position == Centre) {
+    return;
+  }
+  Centre = std::move(Position);
+  FitToText();
+}
+
 void UILabel::FitToText() const {
   const UiStyle& Style = UiStyle::Game();
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayFitPanelToTextEvent(
       BoxName, TextName, OverlayName, Centre,
-      {Style.ButtonPaddingX, Style.ButtonPaddingY}));
+      {Style.ButtonPaddingX, Style.ButtonPaddingY}, Anchor));
 }

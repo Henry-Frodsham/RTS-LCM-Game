@@ -65,6 +65,34 @@ TEST_CASE("UILabel - its text is centred on its position, with no fill or "
   RS.RenderQueue->Reset();
 }
 
+TEST_CASE("UILabel - anchored at 0 its text starts at its position and "
+          "grows rightwards, and it can be moved") {
+  OverlayController& Control = Controller();
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Reset();
+  UILabel Label("T965_seat", "Player 1", {0.5f, 0.3f}, 965, 0.f);
+  RS.RenderQueue->Dispatch();
+
+  const UiElement* Box = Control.GetModel().Find("T965_seat_965");
+  REQUIRE(Box != nullptr);
+  CHECK(Box->Left == doctest::Approx(0.5f));
+  const float Before = Box->Width;
+  Label.SetText("- Player 2: machine 2, keyboard and mouse");
+  RS.RenderQueue->Dispatch();
+  CHECK_GT(Box->Width, Before);
+  CHECK(Box->Left == doctest::Approx(0.5f));
+
+  Label.MoveTo({0.53f, 0.4f});
+  RS.RenderQueue->Dispatch();
+  CHECK(Box->Left == doctest::Approx(0.53f));
+  CHECK(Box->Top + Box->Height * 0.5f == doctest::Approx(0.4f));
+  // too few values to be a position: it stays put
+  Label.MoveTo({0.9f});
+  RS.RenderQueue->Dispatch();
+  CHECK(Box->Left == doctest::Approx(0.53f));
+  RS.RenderQueue->Reset();
+}
+
 TEST_CASE("UIBackdrop - a bordered panel in the popup colour, behind every "
           "group") {
   OverlayController& Control = Controller();

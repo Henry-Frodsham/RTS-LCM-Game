@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "BaseOptionState.h"
+#include "net/LobbySeats.h"
 #include "net/Lockstep.h"
 #include "net/NetOptions.h"
 #include "ui/UIDropdown.h"
@@ -23,7 +24,8 @@ struct StartGameEvent {};
 
 // where a game is set up before it is played, in a popup over the main menu:
 // whether it is played here or hosted for other machines, the globe it is
-// played on, and every seat in it, listed in player order.
+// played on, and every seat in it, listed in player order, each boxed, in a
+// box round them all. a machine's split screen seats branch off its first.
 // the keyboard and mouse drive it; a pad joins by pressing A and leaves by
 // pressing B (InputListener). x closes it for the menu, start applies the
 // globe settings and starts the game
@@ -45,7 +47,7 @@ class LobbyState : public BaseOptionState {
   void ShowTerms(const MatchSettings& Terms) const;
 
   // one line per seat, in order. only redrawn when they change
-  void ShowSeats(const std::vector<std::string>& Lines);
+  void ShowSeats(const std::vector<LobbySeatLine>& Lines);
 
  protected:
   void OnBindSettings() override;
@@ -68,5 +70,5 @@ class LobbyState : public BaseOptionState {
   UILabel* TermsText;
   UILabel* StatusText;
   std::vector<UILabel*> SeatRows;
-  std::vector<std::string> Seats;
+  std::vector<LobbySeatLine> Seats;
 };

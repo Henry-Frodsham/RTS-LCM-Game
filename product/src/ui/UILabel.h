@@ -5,12 +5,14 @@
 
 #include "ui/UIElement.h"
 
-// a line of text centred on a position, laid out as a button's caption is but
-// with nothing drawn round it, and nothing happens when it is pressed
+// a line of text on a position, laid out as a button's caption is but with
+// nothing drawn round it, and nothing happens when it is pressed. AnchorX is
+// where across the text the position is: 0.5 centres it, 0 starts it there
+// so a longer text grows rightwards
 class UILabel : public UIElement {
  public:
   UILabel(std::string LabelName, std::string Text, std::vector<float> Centre,
-          int ThreadId);
+          int ThreadId, float AnchorX = 0.5f);
 
   void ChangeVisibility(bool Visible) override;
   // fitted on the render side whenever its text or viewport changes
@@ -18,6 +20,7 @@ class UILabel : public UIElement {
   std::vector<std::string> BoundedNames() const override { return {BoxName}; }
 
   void SetText(std::string NewText) const;
+  void MoveTo(std::vector<float> Position);
 
  private:
   void FitToText() const;
@@ -26,4 +29,5 @@ class UILabel : public UIElement {
   std::string TextName;
   std::string OverlayName;
   std::vector<float> Centre{0.f, 0.f};
+  float Anchor;
 };
