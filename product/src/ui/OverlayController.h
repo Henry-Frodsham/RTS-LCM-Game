@@ -2,6 +2,7 @@
 #pragma once
 #include <fmt/core.h>
 
+#include <functional>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -60,6 +61,28 @@ class OverlayController {
   // fits every shown group in Overlay, or in every overlay for an empty
   // name, round its members as they are now
   void RefitGroups(const std::string& Overlay);
+  // a text entry (OverlayAddTextEntryEvent)
+  struct TextEntry {
+    std::string Box;
+    std::string Text;
+    std::string Caret;
+    std::string Overlay;
+    // its width unfocused, and the least it is focused
+    float Width = 0.f;
+    size_t MaxLength = 0;
+    std::function<void(EventQueue&, const std::string&)> OnChange;
+    EventQueue* CallQueue = nullptr;
+    bool Focused = false;
+    // seconds into the caret's blink, which restarts whenever it moves
+    float Blink = 0.f;
+  };
+  std::vector<TextEntry> Entries;
+  // lays Entry out round its text, as wide as its focus allows, with its
+  // caret after the text, shown if it is focused and the blink is on
+  void FitEntry(TextEntry* Entry);
+  // focuses the entry in Overlay that the point is on, and no other
+  void FocusEntryAt(const std::string& Overlay, float X, float Y);
+
   // the box Name and everything inside it cover as drawn, with its context's
   // styles already current. false if none of it shows
   bool DrawnExtent(const std::string& Name, UiBox* Extent);
@@ -78,6 +101,13 @@ class OverlayController {
   void EditPanel(OverlayEditPanelEvent Event);
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
   void GroupElements(OverlayGroupEvent Event);
+  void AddTextEntry(OverlayAddTextEntryEvent Event);
+  // typing, to whichever entry in the typist's overlay is focused
+  void TypeText(TypedTextCommand Cmd);
+  // moves every focused entry's caret blink on by Seconds
+  void AdvanceCaret(float Seconds);
+  // an entry is focused, so the platform should be sending typed text
+  bool IsTyping() const;
   // redoes the fit of every panel drawn in Context, and every group, once it
   // is laid out at a new size: a caption's share of the viewport changes with
   // the viewport

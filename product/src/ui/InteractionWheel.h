@@ -50,6 +50,7 @@ class InteractionWheel {
   const std::vector<WheelOption>& ShownOptions() const { return Shown; }
 
   bool IsOpen() const { return Visibility; }
+  void Close();
 
   // a press of the button in Slot, as the main thread sends it. a slot
   // the open wheel isn't showing does nothing

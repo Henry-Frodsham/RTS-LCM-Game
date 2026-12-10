@@ -90,6 +90,12 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
   }
 }
 
+void PlayerGeneralControl::Interrupt() {
+  SelectionRectangle->ChangeVisibility(false);
+  InteractionWheelToNotify->SetPreviewActive(false);
+  WasPreviewing = false;
+}
+
 void PlayerGeneralControl::OnCameraFrame(const CameraFrameEvent& Frame) {
   LatestCamera = Frame.Camera;
   LatestGlobe = Frame.World;

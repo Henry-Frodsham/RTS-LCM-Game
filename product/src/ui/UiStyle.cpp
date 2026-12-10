@@ -82,6 +82,7 @@ UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
              &Style.ProgressBackdropColour);
   ReadColour(Config, Reporter, "ProgressFillColour",
              &Style.ProgressFillColour);
+  ReadColour(Config, Reporter, "TextEntryColour", &Style.TextEntryColour);
   ReadColours(Config, Reporter, "GroupColours", &Style.GroupColours);
   return Style;
 }

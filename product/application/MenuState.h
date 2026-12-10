@@ -3,6 +3,7 @@
 #include "BaseState.h"
 #include "LobbyState.h"
 #include "ui/GenericButton.h"
+#include "ui/UITextEntry.h"
 
 class MenuState : public BaseState {
  public:
@@ -10,6 +11,8 @@ class MenuState : public BaseState {
 
  protected:
   void OnInit() override;
+  // the menu is drawn over no world, a game left from the pause menu included
+  void OnEnter() override;
 
  private:
   GenericButton* PlayButton;
@@ -17,4 +20,6 @@ class MenuState : public BaseState {
   GenericButton* WorldGenerationButton;
   GenericButton* HostButton;
   GenericButton* JoinButton;
+  // to try typing into, until a page has a real use for one
+  UITextEntry* TestEntry;
 };

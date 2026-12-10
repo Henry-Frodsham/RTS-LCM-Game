@@ -89,6 +89,7 @@ bool InputListener::RouteEvent(const SDL_Event& Event, PadId* OutPad,
     case SDL_EVENT_MOUSE_BUTTON_UP:
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_TEXT_INPUT:
       *OutPad = kKeyboardPad;
       return true;
 
@@ -135,6 +136,9 @@ bool InputListener::EventBelongsToWindow(const SDL_Event& Event) const {
     case SDL_EVENT_MOUSE_WHEEL:
       EventWindow = Event.wheel.windowID;
       break;
+    case SDL_EVENT_TEXT_INPUT:
+      EventWindow = Event.text.windowID;
+      break;
     default:
       return true;
   }
@@ -175,6 +179,12 @@ void InputListener::PublishEvent(const SDL_Event& Event,
 
     case SDL_EVENT_MOUSE_BUTTON_UP:
       QueueToNotify->Enqueue(RawMouseButtonEvent{Event.button, true});
+      break;
+
+    case SDL_EVENT_TEXT_INPUT:
+      if (Event.text.text != nullptr) {
+        QueueToNotify->Enqueue(RawTextEvent{Event.text.text});
+      }
       break;
 
     // sticks and triggers both arrive as axis motion. the mapping names

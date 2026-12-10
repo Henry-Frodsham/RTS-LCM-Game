@@ -2,6 +2,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/EventQueue.h"
@@ -247,4 +248,42 @@ struct OverlayGroupEvent {
   OverlayGroupEvent(std::string Group, std::string OverlayName,
                     std::vector<std::string> Grouped)
       : GroupName(Group), OverlayToUse(OverlayName), Members(Grouped) {}
+};
+
+// a box to type into (UITextEntry): Width wide, a line of text tall, its top
+// left at Position. pressing it focuses it, showing a blinking caret after its
+// text, and pressing anywhere else unfocuses it. typed text (TypedTextCommand)
+// goes to the focused one, which grows to fit it, and shrinks back to Width
+// when unfocused, its text cut off there. at most MaxLength characters.
+//
+// OnChange is called with the whole text whenever typing changes it, with
+// CallQueue, as a press callback is
+struct OverlayAddTextEntryEvent {
+  std::string BoxName;
+  std::string TextName;
+  std::string CaretName;
+  std::string OverlayToUse;
+  std::vector<float> Position;
+  float Width;
+  std::string Text;
+  size_t MaxLength;
+  std::function<void(EventQueue&, const std::string&)> OnChange;
+  EventQueue* CallQueue;
+
+  OverlayAddTextEntryEvent(
+      std::string Box, std::string TextElement, std::string Caret,
+      std::string Overlay, std::vector<float> TopLeft, float BoxWidth,
+      std::string Initial, size_t Longest,
+      std::function<void(EventQueue&, const std::string&)> Changed,
+      EventQueue* Queue)
+      : BoxName(std::move(Box)),
+        TextName(std::move(TextElement)),
+        CaretName(std::move(Caret)),
+        OverlayToUse(std::move(Overlay)),
+        Position(std::move(TopLeft)),
+        Width(BoxWidth),
+        Text(std::move(Initial)),
+        MaxLength(Longest),
+        OnChange(std::move(Changed)),
+        CallQueue(Queue) {}
 };

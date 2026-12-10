@@ -136,16 +136,21 @@ void InteractionWheel::CommitPathPreview() {
 }
 void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
   const ActionContext Context = Cmd.Context;
-  Visibility = !Visibility;
-  if (!Visibility) {
-    HideAllSlots();
-    Shown.clear();
+  if (Visibility) {
+    Close();
     return;
   }
+  Visibility = true;
 
   OpenX = Context.MouseX;
   OpenY = Context.MouseY;
   ShowOpenWheel();
+}
+
+void InteractionWheel::Close() {
+  Visibility = false;
+  HideAllSlots();
+  Shown.clear();
 }
 
 void InteractionWheel::EnsureSlots(int Count) {

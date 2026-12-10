@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "MenuState.h"
 
+#include <string>
 #include <vector>
 
 MenuState::MenuState(EventQueue* CallBacksQueue)
@@ -9,7 +10,8 @@ MenuState::MenuState(EventQueue* CallBacksQueue)
       OptionButton(nullptr),
       WorldGenerationButton(nullptr),
       HostButton(nullptr),
-      JoinButton(nullptr) {}
+      JoinButton(nullptr),
+      TestEntry(nullptr) {}
 
 void MenuState::OnInit() {
   // starting the game is the one thing here that is not just this instance's,
@@ -52,4 +54,14 @@ void MenuState::OnInit() {
         Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Join});
       },
       AppQueue, PrimaryStateOwner());
+
+  TestEntry = CreateElement<UITextEntry>(
+      "menu_test_entry", std::vector<float>{0.425f, 0.8f}, 0.15f, nullptr,
+      [](EventQueue&, const std::string&) {}, AppQueue, PrimaryStateOwner(),
+      "type here");
+}
+
+void MenuState::OnEnter() {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      ChangeGlobeVisibilityEvent(false));
 }

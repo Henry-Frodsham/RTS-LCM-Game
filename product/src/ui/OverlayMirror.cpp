@@ -128,6 +128,7 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   Mirrored->SetProperty("line-height", "1.0");
   Mirrored->SetProperty("white-space", "nowrap");
   Mirrored->SetProperty("text-align", Element->Centred ? "center" : "left");
+  Mirrored->SetProperty("overflow", Element->Clipped ? "hidden" : "visible");
   Mirrored->SetInnerRML(Rml::StringUtilities::EncodeRml(Element->Caption));
 }
 

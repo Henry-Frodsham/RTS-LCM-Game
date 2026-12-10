@@ -53,6 +53,9 @@ void InputTranslator::Listen(EventBus& InstanceBus) {
   InstanceBus.Subscribe<RawMouseWheelEvent>(
       std::bind(&InputTranslator::TranslateRawMouseWheelEvent, this,
                 std::placeholders::_1));
+  InstanceBus.Subscribe<RawTextEvent>([this](const RawTextEvent& Event) {
+    PublishTypedText(TextEdit::Insert, Event.Text);
+  });
   InstanceBus.Subscribe<ReconnectControllerPromptEvent>(std::bind(
       &InputTranslator::HandleReconnectPrompt, this, std::placeholders::_1));
   InstanceBus.Subscribe<ReconnectControllerSuccessEvent>(std::bind(
@@ -164,6 +167,7 @@ void InputTranslator::BuildKeyBindings() {
   const std::pair<const char*, GameAction> Wanted[] = {
       {"KeyBindUse", GameAction::USE},
       {"KeyBindBack", GameAction::BACK},
+      {"KeyBindPause", GameAction::TOGGLE_PAUSE},
       {"KeyBindContext", GameAction::CONTXT}};
 
   for (const auto& [ConfigKey, Action] : Wanted) {
@@ -227,6 +231,9 @@ void InputTranslator::BuildPadButtonBindings() {
   PadButtonBindings[SDL_GAMEPAD_BUTTON_SOUTH] = GameAction::USE;
   PadButtonBindings[SDL_GAMEPAD_BUTTON_EAST] = GameAction::BACK;
   PadButtonBindings[SDL_GAMEPAD_BUTTON_WEST] = GameAction::CONTXT;
+  // the guide button: the Xbox, PS or Home button in the middle of the pad,
+  // the one button every common pad has in the same place
+  PadButtonBindings[SDL_GAMEPAD_BUTTON_GUIDE] = GameAction::TOGGLE_PAUSE;
 }
 
 std::string InputTranslator::PromptOverlayName() const {
@@ -345,6 +352,9 @@ void InputTranslator::PublishActionCommand(GameAction Action,
     case GameAction::CONTXT:
       PendingActions.emplace_back(ContextActionCommand(Context));
       break;
+    case GameAction::TOGGLE_PAUSE:
+      PendingActions.emplace_back(PauseActionCommand(Context));
+      break;
     default:
       TranslationErrorReporter->Report(ErrorDetail::CreateError(
           ErrorCode::UNRECOGNISED,
@@ -361,6 +371,13 @@ void InputTranslator::PublishActionCommand(GameAction Action,
 void InputTranslator::PublishPressCommand(bool Released) {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(PressActionCommand(MakeContext(!Released), Released));
+}
+
+// like a press, typing goes to the render side, which knows what is focused
+void InputTranslator::PublishTypedText(TextEdit Edit,
+                                       const std::string& Text) {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      TypedTextCommand(ThreadNumber, Edit, Text));
 }
 
 // ---- select gesture ----------------------------------------------------
@@ -425,6 +442,17 @@ void InputTranslator::PublishSelectDragCommand(DragPhase Phase) {
 
 void InputTranslator::TranslateRawKB(RawKBEvent Event) {
   const SDL_Keycode Key = Event.Key.key;
+
+  // editing keys for a focused text entry. a held backspace keeps erasing,
+  // as SDL repeats it, but a held enter finishes once
+  if (!Event.KeyUp) {
+    if (Key == SDLK_BACKSPACE) {
+      PublishTypedText(TextEdit::Erase);
+    } else if ((Key == SDLK_RETURN || Key == SDLK_KP_ENTER) &&
+               !Event.Key.repeat) {
+      PublishTypedText(TextEdit::Submit);
+    }
+  }
 
   auto Bound = KeyBindings.find(Key);
   if (Bound != KeyBindings.end()) {

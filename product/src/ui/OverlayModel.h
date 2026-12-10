@@ -46,6 +46,8 @@ struct UiElement {
   float CharHeight = 0.025f;
   // centred text grows either side of Left, otherwise to its right
   bool Centred = false;
+  // cut off at its box rather than running past it
+  bool Clipped = false;
 };
 
 struct UiOverlay {

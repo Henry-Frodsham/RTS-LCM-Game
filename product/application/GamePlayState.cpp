@@ -12,8 +12,6 @@ void GameState::OnInit() {
 
 void GameState::OnEnter() { SetGlobeVisible(true); }
 
-void GameState::OnExit() { SetGlobeVisible(false); }
-
 void GameState::SetGlobeVisible(bool Visible) {
   RenderSystem& Rs = RenderSystem::GetInstance();
   Rs.RenderQueue->Enqueue(ChangeGlobeVisibilityEvent(Visible));

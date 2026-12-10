@@ -344,6 +344,20 @@ void RenderSystem::RenderFrame(float TickAlpha) {
 
   if (SDLWindow && !WindowClosed) {
     RenderQueue->Dispatch();
+    if (OverlayControl) {
+      OverlayControl->AdvanceCaret(DeltaTime);
+      // text input can bring up an on screen keyboard or an IME, so it is on
+      // only while there is somewhere for the text to go
+      const bool Typing = OverlayControl->IsTyping();
+      if (Typing != TextInputOn) {
+        TextInputOn = Typing;
+        if (Typing) {
+          SDL_StartTextInput(SDLWindow);
+        } else {
+          SDL_StopTextInput(SDLWindow);
+        }
+      }
+    }
     PlaceUnitsBetweenTicks(TickAlpha);
     GlobeInt->Update();
     UpdateUnitIndicators();
@@ -869,6 +883,10 @@ void RenderSystem::InitRenderResponsibility() {
                 std::placeholders::_1));
   RenderBus->Subscribe<OverlayGroupEvent>(std::bind(
       &OverlayController::GroupElements, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
+      &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<TypedTextCommand>(std::bind(
+      &OverlayController::TypeText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayEditTextEvent>(std::bind(
       &OverlayController::EditText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<CreateOverlayEvent>(

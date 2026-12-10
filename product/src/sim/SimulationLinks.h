@@ -40,3 +40,7 @@ struct RegisterPlayerInboxEvent {
   RegisterPlayerInboxEvent(int Id, EventQueue* PlayerInbox)
       : PlayerId(Id), Inbox(PlayerInbox) {}
 };
+
+// the game has been left for the menu: every entity goes, each as it would
+// alone (ECSHelper::DestroyAllEntities)
+struct ClearWorldEvent {};

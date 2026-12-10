@@ -161,6 +161,8 @@ class RenderSystem {
   // set when the window's close button is pressed. the window is hidden,
   // nothing more is drawn, and the app leaves its loop (IsWindowClosed)
   bool WindowClosed = false;
+  // SDL is sending typed text, which it only does while an entry is focused
+  bool TextInputOn = false;
 
   std::unique_ptr<OverlayController> OverlayControl;
 

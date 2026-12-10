@@ -28,7 +28,7 @@ Application::Application(const NetOptions& Net)
       Menu(AppQueue.get()),
       Loading(AppQueue.get()),
       Game(AppQueue.get()),
-      Pause(AppQueue.get()),
+      Pause(AppQueue.get(), nullptr, PrimaryStateOwner()),
       Options(AppQueue.get()),
       GlobeOptions(AppQueue.get()),
       Lobby(AppQueue.get()) {
@@ -71,6 +71,8 @@ bool Application::Init() {
       std::bind(&Application::OnMatchStarted, this, std::placeholders::_1));
   Appbus->Subscribe<LobbyEndedEvent>(
       std::bind(&Application::OnLobbyEnded, this, std::placeholders::_1));
+  Appbus->Subscribe<PauseActionCommand>(
+      std::bind(&Application::OnPauseRequest, this, std::placeholders::_1));
 
   for (BaseState* State : AllStates()) {
     RegisterState(State);
@@ -170,13 +172,45 @@ void Application::OnLobbyEnded(const LobbyEndedEvent& Event) {
   Lobby.ShowStatus(Event.Why);
 }
 
+// the pause button toggles between the game and its pause menu, and does
+// nothing anywhere else. both ways are everyone's
+void Application::OnPauseRequest(const PauseActionCommand& Cmd) {
+  const AppState Current = StateManager.GetStateFor(Cmd.Context.ThreadId);
+  if (Current == AppState::GAME) {
+    AppQueue->Enqueue(ChangeStateEvent{AppState::PAUSE});
+  } else if (Current == AppState::PAUSE) {
+    AppQueue->Enqueue(ChangeStateEvent{AppState::GAME});
+  }
+}
+
 void Application::OnChangeState(const ChangeStateEvent& Event) {
+  if (Event.Owner == StateOwnerAll) {
+    Paused = Event.NewState == AppState::PAUSE;
+  }
+  for (const auto& Instance : Instances.GetInstances()) {
+    SendGameplayActive(Instance.get());
+  }
+  // back to the menu from a match is leaving it: the other machines see
+  // this one go, and carry on
+  if (Event.NewState == AppState::MENU && Match) {
+    Match.reset();
+    Session.reset();
+  }
+  // and whatever was played is gone, whether or not there was any
+  if (Event.NewState == AppState::MENU && Event.Owner == StateOwnerAll) {
+    WM.CompFactory->LinkInbox->Enqueue(ClearWorldEvent{});
+  }
   if (Event.NewState != AppState::LOADING) {
     return;
   }
   Input.CloseSeats();
   // online, the match has given them out already, and this does nothing
   Instances.AssignPlayerIds(kOfflineFirstPlayerId);
+}
+
+void Application::SendGameplayActive(GameInstance* Instance) {
+  Instance->LocalQueue->Enqueue(GameplayActiveEvent{
+      StateManager.GetStateFor(Instance->InstanceNumber) == AppState::GAME});
 }
 
 // states start with their UI hidden, so a state is entered here through the
@@ -215,6 +249,7 @@ void Application::SyncInstanceStates() {
       continue;
     }
     InstancesWithPages.insert(Instance->InstanceNumber);
+    SendGameplayActive(Instance.get());
 
     if (Instance->InstanceNumber == PrimaryStateOwner() ||
         Instance->InstanceDevice == nullptr ||
@@ -229,6 +264,10 @@ void Application::SyncInstanceStates() {
     InstanceOptions.push_back(std::make_unique<InstanceOptionState>(
         AppQueue.get(), Instance->InstanceDevice, Instance->InstanceNumber));
     RegisterState(InstanceOptions.back().get());
+
+    InstancePauses.push_back(std::make_unique<PauseState>(
+        AppQueue.get(), Instance->InstanceDevice, Instance->InstanceNumber));
+    RegisterState(InstancePauses.back().get());
   }
 }
 
@@ -266,7 +305,9 @@ void Application::Loop() {
     // the simulation moves in fixed ticks, as many as this frame's time
     // makes due - often none at a high frame rate. the clock is only touched
     // here, on the main thread, and the ticks run on a pool thread as before
-    const int Ticks = SimTicks.Advance(DT);
+    // paused, no time passes for the world. a match can't be paused, the
+    // other machines go on without this one's say
+    const int Ticks = (Paused && !Match) ? 0 : SimTicks.Advance(DT);
     std::future<int> TicksRun;
     if (Ticks > 0) {
       TicksRun = Workers.submit_task([this, Ticks]() {

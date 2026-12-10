@@ -107,8 +107,18 @@ class Application {
   // (PlayerNumbering.h), offline here, online when the match starts
   void OnChangeState(const ChangeStateEvent& Event);
 
+  // an instance's pause button, sent up from its thread
+  void OnPauseRequest(const PauseActionCommand& Cmd);
+  // the whole application is on the pause menu. offline, the world stops
+  bool Paused = false;
+
+  // tells Instance whether its player is in the game, which only the GAME
+  // state is: anywhere else the world is out of reach (GameplayActiveEvent)
+  void SendGameplayActive(GameInstance* Instance);
+
   std::vector<std::unique_ptr<InstanceMenuState>> InstanceMenus;
   std::vector<std::unique_ptr<InstanceOptionState>> InstanceOptions;
+  std::vector<std::unique_ptr<PauseState>> InstancePauses;
 
   // instances already dealt with, so an instance is never handed a second set
   // of pages, and one deliberately skipped is not reconsidered every frame

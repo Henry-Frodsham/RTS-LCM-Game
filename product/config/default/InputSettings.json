@@ -12,6 +12,7 @@
   "KeyBindUse": "E",
   "KeyBindBack": "Q",
   "KeyBindContext": "R",
+  "KeyBindPause": "Escape",
   "KeyBindAddToSelection": "Left Shift",
 
   "PromptPosition": [0.2, 0.3],

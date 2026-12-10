@@ -2,6 +2,8 @@
 #include "ui/OverlayController.h"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -10,6 +12,7 @@
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
+#include "ui/Utf8Text.h"
 
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
@@ -108,6 +111,9 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
       Mirror.Rehome(Model, Event.OverlayName);
       for (const auto& [PanelName, Fit] : Fits) {
         if (Fit.OverlayToFindIn == Event.OverlayName) ApplyFit(Fit);
+      }
+      for (TextEntry& Entry : Entries) {
+        if (Entry.Overlay == Event.OverlayName) FitEntry(&Entry);
       }
       RefitGroups(Event.OverlayName);
     }
@@ -412,6 +418,7 @@ void OverlayController::RefitContext(Rml::Context* Context) {
       ApplyFit(Fit);
     }
   }
+  for (TextEntry& Entry : Entries) FitEntry(&Entry);
   RefitGroups("");
 }
 
@@ -465,6 +472,180 @@ void OverlayController::GroupElements(OverlayGroupEvent Event) {
   RefitGroups(Event.OverlayToUse);
 }
 
+namespace {
+// how long the caret is shown, then hidden, as it blinks
+constexpr float kCaretBlinkSeconds = 0.53f;
+// the caret's thickness, in viewport heights
+constexpr float kCaretWidth = 0.002f;
+
+bool CaretBlinkOn(float Blink) {
+  return std::fmod(Blink, kCaretBlinkSeconds * 2.f) < kCaretBlinkSeconds;
+}
+}  // namespace
+
+void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
+  if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::OVERLAY_NOT_FOUND,
+        fmt::format("the text entry {} specified overlay {} which is not a "
+                    "managed overlay",
+                    Event.BoxName, Event.OverlayToUse)));
+    return;
+  }
+  for (const std::string* Name :
+       {&Event.BoxName, &Event.TextName, &Event.CaretName}) {
+    if (Model.Find(*Name) != nullptr || Event.Position.size() < 2) {
+      OverlayErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::ILLEGAL_OVERLAY_COMMAND,
+          fmt::format("the text entry {} can't be made: {} is taken, or it "
+                      "has no position",
+                      Event.BoxName, *Name)));
+      return;
+    }
+  }
+
+  const UiStyle& Style = UiStyle::Game();
+  UiElement Box;
+  Box.Name = Event.BoxName;
+  Box.Overlay = Event.OverlayToUse;
+  Box.Left = Event.Position[0];
+  Box.Top = Event.Position[1];
+  Box.Width = Event.Width;
+  Box.Material = Style.TextEntryColour;
+  Box.Bordered = true;
+  UiElement Text;
+  Text.Name = Event.TextName;
+  Text.Kind = UiElementKind::Text;
+  Text.Overlay = Event.OverlayToUse;
+  Text.Parent = Event.BoxName;
+  Text.CharHeight = Style.TextHeight;
+  Text.Caption = Utf8AppendWithin("", Event.Text, Event.MaxLength);
+  Text.Clipped = true;
+  // not in the box, whose border would move it off the text it follows
+  UiElement Caret;
+  Caret.Name = Event.CaretName;
+  Caret.Overlay = Event.OverlayToUse;
+  Caret.Material = Style.TextColour;
+  Caret.Visible = false;
+  for (const UiElement* Made : {&Box, &Text, &Caret}) {
+    Model.AddElement(*Made);
+    Redraw(Made->Name);
+    // never pressed through, but every element of an overlay is looked up as
+    // the cursor moves
+    OverlayInfos.try_emplace(
+        Made->Name, std::make_unique<OverlayInfo>(
+                        false, false, Event.OverlayToUse, Made->Material));
+  }
+  Model.FindOverlay(Event.OverlayToUse)->Visible = true;
+
+  TextEntry Entry;
+  Entry.Box = Event.BoxName;
+  Entry.Text = Event.TextName;
+  Entry.Caret = Event.CaretName;
+  Entry.Overlay = Event.OverlayToUse;
+  Entry.Width = Event.Width;
+  Entry.MaxLength = Event.MaxLength;
+  Entry.OnChange = std::move(Event.OnChange);
+  Entry.CallQueue = Event.CallQueue;
+  Entries.push_back(std::move(Entry));
+  FitEntry(&Entries.back());
+}
+
+void OverlayController::FitEntry(TextEntry* Entry) {
+  UiElement* Box = Model.Find(Entry->Box);
+  UiElement* Text = Model.Find(Entry->Text);
+  UiElement* Caret = Model.Find(Entry->Caret);
+  if (Box == nullptr || Text == nullptr || Caret == nullptr) {
+    return;
+  }
+  // a button's padding and its border's thickness, both in viewport heights
+  const UiStyle& Style = UiStyle::Game();
+  const float Ratio = Mirror.HeightToWidth(Model, Entry->Box);
+  const float PadX = Style.ButtonPaddingX * Ratio;
+  const float PadY = Style.ButtonPaddingY;
+  const float CaretWidth = kCaretWidth * Ratio;
+  const float Caption = Mirror.MeasureCaption(Model, Entry->Text);
+
+  Box->Height = Text->CharHeight + (PadY * 2.f);
+  Box->Width = Entry->Focused
+                   ? std::max(Entry->Width, Caption + CaretWidth + PadX * 2.f)
+                   : Entry->Width;
+  Text->Left = PadX;
+  Text->Top = PadY;
+  Text->Width = std::max(Box->Width - PadX * 2.f, 0.f);
+  Text->Height = Text->CharHeight;
+  Caret->Left = Box->Left + PadX + Caption;
+  Caret->Top = Box->Top + PadY;
+  Caret->Width = CaretWidth;
+  Caret->Height = Text->CharHeight;
+  Caret->Visible = Entry->Focused && Box->Visible && CaretBlinkOn(Entry->Blink);
+  Redraw(Entry->Box);
+  Redraw(Entry->Text);
+  Redraw(Entry->Caret);
+  RefitGroups(Entry->Overlay);
+}
+
+void OverlayController::FocusEntryAt(const std::string& Overlay, float X,
+                                     float Y) {
+  for (TextEntry& Entry : Entries) {
+    if (Entry.Overlay != Overlay) continue;
+    const bool Hit = Model.Contains(Entry.Box, X, Y);
+    if (Hit != Entry.Focused) {
+      Entry.Focused = Hit;
+      Entry.Blink = 0.f;
+      FitEntry(&Entry);
+    }
+  }
+}
+
+void OverlayController::TypeText(TypedTextCommand Cmd) {
+  const std::string Overlay = "UI_Overlay_" + std::to_string(Cmd.ThreadId);
+  for (TextEntry& Entry : Entries) {
+    UiElement* Text = Model.Find(Entry.Text);
+    if (!Entry.Focused || Entry.Overlay != Overlay || Text == nullptr) {
+      continue;
+    }
+    const std::string Before = Text->Caption;
+    switch (Cmd.Edit) {
+      case TextEdit::Insert:
+        Text->Caption =
+            Utf8AppendWithin(Text->Caption, Cmd.Text, Entry.MaxLength);
+        break;
+      case TextEdit::Erase:
+        Utf8EraseLast(&Text->Caption);
+        break;
+      case TextEdit::Submit:
+        Entry.Focused = false;
+        break;
+    }
+    // the caret shows wherever it has just moved to
+    Entry.Blink = 0.f;
+    FitEntry(&Entry);
+    if (Text->Caption != Before && Entry.OnChange && Entry.CallQueue) {
+      Entry.OnChange(*Entry.CallQueue, Text->Caption);
+    }
+    return;
+  }
+}
+
+void OverlayController::AdvanceCaret(float Seconds) {
+  for (TextEntry& Entry : Entries) {
+    if (!Entry.Focused) continue;
+    const bool WasOn = CaretBlinkOn(Entry.Blink);
+    Entry.Blink = std::fmod(Entry.Blink + Seconds, kCaretBlinkSeconds * 2.f);
+    UiElement* Caret = Model.Find(Entry.Caret);
+    if (Caret != nullptr && CaretBlinkOn(Entry.Blink) != WasOn) {
+      Caret->Visible = CaretBlinkOn(Entry.Blink);
+      Redraw(Entry.Caret);
+    }
+  }
+}
+
+bool OverlayController::IsTyping() const {
+  return std::any_of(Entries.begin(), Entries.end(),
+                     [](const TextEntry& Entry) { return Entry.Focused; });
+}
+
 OverlayController::Group* OverlayController::FindGroup(
     const std::string& Name) {
   for (Group& Found : Groups) {
@@ -492,8 +673,10 @@ bool OverlayController::DrawnExtent(const std::string& Name, UiBox* Extent) {
   if (Element->Kind == UiElementKind::Text) {
     // a caption can run past the width it was given, and is as tall as its
     // font whatever height it was given
-    Own.Width =
-        std::max(Own.Width, Mirror.MeasureCaption(Model, Name, false));
+    if (!Element->Clipped) {
+      Own.Width =
+          std::max(Own.Width, Mirror.MeasureCaption(Model, Name, false));
+    }
     Own.Height = Element->CharHeight;
     if (Element->Centred) Own.Left -= Own.Width * 0.5f;
   }
@@ -613,6 +796,9 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   }
   Redraw(Event.NameOfExisting);
   if (HasOwnPanel) Redraw(PanelName);
+  for (TextEntry& Entry : Entries) {
+    if (Entry.Text == Event.NameOfExisting) FitEntry(&Entry);
+  }
   RefitGroups(Event.OverlayToFindIn);
 }
 
@@ -637,6 +823,12 @@ void OverlayController::ChangeOverlayVisibility(
     Shown->Shown = Event.Visibility;
   }
   Redraw(Event.ObjectName);
+  // a hidden entry can't be typed into, and its caret goes with it
+  for (TextEntry& Entry : Entries) {
+    if (Entry.Box != Event.ObjectName) continue;
+    if (!Event.Visibility) Entry.Focused = false;
+    FitEntry(&Entry);
+  }
   RefitGroups(Element->Overlay);
 }
 
@@ -705,6 +897,11 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
       Model.FindOverlay("UI_Overlay_" + std::to_string(Cntxt.ThreadId));
   if (SpecificOverlay == nullptr) {
     return;
+  }
+
+  // a press on an entry focuses it, and one anywhere else unfocuses it
+  if (!Cmd.Released) {
+    FocusEntryAt(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY);
   }
 
   for (const std::string& Name : SpecificOverlay->Elements) {

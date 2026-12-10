@@ -39,6 +39,10 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   PlayerControl = std::make_unique<PlayerGeneralControl>(
       InstanceTranslator.get(), UpstreamQueue, InstanceUIWheel.get());
 
+  LocalBus->Subscribe<GameplayActiveEvent>(
+      [this](const GameplayActiveEvent& Event) {
+        SetGameplayActive(Event.Active);
+      });
   LocalBus->Subscribe<AssignPlayerIdEvent>(
       [this](const AssignPlayerIdEvent& Event) {
         InstanceUIWheel->SetPlayerId(Event.PlayerId);
@@ -65,11 +69,29 @@ void GameInstance::Run(float DT) {
   LocalQueue->Dispatch();
   InstanceTranslator->Update(DT);
   for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
-    HandleAction(Action);
+    if (GameplayActive ||
+        std::holds_alternative<PauseActionCommand>(Action)) {
+      HandleAction(Action);
+    }
   }
 
   PlayerUIOverlay->Update();
-  ApplyControlFrame(PlayerControl->Update(DT));
+  if (GameplayActive) {
+    ApplyControlFrame(PlayerControl->Update(DT));
+  } else {
+    ControlFrame CursorOnly;
+    CursorOnly.CursorMoved = InstanceTranslator->HasRelativeMotion();
+    ApplyControlFrame(CursorOnly);
+  }
+}
+
+void GameInstance::SetGameplayActive(bool Active) {
+  if (GameplayActive && !Active) {
+    InstanceTranslator->CancelSelectDrag();
+    PlayerControl->Interrupt();
+    InstanceUIWheel->Close();
+  }
+  GameplayActive = Active;
 }
 
 void GameInstance::HandleAction(const InstanceAction& Action) {
@@ -82,6 +104,9 @@ void GameInstance::HandleAction(const InstanceAction& Action) {
           InstanceUIWheel->OnBackActionCommand(Cmd);
         } else if constexpr (std::is_same_v<Command, DragSelectCommand>) {
           PlayerControl->OnSelectDrag(Cmd);
+        } else if constexpr (std::is_same_v<Command, PauseActionCommand>) {
+          // the application's state is the main thread's
+          UpstreamQueue->Enqueue(Cmd);
         }
       },
       Action);
