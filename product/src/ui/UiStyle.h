@@ -26,6 +26,8 @@ struct UiStyle {
   std::string ProgressFillColour = "#8C8C8C";
   // a text entry's box, bordered as a button is. its caret is TextColour
   std::string TextEntryColour = "#262626";
+  // a popup page's backdrop, bordered as a button is
+  std::string PopupColour = "#1C1C1C";
   // clear space between a button's caption and its edges
   float ButtonPaddingX = 0.0075f;
   float ButtonPaddingY = 0.004f;

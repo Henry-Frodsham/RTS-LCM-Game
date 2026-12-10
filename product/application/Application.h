@@ -2,6 +2,7 @@
 #pragma once
 #include <BS_thread_pool.hpp>
 #include <memory>  // NOLINT(build/include_order)
+#include <optional>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
@@ -11,7 +12,6 @@
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "GamePlayState.h"
-#include "GlobeOptionState.h"
 #include "input/InputAnalyser.h"
 #include "input/InputListener.h"
 #include "input/InputTranslator.h"
@@ -21,6 +21,7 @@
 #include "LobbyState.h"
 #include "MainOptionState.h"
 #include "MenuState.h"
+#include "net/LobbySeats.h"
 #include "net/NetMatch.h"
 #include "net/NetOptions.h"
 #include "net/NetSession.h"
@@ -69,12 +70,20 @@ class Application {
   NetOptions StartupNet;
   // whether this machine is the lobby's host, for what the lobby shows
   bool Hosting = false;
+  // online, in the lobby: how many machines are in, every machine's seats as
+  // the host last said, and what this machine last told the others of its
+  // seats and (hosting) its globe settings
+  int MachinesIn = 1;
+  std::vector<LobbySeat> OnlineSeats;
+  std::vector<LobbySeat> SentSeats;
+  std::optional<MatchSettings> SentTerms;
+  // tells the other machines what changed since the last frame
+  void SendLobbyChanges();
   MenuState Menu;
   LoadingState Loading;
   GameState Game;
   PauseState Pause;
   MainOptionState Options;
-  GlobeOptionState GlobeOptions;
   LobbyState Lobby;
 
   // every state built at startup, as the base type - the only list Init needs
@@ -97,7 +106,10 @@ class Application {
   // app's inbox (NetSession.h)
   void OpenLobby(const NetOptions& Net);
   void OnOpenLobby(const OpenLobbyEvent& Event);
-  void LeaveLobby();
+  // the lobby's start button
+  void OnStartGame();
+  // the lobby's seat list, from the roster, while the lobby is open
+  void ShowLobbySeats();
   void OnLobbyStatus(const LobbyStatusEvent& Event);
   void OnSeatsWanted();
   void OnMatchStarted(const MatchStartedEvent& Event);

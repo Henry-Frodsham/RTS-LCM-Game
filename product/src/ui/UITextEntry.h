@@ -27,7 +27,8 @@ class UITextEntry : public UIElement {
               std::function<void(EventQueue&, const std::string&)>
                   ChangeCallback,
               EventQueue* QueueForCallback, int ThreadId,
-              std::string InitialText = "", size_t MaxLength = 64);
+              std::string InitialText = "", size_t MaxLength = 64,
+              bool DigitsOnly = false);
 
   void ChangeVisibility(bool Visible) override;
   // fitted on the render side whenever its text, focus or viewport changes

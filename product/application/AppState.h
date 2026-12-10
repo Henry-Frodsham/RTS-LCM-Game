@@ -5,8 +5,9 @@
 // LOADING is the gap between pressing play and the game being playable - the
 // globe is built there rather than at startup, so it is a state of its own
 // with the progress bar as its UI
-// LOBBY is hosting or joining a match, until every machine is in
-enum AppState { GAME, MENU, PAUSE, MAIN_OPTION, GLOBE_OPTION, LOADING, LOBBY };
+// LOBBY is where a game is set up, from pressing play, host or join until it
+// starts loading
+enum AppState { GAME, MENU, PAUSE, MAIN_OPTION, LOADING, LOBBY };
 
 // split screen means a state is not the application's, it is one player's - one
 // player sitting in their options page has no bearing on where anybody else is.

@@ -16,7 +16,5 @@ class MenuState : public BaseState {
  private:
   GenericButton* PlayButton;
   GenericButton* OptionButton;
-  GenericButton* WorldGenerationButton;
-  GenericButton* HostButton;
   GenericButton* JoinButton;
 };

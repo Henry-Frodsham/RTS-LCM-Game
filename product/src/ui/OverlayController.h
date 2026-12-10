@@ -72,6 +72,7 @@ class OverlayController {
     size_t MaxLength = 0;
     std::function<void(EventQueue&, const std::string&)> OnChange;
     EventQueue* CallQueue = nullptr;
+    bool DigitsOnly = false;
     bool Focused = false;
     // seconds into the caret's blink, which restarts whenever it moves
     float Blink = 0.f;
@@ -123,6 +124,10 @@ class OverlayController {
   void OverlayPressedCheck(PressActionCommand Cmd);
   void RegisterOnPressCallBack(RegisterOnPressCallBackEvent Event);
   void OverlayHovered(const std::string& Name, OverlayInfo* Info);
+  // the highest Layer of Overlay's pressable elements at the point, or
+  // INT_MIN for none. only those on it are pointed at or pressed, so a list
+  // drawn over others takes a press and what is under it doesn't
+  int TopLayerAt(const UiOverlay& Overlay, float X, float Y);
   void OverlayPressed(const std::string& Name, OverlayInfo* Info, float MouseX,
                       float MouseY);
   void OverlayReleased(const std::string& Name, OverlayInfo* Info);

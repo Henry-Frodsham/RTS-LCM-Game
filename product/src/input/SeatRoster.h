@@ -55,9 +55,15 @@ struct Seat {
 //
 // the rules, in the console model:
 // - the keyboard and mouse hold seat 0 from the start
-// - a pad that holds no seat joins by pressing a button. plugging one in, or
-//   its sticks drifting, joins nothing
-// - a pad that is unplugged parks its seat, and its player is told
+// - pads join only while the lobby has seating open (OpenSeats): a pad that
+//   holds no seat joins by pressing (the listener says which presses count).
+//   plugging one in, or its sticks drifting, joins nothing
+// - until the game starts a pad may leave its seat (Leave), and one unplugged
+//   leaves it too. the seats after it move up, so they stay numbered in order
+// - a pad's seat reaches the overseer, which gives it a viewport, only once
+//   the game starts (Close): split screen is the game's, not the menus'
+// - in the game, a pad that is unplugged parks its seat, and its player is
+//   told
 // - while any seat is parked, the next pad without a seat to press a button
 //   takes a parked seat instead of joining a new one: the one its serial says
 //   it last drove, if it reports one and that seat is parked, otherwise the
@@ -88,7 +94,19 @@ class SeatRoster {
   // the seat Pad is driving, or nullptr
   Seat* SeatOf(PadId Pad) const;
 
-  // seats made since the last call, oldest first. the overseer builds an
+  // the lobby is open: pads may join. does nothing once closed
+  void OpenSeats();
+  // the lobby was left without a game: every pad's seat goes, and no pad
+  // joins until it opens again. does nothing once closed
+  void ShutSeats();
+  bool IsOpen() const { return Open; }
+
+  // Pad gives up its seat, before the game starts. false if it held none, or
+  // the game has started
+  bool Leave(PadId Pad);
+
+  // seats made since the last call, oldest first: the keyboard and mouse's
+  // from the start, a pad's once the game starts. the overseer builds an
   // instance for each
   std::vector<Seat*> TakeNewSeats();
 
@@ -110,5 +128,9 @@ class SeatRoster {
   std::unordered_map<PadId, Seat*> SeatsByPad;
   std::deque<Seat*> ParkedSeats;
   std::vector<Seat*> NewSeats;
+  bool Open = false;
   bool Closed = false;
+
+  // takes Leaving out, and moves the seats after it up one
+  void RemoveSeat(Seat* Leaving);
 };

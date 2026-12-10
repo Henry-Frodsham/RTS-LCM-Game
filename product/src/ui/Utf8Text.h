@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <algorithm>
+#include <iterator>
 #include <string>
 
 // typed text is UTF-8, where a character may take several bytes: these count
@@ -28,6 +29,14 @@ inline std::string Utf8AppendWithin(std::string Text, const std::string& Typed,
     At += Length;
   }
   return Text;
+}
+
+// the digits 0 to 9 in Typed, in order, and nothing else
+inline std::string DigitsIn(const std::string& Typed) {
+  std::string Digits;
+  std::copy_if(Typed.begin(), Typed.end(), std::back_inserter(Digits),
+               [](char C) { return C >= '0' && C <= '9'; });
+  return Digits;
 }
 
 // takes the last character away, however many bytes it takes

@@ -16,7 +16,9 @@
 #include "core/ErrorReporter.h"
 #include "ui/GenericButton.h"
 #include "ui/GenericSlider.h"
+#include "ui/UIBackdrop.h"
 #include "ui/UIGroupedBoundBox.h"
+#include "ui/UINumberEntry.h"
 #include "input/InputDevice.h"
 
 // shared behaviour for any options page. it owns a ConfigManager per config
@@ -68,6 +70,19 @@ class BaseOptionState : public BaseState {
   // build the page's settings here, one Bind call each
   virtual void OnBindSettings() {}
 
+  // where a page's pieces go, in the viewport's relative space: the first
+  // bound control's top left, and the back and apply buttons' centres. a
+  // popup page is drawn on a backdrop, Popup (left, top, width and height),
+  // over whatever is behind it
+  struct PageLayout {
+    std::vector<float> FirstSlot{0.05f, 0.22f};
+    std::vector<float> Back{0.05f, 0.05f};
+    std::string BackCaption = "back";
+    std::vector<float> Apply{0.9f, 0.9f};
+    std::vector<float> Popup;
+  };
+  virtual PageLayout Layout() const { return {}; }
+
   // where the back button leads. a page opened from the menu goes back to it,
   // and a page opened as a tab of another page goes back to that page instead
   virtual AppState GetBackState() const { return AppState::MENU; }
@@ -76,6 +91,11 @@ class BaseOptionState : public BaseState {
   // after any staged edits have been dropped respectively
   virtual void OnPageEnter() {}
   virtual void OnPageExit() {}
+
+  // the apply button's caption, and what follows once it has written the
+  // page's settings
+  virtual std::string ApplyCaption() const { return "apply"; }
+  virtual void OnApplied() {}
 
   // a labelled track over a numeric key, reading Minimum to Maximum
   template <typename DataType>
@@ -145,6 +165,13 @@ class BaseOptionState : public BaseState {
   GenericButton* BindToggle(std::string ElementName, std::string LabelText,
                             ConfigManager* Target, std::string Key);
 
+  // a box only digits can be typed into, over an unsigned integer key.
+  // what is typed is staged when apply is pressed
+  UINumberEntry* BindNumberEntry(std::string ElementName,
+                                 std::string LabelText,
+                                 const std::string& ConfigBaseName,
+                                 std::string Key);
+
   // box bound controls (or groups made here) together as the settings for one
   // thing. once the page is bound, everything it bound is boxed again as the
   // page, round its groups and any control left out of one. a group that
@@ -187,6 +214,7 @@ class BaseOptionState : public BaseState {
   std::string PageElementName(const std::string& ElementSuffix) const;
 
   InputDevice* GetDevice() const;
+  GenericButton* GetApplyButton() const { return ApplyButton; }
 
  private:
   void OnInit() final;
@@ -246,6 +274,10 @@ class BaseOptionState : public BaseState {
   std::unordered_map<std::string, std::unique_ptr<ConfigManager>> Configs;
 
   std::vector<std::function<void()>> Refreshers;
+  // run as apply is pressed, for controls that stage only then
+  std::vector<std::function<void()>> Stagers;
+
+  PageLayout Shape;
 
   // what the page's own group will enclose: bound controls and groups not
   // already inside a group

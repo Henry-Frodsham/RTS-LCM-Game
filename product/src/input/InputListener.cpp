@@ -55,6 +55,10 @@ void InputListener::HandleEvent(const SDL_Event& Event) {
     return;
   }
 
+  if (IsPress && !Roster.IsClosed() && LobbyPress(Event, Pad)) {
+    return;
+  }
+
   // the serial is only worth asking SDL for when the press may claim a seat
   const bool MayClaim = IsPress && Roster.SeatOf(Pad) == nullptr;
   const SeatRoster::Routing Routed =
@@ -228,7 +232,9 @@ void InputListener::OnPadRemoved(PadId Pad) {
   }
 
   if (Parked == nullptr) {
-    return;  // it never claimed a seat
+    // it held no seat, or held one in the lobby, which has gone
+    ShowSeatsOnPads();
+    return;
   }
   InputErrorReporter.Report(ErrorDetail::CreateError(
       ErrorCode::SDL_CONTOLLER_CONNECT,
@@ -260,6 +266,38 @@ void InputListener::TakeSeat(const SeatRoster::Routing& Routed, PadId Pad) {
   }
   // everyone still waiting has moved up the queue
   PromptParkedSeats();
+}
+
+bool InputListener::LobbyPress(const SDL_Event& Event, PadId Pad) {
+  const Uint8 Button = Event.gbutton.button;
+  if (Roster.SeatOf(Pad) == nullptr) {
+    // only A takes a seat
+    return Button != SDL_GAMEPAD_BUTTON_SOUTH;
+  }
+  if (Button != SDL_GAMEPAD_BUTTON_EAST || !Roster.Leave(Pad)) {
+    return false;
+  }
+  ShowPlayerOnPad(PadFor(Pad), -1);
+  ShowSeatsOnPads();
+  InputErrorReporter.Report(ErrorDetail::CreateError(
+      ErrorCode::SDL_HANDLER_NEW_REG,
+      fmt::format("pad {} left its seat", Pad)));
+  return true;
+}
+
+void InputListener::ShowSeatsOnPads() {
+  for (const auto& Held : Roster.Seats()) {
+    ShowPlayerOnPad(Held->Device->Controller, Held->Index);
+  }
+}
+
+void InputListener::ShutSeats() {
+  for (const auto& Held : Roster.Seats()) {
+    if (Held->Index > 0) {
+      ShowPlayerOnPad(Held->Device->Controller, -1);
+    }
+  }
+  Roster.ShutSeats();
 }
 
 SDL_Gamepad* InputListener::PadFor(PadId Pad) {

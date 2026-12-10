@@ -14,7 +14,7 @@ UITextEntry::UITextEntry(
     InputDevice* DeviceToRespondTo,
     std::function<void(EventQueue&, const std::string&)> ChangeCallback,
     EventQueue* QueueForCallback, int ThreadId, std::string InitialText,
-    size_t MaxLength)
+    size_t MaxLength, bool DigitsOnly)
     : State(std::make_shared<EntryState>()), Longest(MaxLength) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
   BoxName = EntryName + Suffix;
@@ -40,7 +40,7 @@ UITextEntry::UITextEntry(
         }
         if (Callback) Callback(Queue, Text);
       },
-      QueueForCallback));
+      QueueForCallback, DigitsOnly));
 }
 
 void UITextEntry::ChangeVisibility(bool Visible) {

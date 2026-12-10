@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -152,6 +153,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
   Box.Height = Event.Dimensions[1];
   Box.Material = Event.MaterialName;
   Box.Bordered = Event.Bordered;
+  Box.Layer = Event.Layer;
   Model.AddElement(Box);
   Model.FindOverlay(Event.OverlayToUse)->Visible = true;
   Redraw(Box.Name);
@@ -390,8 +392,8 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
   // around the caption however wide the viewport is
   const float PadX = Fit.Padding[0] * Mirror.HeightToWidth(Model, Fit.TextName);
   const float PadY = Fit.Padding[1];
-  const float PanelWidth =
-      Mirror.MeasureCaption(Model, Fit.TextName) + (PadX * 2.f);
+  const float PanelWidth = std::max(
+      Mirror.MeasureCaption(Model, Fit.TextName) + (PadX * 2.f), Fit.MinWidth);
   const float PanelHeight = Text->CharHeight + (PadY * 2.f);
 
   Panel->Width = PanelWidth;
@@ -519,7 +521,9 @@ void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
   Text.Overlay = Event.OverlayToUse;
   Text.Parent = Event.BoxName;
   Text.CharHeight = Style.TextHeight;
-  Text.Caption = Utf8AppendWithin("", Event.Text, Event.MaxLength);
+  Text.Caption = Utf8AppendWithin(
+      "", Event.DigitsOnly ? DigitsIn(Event.Text) : Event.Text,
+      Event.MaxLength);
   Text.Clipped = true;
   // not in the box, whose border would move it off the text it follows
   UiElement Caret;
@@ -547,6 +551,7 @@ void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
   Entry.MaxLength = Event.MaxLength;
   Entry.OnChange = std::move(Event.OnChange);
   Entry.CallQueue = Event.CallQueue;
+  Entry.DigitsOnly = Event.DigitsOnly;
   Entries.push_back(std::move(Entry));
   FitEntry(&Entries.back());
 }
@@ -608,8 +613,9 @@ void OverlayController::TypeText(TypedTextCommand Cmd) {
     const std::string Before = Text->Caption;
     switch (Cmd.Edit) {
       case TextEdit::Insert:
-        Text->Caption =
-            Utf8AppendWithin(Text->Caption, Cmd.Text, Entry.MaxLength);
+        Text->Caption = Utf8AppendWithin(
+            Text->Caption, Entry.DigitsOnly ? DigitsIn(Cmd.Text) : Cmd.Text,
+            Entry.MaxLength);
         break;
       case TextEdit::Erase:
         Utf8EraseLast(&Text->Caption);
@@ -857,6 +863,18 @@ void OverlayController::OverlayPressed(const std::string& Name,
     Info->PressCallBack(*Info->CallQueue, MouseX, MouseY);
   }
 }
+int OverlayController::TopLayerAt(const UiOverlay& Overlay, float X,
+                                  float Y) {
+  int Top = std::numeric_limits<int>::min();
+  for (const std::string& Name : Overlay.Elements) {
+    const OverlayInfo* Info = FindInfo(Name);
+    if (Info != nullptr && Info->PressCallBack && Model.Contains(Name, X, Y)) {
+      Top = std::max(Top, Model.Find(Name)->Layer);
+    }
+  }
+  return Top;
+}
+
 void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
   // only the overlay of the device being moved, rather than everything for
   // each device
@@ -865,6 +883,9 @@ void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
   if (SpecificOverlay == nullptr) {
     return;
   }
+  const float X = Event.RelativeXY[0];
+  const float Y = Event.RelativeXY[1];
+  const int Top = TopLayerAt(*SpecificOverlay, X, Y);
 
   for (const std::string& Name : SpecificOverlay->Elements) {
     OverlayInfo* Info = FindInfo(Name);
@@ -878,7 +899,7 @@ void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
       continue;
     }
 
-    if (Model.Contains(Name, Event.RelativeXY[0], Event.RelativeXY[1])) {
+    if (Model.Contains(Name, X, Y) && Model.Find(Name)->Layer == Top) {
       Info->Hovered = true;
       // pressing the overlay should always override hovering
       if (!Info->Pressed) {
@@ -899,9 +920,13 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     return;
   }
 
-  // a press on an entry focuses it, and one anywhere else unfocuses it
+  // a press on an entry focuses it, and one anywhere else, or on something
+  // drawn over it, unfocuses it
+  const int Top = TopLayerAt(*SpecificOverlay, Cntxt.MouseX, Cntxt.MouseY);
   if (!Cmd.Released) {
-    FocusEntryAt(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY);
+    const bool Covered = Top > 0;
+    FocusEntryAt(SpecificOverlay->Name, Covered ? -1.f : Cntxt.MouseX,
+                 Covered ? -1.f : Cntxt.MouseY);
   }
 
   for (const std::string& Name : SpecificOverlay->Elements) {
@@ -917,7 +942,8 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
       continue;
     }
 
-    if (Model.Contains(Name, Cntxt.MouseX, Cntxt.MouseY) && !Cmd.Released) {
+    if (Model.Contains(Name, Cntxt.MouseX, Cntxt.MouseY) &&
+        Model.Find(Name)->Layer == Top && !Cmd.Released) {
       Info->Pressed = true;
       OverlayPressed(Name, Info, Cntxt.MouseX, Cntxt.MouseY);
     } else {

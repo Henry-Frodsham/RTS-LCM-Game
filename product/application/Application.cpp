@@ -13,6 +13,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "core/ConfigManager.h"
+#include "net/LobbySeats.h"
 
 // in the order the members are declared, which is the order they are built
 Application::Application(const NetOptions& Net)
@@ -30,7 +31,6 @@ Application::Application(const NetOptions& Net)
       Game(AppQueue.get()),
       Pause(AppQueue.get(), nullptr, PrimaryStateOwner()),
       Options(AppQueue.get()),
-      GlobeOptions(AppQueue.get()),
       Lobby(AppQueue.get()) {
   // the globe is built after the simulation exists. the render side sends
   // it to the simulation's inbox once it is, rather than the world thread
@@ -39,7 +39,7 @@ Application::Application(const NetOptions& Net)
 }
 
 std::vector<BaseState*> Application::AllStates() {
-  return {&Menu, &Loading, &Game, &Pause, &Options, &GlobeOptions, &Lobby};
+  return {&Menu, &Loading, &Game, &Pause, &Options, &Lobby};
 }
 
 // initialises game into the correct state, by default the game starts at the
@@ -61,8 +61,18 @@ bool Application::Init() {
       std::bind(&Application::OnChangeState, this, std::placeholders::_1));
   Appbus->Subscribe<OpenLobbyEvent>(
       std::bind(&Application::OnOpenLobby, this, std::placeholders::_1));
-  Appbus->Subscribe<LeaveLobbyEvent>(
-      [this](const LeaveLobbyEvent&) { LeaveLobby(); });
+  Appbus->Subscribe<StartGameEvent>(
+      [this](const StartGameEvent&) { OnStartGame(); });
+  Appbus->Subscribe<LobbyRosterEvent>([this](const LobbyRosterEvent& Event) {
+    if (Session) {
+      OnlineSeats = Event.Seats;
+    }
+  });
+  Appbus->Subscribe<LobbyTermsEvent>([this](const LobbyTermsEvent& Event) {
+    if (Session && !Hosting) {
+      Lobby.ShowTerms(Event.Terms);
+    }
+  });
   Appbus->Subscribe<LobbyStatusEvent>(
       std::bind(&Application::OnLobbyStatus, this, std::placeholders::_1));
   Appbus->Subscribe<SeatsWantedEvent>(
@@ -91,6 +101,11 @@ void Application::OpenLobby(const NetOptions& Net) {
   Session.reset();
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOBBY});
   Hosting = Net.Mode == NetOptions::Role::Host;
+  MachinesIn = 1;
+  OnlineSeats.clear();
+  SentSeats.clear();
+  SentTerms.reset();
+  Lobby.SetRole(Hosting ? LobbyState::Role::Host : LobbyState::Role::Guest);
   if (Hosting) {
     Session = NetSession::Listen(Net.Port, Net.Machines, AppQueue.get());
   } else {
@@ -106,6 +121,15 @@ void Application::OpenLobby(const NetOptions& Net) {
 
 // the menu's buttons: the rest of the options are the NetSettings config's
 void Application::OnOpenLobby(const OpenLobbyEvent& Event) {
+  if (Event.Mode == NetOptions::Role::Offline) {
+    Match.reset();
+    Session.reset();
+    Hosting = false;
+    Lobby.SetRole(LobbyState::Role::Local);
+    Lobby.ShowStatus("");
+    AppQueue->Enqueue(ChangeStateEvent{AppState::LOBBY});
+    return;
+  }
   ErrorReporter Reporter;
   ConfigManager Net("NetSettings", &Reporter);
   NetOptions Options;
@@ -118,19 +142,59 @@ void Application::OnOpenLobby(const OpenLobbyEvent& Event) {
   OpenLobby(Options);
 }
 
-// lobby events still queued from the session are ignored once it has gone
-void Application::LeaveLobby() {
-  Session.reset();
-  AppQueue->Enqueue(ChangeStateEvent{AppState::MENU});
+// offline the game starts now. online the host's start asks every machine
+// for its seats, and the game starts once they have all answered
+void Application::OnStartGame() {
+  if (!Session) {
+    AppQueue->Enqueue(ChangeStateEvent{AppState::LOADING});
+  } else if (Hosting && MachinesIn < 2) {
+    Lobby.ShowStatus("nobody has joined yet");
+  } else if (Hosting) {
+    Session->Outgoing()->Enqueue(StartMatchRequestEvent{});
+  }
+}
+
+void Application::ShowLobbySeats() {
+  if (StateManager.GetStateFor(PrimaryStateOwner()) != AppState::LOBBY) {
+    return;
+  }
+  if (!Session) {
+    Lobby.ShowSeats(LobbySeatLines(LobbySeatsOf(Input.GetRoster(), 0), false));
+    return;
+  }
+  SendLobbyChanges();
+  Lobby.ShowSeats(LobbySeatLines(OnlineSeats, true));
+}
+
+void Application::SendLobbyChanges() {
+  if (Input.GetRoster().IsClosed()) {
+    return;  // the match is starting
+  }
+  const std::vector<LobbySeat> Seats = LobbySeatsOf(Input.GetRoster(), 0);
+  if (Seats != SentSeats) {
+    SentSeats = Seats;
+    Session->Outgoing()->Enqueue(LocalSeatsEvent{Seats});
+  }
+  if (!Hosting) {
+    return;
+  }
+  const MatchSettings Terms = Lobby.CurrentTerms();
+  if (!SentTerms || SentTerms->Seed != Terms.Seed ||
+      SentTerms->Subdivisions != Terms.Subdivisions ||
+      SentTerms->Radius != Terms.Radius) {
+    SentTerms = Terms;
+    Session->Outgoing()->Enqueue(LobbyTermsEvent{Terms});
+  }
 }
 
 void Application::OnLobbyStatus(const LobbyStatusEvent& Event) {
   if (!Session) {
     return;
   }
+  MachinesIn = Event.Joined;
   const std::string Where =
       Hosting ? fmt::format("hosting on port {}: ", Session->Port()) : "";
-  Lobby.ShowStatus(fmt::format("{}{} of {} machines are in", Where,
+  Lobby.ShowStatus(fmt::format("{}{} of up to {} machines are in", Where,
                                Event.Joined, Event.Machines));
 }
 
@@ -190,11 +254,16 @@ void Application::OnChangeState(const ChangeStateEvent& Event) {
   for (const auto& Instance : Instances.GetInstances()) {
     SendGameplayActive(Instance.get());
   }
-  // back to the menu from a match is leaving it: the other machines see
-  // this one go, and carry on
-  if (Event.NewState == AppState::MENU && Match) {
+  if (Event.Owner == StateOwnerAll && Event.NewState == AppState::LOBBY) {
+    Input.OpenSeats();
+  }
+  // back to the menu from a lobby or a match is leaving it: the other
+  // machines see this one go, and carry on. lobby events still queued from
+  // the session are ignored once it has gone
+  if (Event.Owner == StateOwnerAll && Event.NewState == AppState::MENU) {
     Match.reset();
     Session.reset();
+    Input.ShutSeats();
   }
   // and whatever was played is gone, whether or not there was any
   if (Event.NewState == AppState::MENU && Event.Owner == StateOwnerAll) {
@@ -333,6 +402,7 @@ void Application::Loop() {
     {
       ZoneScopedN("InputUpdate");
       Input.Update();
+      ShowLobbySeats();
     }
     {
       ZoneScopedN("InstancesUpdate");

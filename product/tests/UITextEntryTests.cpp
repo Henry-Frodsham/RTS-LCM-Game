@@ -11,6 +11,7 @@
 #include "render/RenderSystem.h"
 #include "ui/OverlayController.h"
 #include "ui/UIGroupedBoundBox.h"
+#include "ui/UINumberEntry.h"
 #include "ui/UITextEntry.h"
 #include "ui/UiStyle.h"
 #include "ui/Utf8Text.h"
@@ -282,5 +283,74 @@ TEST_CASE("UITextEntry - built on the game thread, it reports what is typed "
   RS.RenderQueue->Dispatch();
   CHECK_FALSE(Control.IsTyping());
   CHECK_FALSE(Control.GetModel().Find("T959_name_959")->Visible);
+  RS.RenderQueue->Reset();
+}
+
+TEST_CASE("UITextEntry - a digits only entry drops whatever else is typed, "
+          "or given it to start with") {
+  OverlayController& Control = Controller();
+  EventQueue Queue;
+  std::vector<std::string> Seen;
+  Control.CreateOverlay(CreateOverlayEvent(OverlayOf(961)));
+  Control.AddTextEntry(OverlayAddTextEntryEvent(
+      "T961_seed", "T961_seed_text", "T961_seed_caret", OverlayOf(961),
+      {0.2f, 0.3f}, 0.1f, "1a2", 4,
+      [&Seen](EventQueue&, const std::string& Text) { Seen.push_back(Text); },
+      &Queue, true));
+  const UiElement* Text = Control.GetModel().Find("T961_seed_text");
+  REQUIRE(Text != nullptr);
+  CHECK_EQ(Text->Caption, "12");
+
+  Control.OverlayPressedCheck(PressActionCommand(
+      ActionContext(0.22f, 0.31f, true, 961, nullptr), false));
+  Control.TypeText(TypedTextCommand(961, TextEdit::Insert, "x3-\xC3\xA9 45"));
+  CHECK_EQ(Text->Caption, "1234");
+  // nothing a digit: no change, nothing reported
+  Control.TypeText(TypedTextCommand(961, TextEdit::Insert, "abc"));
+  CHECK(Seen == std::vector<std::string>{"1234"});
+  Control.OverlayPressedCheck(PressActionCommand(
+      ActionContext(0.9f, 0.9f, true, 961, nullptr), false));
+
+  CHECK_EQ(DigitsIn("a1 2.3\xE2\x82\xAC"), "123");
+  CHECK(DigitsIn("").empty());
+}
+
+TEST_CASE("UINumberEntry - it holds a number typed in digits, empty is 0, "
+          "and too large a number is the largest it takes") {
+  OverlayController& Control = Controller();
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Reset();
+  const int Thread = 962;
+  EventQueue Queue;
+  UINumberEntry Seed("T962_seed", "World Seed", {0.3f, 0.3f}, 0.1f, nullptr,
+                     &Queue, Thread, 42);
+  CHECK_EQ(Seed.GetNumber(), 42u);
+  RS.RenderQueue->Dispatch();
+  const UiElement* Label = Control.GetModel().Find("T962_seed_label_962");
+  REQUIRE(Label != nullptr);
+  CHECK_EQ(Label->Caption, "World Seed");
+  CHECK_EQ(Label->Parent, "T962_seed_962");
+
+  Control.OverlayPressedCheck(PressActionCommand(
+      ActionContext(0.31f, 0.31f, true, Thread, nullptr), false));
+  Control.TypeText(TypedTextCommand(Thread, TextEdit::Insert, "7z"));
+  CHECK_EQ(Seed.GetNumber(), 427u);
+  for (int Erase = 0; Erase < 3; ++Erase) {
+    Control.TypeText(TypedTextCommand(Thread, TextEdit::Erase, ""));
+  }
+  CHECK_EQ(Seed.GetText(), "");
+  CHECK_EQ(Seed.GetNumber(), 0u);
+  Control.TypeText(TypedTextCommand(Thread, TextEdit::Insert, "12345678901"));
+  CHECK_EQ(Seed.GetNumber(), 123456789u);
+  Control.OverlayPressedCheck(PressActionCommand(
+      ActionContext(0.9f, 0.9f, true, Thread, nullptr), false));
+
+  Seed.SetNumber(4000000000u);
+  CHECK_EQ(Seed.GetNumber(), UINumberEntry::kLargest);
+  Seed.SetNumber(0);
+  CHECK_EQ(Seed.GetText(), "0");
+  UINumberEntry Huge("T962_huge", "", {0.3f, 0.5f}, 0.1f, nullptr, &Queue,
+                     Thread, 4000000000u);
+  CHECK_EQ(Huge.GetNumber(), UINumberEntry::kLargest);
   RS.RenderQueue->Reset();
 }

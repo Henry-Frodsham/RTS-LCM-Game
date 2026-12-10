@@ -60,6 +60,9 @@ struct Machine {
   int AskedForSeats = 0;
   std::optional<MatchSettings> Started;
   std::optional<std::string> Ended;
+  std::vector<LobbySeat> Roster;
+  int Rosters = 0;
+  std::optional<MatchSettings> HostTerms;
 
   Machine() {
     Bus.Subscribe<LobbyStatusEvent>(
@@ -72,7 +75,15 @@ struct Machine {
         [this](const MatchStartedEvent& E) { Started = E.Match; });
     Bus.Subscribe<LobbyEndedEvent>(
         [this](const LobbyEndedEvent& E) { Ended = E.Why; });
+    Bus.Subscribe<LobbyRosterEvent>([this](const LobbyRosterEvent& E) {
+      Roster = E.Seats;
+      ++Rosters;
+    });
+    Bus.Subscribe<LobbyTermsEvent>(
+        [this](const LobbyTermsEvent& E) { HostTerms = E.Terms; });
   }
+
+  void Start() { Session->Outgoing()->Enqueue(StartMatchRequestEvent{}); }
 
   bool HeardStatus(int Joined, int Machines) const {
     return !Statuses.empty() && Statuses.back().Joined == Joined &&
@@ -129,6 +140,12 @@ struct Lobby {
       Guests.push_back(Joining(*Host, Seats));
       Everyone.push_back(Guests.back().get());
     }
+    Machine* Starter = Host.get();
+    const int All = GuestCount + 1;
+    REQUIRE(AwaitLobby(Everyone, [Starter, All]() {
+      return Starter->HeardStatus(All, All);
+    }));
+    Host->Start();
     REQUIRE(AwaitLobby(Everyone, [&Everyone]() {
       return std::all_of(
           Everyone.begin(), Everyone.end(),
@@ -176,7 +193,7 @@ TEST_CASE("NetSession - machines that join are numbered 1 onwards, each is "
 }
 
 TEST_CASE("NetSession - the lobby shows every machine how many are in, and "
-          "nobody is asked for seats until all are") {
+          "nobody is asked for seats until the host starts") {
   std::unique_ptr<Machine> Host = Hosting(3);
   std::unique_ptr<Machine> First = Joining(*Host);
   CHECK(AwaitLobby({Host.get(), First.get()}, [&]() {
@@ -188,8 +205,8 @@ TEST_CASE("NetSession - the lobby shows every machine how many are in, and "
   CHECK_FALSE(Host->Started.has_value());
 }
 
-TEST_CASE("NetSession - a guest leaving before the start is waited for "
-          "again, and the match starts without it") {
+TEST_CASE("NetSession - a guest leaving before the start is forgotten, and "
+          "the match starts without it") {
   std::unique_ptr<Machine> Host = Hosting(3);
   std::unique_ptr<Machine> Leaver = Joining(*Host);
   REQUIRE(AwaitLobby({Host.get()}, [&]() { return Host->HeardStatus(2, 3); }));
@@ -198,6 +215,9 @@ TEST_CASE("NetSession - a guest leaving before the start is waited for "
 
   std::unique_ptr<Machine> A = Joining(*Host);
   std::unique_ptr<Machine> B = Joining(*Host);
+  REQUIRE(AwaitLobby({Host.get(), A.get(), B.get()},
+                     [&]() { return Host->HeardStatus(3, 3); }));
+  Host->Start();
   CHECK(AwaitLobby({Host.get(), A.get(), B.get()}, [&]() {
     return Host->Started && A->Started && B->Started;
   }));
@@ -323,4 +343,89 @@ TEST_CASE("NetSession - a machine leaving is heard by the rest") {
                       [&GuestHeard]() { return !GuestHeard.empty(); }));
   CHECK(HostHeard == std::vector<int>{1});
   CHECK(GuestHeard == std::vector<int>{1});
+}
+
+TEST_CASE("NetSession - the host starts with fewer machines than it takes, "
+          "but not with none") {
+  std::unique_ptr<Machine> Host = Hosting(4);
+  // alone, starting does nothing
+  Host->Start();
+  std::unique_ptr<Machine> Guest = Joining(*Host);
+  REQUIRE(AwaitLobby({Host.get(), Guest.get()},
+                     [&]() { return Guest->HeardStatus(2, 4); }));
+  CHECK_EQ(Host->AskedForSeats, 0);
+
+  Host->Start();
+  REQUIRE(AwaitLobby({Host.get(), Guest.get()},
+                     [&]() { return Host->Started && Guest->Started; }));
+  CHECK_EQ(Host->Started->Peers, 2);
+  CHECK_EQ(Guest->Started->Peers, 2);
+}
+
+TEST_CASE("NetSession - a full lobby turns the next machine away") {
+  std::unique_ptr<Machine> Host = Hosting(2);
+  std::unique_ptr<Machine> Guest = Joining(*Host);
+  REQUIRE(AwaitLobby({Host.get(), Guest.get()},
+                     [&]() { return Guest->HeardStatus(2, 2); }));
+  std::unique_ptr<Machine> Late = Joining(*Host);
+  CHECK(AwaitLobby({Late.get()}, [&]() { return Late->Ended.has_value(); }));
+}
+
+TEST_CASE("NetSession - every machine is shown every machine's seats, the "
+          "host's first, as they change and as machines come and go") {
+  std::unique_ptr<Machine> Host = Hosting(3);
+  Host->Session->Outgoing()->Enqueue(
+      LocalSeatsEvent{{{0, false}, {0, true}}});
+  std::unique_ptr<Machine> Guest = Joining(*Host);
+  Guest->Session->Outgoing()->Enqueue(
+      LocalSeatsEvent{{{0, false}, {0, true}, {0, true}}});
+  const std::vector<LobbySeat> Everyone{
+      {0, false}, {0, true}, {1, false}, {1, true}, {1, true}};
+  CHECK(AwaitLobby({Host.get(), Guest.get()}, [&]() {
+    return Host->Roster == Everyone && Guest->Roster == Everyone;
+  }));
+
+  // one of the guest's pads leaves
+  Guest->Session->Outgoing()->Enqueue(LocalSeatsEvent{{{0, false}}});
+  const std::vector<LobbySeat> Fewer{{0, false}, {0, true}, {1, false}};
+  CHECK(AwaitLobby({Host.get(), Guest.get()}, [&]() {
+    return Host->Roster == Fewer && Guest->Roster == Fewer;
+  }));
+
+  // and the guest goes
+  Guest.reset();
+  const std::vector<LobbySeat> HostOnly{{0, false}, {0, true}};
+  CHECK(AwaitLobby({Host.get()}, [&]() { return Host->Roster == HostOnly; }));
+}
+
+TEST_CASE("NetSession - a guest is shown the host's globe settings when it "
+          "joins and whenever they change, and they are the match's") {
+  std::unique_ptr<Machine> Host = Hosting(2);
+  MatchSettings Terms;
+  Terms.Seed = 12;
+  Terms.Subdivisions = 40;
+  Terms.Radius = 1.5f;
+  Host->Session->Outgoing()->Enqueue(LobbyTermsEvent{Terms});
+  std::unique_ptr<Machine> Guest = Joining(*Host);
+  REQUIRE(AwaitLobby({Guest.get()}, [&]() {
+    return Guest->HostTerms && Guest->HostTerms->Seed == 12u;
+  }));
+  CHECK_EQ(Guest->HostTerms->Subdivisions, 40u);
+  CHECK_EQ(Guest->HostTerms->Radius, 1.5f);
+
+  Terms.Seed = 99;
+  Host->Session->Outgoing()->Enqueue(LobbyTermsEvent{Terms});
+  CHECK(AwaitLobby({Guest.get()}, [&]() {
+    return Guest->HostTerms && Guest->HostTerms->Seed == 99u;
+  }));
+
+  // a guest's settings are never anyone's
+  MatchSettings Mine;
+  Mine.Seed = 5;
+  Guest->Session->Outgoing()->Enqueue(LobbyTermsEvent{Mine});
+  Host->Terms = Terms;
+  Host->Start();
+  REQUIRE(AwaitLobby({Host.get(), Guest.get()},
+                     [&]() { return Host->Started && Guest->Started; }));
+  CHECK_EQ(Guest->Started->Seed, 99u);
 }

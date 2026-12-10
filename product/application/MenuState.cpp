@@ -7,19 +7,15 @@ MenuState::MenuState(EventQueue* CallBacksQueue)
     : BaseState(CallBacksQueue, AppState::MENU, PrimaryStateOwner()),
       PlayButton(nullptr),
       OptionButton(nullptr),
-      WorldGenerationButton(nullptr),
-      HostButton(nullptr),
       JoinButton(nullptr) {}
 
 void MenuState::OnInit() {
-  // starting the game is the one thing here that is not just this instance's,
-  // so it is the one press that is addressed to everybody. it leads to the
-  // loading state rather than straight into the game, because the world it
-  // needs is built from this press rather than from startup
+  // a game starts in its lobby, where the players sit down, the world is set
+  // up, and the game is played on this machine or hosted for others
   PlayButton = CreateElement<GenericButton>(
       "menu_play", "play", std::vector<float>{0.5f, 0.5f}, nullptr,
       [](EventQueue& Queue, float MouseX, float MouseY) {
-        Queue.Enqueue(ChangeStateEvent{AppState::LOADING});
+        Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Offline});
       },
       AppQueue, PrimaryStateOwner());
   OptionButton = CreateElement<GenericButton>(
@@ -30,24 +26,9 @@ void MenuState::OnInit() {
       },
       AppQueue, PrimaryStateOwner());
 
-  WorldGenerationButton = CreateElement<GenericButton>(
-      "world_generation", "world generation", std::vector<float>{0.5f, 0.62f},
-      nullptr,
-      [](EventQueue& Queue, float MouseX, float MouseY) {
-        Queue.Enqueue(
-            ChangeStateEvent{AppState::GLOBE_OPTION, PrimaryStateOwner()});
-      },
-      AppQueue, PrimaryStateOwner());
-
-  // a match with other machines, as the NetSettings config describes it
-  HostButton = CreateElement<GenericButton>(
-      "menu_host", "host", std::vector<float>{0.5f, 0.68f}, nullptr,
-      [](EventQueue& Queue, float MouseX, float MouseY) {
-        Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Host});
-      },
-      AppQueue, PrimaryStateOwner());
+  // a match another machine hosts, as the NetSettings config describes it
   JoinButton = CreateElement<GenericButton>(
-      "menu_join", "join", std::vector<float>{0.5f, 0.74f}, nullptr,
+      "menu_join", "join", std::vector<float>{0.5f, 0.62f}, nullptr,
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(OpenLobbyEvent{NetOptions::Role::Join});
       },
