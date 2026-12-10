@@ -7,5 +7,6 @@
   "BorderColour": "#141414",
   "BorderWidth": 0.002,
   "ButtonPaddingX": 0.0075,
-  "ButtonPaddingY": 0.004
+  "ButtonPaddingY": 0.004,
+  "GroupColours": ["#2E2E2E", "#242424", "#1A1A1A"]
 }

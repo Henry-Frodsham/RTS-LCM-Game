@@ -44,6 +44,26 @@ class OverlayController {
   // false, reported, for a material that isn't one of the UI's colours
   bool IsKnownMaterial(const std::string& Material) const;
 
+  // a grouped bound box (OverlayGroupEvent)
+  struct Group {
+    std::string Name;
+    std::vector<std::string> Members;
+    // 0 round no other group, else one more than the deepest it encloses
+    int Depth = 0;
+    // as it was last shown or hidden. hidden anyway while no member shows
+    bool Shown = true;
+  };
+  // in the order they were made. a group's members are made before it, so
+  // refitting in this order fits a group after every group inside it
+  std::vector<Group> Groups;
+  Group* FindGroup(const std::string& Name);
+  // fits every shown group in Overlay, or in every overlay for an empty
+  // name, round its members as they are now
+  void RefitGroups(const std::string& Overlay);
+  // the box Name and everything inside it cover as drawn, with its context's
+  // styles already current. false if none of it shows
+  bool DrawnExtent(const std::string& Name, UiBox* Extent);
+
  public:
   // handlers for OverlayEvents on the renderQueue
 
@@ -57,8 +77,10 @@ class OverlayController {
   void AddBoxToPanel(OverlayAddBoxToPanelEvent Event);
   void EditPanel(OverlayEditPanelEvent Event);
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
-  // redoes the fit of every panel drawn in Context, once it is laid out at a
-  // new size: a caption's share of the viewport changes with the viewport
+  void GroupElements(OverlayGroupEvent Event);
+  // redoes the fit of every panel drawn in Context, and every group, once it
+  // is laid out at a new size: a caption's share of the viewport changes with
+  // the viewport
   void RefitContext(Rml::Context* Context);
 
   void EditText(OverlayEditTextEvent Event);

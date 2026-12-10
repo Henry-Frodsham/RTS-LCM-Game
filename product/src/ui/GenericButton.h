@@ -20,6 +20,7 @@ class GenericButton : public UIElement {
                 EventQueue* QueueForCallBack, int ThreadId);
   void ChangeVisibility(bool Visible) override;
   void MaintainScaling() override;
+  std::vector<std::string> BoundedNames() const override { return {BoxName}; }
 
   // replace the caption, and let the box resize around it. a button whose
   // label is the value it holds - a setting that is on or off - has no other

@@ -4,6 +4,7 @@
 #include <filesystem>  // NOLINT(build/c++17)
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "core/ConfigManager.h"
 #include "core/ErrorReporter.h"
@@ -44,6 +45,31 @@ TEST_CASE("UiStyle - the default file gives the built-in style") {
   CHECK(Style.ButtonPaddingY == BuiltIn.ButtonPaddingY);
   CHECK_EQ(Style.BorderColour, BuiltIn.BorderColour);
   CHECK(Style.BorderWidth == BuiltIn.BorderWidth);
+  CHECK(Style.GroupColours == BuiltIn.GroupColours);
+}
+
+TEST_CASE("UiStyle - a group darkens with each level out, behind its "
+          "buttons, and a level past the list takes its last colour") {
+  const UiStyle Style;
+  REQUIRE_EQ(Style.GroupColours.size(), 3);
+  Rgba Button, Border;
+  REQUIRE(RenderColours::FlatColour(Style.ButtonColour, &Button));
+  REQUIRE(RenderColours::FlatColour(Style.BorderColour, &Border));
+  float Above = Button.R;
+  for (int Depth = 0; Depth < 3; ++Depth) {
+    CAPTURE(Depth);
+    CHECK_EQ(Style.GroupColour(Depth), Style.GroupColours[Depth]);
+    Rgba Group;
+    REQUIRE(RenderColours::FlatColour(Style.GroupColour(Depth), &Group));
+    CHECK(Group.R == Group.G);
+    CHECK(Group.G == Group.B);
+    CHECK_LT(Group.R, Above);
+    CHECK_GT(Group.R, Border.R);
+    Above = Group.R;
+  }
+  CHECK_EQ(Style.GroupColour(3), Style.GroupColours[2]);
+  CHECK_EQ(Style.GroupColour(100), Style.GroupColours[2]);
+  CHECK_EQ(Style.GroupColour(-1), Style.GroupColours[0]);
 }
 
 TEST_CASE("UiStyle - a button darkens as it is hovered then pressed, but "
@@ -67,7 +93,7 @@ TEST_CASE("UiStyle - a player's file overrides the default, names or hex") {
   CustomStyle File("_style_test_2", R"({
     "TextHeight": 0.04, "TextColour": "#10203040", "ButtonColour": "GREEN",
     "ButtonPaddingX": 0.0, "ButtonPaddingY": 0.5, "BorderColour": "BLACK",
-    "BorderWidth": 0.0 })");
+    "BorderWidth": 0.0, "GroupColours": ["BLUE"] })");
   ErrorReporter Reporter;
   ConfigManager Config("UiStyle", &Reporter, "_style_test_2");
   const UiStyle Style = UiStyle::Load(&Config, &Reporter);
@@ -79,6 +105,10 @@ TEST_CASE("UiStyle - a player's file overrides the default, names or hex") {
   CHECK(Style.ButtonPaddingY == 0.5f);
   CHECK_EQ(Style.BorderColour, "BLACK");
   CHECK(Style.BorderWidth == 0.f);
+  // a list of one colour is every level's
+  CHECK(Style.GroupColours == std::vector<std::string>{"BLUE"});
+  CHECK_EQ(Style.GroupColour(0), "BLUE");
+  CHECK_EQ(Style.GroupColour(5), "BLUE");
   // keys the player's file leaves out come from the default
   CHECK_EQ(Style.HoverColour, UiStyle().HoverColour);
 }
@@ -103,6 +133,22 @@ TEST_CASE("UiStyle - a value that can't be used keeps the built-in one") {
   CHECK(Style.BorderWidth == BuiltIn.BorderWidth);
   // not a string: ConfigManager falls back to the default file's
   CHECK_EQ(Style.PressedColour, BuiltIn.PressedColour);
+}
+
+TEST_CASE("UiStyle - group colours are taken whole or not at all") {
+  const UiStyle BuiltIn;
+  // empty, one bad colour among good ones, not strings, and not a list
+  for (const char* Json :
+       {R"({ "GroupColours": [] })",
+        R"({ "GroupColours": ["#111111", "#12345", "#333333"] })",
+        R"({ "GroupColours": [1, 2] })", R"({ "GroupColours": "#111111" })"}) {
+    CAPTURE(Json);
+    CustomStyle File("_style_test_4", Json);
+    ErrorReporter Reporter;
+    ConfigManager Config("UiStyle", &Reporter, "_style_test_4");
+    const UiStyle Style = UiStyle::Load(&Config, &Reporter);
+    CHECK(Style.GroupColours == BuiltIn.GroupColours);
+  }
 }
 
 TEST_CASE("RenderColours - hex colours, with and without alpha, any case") {

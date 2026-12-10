@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "ui/OverlayController.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -108,6 +109,7 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
       for (const auto& [PanelName, Fit] : Fits) {
         if (Fit.OverlayToFindIn == Event.OverlayName) ApplyFit(Fit);
       }
+      RefitGroups(Event.OverlayName);
     }
   }
 }
@@ -326,6 +328,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
   }
   Redraw(Event.NameOfExisting);
+  RefitGroups(Event.OverlayToFindIn);
 }
 
 void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
@@ -365,6 +368,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   }
 
   ApplyFit(Event);
+  RefitGroups(Event.OverlayToFindIn);
   Fits.insert_or_assign(Event.PanelName, std::move(Event));
 }
 
@@ -407,6 +411,145 @@ void OverlayController::RefitContext(Rml::Context* Context) {
     if (Drawn != nullptr && Drawn->GetContext() == Context) {
       ApplyFit(Fit);
     }
+  }
+  RefitGroups("");
+}
+
+void OverlayController::GroupElements(OverlayGroupEvent Event) {
+  if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::OVERLAY_NOT_FOUND,
+        fmt::format("the group {} specified overlay {} which is not a "
+                    "managed overlay",
+                    Event.GroupName, Event.OverlayToUse)));
+    return;
+  }
+
+  Group Made;
+  Made.Name = Event.GroupName;
+  for (const std::string& Member : Event.Members) {
+    const UiElement* Element = Model.Find(Member);
+    if (Element == nullptr || Element->Overlay != Event.OverlayToUse) {
+      OverlayErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::UI_GROUP_MEMBER_INVALID,
+          fmt::format("{} can't be grouped in {}, it isn't in {}", Member,
+                      Event.GroupName, Event.OverlayToUse)));
+      continue;
+    }
+    if (const Group* Inner = FindGroup(Member)) {
+      Made.Depth = std::max(Made.Depth, Inner->Depth + 1);
+    }
+    Made.Members.push_back(Member);
+  }
+
+  UiElement Box;
+  Box.Name = Event.GroupName;
+  Box.Overlay = Event.OverlayToUse;
+  Box.Material = UiStyle::Game().GroupColour(Made.Depth);
+  Box.Bordered = true;
+  Box.Layer = -(Made.Depth + 1);
+  if (Model.AddElement(Box) == nullptr) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ILLEGAL_OVERLAY_COMMAND,
+        fmt::format("the group {} can't be made, its name is taken",
+                    Event.GroupName)));
+    return;
+  }
+  // never pressed, but every element of an overlay is looked up as the
+  // cursor moves
+  OverlayInfos.try_emplace(
+      Event.GroupName, std::make_unique<OverlayInfo>(
+                           false, false, Event.OverlayToUse, Box.Material));
+  Groups.push_back(std::move(Made));
+  Redraw(Event.GroupName);
+  RefitGroups(Event.OverlayToUse);
+}
+
+OverlayController::Group* OverlayController::FindGroup(
+    const std::string& Name) {
+  for (Group& Found : Groups) {
+    if (Found.Name == Name) return &Found;
+  }
+  return nullptr;
+}
+
+namespace {
+UiBox Union(const UiBox& A, const UiBox& B) {
+  const float Left = std::min(A.Left, B.Left);
+  const float Top = std::min(A.Top, B.Top);
+  return {Left, Top,
+          std::max(A.Left + A.Width, B.Left + B.Width) - Left,
+          std::max(A.Top + A.Height, B.Top + B.Height) - Top};
+}
+}  // namespace
+
+bool OverlayController::DrawnExtent(const std::string& Name, UiBox* Extent) {
+  const UiElement* Element = Model.Find(Name);
+  if (Element == nullptr || !Element->Visible) {
+    return false;
+  }
+  UiBox Own = Model.DerivedBox(Name);
+  if (Element->Kind == UiElementKind::Text) {
+    // a caption can run past the width it was given, and is as tall as its
+    // font whatever height it was given
+    Own.Width =
+        std::max(Own.Width, Mirror.MeasureCaption(Model, Name, false));
+    Own.Height = Element->CharHeight;
+    if (Element->Centred) Own.Left -= Own.Width * 0.5f;
+  }
+  // a transparent panel draws nothing of its own, and an empty one (a button
+  // not yet fitted) nothing at all
+  bool Any = !Element->Transparent && Own.Width > 0.f && Own.Height > 0.f;
+  *Extent = Own;
+  for (const std::string& Child : Element->Children) {
+    UiBox Inner;
+    if (DrawnExtent(Child, &Inner)) {
+      *Extent = Any ? Union(*Extent, Inner) : Inner;
+      Any = true;
+    }
+  }
+  return Any;
+}
+
+void OverlayController::RefitGroups(const std::string& Overlay) {
+  const UiStyle& Style = UiStyle::Game();
+  // captions are measured with their styles current, and one layout of the
+  // context does for all of them: one each made a page of sliders crawl
+  Rml::Context* UpToDate = nullptr;
+  for (const Group& Fitted : Groups) {
+    UiElement* Box = Model.Find(Fitted.Name);
+    // a hidden group is fitted again when it is shown
+    if (Box == nullptr || !Fitted.Shown ||
+        (!Overlay.empty() && Box->Overlay != Overlay)) {
+      continue;
+    }
+    const Rml::Element* Drawn = Mirror.Find(Model, Fitted.Name);
+    if (Drawn != nullptr && Drawn->GetContext() != UpToDate) {
+      UpToDate = Drawn->GetContext();
+      UpToDate->Update();
+    }
+    UiBox Bounds;
+    bool Any = false;
+    for (const std::string& Member : Fitted.Members) {
+      UiBox Extent;
+      if (DrawnExtent(Member, &Extent)) {
+        Bounds = Any ? Union(Bounds, Extent) : Extent;
+        Any = true;
+      }
+    }
+    Box->Visible = Any;
+    if (Any) {
+      // in viewport heights, as a button's padding is, so the gap is the
+      // same few pixels each way whatever the viewport's shape
+      const float PadX = 2.f * Style.ButtonPaddingX *
+                         Mirror.HeightToWidth(Model, Fitted.Name);
+      const float PadY = 2.f * Style.ButtonPaddingY;
+      Box->Left = Bounds.Left - PadX;
+      Box->Top = Bounds.Top - PadY;
+      Box->Width = Bounds.Width + (PadX * 2.f);
+      Box->Height = Bounds.Height + (PadY * 2.f);
+    }
+    Redraw(Fitted.Name);
   }
 }
 
@@ -469,6 +612,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   }
   Redraw(Event.NameOfExisting);
   if (HasOwnPanel) Redraw(PanelName);
+  RefitGroups(Event.OverlayToFindIn);
 }
 
 void OverlayController::ChangeOverlayVisibility(
@@ -488,7 +632,11 @@ void OverlayController::ChangeOverlayVisibility(
   }
 
   Element->Visible = Event.Visibility;
+  if (Group* Shown = FindGroup(Event.ObjectName)) {
+    Shown->Shown = Event.Visibility;
+  }
   Redraw(Event.ObjectName);
+  RefitGroups(Element->Overlay);
 }
 
 void OverlayController::OverlayHovered(const std::string& Name,

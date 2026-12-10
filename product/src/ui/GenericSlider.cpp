@@ -81,16 +81,6 @@ void GenericSlider::ChangeVisibility(bool Visible) {
       State->OverlayName, State->LabelName, Visible));
 }
 
-void GenericSlider::MaintainScaling() {
-  RenderSystem& RS = RenderSystem::GetInstance();
-
-  RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
-      State->TrackName, State->OverlayName, State->Size, State->Pos,
-      "USE_OLD"));
-
-  PushFill(*State, State->Fraction.load(std::memory_order_relaxed));
-}
-
 float GenericSlider::GetValue() const {
   return ValueForFraction(*State,
                           State->Fraction.load(std::memory_order_relaxed));

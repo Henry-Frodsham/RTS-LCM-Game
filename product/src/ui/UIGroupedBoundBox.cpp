@@ -1,0 +1,28 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "ui/UIGroupedBoundBox.h"
+
+#include <string>
+#include <vector>
+
+#include "render/RenderSystem.h"
+
+UIGroupedBoundBox::UIGroupedBoundBox(
+    std::string GroupName, const std::vector<const UIElement*>& Members,
+    int ThreadId)
+    : BoxName(GroupName + "_" + std::to_string(ThreadId)),
+      OverlayName("UI_Overlay_" + std::to_string(ThreadId)) {
+  std::vector<std::string> Names;
+  for (const UIElement* Member : Members) {
+    if (Member == nullptr) continue;
+    for (const std::string& Name : Member->BoundedNames()) {
+      Names.push_back(Name);
+    }
+  }
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      OverlayGroupEvent(BoxName, OverlayName, Names));
+}
+
+void UIGroupedBoundBox::ChangeVisibility(bool Visible) {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      ChangeOverlayVisibilityEvent(OverlayName, BoxName, Visible));
+}

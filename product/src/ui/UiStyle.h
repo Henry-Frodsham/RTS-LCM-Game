@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <string>
+#include <vector>
 
 #include "core/ConfigManager.h"
 #include "core/ErrorReporter.h"
@@ -22,6 +23,13 @@ struct UiStyle {
   // clear space between a button's caption and its edges
   float ButtonPaddingX = 0.0075f;
   float ButtonPaddingY = 0.004f;
+  // a grouped bound box's background by its depth: the first for a group of
+  // controls, the next for a group of groups, and so on. deeper than the list
+  // goes takes the last
+  std::vector<std::string> GroupColours = {"#2E2E2E", "#242424", "#1A1A1A"};
+
+  // the GroupColours entry for a group Depth levels above the controls
+  const std::string& GroupColour(int Depth) const;
 
   // the style Config holds. a value that can't be used is reported, and the
   // one above is kept in its place

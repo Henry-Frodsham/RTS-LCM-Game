@@ -12,13 +12,14 @@ namespace {
 // controls fill a column top to bottom and then start the next one, so a page
 // with a lot of settings on it grows sideways instead of off the bottom of the
 // screen. a slider draws its label above its track, so the row spacing has to
-// clear both
+// clear both, and the boxes of two groups stacked in a column between them.
+// seven rows fit the largest group of settings, the input ones, in a column
 constexpr float FirstColumnX = 0.05f;
 constexpr float ColumnSpacing = 0.31f;
-constexpr int RowsPerColumn = 6;
+constexpr int RowsPerColumn = 7;
 
 constexpr float FirstRowY = 0.22f;
-constexpr float RowSpacing = 0.115f;
+constexpr float RowSpacing = 0.1f;
 
 constexpr float SliderWidth = 0.26f;
 constexpr float SliderHeight = 0.03f;
@@ -66,6 +67,23 @@ void BaseOptionState::OnInit() {
       AppQueue, Owner);
 
   OnBindSettings();
+
+  if (!Ungrouped.empty()) {
+    CreateElement<UIGroupedBoundBox>(PageElementName("page"), Ungrouped,
+                                     Owner);
+  }
+}
+
+UIGroupedBoundBox* BaseOptionState::GroupControls(
+    std::string GroupName, const std::vector<const UIElement*>& Controls) {
+  for (const UIElement* Control : Controls) {
+    Ungrouped.erase(std::remove(Ungrouped.begin(), Ungrouped.end(), Control),
+                    Ungrouped.end());
+  }
+  UIGroupedBoundBox* Created = CreateElement<UIGroupedBoundBox>(
+      PageElementName(GroupName), Controls, GetOwner());
+  Ungrouped.push_back(Created);
+  return Created;
 }
 
 void BaseOptionState::OnEnter() {
@@ -227,6 +245,7 @@ GenericSlider* BaseOptionState::BindComponentSlider(
 
   *Handle = Created;
   Created->SetValue(Stored);
+  Ungrouped.push_back(Created);
 
   AddRefresher([Created, Label, ReadComponent]() {
     const float Current = ReadComponent();
@@ -270,6 +289,7 @@ GenericButton* BaseOptionState::BindToggle(std::string ElementName,
       AppQueue, GetOwner());
 
   *Handle = Created;
+  Ungrouped.push_back(Created);
 
   AddRefresher([Created, Target, Key, Label]() {
     Created->SetText(

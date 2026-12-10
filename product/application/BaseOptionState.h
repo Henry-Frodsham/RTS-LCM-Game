@@ -16,6 +16,7 @@
 #include "core/ErrorReporter.h"
 #include "ui/GenericButton.h"
 #include "ui/GenericSlider.h"
+#include "ui/UIGroupedBoundBox.h"
 #include "input/InputDevice.h"
 
 // shared behaviour for any options page. it owns a ConfigManager per config
@@ -42,6 +43,12 @@
 // value already in the file, shows the value it is currently on, stages every
 // change, and no page has to know where that file is, when it is written, or
 // who reads it
+//
+// settings that belong together are boxed together by GroupControls, which
+// takes what the Bind helpers return (a braced list binds in order):
+//
+//   GroupControls("window", {BindSlider<unsigned int>(...),
+//                            BindSlider<unsigned int>(...)});
 //
 // the template argument is the type the key is stored as, so an integer
 // setting is written back to json as an integer rather than as the float the
@@ -104,6 +111,7 @@ class BaseOptionState : public BaseState {
 
     *Handle = Created;
     Created->SetValue(Stored);
+    Ungrouped.push_back(Created);
 
     AddRefresher([Created, Target, Key, Label]() {
       const float Current = StoredAsFloat<DataType>(Target, Key);
@@ -136,6 +144,13 @@ class BaseOptionState : public BaseState {
                             std::string Key);
   GenericButton* BindToggle(std::string ElementName, std::string LabelText,
                             ConfigManager* Target, std::string Key);
+
+  // box bound controls (or groups made here) together as the settings for one
+  // thing. once the page is bound, everything it bound is boxed again as the
+  // page, round its groups and any control left out of one. a group that
+  // runs onto a second column is boxed as one rectangle over both
+  UIGroupedBoundBox* GroupControls(
+      std::string GroupName, const std::vector<const UIElement*>& Controls);
 
   // the manager for one config file, created the first time it is asked for
   // and kept for the life of the page. the page's own instance name is used
@@ -231,6 +246,10 @@ class BaseOptionState : public BaseState {
   std::unordered_map<std::string, std::unique_ptr<ConfigManager>> Configs;
 
   std::vector<std::function<void()>> Refreshers;
+
+  // what the page's own group will enclose: bound controls and groups not
+  // already inside a group
+  std::vector<const UIElement*> Ungrouped;
 
   GenericButton* BackButton;
   GenericButton* ApplyButton;

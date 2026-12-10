@@ -43,19 +43,13 @@ void GenericLoadingProgress::ChangeVisibility(bool Visible) {
       ChangeOverlayVisibilityEvent(OverlayName, FillName, Visible));
 }
 
-void GenericLoadingProgress::MaintainScaling() {
-  RenderSystem& RS = RenderSystem::GetInstance();
-
-  RS.RenderQueue->Enqueue(
-      OverlayEditPanelEvent(TrackName, OverlayName, Size, Pos, "USE_OLD"));
-
-  PushFill(Progress.load(std::memory_order_relaxed));
-}
-
 void GenericLoadingProgress::SetProgress(float Fraction) {
   const float Clamped = std::clamp(Fraction, 0.f, 1.f);
 
-  Progress.store(Clamped, std::memory_order_relaxed);
+  // set every frame while a world loads, and most frames it hasn't moved
+  if (Progress.exchange(Clamped, std::memory_order_relaxed) == Clamped) {
+    return;
+  }
   PushFill(Clamped);
 }
 

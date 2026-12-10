@@ -72,6 +72,7 @@ enum ErrorCode : uint32_t {
   NET_DESYNC = 4038,
   NET_BAD_OPTIONS = 4039,
   NET_MATCH_ENDED = 4040,
+  UI_GROUP_MEMBER_INVALID = 4041,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -301,6 +302,11 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::NET_MATCH_ENDED, ErrorLevel::ERR,
       "the match can't go on, so this machine's game has stopped",
       "Network"}},
+    {ErrorCode::UI_GROUP_MEMBER_INVALID,
+     {ErrorCode::UI_GROUP_MEMBER_INVALID, ErrorLevel::ERR,
+      "a grouped bound box was given a member that isn't in its overlay, so "
+      "it is drawn without it",
+      "OverlayController"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

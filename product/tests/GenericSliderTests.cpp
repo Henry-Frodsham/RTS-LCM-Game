@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include "core/EventBus.h"
 #include "ui/GenericSlider.h"
 #include "render/RenderSystem.h"
 
@@ -117,4 +118,28 @@ TEST_CASE("GenericSlider - undersized position and dimension vectors are "
   CHECK_NOTHROW(GenericSlider(
       "short_slider", "test", std::vector<float>{}, std::vector<float>{0.4f},
       0.f, 1.f, nullptr, [](EventQueue&, float) {}, nullptr, 118));
+}
+
+// it is called every frame, and every edit makes the render side lay the UI
+// out again, so with nothing changed it must send nothing
+TEST_CASE("GenericSlider - MaintainScaling sends the render side nothing") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  GenericSlider Obj("quiet_slider", "test", std::vector<float>{0.2f, 0.2f},
+                    std::vector<float>{0.2f, 0.03f}, 0.f, 1.f, nullptr,
+                    [](EventQueue&, float) {}, nullptr, 115);
+  RS.RenderQueue->Reset();
+  EventBus Counter;
+  int Edits = 0;
+  Counter.Subscribe<OverlayEditPanelEvent>(
+      [&](const OverlayEditPanelEvent&) { ++Edits; });
+  Obj.MaintainScaling();
+  Obj.MaintainScaling();
+  RS.RenderQueue->Dispatch(Counter);
+  CHECK_EQ(Edits, 0);
+
+  // a value set is still sent
+  Obj.SetValue(0.5f);
+  RS.RenderQueue->Dispatch(Counter);
+  CHECK_EQ(Edits, 1);
 }

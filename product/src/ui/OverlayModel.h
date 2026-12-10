@@ -37,6 +37,9 @@ struct UiElement {
   bool Visible = true;
   // panels only: drawn with the UiStyle's border, inside its box
   bool Bordered = false;
+  // drawn behind everything in its overlay on a higher layer: a grouped
+  // bound box sits below 0, so it never covers what it encloses
+  int Layer = 0;
 
   // text only
   std::string Caption;

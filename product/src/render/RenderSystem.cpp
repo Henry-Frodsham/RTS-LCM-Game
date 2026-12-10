@@ -867,6 +867,8 @@ void RenderSystem::InitRenderResponsibility() {
   RenderBus->Subscribe<OverlayFitPanelToTextEvent>(
       std::bind(&OverlayController::FitPanelToText, Overlays,
                 std::placeholders::_1));
+  RenderBus->Subscribe<OverlayGroupEvent>(std::bind(
+      &OverlayController::GroupElements, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayEditTextEvent>(std::bind(
       &OverlayController::EditText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<CreateOverlayEvent>(

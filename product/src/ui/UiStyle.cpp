@@ -3,7 +3,9 @@
 
 #include <fmt/core.h>
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #include "render/RenderColours.h"
 
@@ -39,6 +41,27 @@ void ReadColour(ConfigManager* Config, ErrorReporter* Reporter,
            fmt::format("\"{}\" is neither a UI colour nor #RRGGBB(AA)", Value));
   }
 }
+
+// a list is taken whole or not at all, so it never has a gap in it
+void ReadColours(ConfigManager* Config, ErrorReporter* Reporter,
+                 const std::string& Key, std::vector<std::string>* Into) {
+  const std::vector<std::string> Values =
+      Config->GetValueOrDefault<std::vector<std::string>>(Key);
+  if (Values.empty()) {
+    Reject(Reporter, Key, "must name at least one colour");
+    return;
+  }
+  for (const std::string& Value : Values) {
+    if (!RenderColours::FlatColour(Value, nullptr)) {
+      Reject(Reporter, Key,
+             fmt::format("has \"{}\", which is neither a UI colour nor "
+                         "#RRGGBB(AA)",
+                         Value));
+      return;
+    }
+  }
+  *Into = Values;
+}
 }  // namespace
 
 UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
@@ -55,7 +78,13 @@ UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
   ReadColour(Config, Reporter, "HoverColour", &Style.HoverColour);
   ReadColour(Config, Reporter, "PressedColour", &Style.PressedColour);
   ReadColour(Config, Reporter, "BorderColour", &Style.BorderColour);
+  ReadColours(Config, Reporter, "GroupColours", &Style.GroupColours);
   return Style;
+}
+
+const std::string& UiStyle::GroupColour(int Depth) const {
+  const size_t Last = GroupColours.size() - 1;
+  return GroupColours[std::min(static_cast<size_t>(std::max(Depth, 0)), Last)];
 }
 
 const UiStyle& UiStyle::Game() {

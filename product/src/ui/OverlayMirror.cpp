@@ -91,6 +91,9 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   Mirrored->SetProperty("width", Vw(Element->Width));
   Mirrored->SetProperty("height", Vh(Element->Height));
   Mirrored->SetProperty("display", Element->Visible ? "block" : "none");
+  if (Element->Layer != 0) {
+    Mirrored->SetProperty("z-index", std::to_string(Element->Layer));
+  }
 
   const UiStyle& Style = UiStyle::Game();
   // a child is placed from inside its parent's border, so it is pulled back
@@ -146,7 +149,8 @@ void OverlayMirror::SyncTree(const OverlayModel& Model,
 }
 
 float OverlayMirror::MeasureCaption(const OverlayModel& Model,
-                                    const std::string& Name) {
+                                    const std::string& Name,
+                                    bool UpdateFirst) {
   const UiElement* Element = Model.Find(Name);
   Rml::Element* Mirrored = Find(Model, Name);
   if (Element == nullptr || Mirrored == nullptr) {
@@ -154,7 +158,7 @@ float OverlayMirror::MeasureCaption(const OverlayModel& Model,
   }
   Rml::Context* Context = Mirrored->GetContext();
   // the font size is a computed value, so the styles have to be current
-  Context->Update();
+  if (UpdateFirst) Context->Update();
   const int Width = Context->GetDimensions().x;
   if (Width <= 0) {
     return 0.f;

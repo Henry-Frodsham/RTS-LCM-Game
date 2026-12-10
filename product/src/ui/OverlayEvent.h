@@ -229,3 +229,21 @@ struct OverlayFitPanelToTextEvent {
         Padding(EdgePadding),
         AnchorX(Anchor) {}
 };
+
+
+// a panel behind Members, sized to enclose them and everything inside them,
+// with twice a button's padding clear on every side. it is kept round them as
+// they move, resize, show and hide, and hidden while none of them shows.
+//
+// a member may itself be a group, which puts this one a level deeper: further
+// behind, in the next of the style's GroupColours, and padded clear of it so
+// the two edges never meet. members must already be in OverlayToUse
+struct OverlayGroupEvent {
+  std::string GroupName;
+  std::string OverlayToUse;
+  std::vector<std::string> Members;
+
+  OverlayGroupEvent(std::string Group, std::string OverlayName,
+                    std::vector<std::string> Grouped)
+      : GroupName(Group), OverlayToUse(OverlayName), Members(Grouped) {}
+};

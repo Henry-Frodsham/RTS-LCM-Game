@@ -15,7 +15,12 @@ class GenericLoadingProgress : public UIElement {
                          InputDevice* DeviceToAttachTo, int ThreadId);
 
   void ChangeVisibility(bool Visible) override;
-  void MaintainScaling() override;
+  // placed in its viewport's relative space, which the render side rescales
+  // itself
+  void MaintainScaling() override {}
+  std::vector<std::string> BoundedNames() const override {
+    return {TrackName};
+  }
 
   void SetProgress(float Fraction);
   float GetProgress() const;
