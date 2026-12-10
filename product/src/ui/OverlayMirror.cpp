@@ -118,3 +118,14 @@ float OverlayMirror::MeasureCaption(const OverlayModel& Model,
       Rml::ElementUtilities::GetStringWidth(Mirrored, Element->Caption);
   return static_cast<float>(Caption) / static_cast<float>(Width);
 }
+
+float OverlayMirror::HeightToWidth(const OverlayModel& Model,
+                                   const std::string& Name) const {
+  Rml::Element* Mirrored = Find(Model, Name);
+  if (Mirrored == nullptr) {
+    return 1.f;
+  }
+  const Rml::Vector2i Size = Mirrored->GetContext()->GetDimensions();
+  return Size.x > 0 ? static_cast<float>(Size.y) / static_cast<float>(Size.x)
+                    : 1.f;
+}

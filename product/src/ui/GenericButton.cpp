@@ -6,10 +6,10 @@
 #include <vector>
 
 namespace {
-// clearance left between the caption and the edge of the box. x is a fraction
-// of the viewport's width and y of its height, so equal values already read as
-// the wider horizontal margin a button wants
-constexpr float PaddingX = 0.008f;
+// clearance left between the caption and the edge of the box, in viewport
+// heights like the caption itself, so it scales with the text and not with
+// how wide the viewport is
+constexpr float PaddingX = 0.015f;
 constexpr float PaddingY = 0.008f;
 }  // namespace
 
@@ -70,9 +70,8 @@ void GenericButton::SetText(std::string NewText) const {
   FitToText();
 }
 
-// the caption's width depends on the viewport's aspect, so the fit has to be
-// redone rather than kept, exactly like any other rescaled element
-void GenericButton::MaintainScaling() { FitToText(); }
+// the render side keeps the fit and redoes it when the viewport changes size
+void GenericButton::MaintainScaling() {}
 
 void GenericButton::FitToText() const {
   RenderSystem& RS = RenderSystem::GetInstance();

@@ -313,6 +313,148 @@ TEST_CASE("OverlayController - text keeps its caption and its own panel in "
   CheckDrawn(Control, "T903_BoxText");
 }
 
+namespace {
+// a button fitted to its caption in Overlay, its padding {PadX, PadY} in
+// viewport heights
+void FitButton(OverlayController& Control, const std::string& Overlay,
+               const std::string& Name, const std::string& Caption,
+               float PadX, float PadY) {
+  Control.AddBox(OverlayAddBoxEvent({0.f, 0.f}, {0.f, 0.f}, Name, "RED",
+                                    Overlay));
+  Control.AddTextToPanel(OverlayAddTextToPanelEvent(
+      Name, Name + "_Text", Caption, "WHITE", {0.f, 0.f}, {0.f, 0.f}));
+  Control.FitPanelToText(OverlayFitPanelToTextEvent(
+      Name, Name + "_Text", Overlay, {0.5f, 0.5f}, {PadX, PadY}));
+}
+
+// lays Context out at Width x Height as a frame drawing it would, refitting
+// what it holds
+void Resize(OverlayController& Control, Rml::Context* Context, int Width,
+            int Height) {
+  Context->SetDimensions(Rml::Vector2i(Width, Height));
+  Control.RefitContext(Context);
+  Context->Update();
+}
+
+// the button's box in pixels of its context, and the caption's drawn width
+struct FittedPixels {
+  float BoxWidth;
+  float BoxHeight;
+  float Caption;
+};
+FittedPixels Pixels(const OverlayController& Control, const std::string& Name) {
+  const UiElement* Box = Control.GetModel().Find(Name);
+  Rml::Element* Text = Control.FindDrawn(Name + "_Text");
+  const Rml::Vector2i Size = Text->GetContext()->GetDimensions();
+  return {Box->Width * Size.x, Box->Height * Size.y,
+          static_cast<float>(Rml::ElementUtilities::GetStringWidth(
+              Text, Control.GetModel().Find(Name + "_Text")->Caption))};
+}
+}  // namespace
+
+TEST_CASE("OverlayController - a fitted button wraps its caption whatever "
+          "size or shape its viewport is laid out at") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Controller();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  const std::string Overlay = "T906_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Viewport));
+  const float PadX = 0.015f;
+  const float PadY = 0.008f;
+  FitButton(Control, Overlay, "T906_Button", "Play Game", PadX, PadY);
+  Rml::Context* Context = Control.FindDrawn("T906_Button")->GetContext();
+  REQUIRE_EQ(Context, RS.GetUiContext(Viewport));
+
+  // full screen, split side by side, then split top and bottom. the caption
+  // and its padding are sized in viewport heights, so in pixels the box is
+  // the drawn caption plus padding either side, every time
+  const Rml::Vector2i Shapes[] = {{1600, 900}, {800, 900}, {1600, 450}};
+  for (const Rml::Vector2i& Shape : Shapes) {
+    CAPTURE(Shape.x);
+    CAPTURE(Shape.y);
+    Resize(Control, Context, Shape.x, Shape.y);
+    const FittedPixels Fit = Pixels(Control, "T906_Button");
+    CHECK_GT(Fit.Caption, 0.f);
+    CHECK(Fit.BoxWidth ==
+          doctest::Approx(Fit.Caption + 2.f * PadX * Shape.y).epsilon(0.001));
+    CHECK(Fit.BoxHeight ==
+          doctest::Approx((0.025f + 2.f * PadY) * Shape.y).epsilon(0.001));
+    CheckDrawn(Control, "T906_Button", Viewport);
+    CheckDrawn(Control, "T906_Button_Text", Viewport);
+  }
+
+  // halving the width leaves the text the same size, so the box keeps its
+  // pixels and doubles its share of the viewport
+  Resize(Control, Context, 1600, 900);
+  const float FullWidth = Control.GetModel().Find("T906_Button")->Width;
+  Resize(Control, Context, 800, 900);
+  CHECK(Control.GetModel().Find("T906_Button")->Width ==
+        doctest::Approx(FullWidth * 2.f).epsilon(0.001));
+  // and it stays centred where it was asked to be
+  const UiElement* Box = Control.GetModel().Find("T906_Button");
+  CHECK(Box->Left + Box->Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Box->Top + Box->Height * 0.5f == doctest::Approx(0.5f));
+}
+
+TEST_CASE("OverlayController - a refit touches only the context that was "
+          "resized, and a fit sent again replaces the old one") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Controller();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  const std::string Own = "T907_Own";
+  const std::string Shared = "T907_Shared";
+  Control.CreateOverlay(CreateOverlayEvent(Own, nullptr, Viewport));
+  Control.CreateOverlay(CreateOverlayEvent(Shared));
+  FitButton(Control, Own, "T907_Mine", "Options", 0.01f, 0.01f);
+  FitButton(Control, Shared, "T907_Everyone", "Options", 0.01f, 0.01f);
+  Rml::Context* OwnContext = Control.FindDrawn("T907_Mine")->GetContext();
+  REQUIRE_NE(OwnContext, RS.GetSharedUiContext());
+
+  const float SharedWidth = Control.GetModel().Find("T907_Everyone")->Width;
+  Resize(Control, OwnContext, 640, 900);
+  CHECK(Control.GetModel().Find("T907_Everyone")->Width == SharedWidth);
+
+  // a new caption is fitted when the fit is sent again, and the new fit is
+  // the one a later resize redoes
+  Control.EditText(OverlayEditTextEvent("T907_Mine_Text", Own, {-1.f, -1.f},
+                                        {-1.f, -1.f}, "USE_OLD",
+                                        "Options and more"));
+  Control.FitPanelToText(OverlayFitPanelToTextEvent(
+      "T907_Mine", "T907_Mine_Text", Own, {0.25f, 0.75f}, {0.01f, 0.01f}));
+  Resize(Control, OwnContext, 1280, 900);
+  const FittedPixels Fit = Pixels(Control, "T907_Mine");
+  CHECK(Fit.BoxWidth ==
+        doctest::Approx(Fit.Caption + 2.f * 0.01f * 900.f).epsilon(0.001));
+  const UiElement* Box = Control.GetModel().Find("T907_Mine");
+  CHECK(Box->Left + Box->Width * 0.5f == doctest::Approx(0.25f));
+  CHECK(Box->Top + Box->Height * 0.5f == doctest::Approx(0.75f));
+}
+
+TEST_CASE("OverlayController - a fit missing its centre or padding is "
+          "refused and never redone") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Controller();
+  ViewPortController* Viewport = RS.CreateViewPort();
+  const std::string Overlay = "T908_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Viewport));
+  Control.AddBox(OverlayAddBoxEvent({0.1f, 0.2f}, {0.3f, 0.4f}, "T908_Box",
+                                    "RED", Overlay));
+  Control.AddTextToPanel(OverlayAddTextToPanelEvent(
+      "T908_Box", "T908_Text", "Quit", "WHITE", {0.f, 0.f}, {0.f, 0.f}));
+  Control.FitPanelToText(OverlayFitPanelToTextEvent(
+      "T908_Box", "T908_Text", Overlay, {0.5f, 0.5f}, {0.01f}));
+  Control.FitPanelToText(OverlayFitPanelToTextEvent(
+      "T908_Box", "T908_Text", Overlay, {}, {0.01f, 0.01f}));
+  Resize(Control, Control.FindDrawn("T908_Box")->GetContext(), 700, 500);
+
+  const UiElement* Box = Control.GetModel().Find("T908_Box");
+  CHECK(Box->Left == 0.1f);
+  CHECK(Box->Top == 0.2f);
+  CHECK(Box->Width == 0.3f);
+  CHECK(Box->Height == 0.4f);
+  CHECK_FALSE(Control.GetModel().Find("T908_Text")->Centred);
+}
+
 TEST_CASE("OverlayController - a box inside a panel is drawn but never "
           "pressed itself") {
   OverlayController& Control = Controller();

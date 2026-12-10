@@ -547,8 +547,14 @@ void RenderSystem::DrawUiContext(Rml::Context* Context,
   // out at the first viewport's and drawn over each in the same proportions,
   // as an overlay drawn over every viewport always was
   if (Context != SharedUiContext || Controller == ViewPorts.front().get()) {
-    Context->SetDimensions(
-        Rml::Vector2i(std::max(Rect.Width, 1), std::max(Rect.Height, 1)));
+    const Rml::Vector2i Size(std::max(Rect.Width, 1), std::max(Rect.Height, 1));
+    // a context is made at the window's size, and a viewport changes size
+    // when the window does or the screen is split, so captions fitted at the
+    // old size are measured again before anything is drawn at the new one
+    if (Context->GetDimensions() != Size) {
+      Context->SetDimensions(Size);
+      if (OverlayControl) OverlayControl->RefitContext(Context);
+    }
     Context->Update();
   }
   const Rml::Vector2i Layout = Context->GetDimensions();

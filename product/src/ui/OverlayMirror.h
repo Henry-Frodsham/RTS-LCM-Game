@@ -34,6 +34,12 @@ class OverlayMirror {
   // relative space. 0 for an element that isn't mirrored
   float MeasureCaption(const OverlayModel& Model, const std::string& Name);
 
+  // the height of the element's viewport over its width, as its context is
+  // laid out: what turns a length in viewport heights into one in widths.
+  // 1 for an element that isn't mirrored
+  float HeightToWidth(const OverlayModel& Model,
+                      const std::string& Name) const;
+
   // the element mirroring Name, or null
   Rml::Element* Find(const OverlayModel& Model, const std::string& Name) const;
 

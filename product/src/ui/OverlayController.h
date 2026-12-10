@@ -36,6 +36,11 @@ class OverlayController {
   // the model's element as RmlUi draws it, after any change to it
   void Redraw(const std::string& Name) { Mirror.Sync(Model, Name); }
 
+  // every panel fitted to its text, by panel name, refitted when its
+  // viewport changes size (RefitContext)
+  std::unordered_map<std::string, OverlayFitPanelToTextEvent> Fits;
+  void ApplyFit(const OverlayFitPanelToTextEvent& Fit);
+
   // false, reported, for a material that isn't one of the UI's colours
   bool IsKnownMaterial(const std::string& Material) const;
 
@@ -52,6 +57,9 @@ class OverlayController {
   void AddBoxToPanel(OverlayAddBoxToPanelEvent Event);
   void EditPanel(OverlayEditPanelEvent Event);
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
+  // redoes the fit of every panel drawn in Context, once it is laid out at a
+  // new size: a caption's share of the viewport changes with the viewport
+  void RefitContext(Rml::Context* Context);
 
   void EditText(OverlayEditTextEvent Event);
 

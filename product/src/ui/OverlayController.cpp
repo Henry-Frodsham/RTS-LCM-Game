@@ -344,26 +344,58 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     return;
   }
 
-  // as RmlUi lays the caption out in the overlay's viewport
-  const float PanelWidth = Mirror.MeasureCaption(Model, Event.TextName) +
-                           (Event.Padding[0] * 2.f);
-  const float PanelHeight = Text->CharHeight + (Event.Padding[1] * 2.f);
+  if (Event.Centre.size() < 2 || Event.Padding.size() < 2) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ILLEGAL_OVERLAY_COMMAND,
+        fmt::format("the fit of {} needs a centre and a padding of two values",
+                    Event.PanelName)));
+    return;
+  }
+
+  ApplyFit(Event);
+  Fits.insert_or_assign(Event.PanelName, std::move(Event));
+}
+
+void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
+  UiElement* Panel = Model.Find(Fit.PanelName);
+  UiElement* Text = Model.Find(Fit.TextName);
+  if (Panel == nullptr || Text == nullptr) {
+    return;
+  }
+
+  // the caption as RmlUi lays it out in the overlay's viewport, and padding
+  // in the text's own unit, viewport heights, so it is the same few pixels
+  // around the caption however wide the viewport is
+  const float PadX = Fit.Padding[0] * Mirror.HeightToWidth(Model, Fit.TextName);
+  const float PadY = Fit.Padding[1];
+  const float PanelWidth =
+      Mirror.MeasureCaption(Model, Fit.TextName) + (PadX * 2.f);
+  const float PanelHeight = Text->CharHeight + (PadY * 2.f);
 
   Panel->Width = PanelWidth;
   Panel->Height = PanelHeight;
-  Panel->Left = Event.Centre[0] - (PanelWidth * 0.5f);
-  Panel->Top = Event.Centre[1] - (PanelHeight * 0.5f);
+  Panel->Left = Fit.Centre[0] - (PanelWidth * 0.5f);
+  Panel->Top = Fit.Centre[1] - (PanelHeight * 0.5f);
 
   // a child is offset from its parent's corner rather than scaled by its box,
   // and centred text grows either side of its own position, so half the
   // panel width puts the caption in the middle of it
   Text->Centred = true;
   Text->Left = PanelWidth * 0.5f;
-  Text->Top = Event.Padding[1];
+  Text->Top = PadY;
   Text->Width = PanelWidth;
   Text->Height = PanelHeight;
-  Redraw(Event.PanelName);
-  Redraw(Event.TextName);
+  Redraw(Fit.PanelName);
+  Redraw(Fit.TextName);
+}
+
+void OverlayController::RefitContext(Rml::Context* Context) {
+  for (const auto& [PanelName, Fit] : Fits) {
+    const Rml::Element* Drawn = Mirror.Find(Model, PanelName);
+    if (Drawn != nullptr && Drawn->GetContext() == Context) {
+      ApplyFit(Fit);
+    }
+  }
 }
 
 void OverlayController::EditText(OverlayEditTextEvent Event) {

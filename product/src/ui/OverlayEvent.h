@@ -196,7 +196,12 @@ struct OverlayAddBoxToPanelEvent {
 // resize a panel so the text it already holds fits inside it, with Padding
 // left clear on each edge, then centre the pair on Centre. only the render
 // side knows the font and the viewport it is measured against, so an element
-// asks for a fit rather than guessing a box size for its own caption
+// asks for a fit rather than guessing a box size for its own caption.
+//
+// Padding is {horizontal, vertical} in viewport heights, the unit the text is
+// sized in, so a button keeps its proportions in a viewport of any shape. the
+// fit is kept: the render side redoes it whenever the viewport changes size,
+// and sending it again (after a new caption) replaces it
 struct OverlayFitPanelToTextEvent {
   std::string PanelName;
   std::string TextName;
