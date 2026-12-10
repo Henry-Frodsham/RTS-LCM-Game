@@ -6,8 +6,8 @@
 #include "ui/UIElement.h"
 
 // a background behind other UI elements, of any kind, sized to enclose them
-// with twice a button's padding clear on every side. the render side keeps it
-// round them as they move, resize, show and hide (OverlayGroupEvent).
+// with twice a button's side padding clear on every side. the render side
+// keeps it round them as they move, resize, show and hide (OverlayGroupEvent).
 //
 // a group may hold other groups: the settings for one thing boxed together,
 // and those boxes boxed together as the page. each level out is drawn further

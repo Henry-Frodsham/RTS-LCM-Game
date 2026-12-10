@@ -78,6 +78,10 @@ UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
   ReadColour(Config, Reporter, "HoverColour", &Style.HoverColour);
   ReadColour(Config, Reporter, "PressedColour", &Style.PressedColour);
   ReadColour(Config, Reporter, "BorderColour", &Style.BorderColour);
+  ReadColour(Config, Reporter, "ProgressBackdropColour",
+             &Style.ProgressBackdropColour);
+  ReadColour(Config, Reporter, "ProgressFillColour",
+             &Style.ProgressFillColour);
   ReadColours(Config, Reporter, "GroupColours", &Style.GroupColours);
   return Style;
 }

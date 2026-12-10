@@ -3,6 +3,8 @@
 
 #include <vector>
 
+#include "ui/UIGroupedBoundBox.h"
+
 namespace {
 // centred on the screen and wide enough to read a fraction off at a glance
 constexpr float BarX = 0.25f;
@@ -23,6 +25,11 @@ void LoadingState::OnInit() {
   ProgressBar = CreateElement<GenericLoadingProgress>(
       "loading_globe", std::vector<float>{BarX, BarY},
       std::vector<float>{BarWidth, BarHeight}, nullptr, PrimaryStateOwner());
+
+  // boxed as a settings group is, so it reads as part of the same UI
+  CreateElement<UIGroupedBoundBox>(
+      "loading_globe_group", std::vector<const UIElement*>{ProgressBar},
+      PrimaryStateOwner());
 }
 
 void LoadingState::OnEnter() {

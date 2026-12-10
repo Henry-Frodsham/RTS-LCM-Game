@@ -45,6 +45,8 @@ TEST_CASE("UiStyle - the default file gives the built-in style") {
   CHECK(Style.ButtonPaddingY == BuiltIn.ButtonPaddingY);
   CHECK_EQ(Style.BorderColour, BuiltIn.BorderColour);
   CHECK(Style.BorderWidth == BuiltIn.BorderWidth);
+  CHECK_EQ(Style.ProgressBackdropColour, BuiltIn.ProgressBackdropColour);
+  CHECK_EQ(Style.ProgressFillColour, BuiltIn.ProgressFillColour);
   CHECK(Style.GroupColours == BuiltIn.GroupColours);
 }
 
@@ -89,11 +91,33 @@ TEST_CASE("UiStyle - a button darkens as it is hovered then pressed, but "
   CHECK_GE(Pressed.R, Border.R);
 }
 
+TEST_CASE("UiStyle - a progress bar is a backdrop darker than a button, "
+          "filled lighter than one, inside a button's border") {
+  const UiStyle Style;
+  Rgba Button, Backdrop, Fill, Border;
+  REQUIRE(RenderColours::FlatColour(Style.ButtonColour, &Button));
+  REQUIRE(RenderColours::FlatColour(Style.ProgressBackdropColour, &Backdrop));
+  REQUIRE(RenderColours::FlatColour(Style.ProgressFillColour, &Fill));
+  REQUIRE(RenderColours::FlatColour(Style.BorderColour, &Border));
+  for (const Rgba* Grey : {&Backdrop, &Fill}) {
+    CHECK(Grey->R == Grey->G);
+    CHECK(Grey->G == Grey->B);
+  }
+  CHECK_LT(Backdrop.R, Button.R);
+  CHECK_GT(Backdrop.R, Border.R);
+  CHECK_GT(Fill.R, Button.R);
+  // set behind its group, the backdrop still stands out from it
+  Rgba Group;
+  REQUIRE(RenderColours::FlatColour(Style.GroupColour(0), &Group));
+  CHECK_NE(Backdrop.R, Group.R);
+}
+
 TEST_CASE("UiStyle - a player's file overrides the default, names or hex") {
   CustomStyle File("_style_test_2", R"({
     "TextHeight": 0.04, "TextColour": "#10203040", "ButtonColour": "GREEN",
     "ButtonPaddingX": 0.0, "ButtonPaddingY": 0.5, "BorderColour": "BLACK",
-    "BorderWidth": 0.0, "GroupColours": ["BLUE"] })");
+    "BorderWidth": 0.0, "GroupColours": ["BLUE"],
+    "ProgressBackdropColour": "BLACK", "ProgressFillColour": "#00FF00" })");
   ErrorReporter Reporter;
   ConfigManager Config("UiStyle", &Reporter, "_style_test_2");
   const UiStyle Style = UiStyle::Load(&Config, &Reporter);
@@ -105,6 +129,8 @@ TEST_CASE("UiStyle - a player's file overrides the default, names or hex") {
   CHECK(Style.ButtonPaddingY == 0.5f);
   CHECK_EQ(Style.BorderColour, "BLACK");
   CHECK(Style.BorderWidth == 0.f);
+  CHECK_EQ(Style.ProgressBackdropColour, "BLACK");
+  CHECK_EQ(Style.ProgressFillColour, "#00FF00");
   // a list of one colour is every level's
   CHECK(Style.GroupColours == std::vector<std::string>{"BLUE"});
   CHECK_EQ(Style.GroupColour(0), "BLUE");
@@ -118,7 +144,8 @@ TEST_CASE("UiStyle - a value that can't be used keeps the built-in one") {
     "TextHeight": 0.0, "ButtonPaddingX": -0.01, "ButtonPaddingY": 0.51,
     "TextColour": "#GG0000", "ButtonColour": "CRIMSON",
     "HoverColour": "#12345", "PressedColour": 7, "BorderColour": "",
-    "BorderWidth": 0.6 })");
+    "BorderWidth": 0.6, "ProgressBackdropColour": "#1234567",
+    "ProgressFillColour": "SILVER" })");
   ErrorReporter Reporter;
   ConfigManager Config("UiStyle", &Reporter, "_style_test_3");
   const UiStyle Style = UiStyle::Load(&Config, &Reporter);
@@ -131,6 +158,8 @@ TEST_CASE("UiStyle - a value that can't be used keeps the built-in one") {
   CHECK_EQ(Style.HoverColour, BuiltIn.HoverColour);
   CHECK_EQ(Style.BorderColour, BuiltIn.BorderColour);
   CHECK(Style.BorderWidth == BuiltIn.BorderWidth);
+  CHECK_EQ(Style.ProgressBackdropColour, BuiltIn.ProgressBackdropColour);
+  CHECK_EQ(Style.ProgressFillColour, BuiltIn.ProgressFillColour);
   // not a string: ConfigManager falls back to the default file's
   CHECK_EQ(Style.PressedColour, BuiltIn.PressedColour);
 }

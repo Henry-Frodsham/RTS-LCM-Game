@@ -20,6 +20,10 @@ struct UiStyle {
   // a button's outline, which stays this colour however it is highlighted
   std::string BorderColour = "#141414";
   float BorderWidth = 0.002f;
+  // a progress bar: a backdrop darker than a button, bordered as one, filled
+  // from the left in something lighter
+  std::string ProgressBackdropColour = "#262626";
+  std::string ProgressFillColour = "#8C8C8C";
   // clear space between a button's caption and its edges
   float ButtonPaddingX = 0.0075f;
   float ButtonPaddingY = 0.004f;

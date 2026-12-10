@@ -96,13 +96,21 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   }
 
   const UiStyle& Style = UiStyle::Game();
-  // a child is placed from inside its parent's border, so it is pulled back
-  // over the border to sit where the model has it
+  // a child is placed from inside its parent's border, so text is pulled back
+  // over the border to sit where the model has it. a box (a progress bar's
+  // fill) is kept inside the border instead, at most the space within it, so
+  // it never hides the edge
   const UiElement* Parent = Model.Find(Element->Parent);
+  const bool InBorder = Parent != nullptr && Parent->Bordered;
+  const bool KeptInside = InBorder && Element->Kind == UiElementKind::Panel;
   const std::string Inset =
-      Parent != nullptr && Parent->Bordered ? Vh(-Style.BorderWidth) : "0px";
+      InBorder && !KeptInside ? Vh(-Style.BorderWidth) : "0px";
   Mirrored->SetProperty("margin-left", Inset);
   Mirrored->SetProperty("margin-top", Inset);
+  if (KeptInside) {
+    Mirrored->SetProperty("max-width", "100%");
+    Mirrored->SetProperty("max-height", "100%");
+  }
 
   if (Element->Kind == UiElementKind::Panel) {
     Mirrored->SetProperty("background-color", Background(*Element));

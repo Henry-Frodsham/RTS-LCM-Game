@@ -232,8 +232,9 @@ struct OverlayFitPanelToTextEvent {
 
 
 // a panel behind Members, sized to enclose them and everything inside them,
-// with twice a button's padding clear on every side. it is kept round them as
-// they move, resize, show and hide, and hidden while none of them shows.
+// with twice a button's side padding clear on every side. it is kept round
+// them as they move, resize, show and hide, and hidden while none of them
+// shows.
 //
 // a member may itself be a group, which puts this one a level deeper: further
 // behind, in the next of the style's GroupColours, and padded clear of it so

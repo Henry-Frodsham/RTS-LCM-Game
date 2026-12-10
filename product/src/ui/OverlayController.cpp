@@ -543,7 +543,8 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
       // same few pixels each way whatever the viewport's shape
       const float PadX = 2.f * Style.ButtonPaddingX *
                          Mirror.HeightToWidth(Model, Fitted.Name);
-      const float PadY = 2.f * Style.ButtonPaddingY;
+      // the same clear space above and below as either side
+      const float PadY = 2.f * Style.ButtonPaddingX;
       Box->Left = Bounds.Left - PadX;
       Box->Top = Bounds.Top - PadY;
       Box->Width = Bounds.Width + (PadX * 2.f);

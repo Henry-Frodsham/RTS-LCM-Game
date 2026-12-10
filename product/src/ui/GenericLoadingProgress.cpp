@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "ui/UiStyle.h"
+
 GenericLoadingProgress::GenericLoadingProgress(
     std::string BarName, std::vector<float> Position,
     std::vector<float> Dimensions, InputDevice* DeviceToAttachTo,
@@ -26,11 +28,14 @@ GenericLoadingProgress::GenericLoadingProgress(
 
   RS.RenderQueue->Enqueue(CreateOverlayEvent(OverlayName, DeviceToAttachTo));
 
-  RS.RenderQueue->Enqueue(
-      OverlayAddBoxEvent(Pos, Size, TrackName, "BLACK", OverlayName));
+  const UiStyle& Style = UiStyle::Game();
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
+      Pos, Size, TrackName, Style.ProgressBackdropColour, OverlayName, true));
 
+  // drawn only inside the track's border, however far it reaches
   RS.RenderQueue->Enqueue(OverlayAddBoxToPanelEvent(
-      TrackName, FillName, "RED", {0.f, 0.f}, {0.f, Size[1]}));
+      TrackName, FillName, Style.ProgressFillColour, {0.f, 0.f},
+      {0.f, Size[1]}));
 }
 
 void GenericLoadingProgress::ChangeVisibility(bool Visible) {

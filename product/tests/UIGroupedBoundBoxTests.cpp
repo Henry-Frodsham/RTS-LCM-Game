@@ -32,7 +32,8 @@ float PadX(const OverlayController& Control, const std::string& Name) {
   return 2.f * UiStyle::Game().ButtonPaddingX * static_cast<float>(Size.y) /
          static_cast<float>(Size.x);
 }
-float PadY() { return 2.f * UiStyle::Game().ButtonPaddingY; }
+// the same each way: twice a button's side padding, in viewport heights
+float PadY() { return 2.f * UiStyle::Game().ButtonPaddingX; }
 
 // the layer RmlUi draws Name on, once its styles are computed
 float ZIndex(const OverlayController& Control, const std::string& Name) {
