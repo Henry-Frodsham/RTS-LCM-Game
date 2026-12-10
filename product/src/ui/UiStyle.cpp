@@ -49,10 +49,12 @@ UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
            &Style.ButtonPaddingX);
   ReadSize(Config, Reporter, "ButtonPaddingY", 0.f, 0.5f,
            &Style.ButtonPaddingY);
+  ReadSize(Config, Reporter, "BorderWidth", 0.f, 0.5f, &Style.BorderWidth);
   ReadColour(Config, Reporter, "TextColour", &Style.TextColour);
   ReadColour(Config, Reporter, "ButtonColour", &Style.ButtonColour);
   ReadColour(Config, Reporter, "HoverColour", &Style.HoverColour);
   ReadColour(Config, Reporter, "PressedColour", &Style.PressedColour);
+  ReadColour(Config, Reporter, "BorderColour", &Style.BorderColour);
   return Style;
 }
 

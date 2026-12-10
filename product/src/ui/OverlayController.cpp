@@ -143,6 +143,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
   Box.Width = Event.Dimensions[0];
   Box.Height = Event.Dimensions[1];
   Box.Material = Event.MaterialName;
+  Box.Bordered = Event.Bordered;
   Model.AddElement(Box);
   Model.FindOverlay(Event.OverlayToUse)->Visible = true;
   Redraw(Box.Name);

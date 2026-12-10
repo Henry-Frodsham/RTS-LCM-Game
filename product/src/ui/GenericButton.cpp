@@ -31,7 +31,8 @@ GenericButton::GenericButton(
   // the box starts empty because only the render side can measure the caption
   // it has to wrap around - FitToText gives it its real size and position
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
-      Centre, {0.f, 0.f}, BoxName, UiStyle::Game().ButtonColour, OverlayName));
+      Centre, {0.f, 0.f}, BoxName, UiStyle::Game().ButtonColour, OverlayName,
+      true));
 
   RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
       BoxName, TextName, ButtonText, "WHITE", {0.f, 0.f}, {1.f, 1.f}});

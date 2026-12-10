@@ -12,13 +12,16 @@
 struct UiStyle {
   float TextHeight = 0.025f;
   std::string TextColour = "#FFFFFF";
-  std::string ButtonColour = "#FF0000";
+  std::string ButtonColour = "#404040";
   // what anything that highlights when pointed at or pressed turns
-  std::string HoverColour = "#0000FF";
-  std::string PressedColour = "#FF00FF";
+  std::string HoverColour = "#363636";
+  std::string PressedColour = "#2C2C2C";
+  // a button's outline, which stays this colour however it is highlighted
+  std::string BorderColour = "#141414";
+  float BorderWidth = 0.002f;
   // clear space between a button's caption and its edges
-  float ButtonPaddingX = 0.015f;
-  float ButtonPaddingY = 0.008f;
+  float ButtonPaddingX = 0.0075f;
+  float ButtonPaddingY = 0.004f;
 
   // the style Config holds. a value that can't be used is reported, and the
   // one above is kept in its place

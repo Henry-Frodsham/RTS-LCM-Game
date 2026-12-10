@@ -157,7 +157,7 @@ void InteractionWheel::EnsureSlots(int Count) {
     RS.RenderQueue->Enqueue(OverlayAddBoxEvent({0.f, 0.f}, {0.f, 0.f},
                                                SlotName(Slot),
                                                UiStyle::Game().ButtonColour,
-                                               OverlayName()));
+                                               OverlayName(), true));
     RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
         SlotName(Slot), SlotTextName(Slot), "", "WHITE", {0.f, 0.f},
         {1.f, 1.f}});

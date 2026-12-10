@@ -180,6 +180,21 @@ void CheckDrawn(const OverlayController& Control, const std::string& Name,
       CHECK_EQ(Background.blue, static_cast<int>(Colour.B * 255.f + 0.5f));
       CHECK_EQ(Background.alpha, 255);
     }
+    // a border's colour never follows the highlight
+    if (Element->Bordered) {
+      Rgba Edge;
+      REQUIRE(RenderColours::FlatColour(UiStyle::Game().BorderColour, &Edge));
+      const Rml::Colourb EdgeDrawn =
+          Drawn->GetProperty<Rml::Colourb>("border-top-color");
+      CHECK_EQ(EdgeDrawn.red, static_cast<int>(Edge.R * 255.f + 0.5f));
+      CHECK_EQ(EdgeDrawn.green, static_cast<int>(Edge.G * 255.f + 0.5f));
+      CHECK_EQ(EdgeDrawn.blue, static_cast<int>(Edge.B * 255.f + 0.5f));
+      CHECK_GT(Drawn->GetBox().GetEdge(Rml::BoxArea::Border, Rml::BoxEdge::Top),
+               0.f);
+    } else {
+      CHECK(Drawn->GetBox().GetEdge(Rml::BoxArea::Border, Rml::BoxEdge::Top) ==
+            0.f);
+    }
   } else {
     CHECK_EQ(Drawn->GetInnerRML(),
              Rml::StringUtilities::EncodeRml(Element->Caption));
@@ -202,7 +217,7 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
   REQUIRE(Control.GetModel().FindOverlay(Overlay) != nullptr);
 
   Control.AddBox(OverlayAddBoxEvent({0.1f, 0.1f}, {0.2f, 0.1f}, "T901_Button",
-                                    "RED", Overlay));
+                                    "RED", Overlay, true));
   Control.AddTextToPanel(OverlayAddTextToPanelEvent(
       "T901_Button", "T901_Caption", "Play", "WHITE", {0.02f, 0.03f},
       {0.1f, 0.05f}));

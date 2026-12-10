@@ -18,15 +18,18 @@ struct OverlayAddBoxEvent {
   std::string Name;
   std::string MaterialName;
   std::string OverlayToUse;
+  // outlined in the UiStyle's border, as a button is
+  bool Bordered;
 
   OverlayAddBoxEvent(std::vector<float> Position, std::vector<float> Dimensions,
                      std::string Name, std::string MaterialName,
-                     std::string OverlayToUse)
+                     std::string OverlayToUse, bool Bordered = false)
       : Position(Position),
         Dimensions(Dimensions),
         Name(Name),
         MaterialName(MaterialName),
-        OverlayToUse(OverlayToUse) {}
+        OverlayToUse(OverlayToUse),
+        Bordered(Bordered) {}
 };
 
 // an event used to add text to the screen

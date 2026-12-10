@@ -35,6 +35,8 @@ struct UiElement {
   std::string Material;
   bool Transparent = false;
   bool Visible = true;
+  // panels only: drawn with the UiStyle's border, inside its box
+  bool Bordered = false;
 
   // text only
   std::string Caption;

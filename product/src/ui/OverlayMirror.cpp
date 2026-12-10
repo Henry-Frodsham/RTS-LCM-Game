@@ -92,12 +92,27 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   Mirrored->SetProperty("height", Vh(Element->Height));
   Mirrored->SetProperty("display", Element->Visible ? "block" : "none");
 
+  const UiStyle& Style = UiStyle::Game();
+  // a child is placed from inside its parent's border, so it is pulled back
+  // over the border to sit where the model has it
+  const UiElement* Parent = Model.Find(Element->Parent);
+  const std::string Inset =
+      Parent != nullptr && Parent->Bordered ? Vh(-Style.BorderWidth) : "0px";
+  Mirrored->SetProperty("margin-left", Inset);
+  Mirrored->SetProperty("margin-top", Inset);
+
   if (Element->Kind == UiElementKind::Panel) {
     Mirrored->SetProperty("background-color", Background(*Element));
+    if (Element->Bordered) {
+      // inside the box, so it stays the size the model gives it
+      Mirrored->SetProperty("box-sizing", "border-box");
+      Mirrored->SetProperty("border-width", Vh(Style.BorderWidth));
+      Mirrored->SetProperty("border-color", Css(Style.BorderColour));
+    }
     return;
   }
   // text is drawn in the style's colour whatever its material
-  Mirrored->SetProperty("color", Css(UiStyle::Game().TextColour));
+  Mirrored->SetProperty("color", Css(Style.TextColour));
   Mirrored->SetProperty("font-size", Vh(Element->CharHeight));
   Mirrored->SetProperty("line-height", "1.0");
   Mirrored->SetProperty("white-space", "nowrap");

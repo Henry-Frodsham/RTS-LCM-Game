@@ -1,9 +1,11 @@
 {
   "TextHeight": 0.025,
   "TextColour": "#FFFFFF",
-  "ButtonColour": "#FF0000",
-  "HoverColour": "#0000FF",
-  "PressedColour": "#FF00FF",
-  "ButtonPaddingX": 0.015,
-  "ButtonPaddingY": 0.008
+  "ButtonColour": "#404040",
+  "HoverColour": "#363636",
+  "PressedColour": "#2C2C2C",
+  "BorderColour": "#141414",
+  "BorderWidth": 0.002,
+  "ButtonPaddingX": 0.0075,
+  "ButtonPaddingY": 0.004
 }
