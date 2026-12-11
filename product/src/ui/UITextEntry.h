@@ -17,7 +17,8 @@
 //
 // the render side owns the focus, as it owns every hit test, and tells this
 // what was typed through ChangeCallback, on QueueForCallback as a button's
-// press is. keyboard only for now
+// press is, and SubmitCallback, if given, when enter finishes it. keyboard
+// only for now
 class UITextEntry : public UIElement {
  public:
   // Position is the box's top left, and Width its width unfocused, in the
@@ -28,7 +29,9 @@ class UITextEntry : public UIElement {
                   ChangeCallback,
               EventQueue* QueueForCallback, int ThreadId,
               std::string InitialText = "", size_t MaxLength = 64,
-              bool DigitsOnly = false);
+              bool DigitsOnly = false,
+              std::function<void(EventQueue&, const std::string&)>
+                  SubmitCallback = nullptr);
 
   void ChangeVisibility(bool Visible) override;
   // fitted on the render side whenever its text, focus or viewport changes
@@ -39,6 +42,8 @@ class UITextEntry : public UIElement {
   std::string GetText() const;
   // replaces the text, as if it had been typed. ChangeCallback isn't called
   void SetText(std::string NewText);
+  // focuses it, as pressing it would. it must be shown first
+  void Focus() const;
 
  private:
   // shared with the callback the render side calls

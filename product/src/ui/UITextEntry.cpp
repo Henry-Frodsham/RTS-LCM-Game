@@ -7,14 +7,15 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
-#include "ui/Utf8Text.h"
+#include "core/Utf8Text.h"
 
 UITextEntry::UITextEntry(
     std::string EntryName, std::vector<float> Position, float Width,
     InputDevice* DeviceToRespondTo,
     std::function<void(EventQueue&, const std::string&)> ChangeCallback,
     EventQueue* QueueForCallback, int ThreadId, std::string InitialText,
-    size_t MaxLength, bool DigitsOnly)
+    size_t MaxLength, bool DigitsOnly,
+    std::function<void(EventQueue&, const std::string&)> SubmitCallback)
     : State(std::make_shared<EntryState>()), Longest(MaxLength) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
   BoxName = EntryName + Suffix;
@@ -29,7 +30,7 @@ UITextEntry::UITextEntry(
 
   State->Text = Utf8AppendWithin("", InitialText, MaxLength);
   std::shared_ptr<EntryState> Shared = State;
-  RS.RenderQueue->Enqueue(OverlayAddTextEntryEvent(
+  OverlayAddTextEntryEvent Add(
       BoxName, TextName, EntryName + "_caret" + Suffix, OverlayName, Position,
       Width, std::move(InitialText), MaxLength,
       [Shared, Callback = std::move(ChangeCallback)](EventQueue& Queue,
@@ -40,7 +41,14 @@ UITextEntry::UITextEntry(
         }
         if (Callback) Callback(Queue, Text);
       },
-      QueueForCallback, DigitsOnly));
+      QueueForCallback, DigitsOnly);
+  Add.OnSubmit = std::move(SubmitCallback);
+  RS.RenderQueue->Enqueue(std::move(Add));
+}
+
+void UITextEntry::Focus() const {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      FocusTextEntryEvent(BoxName));
 }
 
 void UITextEntry::ChangeVisibility(bool Visible) {

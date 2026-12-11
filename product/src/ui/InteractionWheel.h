@@ -2,6 +2,7 @@
 #pragma once
 #include "sim/ECSHelper.h"
 #include "input/InputTranslator.h"
+#include "ui/CityNamePrompt.h"
 #include "ui/InteractionWheelCallbackCommands.h"
 #include "render/RenderSystem.h"
 #include "sim/Tile.h"
@@ -11,6 +12,7 @@
 #include "sim/Globe.h"
 #include "sim/WheelOption.h"
 #include <entt/entt.hpp>
+#include <memory>  // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
@@ -33,7 +35,8 @@ class InteractionWheel {
   // the inbox they are sent to. the buttons are pressed on the main thread
   // (OverlayController), so a press reaches the wheel through the instance's
   // one inbox like anything else from another thread. until this is called
-  // the wheel's buttons do nothing
+  // the wheel's buttons do nothing, and a city is founded without being
+  // named, as there is no prompt to answer
   void Listen(EventBus& InstanceBus, EventQueue* Inbox);
 
   // what the simulation made of one of this player's select commands, from
@@ -56,6 +59,13 @@ class InteractionWheel {
   // the open wheel isn't showing does nothing
   void OnSlotPressed(WheelSlotPressedCommand Cmd);
 
+  // a city founded from the wheel waits for its name (CityNamePrompt) and is
+  // sent once it is confirmed. cancelling it, or BACK, gives back the city
+  // allowance it spent
+  void OnCityNameConfirmed();
+  void OnCityNameCancelled();
+  bool IsNamingCity() const { return NamePrompt && NamePrompt->IsOpen(); }
+
   // the id this player's units and commands carry in the simulation. the
   // instance number until the game starts and ids are given out
   int PlayerId() const { return SimPlayerId; }
@@ -64,7 +74,8 @@ class InteractionWheel {
   void OnContextActionCommand(ContextActionCommand Cmd);
 
   // BACK (Q on a keyboard, B on a pad) is the only thing that empties the
-  // selection now. clicking away from your units used to do it, which made
+  // selection now, unless a city is being named, when it cancels that.
+  // clicking away from your units used to do it, which made
   // every misjudged click on the terrain throw the group away - and that
   // click is an order to face now, so it could not keep doing both
   void OnBackActionCommand(BackActionCommand Cmd);
@@ -97,6 +108,9 @@ class InteractionWheel {
   // the instance's inbox, where the wheel's buttons send their presses. null
   // until Listen
   EventQueue* ButtonInbox = nullptr;
+
+  // made by Listen, as its buttons need the inbox
+  std::unique_ptr<CityNamePrompt> NamePrompt;
 
   // every unit this player currently has selected, as the simulation last
   // reported it. a click picks one, a box drag picks as many as it encloses,

@@ -264,7 +264,8 @@ struct OverlayGroupEvent {
 //
 // OnChange is called with the whole text whenever typing changes it, with
 // CallQueue, as a press callback is. a DigitsOnly entry drops anything typed
-// that isn't 0 to 9
+// that isn't 0 to 9. OnSubmit, if set, is called the same way with the whole
+// text when enter finishes it
 struct OverlayAddTextEntryEvent {
   std::string BoxName;
   std::string TextName;
@@ -277,6 +278,7 @@ struct OverlayAddTextEntryEvent {
   std::function<void(EventQueue&, const std::string&)> OnChange;
   EventQueue* CallQueue;
   bool DigitsOnly;
+  std::function<void(EventQueue&, const std::string&)> OnSubmit;
 
   OverlayAddTextEntryEvent(
       std::string Box, std::string TextElement, std::string Caret,
@@ -295,4 +297,11 @@ struct OverlayAddTextEntryEvent {
         OnChange(std::move(Changed)),
         CallQueue(Queue),
         DigitsOnly(Digits) {}
+};
+
+// focuses the text entry BoxName, and unfocuses every other in its overlay,
+// as pressing it would. an entry that is hidden can't be focused
+struct FocusTextEntryEvent {
+  std::string BoxName;
+  explicit FocusTextEntryEvent(std::string Box) : BoxName(std::move(Box)) {}
 };

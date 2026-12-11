@@ -86,8 +86,13 @@ inline entt::entity BuildCity(entt::registry* Registry,
       {Command.NodeName, Command.MeshName, Command.EntityName,
        Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
+  std::optional<BannerSpec> Banner = Command.Banner;
+  if (Banner && !Command.Name.empty()) {
+    Banner->Caption = Command.Name;
+  }
   Detail::AddPickAndBanner(Registry, Entity, Command.PickRadius,
-                            Command.PickHeight, Command.Banner);
+                            Command.PickHeight, Banner);
+  Registry->emplace<CityNameComponent>(Entity, Command.Name);
   Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM,
                                             Command.Trains);
   Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);

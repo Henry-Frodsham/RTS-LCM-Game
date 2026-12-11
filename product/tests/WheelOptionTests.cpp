@@ -449,9 +449,15 @@ TEST_CASE("Wheel - pressing a spawn button places the blueprint on the "
   REQUIRE(Labels(World.Wheel->ShownOptions()) == Captions{"CITY"});
 
   World.Press(0);
-  CHECK_EQ(World.Registry.view<ProducesUnitsComponent>().size(), 1);
+  // a city is named first (CityNamingTests.cpp), and the wheel makes way
+  CHECK(World.Wheel->IsNamingCity());
+  CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
   CHECK_EQ(World.Owner->AvailableCities, 0);
+  World.InstanceInbox.Enqueue(CityNameConfirmedCommand{});
+  World.RoundTrip();
+  CHECK_EQ(World.Registry.view<ProducesUnitsComponent>().size(), 1);
   // the last city is spent, so the button goes
+  World.Toggle();
   CHECK(World.Wheel->ShownOptions().empty());
 }
 

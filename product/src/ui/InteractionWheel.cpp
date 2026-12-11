@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,6 +40,30 @@ void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
   ButtonInbox = Inbox;
   InstanceBus.Subscribe<WheelSlotPressedCommand>(
       [this](const WheelSlotPressedCommand& Cmd) { OnSlotPressed(Cmd); });
+  NamePrompt = std::make_unique<CityNamePrompt>(DeviceState, Inbox, ThreadID);
+  InstanceBus.Subscribe<CityNameConfirmedCommand>(
+      [this](const CityNameConfirmedCommand&) { OnCityNameConfirmed(); });
+  InstanceBus.Subscribe<CityNameCancelledCommand>(
+      [this](const CityNameCancelledCommand&) { OnCityNameCancelled(); });
+}
+
+void InteractionWheel::OnCityNameConfirmed() {
+  if (!NamePrompt) {
+    return;
+  }
+  if (std::optional<SpawnBlueprintCommand> City = NamePrompt->Confirm()) {
+    Factory->CommandQueue->Enqueue(std::move(*City));
+  }
+}
+
+void InteractionWheel::OnCityNameCancelled() {
+  if (!NamePrompt || !NamePrompt->Cancel()) {
+    return;
+  }
+  GamePlayer->AvailableCities += 1;
+  if (Visibility) {
+    ShowOpenWheel();
+  }
 }
 
 void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
@@ -61,6 +86,10 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
+  if (IsNamingCity()) {
+    OnCityNameCancelled();
+    return;
+  }
   Factory->LocalQueue->Enqueue(ClearSelectionCommand(SimPlayerId));
 }
 
@@ -277,12 +306,14 @@ void InteractionWheel::Spawn(const WheelOption& Option) {
 
   std::string NodeName;
   std::string EntityName;
+  std::string DefaultCityName;
   switch (Option.Archetype) {
     case EntityArchetype::City: {
       const CityConstructionInfo Info = GamePlayer->PreCityPlace();
       NodeName = Info.NodeName;
       EntityName = Info.EntName;
       GamePlayer->AvailableCities -= 1;
+      DefaultCityName = "City " + std::to_string(GamePlayer->Cities);
       break;
     }
     case EntityArchetype::Unit: {
@@ -293,9 +324,16 @@ void InteractionWheel::Spawn(const WheelOption& Option) {
       break;
     }
   }
-  Factory->CommandQueue->Enqueue(
-      SpawnBlueprintCommand(Option.Blueprint, NodeName, EntityName, Position,
-                            SurfaceNormal, SelectedBiome, SimPlayerId));
+  SpawnBlueprintCommand Command(Option.Blueprint, NodeName, EntityName,
+                                Position, SurfaceNormal, SelectedBiome,
+                                SimPlayerId);
+  if (Option.Archetype == EntityArchetype::City && NamePrompt) {
+    // the prompt stands where the wheel was
+    Close();
+    NamePrompt->Open(std::move(Command), std::move(DefaultCityName));
+    return;
+  }
+  Factory->CommandQueue->Enqueue(std::move(Command));
 
   // what is left may not be affordable any more
   if (Visibility) {

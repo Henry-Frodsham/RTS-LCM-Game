@@ -14,7 +14,7 @@
 #include "ui/UINumberEntry.h"
 #include "ui/UITextEntry.h"
 #include "ui/UiStyle.h"
-#include "ui/Utf8Text.h"
+#include "core/Utf8Text.h"
 
 // a text entry is a box a press focuses, showing a blinking caret after its
 // text. typing goes into the focused one, which grows to fit, and shrinks

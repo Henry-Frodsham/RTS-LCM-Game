@@ -890,6 +890,8 @@ void RenderSystem::InitRenderResponsibility() {
       &OverlayController::GroupElements, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
       &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<FocusTextEntryEvent>(std::bind(
+      &OverlayController::FocusTextEntry, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<TypedTextCommand>(std::bind(
       &OverlayController::TypeText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayEditTextEvent>(std::bind(

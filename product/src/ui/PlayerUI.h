@@ -2,12 +2,18 @@
 #pragma once
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
+#include "sim/WorldEvent.h"
+#include "ui/CityManagementTab.h"
 
 class PlayerUI {
  public:
   PlayerUI(Player* player, int ThreadId);
 
   void Update();
+
+  // what the simulation made of the player's last selection command: the
+  // selected city's management tab opens, or closes with none selected
+  void ApplySelectionResult(const SelectionResult& Result);
 
  private:
   void SetUp();
@@ -21,4 +27,5 @@ class PlayerUI {
   int KnownProd = 0;
   float KnownProg = 0.f;
   int Id;
+  CityManagementTab CityTab;
 };

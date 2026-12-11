@@ -2,8 +2,12 @@
 #include "ui/PlayerUI.h"
 
 PlayerUI::PlayerUI(Player* player, int ThreadId)
-    : GamePlayer(player), Id(ThreadId) {
+    : GamePlayer(player), Id(ThreadId), CityTab(ThreadId) {
   SetUp();
+}
+
+void PlayerUI::ApplySelectionResult(const SelectionResult& Result) {
+  CityTab.ShowFor(Result.City);
 }
 
 void PlayerUI::SetUp() {

@@ -71,6 +71,7 @@ class OverlayController {
     float Width = 0.f;
     size_t MaxLength = 0;
     std::function<void(EventQueue&, const std::string&)> OnChange;
+    std::function<void(EventQueue&, const std::string&)> OnSubmit;
     EventQueue* CallQueue = nullptr;
     bool DigitsOnly = false;
     bool Focused = false;
@@ -103,6 +104,7 @@ class OverlayController {
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
   void GroupElements(OverlayGroupEvent Event);
   void AddTextEntry(OverlayAddTextEntryEvent Event);
+  void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused
   void TypeText(TypedTextCommand Cmd);
   // moves every focused entry's caret blink on by Seconds

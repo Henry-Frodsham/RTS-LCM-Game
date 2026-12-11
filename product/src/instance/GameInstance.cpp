@@ -56,6 +56,7 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   LocalBus->Subscribe<SelectionResultEvent>(
       [this](const SelectionResultEvent& Event) {
         InstanceUIWheel->ApplySelectionResult(Event.Result);
+        PlayerUIOverlay->ApplySelectionResult(Event.Result);
       });
   LocalBus->Subscribe<UnitProgressEvent>(
       [this](const UnitProgressEvent& Event) {

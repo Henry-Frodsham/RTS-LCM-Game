@@ -151,6 +151,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   W.Biomes(C.AllowedBiomes);
   W.Bits<int32_t>(C.UnitProdPerM);
   W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Name);
 }
 void Write(Writer& W, const SpawnUnitCommand& C) {
   W.Text(C.NodeName);
@@ -173,6 +174,7 @@ void Write(Writer& W, const SpawnBlueprintCommand& C) {
   W.Vec(C.SurfaceNormal);
   W.Bits(C.Biome);
   W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Name);
 }
 void Write(Writer& W, const SelectAtCursorCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
@@ -235,9 +237,10 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const Vec3 At = R.Vec(), Up = R.Vec();
       std::vector<BiomeType> Biomes = R.Biomes();
       const int Rate = R.Bits<int32_t>(), Id = R.Bits<int32_t>();
-      return SpawnCityCommand(std::move(Node), std::move(Mesh),
-                              std::move(Name), At, Up, std::move(Biomes),
-                              Rate, Id);
+      SpawnCityCommand City(std::move(Node), std::move(Mesh), std::move(Name),
+                            At, Up, std::move(Biomes), Rate, Id);
+      City.Name = R.Text();
+      return City;
     }
     case 1: {
       std::string Node = R.Text(), Mesh = R.Text(), Name = R.Text();
@@ -256,8 +259,10 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const Vec3 At = R.Vec(), Up = R.Vec();
       const BiomeType Biome = R.Bits<BiomeType>();
       const int Id = R.Bits<int32_t>();
-      return SpawnBlueprintCommand(std::move(Blueprint), std::move(Node),
-                                   std::move(Name), At, Up, Biome, Id);
+      SpawnBlueprintCommand Spawn(std::move(Blueprint), std::move(Node),
+                                  std::move(Name), At, Up, Biome, Id);
+      Spawn.Name = R.Text();
+      return Spawn;
     }
     case 3: {
       const int Id = R.Bits<int32_t>();

@@ -108,6 +108,11 @@ class InputTranslator {
   // closes an open select gesture without picking anything
   void CancelSelectDrag() { EndSelectDrag(/*Cancelled=*/true); }
 
+  // while on, a key press goes to the focused text entry and not to its
+  // binding: a city named "Quarry" mustn't press BACK. a key let go of is
+  // still let go of, so nothing held when typing starts stays held
+  void SetTextCapture(bool On) { CapturingText = On; }
+
   void ResizeViewPortDimensions(ResizedViewPortEvent Event);
 
   // this instance's settings file has been rewritten - drop every cached copy
@@ -257,6 +262,7 @@ class InputTranslator {
   // mask - the mask only arrives with a key event, and the modifier has to be
   // readable at the moment a mouse button goes down
   bool AdditiveSelectKeyHeld = false;
+  bool CapturingText = false;
   // the two keycodes KeyBindAddToSelection resolved to. a bind of "Left Shift"
   // deliberately answers to the right one as well, the way every other game
   // treats the pair

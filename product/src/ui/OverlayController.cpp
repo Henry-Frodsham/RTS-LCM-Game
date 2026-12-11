@@ -13,7 +13,7 @@
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
-#include "ui/Utf8Text.h"
+#include "core/Utf8Text.h"
 
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
@@ -575,6 +575,7 @@ void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
   Entry.Width = Event.Width;
   Entry.MaxLength = Event.MaxLength;
   Entry.OnChange = std::move(Event.OnChange);
+  Entry.OnSubmit = std::move(Event.OnSubmit);
   Entry.CallQueue = Event.CallQueue;
   Entry.DigitsOnly = Event.DigitsOnly;
   Entries.push_back(std::move(Entry));
@@ -628,6 +629,30 @@ void OverlayController::FocusEntryAt(const std::string& Overlay, float X,
   }
 }
 
+void OverlayController::FocusTextEntry(FocusTextEntryEvent Event) {
+  const auto Found = std::find_if(
+      Entries.begin(), Entries.end(),
+      [&Event](const TextEntry& E) { return E.Box == Event.BoxName; });
+  const UiElement* Box =
+      Found == Entries.end() ? nullptr : Model.Find(Found->Box);
+  if (Box == nullptr || !Box->Visible) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("{} can't be focused: it isn't a text entry on show",
+                    Event.BoxName)));
+    return;
+  }
+  for (TextEntry& Entry : Entries) {
+    if (Entry.Overlay != Found->Overlay) continue;
+    const bool Focus = &Entry == &*Found;
+    if (Focus != Entry.Focused) {
+      Entry.Focused = Focus;
+      Entry.Blink = 0.f;
+      FitEntry(&Entry);
+    }
+  }
+}
+
 void OverlayController::TypeText(TypedTextCommand Cmd) {
   const std::string Overlay = "UI_Overlay_" + std::to_string(Cmd.ThreadId);
   for (TextEntry& Entry : Entries) {
@@ -654,6 +679,9 @@ void OverlayController::TypeText(TypedTextCommand Cmd) {
     FitEntry(&Entry);
     if (Text->Caption != Before && Entry.OnChange && Entry.CallQueue) {
       Entry.OnChange(*Entry.CallQueue, Text->Caption);
+    }
+    if (Cmd.Edit == TextEdit::Submit && Entry.OnSubmit && Entry.CallQueue) {
+      Entry.OnSubmit(*Entry.CallQueue, Text->Caption);
     }
     return;
   }

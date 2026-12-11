@@ -455,7 +455,7 @@ void InputTranslator::TranslateRawKB(RawKBEvent Event) {
   }
 
   auto Bound = KeyBindings.find(Key);
-  if (Bound != KeyBindings.end()) {
+  if (Bound != KeyBindings.end() && (Event.KeyUp || !CapturingText)) {
     ApplyDigitalAction(Bound->second, !Event.KeyUp);
   }
 

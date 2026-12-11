@@ -43,6 +43,9 @@ struct SpawnCityCommand {
   float PickHeight = 0.027f;
   // its banner, standing on top of its pick cylinder. none by default
   std::optional<BannerSpec> Banner;
+  // what its founder named it, which its banner shows in place of the
+  // blueprint's caption. none (empty) keeps the caption
+  std::string Name;
 
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -109,6 +112,9 @@ struct SpawnBlueprintCommand {
   Vec3 SurfaceNormal;
   BiomeType Biome;
   int PlayerId;
+  // a city's name, as its founder typed it (CleanCityName tidies it). empty
+  // for a unit, or a city left to its blueprint's caption
+  std::string Name;
   SpawnBlueprintCommand(std::string Name, std::string NodeN, std::string EntN,
                         Vec3 Pos, Vec3 Sn, BiomeType On, int Id)
       : Blueprint(std::move(Name)),
@@ -216,4 +222,8 @@ struct SelectionResult {
   // the buttons the player's interaction wheel shows for this selection,
   // in the order it shows them (ECSHelper::WheelOptionsFor)
   std::vector<WheelOption> Options;
+
+  // the name of the city the player's management tab is for: the longest
+  // selected city in the selection. none while no city is selected
+  std::optional<std::string> City;
 };

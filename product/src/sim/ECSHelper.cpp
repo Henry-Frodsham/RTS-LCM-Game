@@ -136,6 +136,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.PickRadius = Blueprint->PickRadius;
       City.PickHeight = Blueprint->PickHeight;
       City.Banner = Blueprint->Banner;
+      City.Name = CleanCityName(Command.Name);
       return SpawnCity(City);
     }
     case EntityArchetype::Unit: {
@@ -373,6 +374,13 @@ void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
 
 void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
   Result.Options = WheelOptionsFor(PlayerId);
+  for (const entt::entity Entity : Result.Selection) {
+    if (const CityNameComponent* City =
+            RegistryToUse->try_get<CityNameComponent>(Entity)) {
+      Result.City = City->Name;
+      break;
+    }
+  }
   const auto Inbox = PlayerInboxes.find(PlayerId);
   if (Inbox != PlayerInboxes.end()) {
     Inbox->second->Enqueue(SelectionResultEvent(std::move(Result)));
