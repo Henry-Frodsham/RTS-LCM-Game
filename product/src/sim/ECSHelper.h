@@ -96,10 +96,12 @@ class ECSHelper {
   // the one they selected first (CityPopulationEvent), when it has changed
   // since the last they were sent. world thread only
   void SendCityPopulations();
-  // and the stock of it (CityResourcesEvent), likewise
+  // and its market (CityResourcesEvent), likewise
   void SendCityResources();
   // and what it can build, and how far it is (CityProjectsEvent), likewise
   void SendCityProjects();
+  // and its jobs and security (CityJobsEvent), likewise
+  void SendCityJobs();
 
   // sizes City's zone to its capacity, picks it by the whole zone, and sends
   // the render side its line and houses (UpdateCityZoneEvent). nothing for
@@ -206,6 +208,8 @@ class ECSHelper {
   std::unordered_map<int, CityResourcesEvent> SentStocks;
   // and SendCityProjects
   std::unordered_map<int, CityProjectsEvent> SentProjects;
+  // and SendCityJobs
+  std::unordered_map<int, CityJobsEvent> SentJobs;
 
   // each player's city on their management tab: the one they selected first
   std::unordered_map<int, entt::entity> TabCities() const;
@@ -242,4 +246,5 @@ class ECSHelper {
 
   void TryDestroyEntity(const DestroyEntityCommand& Event);
   void StartCityProject(const StartCityProjectCommand& Command);
+  void AdjustJobCap(const AdjustJobCapCommand& Command);
 };

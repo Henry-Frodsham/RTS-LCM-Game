@@ -25,16 +25,35 @@
         "capacity": 500,
         "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 }
       },
-      "gathering": {
+      "jobs": {
+        "slots": 75,
         "rings": 2,
-        "per_minute": {
-          "Plains":   { "wood": 10, "stone": 15, "iron": 5,  "meat": 40, "bones": 15, "fur": 5 },
-          "Forest":   { "wood": 60, "stone": 5,  "iron": 2,  "meat": 30, "bones": 10, "fur": 15 },
-          "Desert":   { "wood": 2,  "stone": 30, "iron": 10, "meat": 5,  "bones": 5,  "fur": 1 },
-          "Tundra":   { "wood": 15, "stone": 15, "iron": 5,  "meat": 20, "bones": 10, "fur": 30 },
-          "Mountain": { "stone": 60, "iron": 30, "meat": 10, "bones": 5, "fur": 10 },
-          "Ice":      { "meat": 5, "bones": 2, "fur": 10 }
-        }
+        "list": [
+          { "name": "guard", "label": "Guard", "class": "garrison", "fixed": 10, "security": 2,
+            "upkeep": { "weapons": 0.05, "armour": 0.05 } },
+          { "name": "toolmaker", "label": "Toolmaker", "class": "skilled", "fixed": 6,
+            "inputs": { "wood": 0.4, "iron": 0.4 }, "per_minute": { "tools": 0.4 },
+            "upkeep": { "tools": 0.05 } },
+          { "name": "weaponsmith", "label": "Weaponsmith", "class": "skilled", "fixed": 3,
+            "inputs": { "iron": 0.5 }, "per_minute": { "weapons": 0.25 },
+            "upkeep": { "tools": 0.05 } },
+          { "name": "armourer", "label": "Armourer", "class": "skilled", "fixed": 3,
+            "inputs": { "iron": 0.4, "fur": 0.2 }, "per_minute": { "armour": 0.2 },
+            "upkeep": { "tools": 0.05 } },
+          { "name": "hunter", "label": "Hunter", "class": "garrison",
+            "weights": { "Plains": 2, "Forest": 3, "Desert": 1, "Tundra": 3, "Mountain": 1, "Ice": 1 },
+            "per_minute": { "meat": 0.6, "bones": 0.2, "fur": 0.3 },
+            "upkeep": { "weapons": 0.05 } },
+          { "name": "lumberjack", "label": "Lumberjack", "class": "unskilled",
+            "weights": { "Plains": 1, "Forest": 6, "Tundra": 2 },
+            "per_minute": { "wood": 1.0 }, "upkeep": { "tools": 0.05 } },
+          { "name": "miner", "label": "Miner", "class": "unskilled",
+            "weights": { "Plains": 1, "Desert": 2, "Tundra": 1, "Mountain": 6 },
+            "per_minute": { "iron": 0.5 }, "upkeep": { "tools": 0.05 } },
+          { "name": "gatherer", "label": "Gatherer", "class": "unskilled",
+            "weights": { "Plains": 3, "Forest": 1, "Desert": 3, "Tundra": 2, "Mountain": 2 },
+            "per_minute": { "stone": 0.8 }, "upkeep": { "tools": 0.05 } }
+        ]
       },
       "zone": { "radius": 0.03, "people_per_house": 25, "house_mesh": "house.gltf" },
       "projects": [

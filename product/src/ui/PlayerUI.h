@@ -1,10 +1,14 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <cstdint>
+#include <string>
+
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
 #include "sim/SimCommand.h"
 #include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
+#include "ui/UIBackdrop.h"
 
 class PlayerUI {
  public:
@@ -24,9 +28,17 @@ class PlayerUI {
   void ApplyCityPopulation(const ClassCounts& Heads, int32_t Capacity);
   // what it can build, and how far it is, in its projects window
   void ApplyCityProjects(const CityProjectsEvent& Projects);
+  // and its jobs and security, in its jobs window
+  void ApplyCityJobs(const CityJobsEvent& Jobs);
   void SetPlayerId(int PlayerId) { SimPlayerId = PlayerId; }
-  // and its stock of each resource, shown in its market window
-  void ApplyCityResources(const ResourceCounts& Stock);
+  // and its market, shown in its market window
+  void ApplyCityResources(const MarketReport& Market);
+  // the player's money, in the bar along the top of the screen. nothing
+  // earns or spends it yet, so it shows 0 until something calls this
+  void ShowMoney(int64_t Money);
+  // shows the top bar while the player is in the game, and hides it on any
+  // menu. it starts hidden, as the instance is made on the main menu
+  void ShowInGame(bool InGame);
 
  private:
   void SetUp();
@@ -43,4 +55,7 @@ class PlayerUI {
   CommandInbox* Commands;
   int SimPlayerId;
   CityManagementTab CityTab;
+  // the bar spanning the top of the screen, and its money's value
+  UIBackdrop TopBar;
+  std::string MoneyName;
 };

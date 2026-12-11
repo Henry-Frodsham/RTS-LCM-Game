@@ -8,6 +8,7 @@
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
 #include "sim/CityHousing.h"
+#include "sim/CityJobs.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
@@ -84,7 +85,7 @@ inline void AddPickAndBanner(entt::registry* Registry, entt::entity Entity,
 }
 }  // namespace Detail
 
-// Land: the tiles it gathers from, by biome (LandAround)
+// Land: the tiles round it, by biome (LandAround), which its jobs share
 inline entt::entity BuildCity(entt::registry* Registry,
                               EventQueue* RenderQueue,
                               const SpawnCityCommand& Command,
@@ -103,8 +104,9 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Registry->emplace<CityNameComponent>(Entity, Command.Name);
   Registry->emplace<CityPopulationComponent>(
       Entity, StartingPopulation(Command.Population));
-  Registry->emplace<CityStockComponent>(
-      Entity, StartingStock(Command.Gathering, Land));
+  Registry->emplace<CityStockComponent>(Entity);
+  Registry->emplace<CityJobsComponent>(Entity,
+                                       StartingJobs(Command.Jobs, Land));
   Registry->emplace<CityProjectsComponent>(Entity).Available =
       Command.Projects;
   if (Command.Zone.Radius > 0.f) {

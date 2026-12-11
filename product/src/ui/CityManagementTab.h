@@ -12,6 +12,7 @@
 #include "input/InputDevice.h"
 #include "sim/CityPopulation.h"
 #include "sim/InstanceInboxEvent.h"
+#include "ui/CityJobsWindow.h"
 #include "ui/CityMarketWindow.h"
 #include "ui/CityProjectsWindow.h"
 #include "ui/GenericButton.h"
@@ -24,17 +25,19 @@
 // its housing holds, then each class's heads. below that a box of actions:
 // PROJECTS at its left opens the city's projects window
 // (CityProjectsWindow), MARKET at its right its market window
-// (CityMarketWindow). one window is open at a time, and it closes with the
-// tab
+// (CityMarketWindow), and JOBS below PROJECTS its jobs window
+// (CityJobsWindow). one window is open at a time, and it closes with the tab
 class CityManagementTab {
  public:
   explicit CityManagementTab(int ThreadId);
 
-  // builds the PROJECTS and MARKET buttons and the windows they open, which
-  // press into Inbox and are answered on InstanceBus. the tab has no button
-  // until then. a project's button calls Start with the project's name
+  // builds the PROJECTS, MARKET and JOBS buttons and the windows they open,
+  // which press into Inbox and are answered on InstanceBus. the tab has no
+  // button until then. a project's button calls Start with the project's name
+  // and a job's - and + call AdjustCap with the job's name and -1 or 1
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-              std::function<void(const std::string&)> Start = {});
+              std::function<void(const std::string&)> Start = {},
+              std::function<void(const std::string&, int32_t)> AdjustCap = {});
 
   // the tab for the city called City, or hidden for none. as the selection
   // result names it (SelectionResult::City)
@@ -45,12 +48,15 @@ class CityManagementTab {
                       int32_t Capacity = kNoCapacity);
   // what it can build, for its projects window
   void ShowProjects(const CityProjectsEvent& Projects);
-  // and its stock of each resource (CityResourcesEvent), for its market
-  void ShowResources(const ResourceCounts& Stock);
+  // its security, and its jobs for its jobs window
+  void ShowJobs(const CityJobsEvent& Jobs);
+  // and its market (CityResourcesEvent), for its market window
+  void ShowResources(const MarketReport& Report);
 
   bool IsOpen() const { return Open; }
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }
   bool MarketOpen() const { return Market && Market->IsOpen(); }
+  bool JobsOpen() const { return Jobs && Jobs->IsOpen(); }
   // the name in its header
   const std::string& Title() const { return ShownTitle; }
 
@@ -64,6 +70,10 @@ class CityManagementTab {
   // the actions box's top, under the population box, and its height
   static float ActionsTop();
   static float ActionsHeight();
+  // a row of buttons' height, and the middle of the actions box's Row
+  static float ButtonRowHeight();
+  static float ActionRowMiddle(int Row);
+  void CloseWindows();
 
   UIBackdrop Panel;
   std::string OverlayName;
@@ -75,7 +85,10 @@ class CityManagementTab {
   std::unique_ptr<CityProjectsWindow> Projects;
   std::unique_ptr<GenericButton> MarketButton;
   std::unique_ptr<CityMarketWindow> Market;
+  std::unique_ptr<GenericButton> JobsButton;
+  std::unique_ptr<CityJobsWindow> Jobs;
   std::string TotalName;
+  std::string SecurityName;
   std::array<std::string, kSocialClassCount> CountNames;
   // everything on the panel, shown and hidden with it
   std::vector<std::string> Parts;

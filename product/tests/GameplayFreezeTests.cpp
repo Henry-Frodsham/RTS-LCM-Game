@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include "sim/ECSHelper.h"
 #include "sim/InstanceInboxEvent.h"
 #include "sim/UnitRenderEvent.h"
+#include "ui/OverlayController.h"
 
 // leaving a game for the menu clears the world (ClearWorldEvent), and an
 // instance whose player isn't in the game - on a menu, or paused - can't
@@ -112,9 +114,9 @@ struct Instance {
   int Pauses = 0;
   InteractionWheel* Wheel = nullptr;
   std::unique_ptr<GameInstance> Game;
+  int Thread = NextThread();
 
   Instance() {
-    const int Thread = NextThread();
     auto Owner = std::make_unique<Player>(Thread);
     auto Translator = std::make_unique<InputTranslator>(
         &Device, 800.f, 600.f, Thread, std::vector<float>{800.f, 600.f});
@@ -203,4 +205,25 @@ TEST_CASE("Freeze - being told the same thing twice changes nothing") {
   Kbm.SetActive(true);
   Kbm.Tap(SDLK_R);
   CHECK(Kbm.Wheel->IsOpen());
+}
+
+TEST_CASE("Freeze - the money bar along the top shows only in the game, not "
+          "on the menus the instance starts on or goes back to") {
+  Instance Kbm;
+  RenderSystem& RS = RenderSystem::GetInstance();
+  const auto Shown = [&RS, &Kbm](const std::string& Name) {
+    RS.RenderQueue->Dispatch();
+    const UiElement* Found = RS.GetOverlayController()->GetModel().Find(
+        Name + "_" + std::to_string(Kbm.Thread));
+    REQUIRE(Found != nullptr);
+    return Found->Visible;
+  };
+  CHECK_FALSE(Shown("top_bar"));
+  CHECK_FALSE(Shown("top_bar_money"));
+  Kbm.SetActive(true);
+  CHECK(Shown("top_bar"));
+  CHECK(Shown("top_bar_money"));
+  Kbm.SetActive(false);
+  CHECK_FALSE(Shown("top_bar"));
+  CHECK_FALSE(Shown("top_bar_money"));
 }

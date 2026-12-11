@@ -51,6 +51,7 @@ std::vector<QueuedCommand> OneOfEach() {
       Stamped(FaceTowardsCommand(
           4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
       Stamped(StartCityProjectCommand(2, "housing")),
+      Stamped(AdjustJobCapCommand(3, "miner", -4)),
   };
 }
 

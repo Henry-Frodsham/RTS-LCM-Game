@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -42,11 +43,34 @@ struct CityPopulationEvent {
   bool operator==(const CityPopulationEvent&) const = default;
 };
 
-// the stock of each resource in the same city, sent as its people are
+// the same city's market: its stock, supply, demand and price of each
+// resource, sent as its people are
 struct CityResourcesEvent {
-  ResourceCounts Stock;
-  explicit CityResourcesEvent(const ResourceCounts& Counts) : Stock(Counts) {}
+  MarketReport Market;
+  explicit CityResourcesEvent(const MarketReport& Report) : Market(Report) {}
   bool operator==(const CityResourcesEvent&) const = default;
+};
+
+// the same city's jobs, each by its name (what AdjustJobCapCommand names)
+// and label, with its slots, its soft cap and how many are filled, each
+// class's heads with no job, and the security its workers keep. sent as its
+// people are
+struct JobReport {
+  std::string Name;
+  std::string Label;
+  int32_t Slots;
+  int32_t Cap;
+  int32_t Filled;
+  bool operator==(const JobReport&) const = default;
+};
+struct CityJobsEvent {
+  std::vector<JobReport> Jobs;
+  ClassCounts Idle;
+  int32_t Security;
+  CityJobsEvent(std::vector<JobReport> Reports, const ClassCounts& Jobless,
+                int32_t Kept)
+      : Jobs(std::move(Reports)), Idle(Jobless), Security(Kept) {}
+  bool operator==(const CityJobsEvent&) const = default;
 };
 
 // what the same city can build, and how far it is with the project under

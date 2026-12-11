@@ -158,11 +158,19 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   }
   W.Bits(C.Population.SecondsPerPerson);
   W.Bits<int32_t>(C.Population.Capacity);
-  W.Bits<int32_t>(C.Gathering.Rings);
-  for (const ResourceCounts& Biome : C.Gathering.Yields) {
-    for (const int32_t Yield : Biome) {
-      W.Bits<int32_t>(Yield);
-    }
+  W.Bits<int32_t>(C.Jobs.Slots);
+  W.Bits<int32_t>(C.Jobs.Rings);
+  W.Bits(static_cast<uint32_t>(C.Jobs.Jobs.size()));
+  for (const JobSpec& Job : C.Jobs.Jobs) {
+    W.Text(Job.Name);
+    W.Text(Job.Label);
+    W.Bits(Job.Class);
+    W.Bits<int32_t>(Job.Fixed);
+    for (const int32_t Weight : Job.Weights) W.Bits<int32_t>(Weight);
+    for (const int32_t Rate : Job.PerMinute) W.Bits<int32_t>(Rate);
+    for (const int32_t Rate : Job.Inputs) W.Bits<int32_t>(Rate);
+    for (const int32_t Rate : Job.Upkeep) W.Bits<int32_t>(Rate);
+    W.Bits<int32_t>(Job.Security);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -246,6 +254,11 @@ void Write(Writer& W, const StartCityProjectCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Project);
 }
+void Write(Writer& W, const AdjustJobCapCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Job);
+  W.Bits<int32_t>(C.Delta);
+}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -272,11 +285,21 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       }
       City.Population.SecondsPerPerson = R.Bits<float>();
       City.Population.Capacity = R.Bits<int32_t>();
-      City.Gathering.Rings = R.Bits<int32_t>();
-      for (ResourceCounts& Biome : City.Gathering.Yields) {
-        for (int32_t& Yield : Biome) {
-          Yield = R.Bits<int32_t>();
-        }
+      City.Jobs.Slots = R.Bits<int32_t>();
+      City.Jobs.Rings = R.Bits<int32_t>();
+      const uint32_t Jobs = R.Bits<uint32_t>();
+      for (uint32_t i = 0; i < Jobs && R.Ok(); ++i) {
+        JobSpec Job;
+        Job.Name = R.Text();
+        Job.Label = R.Text();
+        Job.Class = R.Bits<SocialClass>();
+        Job.Fixed = R.Bits<int32_t>();
+        for (int32_t& Weight : Job.Weights) Weight = R.Bits<int32_t>();
+        for (int32_t& Rate : Job.PerMinute) Rate = R.Bits<int32_t>();
+        for (int32_t& Rate : Job.Inputs) Rate = R.Bits<int32_t>();
+        for (int32_t& Rate : Job.Upkeep) Rate = R.Bits<int32_t>();
+        Job.Security = R.Bits<int32_t>();
+        City.Jobs.Jobs.push_back(std::move(Job));
       }
       City.Zone.Radius = R.Bits<float>();
       City.Zone.PeoplePerHouse = R.Bits<int32_t>();
@@ -368,6 +391,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const int Id = R.Bits<int32_t>();
       return StartCityProjectCommand(Id, R.Text());
     }
+    case 12: {
+      const int Id = R.Bits<int32_t>();
+      std::string Job = R.Text();
+      return AdjustJobCapCommand(Id, std::move(Job), R.Bits<int32_t>());
+    }
     default:
       return std::nullopt;
   }
@@ -377,7 +405,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 12,
+  static_assert(std::variant_size_v<SimCommand> == 13,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

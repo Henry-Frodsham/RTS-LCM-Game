@@ -4,16 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <entt/entt.hpp>
-
 #include "sim/Biome.h"
-#include "sim/CityPopulation.h"
 
 class Globe;
 
-// what a city's people gather from the land around it. counted in whole
-// units, and worked towards in integers, so every lockstep simulation agrees
-// on them (StateHash.cpp). docs/CityEconomy.md has what is still to come
+// the goods a city's workers bring in, make and use up (CityJobs.h).
+// counted in whole units, and worked towards in integers, so every lockstep
+// simulation agrees on them (StateHash.cpp). docs/CityEconomy.md has what
+// is still to come
 enum class ResourceType : uint8_t {
   Wood,
   Stone,
@@ -21,6 +19,9 @@ enum class ResourceType : uint8_t {
   Meat,
   Bones,
   Fur,
+  Tools,
+  Weapons,
+  Armour,
   Count
 };
 
@@ -29,51 +30,66 @@ inline constexpr std::size_t kResourceCount =
 inline constexpr std::size_t kBiomeCount =
     static_cast<std::size_t>(BiomeType::Count);
 
-// each resource's key in resources/entities/blueprints.json, its label in the
-// city's market window, and the class that gathers it, in ResourceType order
+// each resource's key in resources/entities/blueprints.json, its label in
+// the city's market window and its price when supply meets demand, in
+// ResourceType order
 struct ResourceInfo {
   const char* Key;
   const char* Label;
-  SocialClass GatheredBy;
+  int32_t BasePrice;
 };
 inline constexpr std::array<ResourceInfo, kResourceCount> kResources = {{
-    {"wood", "Wood", SocialClass::Unskilled},
-    {"stone", "Stone", SocialClass::Unskilled},
-    {"iron", "Iron", SocialClass::Unskilled},
-    {"meat", "Meat", SocialClass::Garrison},
-    {"bones", "Bones", SocialClass::Garrison},
-    {"fur", "Fur", SocialClass::Garrison},
+    {"wood", "Wood", 10},
+    {"stone", "Stone", 10},
+    {"iron", "Iron", 25},
+    {"meat", "Meat", 15},
+    {"bones", "Bones", 5},
+    {"fur", "Fur", 20},
+    {"tools", "Tools", 60},
+    {"weapons", "Weapons", 100},
+    {"armour", "Armour", 120},
 }};
 
 using ResourceCounts = std::array<int32_t, kResourceCount>;
 // tiles of each biome, in BiomeType order
 using BiomeCounts = std::array<int32_t, kBiomeCount>;
 
-// what a city's blueprint says its land yields. its land is its own tile and
-// every tile within Rings steps of it. Yields[biome][resource] is the units a
-// minute 100 of the resource's gatherers bring in from land all of that
-// biome; land of several biomes yields their average, weighed by tiles
-struct GatheringSpec {
-  int32_t Rings = 0;
-  std::array<ResourceCounts, kBiomeCount> Yields{};
-};
-
 struct CityStockComponent {
   ResourceCounts Stock{};
-  // per resource: work towards the next unit, and the work one gatherer adds
-  // a tick. a unit takes WorkPerUnit; 0 never gathers anything
+  // per resource, the work towards the next unit made, and towards the next
+  // unit used up (CityJobs.h)
   std::array<int64_t, kResourceCount> Progress{};
-  std::array<int64_t, kResourceCount> Richness{};
-  int64_t WorkPerUnit = 0;
+  std::array<int64_t, kResourceCount> Used{};
+  // as of the last tick of work, in hundredths a minute: what the city's
+  // workers made of each resource, and what its filled jobs wanted of it,
+  // whether or not they got it. and each one's price on its market
+  ResourceCounts Supply{};
+  ResourceCounts Demand{};
+  ResourceCounts Prices{};
 };
+
+// a city's market as its player sees it (CityResourcesEvent)
+struct MarketReport {
+  ResourceCounts Stock{};
+  ResourceCounts Supply{};
+  ResourceCounts Demand{};
+  ResourceCounts Prices{};
+  bool operator==(const MarketReport&) const = default;
+};
+
+// a price moves from Base with demand over supply, no lower than a quarter
+// of it and no higher than four times it. a stock counts towards supply as
+// though it were sold off over kStockMinutes
+inline constexpr int32_t kPriceSwing = 4;
+inline constexpr int32_t kStockMinutes = 10;
+
+// the price of a good worth Base, with Supply and Demand a minute (in
+// hundredths) and Stock units kept. Base with neither supply, stock nor
+// demand; the most with demand and nothing to meet it; the least with
+// supply and no demand
+int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
+                    int32_t Stock);
 
 // the tiles within Rings steps of Tile, Tile among them, by biome. none for
 // an invalid tile
 BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings);
-
-// an empty stock, gathering from Land as Spec says it yields
-CityStockComponent StartingStock(const GatheringSpec& Spec,
-                                 const BiomeCounts& Land);
-
-// one tick of gathering for every city, by the heads it has this tick
-void GatherResources(entt::registry* Registry);

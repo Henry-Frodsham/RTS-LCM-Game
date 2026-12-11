@@ -2,13 +2,25 @@
 #include "sim/CityResources.h"
 
 #include <algorithm>
-#include <cmath>
-#include <limits>
 #include <utility>
 #include <vector>
 
 #include "sim/Globe.h"
-#include "sim/SimClock.h"
+
+int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
+                    int32_t Stock) {
+  const int64_t Least = std::max<int64_t>(Base / kPriceSwing, 1);
+  const int64_t Most = int64_t{Base} * kPriceSwing;
+  const int64_t Wanted = std::max(Demand, int32_t{0});
+  const int64_t Offered = int64_t{std::max(Supply, int32_t{0})} +
+                          int64_t{std::max(Stock, int32_t{0})} * 100 /
+                              kStockMinutes;
+  if (Offered == 0) {
+    return static_cast<int32_t>(Wanted == 0 ? Base : Most);
+  }
+  return static_cast<int32_t>(
+      std::clamp(int64_t{Base} * Wanted / Offered, Least, Most));
+}
 
 BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings) {
   BiomeCounts Land{};
@@ -38,42 +50,4 @@ BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings) {
     ++Land[static_cast<std::size_t>(World.GetTile(Id).GetBiome())];
   }
   return Land;
-}
-
-CityStockComponent StartingStock(const GatheringSpec& Spec,
-                                 const BiomeCounts& Land) {
-  CityStockComponent City;
-  int64_t Tiles = 0;
-  for (std::size_t b = 0; b < kBiomeCount; ++b) {
-    const int64_t Count = std::max(Land[b], int32_t{0});
-    Tiles += Count;
-    for (std::size_t r = 0; r < kResourceCount; ++r) {
-      City.Richness[r] += Count * std::max(Spec.Yields[b][r], int32_t{0});
-    }
-  }
-  // a unit a minute per 100 gatherers on land all of a biome yielding 1
-  const int64_t TicksPerMinute = std::lround(60.f / kSimTickSeconds);
-  City.WorkPerUnit = Tiles * 100 * TicksPerMinute;
-  return City;
-}
-
-void GatherResources(entt::registry* Registry) {
-  for (auto [Entity, City, People] :
-       Registry->view<CityStockComponent, CityPopulationComponent>().each()) {
-    if (City.WorkPerUnit <= 0) {
-      continue;
-    }
-    for (std::size_t r = 0; r < kResourceCount; ++r) {
-      const auto Class = static_cast<std::size_t>(kResources[r].GatheredBy);
-      City.Progress[r] += People.Heads[Class] * City.Richness[r];
-      const int64_t Units = City.Progress[r] / City.WorkPerUnit;
-      if (Units == 0) {
-        continue;
-      }
-      City.Progress[r] %= City.WorkPerUnit;
-      City.Stock[r] = static_cast<int32_t>(
-          std::min<int64_t>(City.Stock[r] + Units,
-                            std::numeric_limits<int32_t>::max()));
-    }
-  }
 }

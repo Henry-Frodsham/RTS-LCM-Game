@@ -22,7 +22,8 @@ using SimCommand =
                  SelectAtCursorCommand, SelectInBoxCommand,
                  ClearSelectionCommand, CancelPathPreviewCommand,
                  MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand,
-                 FaceTowardsCommand, StartCityProjectCommand>;
+                 FaceTowardsCommand, StartCityProjectCommand,
+                 AdjustJobCapCommand>;
 
 // the player a command is from. every command names one
 inline int PlayerOf(const SimCommand& Command) {

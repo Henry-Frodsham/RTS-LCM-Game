@@ -28,6 +28,8 @@ constexpr float kTitleInsetY = 0.012f;
 // value column starts
 constexpr float kRowSpacing = 1.3f;
 constexpr float kValueColumn = 0.55f;
+// the population box's lines: a total, a line per class, and security
+constexpr std::size_t kPopulationRows = kSocialClassCount + 2;
 }  // namespace
 
 CityManagementTab::CityManagementTab(int ThreadId)
@@ -55,11 +57,11 @@ CityManagementTab::CityManagementTab(int ThreadId)
   RS.RenderQueue->Enqueue(std::move(Title));
   Parts = {HeaderName, TitleName, PopulationName, ActionsName};
 
-  // the population box: a total, then a line per class
+  // the population box: a total, a line per class, then security
   const float RowHeight = Style.TextHeight * kRowSpacing;
   const float PopulationTop = kTop + 2.f * kHeaderInsetY + HeaderHeight;
   const float PopulationHeight =
-      RowHeight * (kSocialClassCount + 1) + 2.f * kTitleInsetY;
+      RowHeight * kPopulationRows + 2.f * kTitleInsetY;
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
       {kLeft + kHeaderInsetX, PopulationTop}, {HeaderWidth, PopulationHeight},
       PopulationName, Style.GroupColour(0), OverlayName, true));
@@ -69,6 +71,8 @@ CityManagementTab::CityManagementTab(int ThreadId)
                                      kSocialClassNames[i].Label,
                                      kSocialClassNames[i].Key);
   }
+  SecurityName = AddPopulationRow(static_cast<int>(kPopulationRows) - 1,
+                                  "Security", "security");
 
   // the actions box, as tall as a button with the name's clearance round it
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
@@ -80,13 +84,13 @@ CityManagementTab::CityManagementTab(int ThreadId)
 
 void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-    std::function<void(const std::string&)> Start) {
+    std::function<void(const std::string&)> Start,
+    std::function<void(const std::string&, int32_t)> AdjustCap) {
   // at the box's left, clear of its edge as a population label is
   const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
   ProjectsButton = std::make_unique<GenericButton>(
       "city_tab_projects", "PROJECTS",
-      std::vector<float>{Left, ActionsTop() + ActionsHeight() * 0.5f},
-      Device,
+      std::vector<float>{Left, ActionRowMiddle(0)}, Device,
       [](EventQueue& Queue, float, float) {
         Queue.Enqueue(OpenCityProjectsCommand{});
       },
@@ -96,21 +100,31 @@ void CityManagementTab::Listen(
   MarketButton = std::make_unique<GenericButton>(
       "city_tab_market", "MARKET",
       std::vector<float>{kLeft + kWidth - kHeaderInsetX - kTitleInsetX,
-                         ActionsTop() + ActionsHeight() * 0.5f},
+                         ActionRowMiddle(0)},
       Device,
       [](EventQueue& Queue, float, float) {
         Queue.Enqueue(OpenCityMarketCommand{});
       },
       Inbox, Thread, 1.f);
   MarketButton->ChangeVisibility(Open);
+  // the second row, at the left under PROJECTS
+  JobsButton = std::make_unique<GenericButton>(
+      "city_tab_jobs", "JOBS", std::vector<float>{Left, ActionRowMiddle(1)},
+      Device,
+      [](EventQueue& Queue, float, float) {
+        Queue.Enqueue(OpenCityJobsCommand{});
+      },
+      Inbox, Thread, 0.f);
+  JobsButton->ChangeVisibility(Open);
   Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
   Market = std::make_unique<CityMarketWindow>(Device, Inbox, Thread);
+  Jobs = std::make_unique<CityJobsWindow>(Device, Inbox, Thread);
   // the windows share the middle of the screen, so opening one closes the
-  // other
+  // others
   InstanceBus.Subscribe<OpenCityProjectsCommand>(
       [this](const OpenCityProjectsCommand&) {
         if (!Open) return;
-        Market->Close();
+        CloseWindows();
         Projects->Open();
       });
   InstanceBus.Subscribe<CloseCityProjectsCommand>(
@@ -118,9 +132,17 @@ void CityManagementTab::Listen(
   InstanceBus.Subscribe<OpenCityMarketCommand>(
       [this](const OpenCityMarketCommand&) {
         if (!Open) return;
-        Projects->Close();
+        CloseWindows();
         Market->Open();
       });
+  InstanceBus.Subscribe<OpenCityJobsCommand>(
+      [this](const OpenCityJobsCommand&) {
+        if (!Open) return;
+        CloseWindows();
+        Jobs->Open();
+      });
+  InstanceBus.Subscribe<CloseCityJobsCommand>(
+      [this](const CloseCityJobsCommand&) { Jobs->Close(); });
   InstanceBus.Subscribe<CityProjectPressedCommand>(
       [this, Start = std::move(Start)](const CityProjectPressedCommand& Press) {
         const std::optional<std::string> Project =
@@ -129,20 +151,43 @@ void CityManagementTab::Listen(
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });
+  InstanceBus.Subscribe<JobCapPressedCommand>(
+      [this, AdjustCap = std::move(AdjustCap)](
+          const JobCapPressedCommand& Press) {
+        const std::optional<std::string> Job = Jobs->JobOn(Press.Line);
+        if (Open && Jobs->IsOpen() && Job && AdjustCap) {
+          AdjustCap(*Job, Press.Delta);
+        }
+      });
 }
 
 float CityManagementTab::ActionsTop() {
   const UiStyle& Style = UiStyle::Game();
   const float HeaderHeight = Style.TextHeight + 2.f * kTitleInsetY;
   const float PopulationHeight =
-      Style.TextHeight * kRowSpacing * (kSocialClassCount + 1) +
-      2.f * kTitleInsetY;
+      Style.TextHeight * kRowSpacing * kPopulationRows + 2.f * kTitleInsetY;
   return kTop + 3.f * kHeaderInsetY + HeaderHeight + PopulationHeight;
 }
 
+// two rows of buttons, with the name's clearance round and between them
 float CityManagementTab::ActionsHeight() {
+  return 2.f * ButtonRowHeight() + 3.f * kTitleInsetY;
+}
+
+float CityManagementTab::ButtonRowHeight() {
   const UiStyle& Style = UiStyle::Game();
-  return Style.TextHeight + 2.f * (Style.ButtonPaddingY + kTitleInsetY);
+  return Style.TextHeight + 2.f * Style.ButtonPaddingY;
+}
+
+float CityManagementTab::ActionRowMiddle(int Row) {
+  return ActionsTop() + kTitleInsetY * static_cast<float>(Row + 1) +
+         ButtonRowHeight() * (static_cast<float>(Row) + 0.5f);
+}
+
+void CityManagementTab::CloseWindows() {
+  Projects->Close();
+  Market->Close();
+  Jobs->Close();
 }
 
 std::string CityManagementTab::AddPopulationRow(int Row,
@@ -200,8 +245,13 @@ void CityManagementTab::ShowProjects(const CityProjectsEvent& City) {
   }
 }
 
-void CityManagementTab::ShowResources(const ResourceCounts& Stock) {
-  if (Market) Market->ShowStock(Stock);
+void CityManagementTab::ShowJobs(const CityJobsEvent& City) {
+  SetText(SecurityName, std::to_string(City.Security));
+  if (Jobs) Jobs->ShowJobs(City);
+}
+
+void CityManagementTab::ShowResources(const MarketReport& Report) {
+  if (Market) Market->ShowMarket(Report);
 }
 
 void CityManagementTab::SetText(const std::string& Name,
@@ -220,13 +270,9 @@ void CityManagementTab::Show(bool Visible) {
   if (ProjectsButton) {
     ProjectsButton->ChangeVisibility(Visible);
     MarketButton->ChangeVisibility(Visible);
-  }
-  // a city's windows close with its tab
-  if (!Visible && ProjectsOpen()) {
-    Projects->Close();
-  }
-  if (!Visible && MarketOpen()) {
-    Market->Close();
+    JobsButton->ChangeVisibility(Visible);
+    // a city's windows close with its tab
+    if (!Visible) CloseWindows();
   }
   Open = Visible;
 }

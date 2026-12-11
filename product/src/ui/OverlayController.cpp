@@ -999,6 +999,22 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     return;
   }
 
+  // a held drag goes to what it grabbed, wherever the cursor is, until the
+  // release or until what it grabbed is hidden
+  const auto Grab = Grabbed.find(SpecificOverlay->Name);
+  if (Grab != Grabbed.end()) {
+    const std::string Held = Grab->second;
+    const UiElement* Element = Model.Find(Held);
+    OverlayInfo* Info = Element != nullptr ? FindInfo(Held) : nullptr;
+    if (Cmd.Released || Info == nullptr || !Element->Visible) {
+      Grabbed.erase(Grab);
+      if (Info != nullptr) Info->Pressed = false;
+    } else {
+      OverlayPressed(Held, Info, Cntxt.MouseX, Cntxt.MouseY);
+      return;
+    }
+  }
+
   // a press on an entry focuses it, and one anywhere else, or on something
   // drawn over it, unfocuses it
   const int Top = TopLayerAt(*SpecificOverlay, Cntxt.MouseX, Cntxt.MouseY);
@@ -1024,6 +1040,7 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     if (Model.Contains(Name, Cntxt.MouseX, Cntxt.MouseY) &&
         Model.Find(Name)->Layer == Top && !Cmd.Released) {
       Info->Pressed = true;
+      if (Info->Draggable) Grabbed[SpecificOverlay->Name] = Name;
       OverlayPressed(Name, Info, Cntxt.MouseX, Cntxt.MouseY);
     } else {
       Info->Pressed = false;
@@ -1055,4 +1072,5 @@ void OverlayController::RegisterOnPressCallBack(
   Info->PressCallBack = Event.Callback;
   Info->CallQueue = Event.CallQueue;
   Info->HighlightOnInteraction = Event.Highlight;
+  Info->Draggable = Event.Drag;
 }

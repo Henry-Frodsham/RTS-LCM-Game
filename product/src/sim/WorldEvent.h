@@ -10,6 +10,7 @@
 #include <vector>         // NOLINT(build/include_order)
 
 #include "sim/CityHousing.h"
+#include "sim/CityJobs.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
@@ -51,8 +52,8 @@ struct SpawnCityCommand {
   std::string Name;
   // who lives there to begin with, and how fast it grows. no one by default
   PopulationSpec Population;
-  // what the land around it yields. nothing by default
-  GatheringSpec Gathering;
+  // its jobs, shared out by the land round it. none by default
+  JobsSpec Jobs;
   // the ground it stands on, which grows with its capacity, and what it can
   // build. no zone, and nothing to build, by default
   ZoneSpec Zone;
@@ -79,6 +80,18 @@ struct StartCityProjectCommand {
   std::string Project;
   StartCityProjectCommand(int Id, std::string Name)
       : PlayerId(Id), Project(std::move(Name)) {}
+};
+
+// the player's tab city moves the soft cap on its job called Job by Delta,
+// kept within 0 and the job's slots. workers over a cap go to their class's
+// other jobs, or idle. nothing happens if they don't own it or it has no
+// such job
+struct AdjustJobCapCommand {
+  int PlayerId;
+  std::string Job;
+  int32_t Delta;
+  AdjustJobCapCommand(int Id, std::string Name, int32_t By)
+      : PlayerId(Id), Job(std::move(Name)), Delta(By) {}
 };
 
 // a unit: owned, fights in melee, faces a direction and walks the globe

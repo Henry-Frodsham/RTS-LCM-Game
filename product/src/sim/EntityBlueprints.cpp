@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -33,7 +34,7 @@ constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
 
 // a day of game time
 constexpr float kMaxSecondsPerPerson = 86400.f;
-// bounds on a city's "gathering", so the work towards a unit fits in 64 bits
+// bounds on a city's "jobs", so the work towards a unit fits in 64 bits
 // (CityStockComponent) however many people the city has
 constexpr int32_t kMaxRings = 8;
 constexpr int32_t kMaxYield = 10000;
@@ -153,58 +154,135 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
   return true;
 }
 
-// a city's "gathering": the "rings" of tiles around it that are its land,
-// and "per_minute", each biome's yield of each resource (kResources). a
-// biome or resource it leaves out yields nothing
-bool ReadGathering(const Json& Entry, const std::string& Where,
-                   GatheringSpec* Out, std::string* Error) {
-  const auto Found = Entry.find("gathering");
-  if (!Found->is_object()) {
-    return Fail(Error, Where + "'s \"gathering\" is not an object");
+// Table (an object of numbers, each named by a key in Names) into Out at
+// each name's index, scaled by Scale and rounded. a name it leaves out is 0
+template <std::size_t N>
+bool ReadTable(const Json& Table, const std::string& Where,
+               const std::array<const char*, N>& Names, float Scale,
+               std::array<int32_t, N>* Out, std::string* Error) {
+  if (!Table.is_object()) {
+    return Fail(Error, Where + " is not an object");
   }
-  const std::string Inner = Where + "'s gathering";
-  if (!Read(*Found, "rings", Inner, &Out->Rings, Error)) {
+  for (const auto& [Key, Value] : Table.items()) {
+    const auto Known = std::find(Names.begin(), Names.end(), Key);
+    if (Known == Names.end()) {
+      return Fail(Error, Where + " names what there is none of: " + Key);
+    }
+    if (!Value.is_number()) {
+      return Fail(Error, Where + "'s \"" + Key + "\" is the wrong type");
+    }
+    const double Scaled = Value.get<double>() * Scale;
+    if (Scaled < 0.0 || Scaled > kMaxYield) {
+      return Fail(Error, Where + "'s \"" + Key + "\" is out of range");
+    }
+    (*Out)[Known - Names.begin()] = static_cast<int32_t>(std::lround(Scaled));
+  }
+  return true;
+}
+
+// a city's "jobs": its "slots" in all, the "rings" of tiles round it that
+// are its land, and a "list" of kinds of job in priority order. each has a
+// "name", a "label", the "class" that works it, and either "fixed" slots or
+// "weights" by biome to share the rest by. "per_minute" is what one worker
+// brings in of each resource, to the hundredth, "inputs" what one uses up
+// doing so and "upkeep" what one wears out; "security" what one adds
+bool ReadJobs(const Json& Entry, const std::string& Where, JobsSpec* Out,
+              std::string* Error) {
+  const auto Found = Entry.find("jobs");
+  if (!Found->is_object()) {
+    return Fail(Error, Where + "'s \"jobs\" is not an object");
+  }
+  const std::string Inner = Where + "'s jobs";
+  if (!Read(*Found, "slots", Inner, &Out->Slots, Error) ||
+      !Read(*Found, "rings", Inner, &Out->Rings, Error)) {
     return false;
   }
+  if (Out->Slots < 0) {
+    return Fail(Error, Inner + " have fewer than no \"slots\"");
+  }
   if (Out->Rings < 0 || Out->Rings > kMaxRings) {
-    return Fail(Error, Inner + "'s \"rings\" is not 0 to " +
+    return Fail(Error, Inner + "' \"rings\" is not 0 to " +
                            std::to_string(kMaxRings));
   }
-  const auto Yields = Found->find("per_minute");
-  if (Yields == Found->end() || !Yields->is_object()) {
-    return Fail(Error, Inner + " has no \"per_minute\" object");
+  const auto List = Found->find("list");
+  if (List == Found->end() || !List->is_array()) {
+    return Fail(Error, Inner + " have no \"list\"");
   }
-  for (const auto& [Biome, Resources] : Yields->items()) {
-    const auto KnownBiome = std::find_if(
-        kBiomeNames.begin(), kBiomeNames.end(),
-        [&Biome](const auto& Pair) { return Biome == Pair.first; });
-    if (KnownBiome == kBiomeNames.end()) {
-      return Fail(Error, Inner + " names a biome there is none of: " + Biome);
+  std::array<const char*, kBiomeCount> Biomes{};
+  for (const auto& [Name, Biome] : kBiomeNames) {
+    Biomes[static_cast<std::size_t>(Biome)] = Name;
+  }
+  std::array<const char*, kResourceCount> Resources{};
+  for (std::size_t r = 0; r < kResourceCount; ++r) {
+    Resources[r] = kResources[r].Key;
+  }
+  int64_t FixedSlots = 0;
+  for (const Json& Item : *List) {
+    const std::string Job = Inner + "' job " + std::to_string(Out->Jobs.size());
+    if (!Item.is_object()) {
+      return Fail(Error, Job + " is not an object");
     }
-    if (!Resources.is_object()) {
-      return Fail(Error, Inner + "'s \"" + Biome + "\" is not an object");
+    JobSpec Spec;
+    std::string Class;
+    if (!Read(Item, "name", Job, &Spec.Name, Error) ||
+        !Read(Item, "label", Job, &Spec.Label, Error) ||
+        !Read(Item, "class", Job, &Class, Error)) {
+      return false;
     }
-    ResourceCounts& Into =
-        Out->Yields[static_cast<std::size_t>(KnownBiome->second)];
-    for (const auto& [Key, Yield] : Resources.items()) {
-      const auto Known = std::find_if(
-          kResources.begin(), kResources.end(),
-          [&Key](const ResourceInfo& Info) { return Key == Info.Key; });
-      if (Known == kResources.end()) {
-        return Fail(Error,
-                    Inner + " names a resource there is none of: " + Key);
-      }
-      int32_t PerMinute = 0;
-      if (!Read(Resources, Key.c_str(), Inner + "'s " + Biome, &PerMinute,
-                Error)) {
+    if (Spec.Name.empty() || Spec.Label.empty()) {
+      return Fail(Error, Job + " has an empty name or label");
+    }
+    const auto Known = std::find_if(
+        kSocialClassNames.begin(), kSocialClassNames.end(),
+        [&Class](const SocialClassName& Name) { return Class == Name.Key; });
+    if (Known == kSocialClassNames.end()) {
+      return Fail(Error, Job + " names a class there is none of: " + Class);
+    }
+    Spec.Class = static_cast<SocialClass>(Known - kSocialClassNames.begin());
+    const bool Fixed = Item.contains("fixed");
+    if (Fixed == Item.contains("weights")) {
+      return Fail(Error, Job + " needs either \"fixed\" slots or "
+                               "\"weights\", and not both");
+    }
+    if (Fixed && !Read(Item, "fixed", Job, &Spec.Fixed, Error)) {
+      return false;
+    }
+    if (Fixed && Spec.Fixed <= 0) {
+      return Fail(Error, Job + "'s \"fixed\" must be above zero");
+    }
+    FixedSlots += Spec.Fixed;
+    if (!Fixed && !ReadTable(Item["weights"], Job + "'s weights", Biomes, 1.f,
+                             &Spec.Weights, Error)) {
+      return false;
+    }
+    const std::array<std::pair<const char*, ResourceCounts*>, 3> Rates = {{
+        {"per_minute", &Spec.PerMinute},
+        {"inputs", &Spec.Inputs},
+        {"upkeep", &Spec.Upkeep},
+    }};
+    for (const auto& [Key, Rate] : Rates) {
+      if (Item.contains(Key) &&
+          !ReadTable(Item[Key], Job + "'s " + Key, Resources, 100.f, Rate,
+                     Error)) {
         return false;
       }
-      if (PerMinute < 0 || PerMinute > kMaxYield) {
-        return Fail(Error, Inner + "'s " + Biome + " \"" + Key +
-                               "\" is not 0 to " + std::to_string(kMaxYield));
-      }
-      Into[Known - kResources.begin()] = PerMinute;
     }
+    if (Item.contains("security") &&
+        !Read(Item, "security", Job, &Spec.Security, Error)) {
+      return false;
+    }
+    if (Spec.Security < 0 || Spec.Security > kMaxYield) {
+      return Fail(Error, Job + "'s \"security\" is out of range");
+    }
+    for (const JobSpec& Earlier : Out->Jobs) {
+      if (Earlier.Name == Spec.Name) {
+        return Fail(Error, Inner + " have two called \"" + Spec.Name + "\"");
+      }
+    }
+    Out->Jobs.push_back(std::move(Spec));
+  }
+  if (FixedSlots > Out->Slots) {
+    return Fail(Error, Inner + "' fixed slots are more than its \"slots\"");
   }
   return true;
 }
@@ -374,8 +452,7 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadPopulation(Entry, Where, &Out->Population, Error)) {
       return false;
     }
-    if (Entry.contains("gathering") &&
-        !ReadGathering(Entry, Where, &Out->Gathering, Error)) {
+    if (Entry.contains("jobs") && !ReadJobs(Entry, Where, &Out->Jobs, Error)) {
       return false;
     }
     if (Entry.contains("zone") &&
@@ -405,8 +482,8 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
     if (Entry.contains("population")) {
       return Fail(Error, Where + " is a unit, and only a city has people");
     }
-    if (Entry.contains("gathering")) {
-      return Fail(Error, Where + " is a unit, and only a city gathers");
+    if (Entry.contains("jobs")) {
+      return Fail(Error, Where + " is a unit, and only a city has jobs");
     }
     if (Entry.contains("zone") || Entry.contains("projects")) {
       return Fail(Error, Where + " is a unit, and only a city has a zone and "

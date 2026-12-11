@@ -1,11 +1,15 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <string>
 #include <vector>
 
 #include "core/EventBus.h"
-#include "ui/GenericSlider.h"
+#include "core/EventQueue.h"
+#include "input/ActionCommand.h"
 #include "render/RenderSystem.h"
+#include "ui/GenericSlider.h"
+#include "ui/OverlayController.h"
 
 TEST_CASE("GenericSlider - construction does not throw") {
   RenderSystem::GetInstance().Init();
@@ -138,8 +142,117 @@ TEST_CASE("GenericSlider - MaintainScaling sends the render side nothing") {
   RS.RenderQueue->Dispatch(Counter);
   CHECK_EQ(Edits, 0);
 
-  // a value set is still sent
+  // a value set is still sent: the fill and the handle
   Obj.SetValue(0.5f);
   RS.RenderQueue->Dispatch(Counter);
-  CHECK_EQ(Edits, 1);
+  CHECK_EQ(Edits, 2);
+}
+
+namespace {
+OverlayController& SliderOverlays() {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  RS.RenderQueue->Dispatch();
+  return *RS.GetOverlayController();
+}
+
+// a press, held (Released false) or let go, at X, Y on Thread's overlay
+void PressAt(int Thread, float X, float Y, bool Released) {
+  SliderOverlays().OverlayPressedCheck(PressActionCommand(
+      ActionContext(X, Y, !Released, Thread, nullptr), Released));
+}
+
+// a slider from 0 to 100 along 0.2 to 0.6 across, 0.5 down, on Thread's
+// overlay, each value it is slid to kept in Values
+struct HeldSlider {
+  int Thread;
+  EventBus Bus;
+  EventQueue Queue{&Bus};
+  std::vector<float> Values;
+  GenericSlider Slider;
+
+  explicit HeldSlider(int ThreadId)
+      : Thread(ThreadId),
+        Slider("held_slider", "test", std::vector<float>{0.2f, 0.5f},
+               std::vector<float>{0.4f, 0.015f}, 0.f, 100.f, nullptr,
+               [this](EventQueue&, float Value) { Values.push_back(Value); },
+               &Queue, ThreadId) {
+    SliderOverlays();
+  }
+
+  const UiElement& Find(const std::string& Name) const {
+    const UiElement* Found = SliderOverlays().GetModel().Find(
+        Name + "_" + std::to_string(Thread));
+    REQUIRE(Found != nullptr);
+    return *Found;
+  }
+};
+}  // namespace
+
+TEST_CASE("GenericSlider - a handle sits on the track at its value, "
+          "overhanging it above and below") {
+  HeldSlider Held(120);
+  const UiElement Track = Held.Find("held_slider");
+  UiElement Handle = Held.Find("held_slider_handle");
+  CHECK(Handle.Visible);
+  CHECK(Handle.Left + Handle.Width * 0.5f == doctest::Approx(Track.Left));
+  CHECK_LT(Handle.Top, Track.Top);
+  CHECK_GT(Handle.Top + Handle.Height, Track.Top + Track.Height);
+  CHECK(Handle.Top + Handle.Height * 0.5f ==
+        doctest::Approx(Track.Top + Track.Height * 0.5f));
+
+  Held.Slider.SetValue(75.f);
+  SliderOverlays();
+  Handle = Held.Find("held_slider_handle");
+  CHECK(Handle.Left + Handle.Width * 0.5f ==
+        doctest::Approx(Track.Left + Track.Width * 0.75f));
+  CHECK(Held.Find("held_slider_fill").Width ==
+        doctest::Approx(Track.Width * 0.75f));
+
+  Held.Slider.ChangeVisibility(false);
+  SliderOverlays();
+  CHECK_FALSE(Held.Find("held_slider_handle").Visible);
+}
+
+TEST_CASE("GenericSlider - a press on the track grabs the handle, which "
+          "follows the cursor off the track until the release") {
+  HeldSlider Held(121);
+  PressAt(Held.Thread, 0.3f, 0.507f, false);
+  // well above and below the track, and past either end
+  PressAt(Held.Thread, 0.5f, 0.2f, false);
+  PressAt(Held.Thread, 0.9f, 0.9f, false);
+  PressAt(Held.Thread, 0.0f, 0.5f, false);
+  Held.Queue.Dispatch();
+  REQUIRE_EQ(Held.Values.size(), 4);
+  CHECK(Held.Values[0] == doctest::Approx(25.f));
+  CHECK(Held.Values[1] == doctest::Approx(75.f));
+  CHECK(Held.Values[2] == doctest::Approx(100.f));
+  CHECK(Held.Values[3] == doctest::Approx(0.f));
+
+  // let go, a held press off the track slides nothing
+  PressAt(Held.Thread, 0.0f, 0.5f, true);
+  PressAt(Held.Thread, 0.5f, 0.2f, false);
+  PressAt(Held.Thread, 0.5f, 0.2f, true);
+  Held.Queue.Dispatch();
+  CHECK_EQ(Held.Values.size(), 4);
+}
+
+TEST_CASE("GenericSlider - the handle's overhang grabs it too, and a hidden "
+          "slider lets go") {
+  HeldSlider Held(122);
+  Held.Slider.SetValue(50.f);
+  SliderOverlays();
+  const UiElement Handle = Held.Find("held_slider_handle");
+  // above the track, on the handle
+  PressAt(Held.Thread, 0.4f, Handle.Top + 0.001f, false);
+  PressAt(Held.Thread, 0.5f, 0.1f, false);
+  Held.Queue.Dispatch();
+  REQUIRE_EQ(Held.Values.size(), 2);
+  CHECK(Held.Values[1] == doctest::Approx(75.f));
+
+  Held.Slider.ChangeVisibility(false);
+  SliderOverlays();
+  PressAt(Held.Thread, 0.3f, 0.1f, false);
+  Held.Queue.Dispatch();
+  CHECK_EQ(Held.Values.size(), 2);
 }

@@ -1,68 +1,42 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "input/InputAnalyser.h"
 
-#include <vector>
+#include <string>
+
+#include "ui/UiStyle.h"
+
 InputAnalyser::InputAnalyser() {}
 
-// register a new device to be analysed
-// creates an overlay for it
+// an FPS counter in an overlay of the device's own, at the left just below
+// the game's top bar
 void InputAnalyser::RegisterNew(InputTranslator* NewTranslator) {
   Translators.push_back(NewTranslator);
-  InputMetrics.emplace(InputMetric(0, 0, 0), NewTranslator);
+  const std::string Number = std::to_string(Translators.size());
 
   RenderSystem& Renderer = RenderSystem::GetInstance();
-
   Renderer.RenderQueue->Enqueue(
-      CreateOverlayEvent("DEBUG_" + std::to_string(Translators.size()),
-                         NewTranslator->ManagedDevice));
-
+      CreateOverlayEvent("DEBUG_" + Number, NewTranslator->ManagedDevice));
   Renderer.RenderQueue->Enqueue(OverlayAddTextEvent(
-      {0.f, 0.f}, {1.f, 1.f}, "M_DEV_" + std::to_string(Translators.size()),
-      "RED", "DEBUG_" + std::to_string(Translators.size()),
-      "DEVICE " + std::to_string(Translators.size())));
-  Renderer.RenderQueue->Enqueue(OverlayAddTextEvent(
-      {0.02f, 0.02f}, {1.f, 1.f}, "M_MET_" + std::to_string(Translators.size()),
-      "RED", "DEBUG_" + std::to_string(Translators.size()),
-      "PRESSED BUTTONS/KEYS " + std::to_string(Translators.size())));
-  Renderer.RenderQueue->Enqueue(
-      OverlayAddTextEvent({0.02f, 0.04f}, {1.f, 1.f},
-                          "M_MET_C" + std::to_string(Translators.size()), "RED",
-                          "DEBUG_" + std::to_string(Translators.size()),
-                          "AXIS/CURSOR " + std::to_string(Translators.size())));
-  Renderer.RenderQueue->Enqueue(OverlayAddTextEvent(
-      {0.02f, 0.06f}, {1.f, 1.f}, "M_FPS" + std::to_string(Translators.size()),
-      "RED", "DEBUG_" + std::to_string(Translators.size()), "FPS - 0"));
+      {0.01f, kTopBarHeight + 0.005f}, {1.f, 1.f}, "M_FPS" + Number, "RED",
+      "DEBUG_" + Number, "FPS - 0"));
 }
 
-// updates the overlay in realtime
-// using events sent to main thread
+// the counter, each time the average frame rate is new
 void InputAnalyser::Update(float DeltaTime) {
+  if (!FrameRate.AddFrame(DeltaTime)) {
+    return;
+  }
   RenderSystem& Renderer = RenderSystem::GetInstance();
-  const bool NewFrameRate = FrameRate.AddFrame(DeltaTime);
-
-  for (int i = 0; i < Translators.size(); i++) {
-    InputTranslator* TranslatorToUpdate = Translators[i];
-    int NumKeys = TranslatorToUpdate->GetNumPressedKeys();
-    std::vector<float> VecPos = TranslatorToUpdate->GetCurrentAxis();
-
+  for (std::size_t i = 0; i < Translators.size(); i++) {
+    const std::string Number = std::to_string(i + 1);
     Renderer.RenderQueue->Enqueue(OverlayEditTextEvent(
-        "M_MET_" + std::to_string(i + 1), "DEBUG_" + std::to_string(i + 1),
-        {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
-        "PRESSED BUTTONS/KEYS " + std::to_string(NumKeys)));
-
-    Renderer.RenderQueue->Enqueue(OverlayEditTextEvent(
-        "M_MET_C" + std::to_string(i + 1), "DEBUG_" + std::to_string(i + 1),
-        {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
-        fmt::format("AXIS X : {} AXIS Y : {}", VecPos[0], VecPos[1])));
-    if (NewFrameRate) {
-      Renderer.RenderQueue->Enqueue(OverlayEditTextEvent(
-          "M_FPS" + std::to_string(i + 1), "DEBUG_" + std::to_string(i + 1),
-          {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
-          fmt::format("FPS - {:.0f} ({:.2f} ms)", FrameRate.Fps(),
-                      FrameRate.FrameMs())));
-    }
+        "M_FPS" + Number, "DEBUG_" + Number, {-1.f, -1.f}, {-1.f, -1.f},
+        "USE_OLD",
+        fmt::format("FPS - {:.0f} ({:.2f} ms)", FrameRate.Fps(),
+                    FrameRate.FrameMs())));
   }
 }
+
 InputAnalyser& InputAnalyser::GetInstance() {
   static InputAnalyser Instance;
   return Instance;

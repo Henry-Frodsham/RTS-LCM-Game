@@ -69,9 +69,12 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       [this](const CityProjectsEvent& Event) {
         PlayerUIOverlay->ApplyCityProjects(Event);
       });
+  LocalBus->Subscribe<CityJobsEvent>([this](const CityJobsEvent& Event) {
+    PlayerUIOverlay->ApplyCityJobs(Event);
+  });
   LocalBus->Subscribe<CityResourcesEvent>(
       [this](const CityResourcesEvent& Event) {
-        PlayerUIOverlay->ApplyCityResources(Event.Stock);
+        PlayerUIOverlay->ApplyCityResources(Event.Market);
       });
   LocalBus->Subscribe<UnitProgressEvent>(
       [this](const UnitProgressEvent& Event) {
@@ -108,6 +111,7 @@ void GameInstance::SetGameplayActive(bool Active) {
     InstanceUIWheel->Close();
   }
   GameplayActive = Active;
+  PlayerUIOverlay->ShowInGame(Active);
 }
 
 void GameInstance::HandleAction(const InstanceAction& Action) {

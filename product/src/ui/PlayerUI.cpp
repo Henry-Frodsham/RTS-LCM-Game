@@ -3,12 +3,16 @@
 
 #include <string>
 
+#include "ui/UiStyle.h"
+
 PlayerUI::PlayerUI(Player* player, int ThreadId, CommandInbox* Commands)
     : GamePlayer(player),
       Id(ThreadId),
       Commands(Commands),
       SimPlayerId(ThreadId),
-      CityTab(ThreadId) {
+      CityTab(ThreadId),
+      TopBar("top_bar", {0.f, 0.f}, {1.f, kTopBarHeight}, ThreadId),
+      MoneyName("top_bar_money_" + std::to_string(ThreadId)) {
   SetUp();
 }
 
@@ -19,6 +23,12 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                    if (Commands) {
                      Commands->Enqueue(
                          StartCityProjectCommand(SimPlayerId, Project));
+                   }
+                 },
+                 [this](const std::string& Job, int32_t Delta) {
+                   if (Commands) {
+                     Commands->Enqueue(
+                         AdjustJobCapCommand(SimPlayerId, Job, Delta));
                    }
                  });
 }
@@ -32,16 +42,39 @@ void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads,
   CityTab.ShowPopulation(Heads, Capacity);
 }
 
+void PlayerUI::ApplyCityJobs(const CityJobsEvent& Jobs) {
+  CityTab.ShowJobs(Jobs);
+}
+
 void PlayerUI::ApplyCityProjects(const CityProjectsEvent& Projects) {
   CityTab.ShowProjects(Projects);
 }
 
-void PlayerUI::ApplyCityResources(const ResourceCounts& Stock) {
-  CityTab.ShowResources(Stock);
+void PlayerUI::ApplyCityResources(const MarketReport& Market) {
+  CityTab.ShowResources(Market);
+}
+
+void PlayerUI::ShowMoney(int64_t Money) {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
+      MoneyName, "UI_Overlay_" + std::to_string(Id), {-1.f, -1.f},
+      {-1.f, -1.f}, "USE_OLD", "Money: " + std::to_string(Money)));
+}
+
+void PlayerUI::ShowInGame(bool InGame) {
+  TopBar.ChangeVisibility(InGame);
+  RenderSystem::GetInstance().RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
+      "UI_Overlay_" + std::to_string(Id), MoneyName, InGame));
 }
 
 void PlayerUI::SetUp() {
   RenderSystem& RS = RenderSystem::GetInstance();
+  // the money's text inside the top bar, clear of its left edge and
+  // centred down it
+  const float TextHeight = UiStyle::Game().TextHeight;
+  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
+      "top_bar_" + std::to_string(Id), MoneyName, "Money: 0", "WHITE",
+      {0.01f, (kTopBarHeight - TextHeight) * 0.5f}, {0.3f, TextHeight}));
+  ShowInGame(false);
   /*
   RS.RenderQueue->Enqueue(OverlayAddTextEvent(
       {0.02f, 0.14f}, {1.f, 1.f}, "UnitsA_ui_" + std::to_string(Id), "RED",

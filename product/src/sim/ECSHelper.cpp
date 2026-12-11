@@ -84,6 +84,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
+          [this](const AdjustJobCapCommand& C) { AdjustJobCap(C); },
       },
       Command);
 }
@@ -95,7 +96,7 @@ entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
     Land = LandAround(*WorldGlobe,
                       WorldGlobe->FindTileAt(Command.InitialPosition -
                                              WorldGlobe->GetCenter()),
-                      Command.Gathering.Rings);
+                      Command.Jobs.Rings);
   }
   const entt::entity City = EntityTemplates::BuildCity(
       RegistryToUse, Links.RenderQueue, Command, Land);
@@ -136,6 +137,21 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
     return;
   }
   Projects->Start(Command.Project);
+}
+
+void ECSHelper::AdjustJobCap(const AdjustJobCapCommand& Command) {
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(Command.PlayerId);
+  if (Tab == Tabs.end()) {
+    return;
+  }
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
+  auto* Jobs = RegistryToUse->try_get<CityJobsComponent>(Tab->second);
+  if (Owner == nullptr || Owner->PlayerID != Command.PlayerId ||
+      Jobs == nullptr) {
+    return;
+  }
+  ::AdjustJobCap(Jobs, Command.Job, Command.Delta);
 }
 
 entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
@@ -186,7 +202,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.Banner = Blueprint->Banner;
       City.Name = CleanCityName(Command.Name);
       City.Population = Blueprint->Population;
-      City.Gathering = Blueprint->Gathering;
+      City.Jobs = Blueprint->Jobs;
       City.Zone = Blueprint->Zone;
       City.Projects = Blueprint->Projects;
       return SpawnCity(City);
@@ -510,8 +526,26 @@ void ECSHelper::SendCityPopulations() {
 void ECSHelper::SendCityResources() {
   for (const auto& [PlayerId, City] : TabCities()) {
     if (const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City)) {
-      SendIfChanged(PlayerId, CityResourcesEvent(Stock->Stock), &SentStocks);
+      SendIfChanged(PlayerId,
+                    CityResourcesEvent({Stock->Stock, Stock->Supply,
+                                        Stock->Demand, Stock->Prices}),
+                    &SentStocks);
     }
+  }
+}
+
+void ECSHelper::SendCityJobs() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    const auto* Jobs = RegistryToUse->try_get<CityJobsComponent>(City);
+    if (Jobs == nullptr) continue;
+    std::vector<JobReport> Reports;
+    for (std::size_t i = 0; i < Jobs->Jobs.size(); ++i) {
+      Reports.push_back({Jobs->Jobs[i].Name, Jobs->Jobs[i].Label,
+                         Jobs->Slots[i], Jobs->Caps[i], Jobs->Filled[i]});
+    }
+    SendIfChanged(PlayerId,
+                  CityJobsEvent(std::move(Reports), Jobs->Idle, Jobs->Security),
+                  &SentJobs);
   }
 }
 

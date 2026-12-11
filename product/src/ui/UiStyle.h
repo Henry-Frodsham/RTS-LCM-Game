@@ -6,6 +6,10 @@
 #include "core/ConfigManager.h"
 #include "core/ErrorReporter.h"
 
+// the bar along the top of the game's screen (PlayerUI), in viewport heights.
+// anything else drawn at the top of the screen sits below it
+inline constexpr float kTopBarHeight = 0.04f;
+
 // how the UI looks, as config/default/UiStyle.json (and a player's custom
 // copy) has it. sizes are in viewport heights, the unit text is sized in, so
 // the UI keeps its proportions in a viewport of any shape. colours are a UI

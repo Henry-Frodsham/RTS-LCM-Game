@@ -173,16 +173,20 @@ struct RegisterOnPressCallBackEvent {
   // false leaves the element's material alone on hover/press, for controls
   // whose colour already means something (a slider track)
   bool Highlight;
+  // a press that begins on it holds it, and every press after goes to it,
+  // wherever the cursor is, until the release (OverlayInfo::Draggable)
+  bool Drag;
 
   RegisterOnPressCallBackEvent(
       std::string Overlay, std::string Object,
       std::function<void(EventQueue&, float, float)> Call, EventQueue* Queue,
-      bool HighlightOnPress = true)
+      bool HighlightOnPress = true, bool Draggable = false)
       : OverlayName(Overlay),
         ObjectName(Object),
         Callback(Call),
         CallQueue(Queue),
-        Highlight(HighlightOnPress) {}
+        Highlight(HighlightOnPress),
+        Drag(Draggable) {}
 };
 
 // add a new box as a child of an existing panel, e.g. a slider fill rendered
