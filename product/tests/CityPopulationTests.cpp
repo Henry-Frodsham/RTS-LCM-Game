@@ -507,11 +507,12 @@ TEST_CASE("City management tab - a PROJECTS button sits in a bordered box "
   CHECK(Actions.Left == doctest::Approx(Population.Left));
   CHECK(Actions.Width == doctest::Approx(Population.Width));
   CHECK_LT(Actions.Top + Actions.Height, Panel.Top + Panel.Height);
-  // the button inside it, centred across it
+  // the button inside it, at its left, clear of its edge
   CHECK_GT(Button.Top, Actions.Top);
   CHECK_LT(Button.Top + Button.Height, Actions.Top + Actions.Height);
-  CHECK(Button.Left + Button.Width * 0.5f ==
-        doctest::Approx(Actions.Left + Actions.Width * 0.5f));
+  CHECK_GT(Button.Left, Actions.Left);
+  CHECK_LT(Button.Left - Actions.Left, 0.02f);
+  CHECK_LT(Button.Left + Button.Width, Actions.Left + Actions.Width * 0.5f);
   REQUIRE_FALSE(Button.Children.empty());
   CHECK_EQ(Overlays().GetModel().Find(Button.Children[0])->Caption,
            "PROJECTS");

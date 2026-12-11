@@ -11,13 +11,15 @@
 // a labelled box that runs a callback when it is pressed. the box is never
 // given a size of its own - it is sized around its caption and centred on the
 // position it was built with, so a longer label widens the button instead of
-// spilling out of it
+// spilling out of it. AnchorX moves what is centred across: 0 puts its left
+// edge on the position, so it grows to the right
 class GenericButton : public UIElement {
  public:
   GenericButton(std::string ButtonName, std::string ButtonText,
                 std::vector<float> Position, InputDevice* DeviceToRespondTo,
                 std::function<void(EventQueue&, float, float)> PressCallback,
-                EventQueue* QueueForCallBack, int ThreadId);
+                EventQueue* QueueForCallBack, int ThreadId,
+                float AnchorX = 0.5f);
   void ChangeVisibility(bool Visible) override;
   void MaintainScaling() override;
   std::vector<std::string> BoundedNames() const override { return {BoxName}; }
@@ -35,4 +37,5 @@ class GenericButton : public UIElement {
   std::string OverlayName;
 
   std::vector<float> Centre{0.f, 0.f};
+  float AnchorX = 0.5f;
 };

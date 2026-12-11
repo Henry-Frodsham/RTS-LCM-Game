@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <memory>
+#include <vector>
 
 #include <entt/entt.hpp>
 #include <optional>  // NOLINT(build/include_order)
@@ -62,6 +63,10 @@ class PlayerGeneralControl {
   std::optional<CameraSnapshot> LatestCamera;
   // the globe that camera was drawn over, or null before there is one
   const Globe* LatestGlobe = nullptr;
+  // where the player's UI showed in the latest frame, and whether the
+  // select gesture under way began on it, so is the UI's and selects nothing
+  std::vector<ScreenRect> LatestUiCover;
+  bool GestureOnUi = false;
 
   // the ray from this player's camera through a point on their viewport,
   // built on this thread from that snapshot

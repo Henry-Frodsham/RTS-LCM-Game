@@ -94,8 +94,8 @@ UnitIndicatorController::ViewPortPool* UnitIndicatorController::EnsurePoolFor(
   Pool.InstanceNumber = InstanceNumber;
   Pool.IndicatorOverlay = OverlayName;
   // drawn over this viewport only, so one player's bars never show on
-  // another's split screen
-  Overlays->EnsureOverlay(OverlayName, ViewPort);
+  // another's split screen, and under its UI
+  Overlays->EnsureOverlay(OverlayName, ViewPort, UiOverlay::kWorldLayer);
 
   ViewPortPool* Stored =
       &Pools.emplace(ViewPort, std::move(Pool)).first->second;

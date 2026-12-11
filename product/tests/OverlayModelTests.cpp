@@ -809,3 +809,40 @@ TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
   CHECK_FALSE(Track->Visible);
   CheckDrawn(Control, Track->Name, ViewPort);
 }
+
+TEST_CASE("UnitIndicatorController - banners and bars draw under the "
+          "player's UI, though made after it and pulled to the front") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  OverlayController& Control = *RS.GetOverlayController();
+  ViewPortController* ViewPort = RS.CreateViewPort();
+  ViewPort->RegisterControllingDevice(nullptr, 98);
+  ViewPort->SetOrbitDistanceLimits(1.f, 100.f);
+  ViewPort->InitOrbitCamera(Vec3::Zero(), 5.f);
+
+  // the UI first, with a backdrop drawn behind the rest of it as a popup's is
+  Control.CreateOverlay(CreateOverlayEvent("T998_ui", nullptr, ViewPort));
+  Control.AddBox(OverlayAddBoxEvent({0.4f, 0.4f}, {0.2f, 0.2f}, "T998_box",
+                                    "#404040", "T998_ui", true, -100));
+
+  UnitIndicatorController Bars(&Control, nullptr);
+  UnitIndicatorEntry Hurt(entt::entity{1}, Vec3{0.f, 0.f, 0.f},
+                          Vec3{0.f, 1.f, 0.f}, 0.5f, 0);
+  Hurt.WorldAnchor = Vec3{0.f, 0.f, 0.f};
+  Bars.SyncIndicators(SyncUnitIndicatorsEvent({Hurt}));
+  Bars.Update({ViewPort});
+
+  CHECK_EQ(Control.GetModel().FindOverlay("UNIT_INDICATOR_OVERLAY_98")->Layer,
+           UiOverlay::kWorldLayer);
+  Rml::ElementDocument* Ui = Control.FindDrawn("T998_box")->GetOwnerDocument();
+  Rml::ElementDocument* World =
+      Control.FindDrawn("UNIT_BAR_TRACK_98_0")->GetOwnerDocument();
+  REQUIRE_NE(Ui, World);
+  REQUIRE_EQ(Ui->GetContext(), World->GetContext());
+  // as a click focusing it would
+  World->PullToFront();
+  Ui->GetContext()->Update();
+  // the backdrop's -100 only orders it within its own document, which
+  // stacks as a whole over the banners'
+  CHECK_LT(World->GetZIndex(), Ui->GetZIndex());
+}

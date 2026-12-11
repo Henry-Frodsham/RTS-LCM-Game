@@ -80,15 +80,16 @@ CityManagementTab::CityManagementTab(int ThreadId)
 
 void CityManagementTab::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                                InputDevice* Device) {
-  const float Middle = kLeft + kWidth * 0.5f;
+  // at the box's left, clear of its edge as a population label is
+  const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
   ProjectsButton = std::make_unique<GenericButton>(
       "city_tab_projects", "PROJECTS",
-      std::vector<float>{Middle, ActionsTop() + ActionsHeight() * 0.5f},
+      std::vector<float>{Left, ActionsTop() + ActionsHeight() * 0.5f},
       Device,
       [](EventQueue& Queue, float, float) {
         Queue.Enqueue(OpenCityProjectsCommand{});
       },
-      Inbox, Thread);
+      Inbox, Thread, 0.f);
   ProjectsButton->ChangeVisibility(Open);
   Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
   InstanceBus.Subscribe<OpenCityProjectsCommand>(

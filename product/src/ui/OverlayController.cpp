@@ -50,12 +50,35 @@ void OverlayController::SetMaterial(const std::string& Name,
 }
 
 void OverlayController::EnsureOverlay(const std::string& Name,
-                                      ViewPortController* Viewport) {
+                                      ViewPortController* Viewport,
+                                      int Layer) {
   if (Model.FindOverlay(Name) != nullptr) {
     return;
   }
   Model.AddOverlay(Name, Viewport);
-  Model.FindOverlay(Name)->Visible = true;
+  UiOverlay* Made = Model.FindOverlay(Name);
+  Made->Visible = true;
+  Made->Layer = Layer;
+}
+
+std::vector<ScreenRect> OverlayController::CoverOf(int ThreadId) const {
+  std::vector<ScreenRect> Cover;
+  const UiOverlay* Overlay =
+      Model.FindOverlay("UI_Overlay_" + std::to_string(ThreadId));
+  if (Overlay == nullptr) {
+    return Cover;
+  }
+  for (const std::string& Name : Overlay->Elements) {
+    const UiElement* Element = Model.Find(Name);
+    // a transparent panel only holds a text's place, and covers nothing
+    if (Element != nullptr && Element->Visible && Element->Parent.empty() &&
+        !Element->Transparent && Element->Width > 0.f &&
+        Element->Height > 0.f) {
+      Cover.push_back(
+          {Element->Left, Element->Top, Element->Width, Element->Height});
+    }
+  }
+  return Cover;
 }
 
 bool OverlayController::AddPanel(const UiElement& Panel) {

@@ -16,6 +16,7 @@
 #include "ui/OverlayMirror.h"
 #include "ui/OverlayModel.h"
 #include "input/SharedInputEvent.h"
+#include "sim/CursorRay.h"
 
 // owned by RenderSystem exclusively
 // exclusively handles Overlay item creation and management
@@ -138,9 +139,15 @@ class OverlayController {
   // are laid out every frame rather than built from events. none of them get
   // an OverlayInfo, so nothing is ever pressed through them
 
-  // the overlay drawn over Viewport and no other, made the first time it is
-  // asked for
-  void EnsureOverlay(const std::string& Name, ViewPortController* Viewport);
+  // the overlay drawn over Viewport and no other, at Layer (UiOverlay::Layer),
+  // made the first time it is asked for
+  void EnsureOverlay(const std::string& Name, ViewPortController* Viewport,
+                     int Layer = 0);
+
+  // where player ThreadId's UI (UI_Overlay_<id>) shows: each of its visible,
+  // drawn top level elements' boxes. a child sits inside its parent, so those
+  // cover it
+  std::vector<ScreenRect> CoverOf(int ThreadId) const;
   // adds a panel, in its overlay or in its parent panel. false, with nothing
   // added, if the model refuses it
   bool AddPanel(const UiElement& Panel);

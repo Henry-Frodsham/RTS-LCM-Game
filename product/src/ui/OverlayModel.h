@@ -64,6 +64,13 @@ struct UiOverlay {
   ViewPortController* Viewport = nullptr;
   // its own elements, in the order they were added (drawn in that order)
   std::vector<std::string> Elements;
+  // where it is drawn among its viewport's overlays: a higher layer draws
+  // over a lower one, whichever was made first
+  int Layer = 0;
+
+  // what is pinned to the globe (unit banners, health bars), drawn under
+  // every overlay of the UI
+  static constexpr int kWorldLayer = -1;
 };
 
 // a box in the viewport's relative space

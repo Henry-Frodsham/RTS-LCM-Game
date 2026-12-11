@@ -612,8 +612,9 @@ void RenderSystem::PublishCameraSnapshots() {
   for (const auto& Controller : ViewPorts) {
     EventQueue* Inbox = Controller->GetCameraInbox();
     if (Controller->GetControllingDevice() && Inbox) {
-      Inbox->Enqueue(
-          CameraFrameEvent(Controller->TakeCameraSnapshot(), Drawn));
+      Inbox->Enqueue(CameraFrameEvent(
+          Controller->TakeCameraSnapshot(), Drawn,
+          OverlayControl->CoverOf(Controller->GetInstanceNumber())));
     }
   }
 }

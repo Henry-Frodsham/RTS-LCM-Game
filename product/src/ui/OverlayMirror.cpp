@@ -95,6 +95,8 @@ Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
   Document->SetProperty("width", "100%");
   Document->SetProperty("height", "100%");
   Document->SetProperty("font-family", kUiFontFamily);
+  // documents stack by z-index before the order they were made or focused in
+  Document->SetProperty("z-index", std::to_string(Overlay.Layer));
   Document->Show();
   Documents.emplace(Overlay.Name, Document);
   return Document;

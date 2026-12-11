@@ -13,7 +13,8 @@ GenericButton::GenericButton(
     std::string ButtonName, std::string ButtonText, std::vector<float> Position,
     InputDevice* DeviceToRespondTo,
     std::function<void(EventQueue&, float, float)> PressCallback,
-    EventQueue* QueueForCallback, int ThreadID) {
+    EventQueue* QueueForCallback, int ThreadID, float Anchor)
+    : AnchorX(Anchor) {
   const std::string Suffix = "_" + std::to_string(ThreadID);
 
   BoxName = ButtonName + Suffix;
@@ -74,5 +75,5 @@ void GenericButton::FitToText() const {
   const UiStyle& Style = UiStyle::Game();
   RS.RenderQueue->Enqueue(OverlayFitPanelToTextEvent(
       BoxName, TextName, OverlayName, Centre,
-      {Style.ButtonPaddingX, Style.ButtonPaddingY}));
+      {Style.ButtonPaddingX, Style.ButtonPaddingY}, AnchorX));
 }

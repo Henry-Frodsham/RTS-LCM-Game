@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <utility>
+#include <vector>
 
 #include "sim/CityPopulation.h"
 #include "sim/CursorRay.h"
@@ -37,10 +38,14 @@ struct CityPopulationEvent {
 // the player's camera as the render side last drew it, and the globe it was
 // drawn over (null before there is one). sent by the main thread at the
 // end of every frame, for each viewport a device controls. the instance
-// builds its cursor rays from this rather than asking for them
+// builds its cursor rays from this rather than asking for them. UiCover is
+// where the player's UI showed that frame (OverlayController::CoverOf): a
+// press on it is the UI's, and selects nothing behind it
 struct CameraFrameEvent {
   CameraSnapshot Camera;
   const Globe* World;
-  CameraFrameEvent(const CameraSnapshot& Snapshot, const Globe* Drawn)
-      : Camera(Snapshot), World(Drawn) {}
+  std::vector<ScreenRect> UiCover;
+  CameraFrameEvent(const CameraSnapshot& Snapshot, const Globe* Drawn,
+                   std::vector<ScreenRect> Cover = {})
+      : Camera(Snapshot), World(Drawn), UiCover(std::move(Cover)) {}
 };

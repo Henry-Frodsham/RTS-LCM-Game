@@ -14,6 +14,18 @@ struct ScreenBoxVolume {
   SimPlane Planes[5];
 };
 
+// a rectangle on a viewport, in its relative space: 0 to 1 across and down
+// from the top left
+struct ScreenRect {
+  float Left = 0.f;
+  float Top = 0.f;
+  float Width = 0.f;
+  float Height = 0.f;
+  bool Contains(float X, float Y) const {
+    return X >= Left && X <= Left + Width && Y >= Top && Y <= Top + Height;
+  }
+};
+
 // a viewport's camera as plain data, so the thread an instance runs on can
 // turn its cursor into a ray itself. the camera is owned by the render
 // thread, so building the ray used to mean sending the cursor
