@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "sim/SpatialIndex.h"
 
-#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -70,7 +69,6 @@ void SpatialIndex::QueryRadius(const Vec3& Centre, float Radius,
     for (const auto& [Key, Cell] : Cells) {
       Gather(Cell);
     }
-    std::sort(Out->begin(), Out->end());
     return;
   }
 
@@ -84,8 +82,4 @@ void SpatialIndex::QueryRadius(const Vec3& Centre, float Radius,
       }
     }
   }
-
-  // cells come out of the map in hash order. sorting makes the answer the
-  // same on every run and every machine, which lockstep will need
-  std::sort(Out->begin(), Out->end());
 }

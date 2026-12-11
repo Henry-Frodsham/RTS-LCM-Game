@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <functional>
 
 // how much game time one tick of the simulation covers. every tick is this
 // long, whatever the frame rate, so the same commands on the same ticks always
@@ -37,3 +38,15 @@ class SimClock {
   // the small frame times of a fast renderer to rounding
   double Accumulated = 0.0;
 };
+
+// seconds on a steady clock, for RunTicks to time itself by
+double SteadySeconds();
+
+// runs up to Ticks ticks, one Step each, and returns how many ran. it stops
+// early when Step returns false (a lockstep match waiting on another machine)
+// or once the ticks have taken longer than the game time they cover, as told
+// by Now: a simulation that can't keep up then runs one tick per batch and the
+// game slows down, rather than each batch running more ticks than the last
+// and leaving the units further behind. at least one tick is tried
+int RunTicks(int Ticks, const std::function<bool()>& Step,
+             const std::function<double()>& Now = SteadySeconds);

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -267,10 +268,19 @@ void WorldManager::RefreshUnitRanges() {
   for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
     LongestRange = std::max(LongestRange, Range.Range);
   }
-  UnitIndex.Reset(LongestRange);
-  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
-    UnitIndex.Insert(Entity, Transform.Position);
+  // one index per player, so a unit only searches the units it could fight.
+  // with one index for everyone, a unit in an army found almost the whole
+  // army on every query and threw it away, which took most of a tick
+  for (auto& [Player, Index] : UnitIndexes) {
+    Index.Reset(LongestRange);
   }
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    UnitIndexes.try_emplace(Ownership.PlayerID, LongestRange)
+        .first->second.Insert(Entity, Transform.Position);
+  }
+  // players with no units left are dropped, so the map can't grow
+  std::erase_if(UnitIndexes,
+                [](const auto& Entry) { return Entry.second.Size() == 0; });
 
   // measured between the units' positions. the Ogre query measured to the
   // edge of the other unit's bounding box, which for a mesh standing at an
@@ -278,14 +288,13 @@ void WorldManager::RefreshUnitRanges() {
   // others
   std::vector<entt::entity> Near;
   for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
-    UnitIndex.QueryRadius(Transform.Position, Range.Range, &Near);
-
     Range.EntitiesInRange.clear();
-    for (const entt::entity Other : Near) {
-      if (Other != Entity &&
-          Units.get<OwnershipComponent>(Other).PlayerID != Ownership.PlayerID) {
-        Range.EntitiesInRange.insert(Other);
+    for (const auto& [Player, Index] : UnitIndexes) {
+      if (Player == Ownership.PlayerID) {
+        continue;
       }
+      Index.QueryRadius(Transform.Position, Range.Range, &Near);
+      Range.EntitiesInRange.insert(Near.begin(), Near.end());
     }
   }
 }

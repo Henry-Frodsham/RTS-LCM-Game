@@ -102,3 +102,76 @@ TEST_CASE("SimClock - while ticks are owed, units are drawn at the last "
   Clock.Refund(2);
   CHECK_EQ(Clock.Alpha(), 1.f);
 }
+
+// RunTicks, timed by a fake clock that moves on by Cost every tick
+namespace {
+struct FakeTicks {
+  double Clock = 100.0;
+  double Cost = 0.0;
+  int Steps = 0;
+  int RefuseFrom = -1;  // the step that first returns false, or -1 for none
+
+  int Run(int Ticks) {
+    return RunTicks(
+        Ticks,
+        [this]() {
+          if (Steps == RefuseFrom) {
+            return false;
+          }
+          ++Steps;
+          Clock += Cost;
+          return true;
+        },
+        [this]() { return Clock; });
+  }
+};
+}  // namespace
+
+TEST_CASE("RunTicks - ticks quicker than real time all run") {
+  FakeTicks Fake;
+  Fake.Cost = kSimTickSeconds / 10.0;
+  CHECK_EQ(Fake.Run(kMaxSimTicksPerFrame), kMaxSimTicksPerFrame);
+  CHECK_EQ(Fake.Steps, kMaxSimTicksPerFrame);
+}
+
+TEST_CASE("RunTicks - a tick slower than real time is the batch's last") {
+  FakeTicks Fake;
+  Fake.Cost = kSimTickSeconds * 1.5;
+  CHECK_EQ(Fake.Run(kMaxSimTicksPerFrame), 1);
+  CHECK_EQ(Fake.Steps, 1);
+}
+
+TEST_CASE("RunTicks - stops once the batch as a whole has run past a tick") {
+  FakeTicks Fake;
+  // three of these take 0.6 of a tick, the fourth takes it past
+  Fake.Cost = kSimTickSeconds * 0.3;
+  CHECK_EQ(Fake.Run(kMaxSimTicksPerFrame), 4);
+}
+
+TEST_CASE("RunTicks - a step that can't run ends the batch without counting") {
+  FakeTicks Fake;
+  Fake.RefuseFrom = 2;
+  CHECK_EQ(Fake.Run(kMaxSimTicksPerFrame), 2);
+  Fake.Steps = 0;
+  Fake.RefuseFrom = 0;
+  CHECK_EQ(Fake.Run(kMaxSimTicksPerFrame), 0);
+}
+
+TEST_CASE("RunTicks - no ticks asked for runs none") {
+  FakeTicks Fake;
+  CHECK_EQ(Fake.Run(0), 0);
+  CHECK_EQ(Fake.Run(-3), 0);
+  CHECK_EQ(Fake.Steps, 0);
+}
+
+TEST_CASE("SimClock - time that passes while ticks run is kept, up to the "
+          "cap") {
+  // what the main loop does while the last ticks are still running: the
+  // ticks Advance makes due are given straight back, to run once those finish
+  SimClock Clock;
+  Clock.Refund(Clock.Advance(kSimTickSeconds * 1.5f));
+  Clock.Refund(Clock.Advance(kSimTickSeconds));
+  CHECK_EQ(Clock.Advance(0.f), 2);
+  Clock.Refund(Clock.Advance(kSimTickSeconds * (kMaxSimTicksPerFrame + 3)));
+  CHECK_EQ(Clock.Advance(0.f), kMaxSimTicksPerFrame);
+}

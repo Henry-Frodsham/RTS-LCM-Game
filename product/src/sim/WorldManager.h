@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <map>  // NOLINT(build/include_order)
 #include <memory>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
@@ -59,9 +60,9 @@ class WorldManager {
 
   EntityInteractionEvaluator Evaluator;
 
-  // where every unit stood when ranges were last worked out. refilled each
-  // tick by RefreshUnitRanges
-  SpatialIndex UnitIndex;
+  // where every unit stood when ranges were last worked out, one index per
+  // player id. refilled each tick by RefreshUnitRanges
+  std::map<int, SpatialIndex> UnitIndexes;
 
   // works out, for every unit, which enemy units are within its range, and
   // stores the answer in its RangeCacheComponent for combat to read.

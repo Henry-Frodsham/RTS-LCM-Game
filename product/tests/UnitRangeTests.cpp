@@ -175,3 +175,42 @@ TEST_CASE("UnitRange - a unit placed by a spawn command fights in the tick "
   REQUIRE(Health != nullptr);
   CHECK(Health->Health == doctest::Approx(100.f - 8.f * kSimTickSeconds));
 }
+
+TEST_CASE("UnitRange - every other side's units are in range, from any "
+         "number of sides, and none of the unit's own") {
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
+
+  const entt::entity A = Place(&WM, 1, kOrigin, 1.f, "range_sides_a");
+  const entt::entity Friend =
+      Place(&WM, 1, kOrigin + Vec3(0.2f, 0.f, 0.f), 1.f, "range_sides_f");
+  const entt::entity B =
+      Place(&WM, 2, kOrigin + Vec3(0.4f, 0.f, 0.f), 1.f, "range_sides_b");
+  const entt::entity C =
+      Place(&WM, 3, kOrigin + Vec3(0.f, 0.f, 0.6f), 1.f, "range_sides_c");
+  Place(&WM, 3, kOrigin + Vec3(4.f, 0.f, 0.f), 1.f, "range_sides_far");
+  WM.Step();
+
+  CHECK(InRangeOf(&WM, A) == std::set<entt::entity>{B, C});
+  CHECK(InRangeOf(&WM, Friend) == std::set<entt::entity>{B, C});
+  CHECK(InRangeOf(&WM, B) == std::set<entt::entity>{A, Friend, C});
+}
+
+TEST_CASE("UnitRange - a side that loses its last unit and then gets a new "
+         "one is found again") {
+  DetachedRenderQueue NoRenderer;
+  WorldManager WM(NoRenderer.Links());
+
+  const entt::entity A = Place(&WM, 1, kOrigin, 1.f, "range_back_a");
+  const entt::entity B = Place(&WM, 2, kOrigin, 1.f, "range_back_b");
+  WM.Step();
+  REQUIRE(InRangeOf(&WM, A) == std::set<entt::entity>{B});
+
+  WM.CompFactory->CommandQueue->Enqueue(DestroyEntityCommand(B, 2));
+  WM.Step();
+  REQUIRE(InRangeOf(&WM, A).empty());
+
+  const entt::entity Again = Place(&WM, 2, kOrigin, 1.f, "range_back_again");
+  WM.Step();
+  CHECK(InRangeOf(&WM, A) == std::set<entt::entity>{Again});
+}

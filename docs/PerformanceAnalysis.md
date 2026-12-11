@@ -6,8 +6,8 @@ December 2026, at commit `c4b06fe` (branch `globe_and_movement_redesign`). This 
 
 | # | Bottleneck | Kind | Severity |
 |---|---|---|---|
-| 1 | The main thread waits for simulation ticks every frame, so a slow tick stalls rendering and input | CPU, latency | **Critical**. 2500 marching units gave 64 ms ticks and **~320 ms frames (3 fps)** |
-| 2 | `RefreshUnitRanges` is O(N²·log N) for a dense army: every range query returns almost every unit and then sorts them | CPU (sim) | **Critical**. 83–93% of tick time; 28 ms/tick for 2500 idle units, 64 ms marching |
+| 1 | The main thread waits for simulation ticks every frame, so a slow tick stalls rendering and input | CPU, latency | **Fixed** (see below). Was: 2500 marching units gave 64 ms ticks and **~320 ms frames (3 fps)** |
+| 2 | `RefreshUnitRanges` is O(N²·log N) for a dense army: every range query returns almost every unit and then sorts them | CPU (sim) | **Fixed** (see below). Was: 83–93% of tick time; 28 ms/tick for 2500 idle units, 64 ms marching |
 | 3 | Each path search allocates per-tile arrays (~0.8 MB on a 100k-tile globe) | CPU, memory, latency | **High**. A 2500-unit group order peaks at **1.96 GB** and takes a 340–500 ms tick |
 | 4 | The per-search expansion floor (`kMinExpansionsPerSearch` = 64) overrides the per-tick budget and starves long searches | CPU, latency | **High**. A cross-continent order for ≥64 units takes **347 ticks (17 s)** before anyone moves, at up to 50 ms/tick |
 | 5 | Simulation commands wait for the next 20 Hz tick; in a match they also wait `InputDelay` = 3 ticks | Input latency | **Medium**. Clicks take 0–50 ms offline (mean ~22 ms measured), +150 ms online |
@@ -18,6 +18,26 @@ December 2026, at commit `c4b06fe` (branch `globe_and_movement_redesign`). This 
 | 10 | Building the visual mesh is mostly noise sampling (402 ms of a 549 ms load) | CPU (load) | Low |
 
 **The GPU is never the bottleneck on this machine.** bgfx's `waitRender` was 0 in every scenario, and the whole frame, globe included, ran in 0.25 ms. Every serious problem is simulation CPU time, and because of #1 each one becomes frame time and input latency.
+
+## Fixes since this report
+
+**#1, frames waiting on ticks.** `Application::Loop` no longer waits for the simulation every frame. A batch of ticks runs on the pool for as long as it needs, while frames go on rendering, polling input and updating the UI. Units are held at the last finished tick until the batch is done, and time that passes meanwhile is kept on the `SimClock`, up to its 5-tick cap. `RunTicks` (SimClock.h) ends a batch once it has taken longer than the game time it covers. When the simulation can't keep up, the game slows down instead of spiralling. The loop still waits for a running batch before the match or the session is replaced, and when the window closes.
+
+**#2, range queries.** `RefreshUnitRanges` keeps one `SpatialIndex` per player, and a unit only queries the other players' indexes, so it never gathers its own army. `QueryRadius` no longer sorts its results: the only caller puts them into a `std::set`. The golden determinism hashes did not change.
+
+After both fixes (same machine, same harnesses):
+
+| Scenario | before | after |
+|---|---|---|
+| 2000 units marching, sim tick (`bench_sim`) | 37.4 ms | **1.8 ms** |
+| 500 units marching, sim tick (`bench_sim`) | 4.3 ms | 0.38 ms |
+| 2500 units idle in game, sim tick | 28.5 ms | 1.2 ms |
+| 2500 units marching, frame mean / p95 | 321 / 344 ms | **2.8 / 3.6 ms** |
+| 2500 units all selected, frame p95 | 28.4 ms | 2.6 ms |
+| 1000-unit battle, frame p95 | 22.0 ms | 1.4 ms |
+| 2500 group move order (pathing), frame max | 485 ms | 5.6 ms |
+
+The remaining slow ticks are pathfinding (#3, #4: the order tick is still 320–570 ms, but frames now continue through it) and battles (#7: ~35 ms per tick for 1000 units). Selection still waits for the next tick (#5), averaging 20–30 ms. The sections below describe the code as it was when the report was written.
 
 ## Method
 

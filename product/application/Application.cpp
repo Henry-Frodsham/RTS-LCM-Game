@@ -113,7 +113,8 @@ bool Application::Init() {
 
 void Application::OpenLobby(const NetOptions& Net) {
   // the last session lets go of its port before a new one is opened, and the
-  // match reading its queues goes first
+  // match reading its queues goes first, once no tick is using it
+  CollectTicks(true);
   Match.reset();
   Session.reset();
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOBBY});
@@ -145,6 +146,7 @@ void Application::OpenLobby(const NetOptions& Net) {
 // the menu's buttons: the rest of the options are the NetSettings config's
 void Application::OnOpenLobby(const OpenLobbyEvent& Event) {
   if (Event.Mode == NetOptions::Role::Offline) {
+    CollectTicks(true);
     Match.reset();
     Session.reset();
     Hosting = false;
@@ -244,6 +246,7 @@ void Application::OnMatchStarted(const MatchStartedEvent& Event) {
   }
   const MatchSettings& Terms = Event.Match;
   Instances.AssignPlayerIds(Terms.FirstPlayerId);
+  CollectTicks(true);
   Match = std::make_unique<NetMatch>(Terms, Session->Incoming(),
                                      Session->Outgoing());
   RenderSingleton.GetGlobeInterface()->FixSettings(
@@ -255,6 +258,7 @@ void Application::OnLobbyEnded(const LobbyEndedEvent& Event) {
   if (!Session) {
     return;
   }
+  CollectTicks(true);
   Session.reset();
   Lobby.ShowStatus(Event.Why);
 }
@@ -314,6 +318,7 @@ void Application::OnChangeState(const ChangeStateEvent& Event) {
   // machines see this one go, and carry on. lobby events still queued from
   // the session are ignored once it has gone
   if (Event.Owner == StateOwnerAll && Event.NewState == AppState::MENU) {
+    CollectTicks(true);
     Match.reset();
     Session.reset();
     Input.ShutSeats();
@@ -404,8 +409,9 @@ InputListener& Application::UpdateAndReturn() {
   return Input;
 }
 // state reactive loop, until the game window is closed. every frame's work
-// has finished by the end of its iteration, so leaving between two leaves
-// nothing running, and main shuts the rest down: closing the window ends the
+// but the simulation's ticks has finished by the end of its iteration, and
+// those are waited for once the window closes, so leaving leaves nothing
+// running, and main shuts the rest down: closing the window ends the
 // process, console and all
 void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
@@ -415,34 +421,44 @@ void Application::Loop() {
     std::vector<std::future<void>> Futures;
     Futures.reserve(1);
 
-    // all drawing needs to be run on the main thread. the
-    // units are drawn as far between the simulation's last two ticks as the
-    // clock has got into the next one. both were last moved on in the
-    // previous frame, and its ticks have all finished by now
+    // before drawing, so ticks that have just finished are drawn this frame:
+    // their positions are already on the render queue
+    CollectTicks(false);
+
+    // all drawing needs to be run on the main thread. the units are drawn
+    // as far between the simulation's last two ticks as the clock has got
+    // into the next one. while a tick is still running they are held at the
+    // last one, which is as far as the simulation has got
     {
       ZoneScopedN("RenderFrame");
-      RenderSingleton.RenderFrame(SimTicks.Alpha());
+      RenderSingleton.RenderFrame(TicksRun.valid() ? 1.f : SimTicks.Alpha());
     }
     float DT = RenderSingleton.GetDeltaTime();
     // the simulation moves in fixed ticks, as many as this frame's time
     // makes due - often none at a high frame rate. the clock is only touched
-    // here, on the main thread, and the ticks run on a pool thread as before
+    // here, on the main thread, and the ticks run on a pool thread.
     // paused, no time passes for the world. a match can't be paused, the
     // other machines go on without this one's say
-    const int Ticks = (Paused && !Match) ? 0 : SimTicks.Advance(DT);
-    std::future<int> TicksRun;
-    if (Ticks > 0) {
-      TicksRun = Workers.submit_task([this, Ticks]() {
+    const int Due = (Paused && !Match) ? 0 : SimTicks.Advance(DT);
+    if (TicksRun.valid()) {
+      // the last ticks are still running: the time is kept for once they
+      // are done, rather than piling up more behind them
+      SimTicks.Refund(Due);
+    } else if (Due > 0) {
+      TicksSubmitted = Due;
+      TicksRun = Workers.submit_task([this, Due]() {
         ZoneScopedN("SimTicks");
-        for (int i = 0; i < Ticks; ++i) {
-          ZoneScopedN("SimTick");
-          if (!Match) {
-            WM.Step();
-          } else if (!Match->TryStep(&WM)) {
-            return i;  // waiting on another machine: the frame goes on
-          }
-        }
-        return Ticks;
+        return RunTicks(
+            Due,
+            [this]() {
+              ZoneScopedN("SimTick");
+              if (!Match) {
+                WM.Step();
+                return true;
+              }
+              // false while waiting on another machine: the frame goes on
+              return Match->TryStep(&WM);
+            });
       });
     }
 
@@ -483,14 +499,21 @@ void Application::Loop() {
     for (auto& Future : Futures) {
       Future.wait();
     }
-    // ticks a match couldn't run yet are run by later frames, unless the
-    // match is over
-    if (TicksRun.valid()) {
-      const int Owed = Ticks - TicksRun.get();
-      if (!Match || !Match->Ended()) {
-        SimTicks.Refund(Owed);
-      }
-    }
     FrameMark;
+  }
+  CollectTicks(true);
+}
+
+void Application::CollectTicks(bool Wait) {
+  if (!TicksRun.valid() ||
+      (!Wait && TicksRun.wait_for(std::chrono::seconds(0)) !=
+                    std::future_status::ready)) {
+    return;
+  }
+  // ticks a match couldn't run yet, or a slow simulation didn't get to, are
+  // run by later frames, unless the match is over
+  const int Owed = TicksSubmitted - TicksRun.get();
+  if (!Match || !Match->Ended()) {
+    SimTicks.Refund(Owed);
   }
 }

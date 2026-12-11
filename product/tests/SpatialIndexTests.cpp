@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -13,10 +14,12 @@
 namespace {
 entt::entity E(uint32_t Id) { return static_cast<entt::entity>(Id); }
 
+// sorted, since the index answers in no fixed order
 std::vector<entt::entity> Query(const SpatialIndex& Index, const Vec3& Centre,
                                 float Radius) {
   std::vector<entt::entity> Found;
   Index.QueryRadius(Centre, Radius, &Found);
+  std::sort(Found.begin(), Found.end());
   return Found;
 }
 }  // namespace
@@ -82,8 +85,8 @@ TEST_CASE("SpatialIndex - a radius much wider than a cell finds the same as "
   CHECK(Query(Index, Centre, 5.f) == Wide);
 }
 
-TEST_CASE("SpatialIndex - answers in ascending entity order, whatever order "
-         "they went in") {
+TEST_CASE("SpatialIndex - finds every match once, whatever order they "
+         "went in") {
   SpatialIndex Index(0.25f);
   Index.Insert(E(9), Vec3(0.3f, 0.f, 0.f));
   Index.Insert(E(2), Vec3(-0.3f, 0.f, 0.f));
@@ -92,6 +95,16 @@ TEST_CASE("SpatialIndex - answers in ascending entity order, whatever order "
 
   CHECK(Query(Index, Vec3::Zero(), 0.5f) ==
         std::vector<entt::entity>{E(2), E(5), E(7), E(9)});
+}
+
+TEST_CASE("SpatialIndex - a query clears what Out held before") {
+  SpatialIndex Index(1.f);
+  Index.Insert(E(1), Vec3::Zero());
+  std::vector<entt::entity> Found{E(40), E(41)};
+  Index.QueryRadius(Vec3::Zero(), 0.5f, &Found);
+  CHECK(Found == std::vector<entt::entity>{E(1)});
+  Index.QueryRadius(Vec3(10.f, 0.f, 0.f), 0.5f, &Found);
+  CHECK(Found.empty());
 }
 
 TEST_CASE("SpatialIndex - Reset empties the index and changes the cell "

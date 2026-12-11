@@ -32,9 +32,11 @@ class SpatialIndex {
 
   void Insert(entt::entity Entity, const Vec3& Position);
 
-  // every entity inserted within Radius of Centre, the boundary included,
-  // in ascending entity order so that callers see the same order every run.
-  // Out is cleared first
+  // every entity inserted within Radius of Centre, the boundary included.
+  // Out is cleared first. the order is not fixed: a wide query reads the
+  // cells in hash order, which differs between standard libraries, so a
+  // caller whose result depends on the order sorts it first. not sorting here
+  // was a large share of a tick, for callers that only put the answer in a set
   void QueryRadius(const Vec3& Centre, float Radius,
                    std::vector<entt::entity>* Out) const;
 
