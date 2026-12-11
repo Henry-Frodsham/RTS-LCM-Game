@@ -50,6 +50,9 @@ struct UiElement {
   bool Centred = false;
   // cut off at its box rather than running past it
   bool Clipped = false;
+  // a caption too wide for its box is drawn cut short, ending in "...".
+  // Caption stays whole
+  bool Ellipsis = false;
 };
 
 struct UiOverlay {

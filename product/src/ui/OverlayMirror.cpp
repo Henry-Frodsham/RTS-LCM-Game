@@ -6,6 +6,8 @@
 #include <iterator>
 #include <string>
 
+#include "core/Utf8Text.h"
+
 #include "render/RenderColours.h"
 #include "render/RmlUiBackend.h"
 #include "ui/UiStyle.h"
@@ -29,6 +31,51 @@ std::string Css(const std::string& Material) {
 // for a material that isn't a flat colour, which Ogre's overlays left undrawn
 std::string Background(const UiElement& Element) {
   return Element.Transparent ? "transparent" : Css(Element.Material);
+}
+
+// the font size text is measured at for Fitted. a string's width scales with
+// its font size, so one measure does for every size
+constexpr int kMeasureSize = 64;
+
+// the width of Text's box in its font sizes, in Context: what decides how
+// much of its caption fits. 0 if Context has no size yet
+float RoomFor(const UiElement& Text, Rml::Context* Context) {
+  const Rml::Vector2i Size = Context->GetDimensions();
+  const float FontPx = Text.CharHeight * static_cast<float>(Size.y);
+  return FontPx > 0.f ? Text.Width * static_cast<float>(Size.x) / FontPx
+                      : 0.f;
+}
+
+// Caption as it fits a box Room font sizes wide: whole if it fits, else cut
+// short and ending in "..."
+std::string Fitted(const std::string& Caption, float Room) {
+  Rml::FontEngineInterface* Fonts = Rml::GetFontEngineInterface();
+  const Rml::FontFaceHandle Face =
+      Fonts == nullptr ? 0
+                       : Fonts->GetFontFaceHandle(
+                             // RmlUi keeps family names in lower case
+                             Rml::StringUtilities::ToLower(kUiFontFamily),
+                             Rml::Style::FontStyle::Normal,
+                             Rml::Style::FontWeight::Normal, kMeasureSize);
+  if (Face == 0 || Room <= 0.f) {
+    return Caption;
+  }
+  const Rml::String Language;
+  const auto Fits = [&](const std::string& Line) {
+    return static_cast<float>(Fonts->GetStringWidth(
+               Face, Line, Rml::TextShapingContext{Language})) <=
+           Room * kMeasureSize;
+  };
+  if (Fits(Caption)) {
+    return Caption;
+  }
+  std::string Cut = Caption;
+  while (!Cut.empty()) {
+    Utf8EraseLast(&Cut);
+    while (!Cut.empty() && Cut.back() == ' ') Cut.pop_back();
+    if (Fits(Cut + "...")) break;
+  }
+  return Cut + "...";
 }
 }  // namespace
 
@@ -133,9 +180,25 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   Prop("white-space", "nowrap");
   Prop("text-align", Element->Centred ? "center" : "left");
   Prop("overflow", Element->Clipped ? "hidden" : "visible");
+  SetCaption(Entry, *Element);
+}
+
+void OverlayMirror::SetCaption(Mirrored* Entry, const UiElement& Element) {
+  std::string Shown = Element.Caption;
+  if (Element.Ellipsis) {
+    const float Room = RoomFor(Element, Entry->Element->GetContext());
+    // banners are placed every frame, and almost always fit as they did
+    if (Element.Caption == Entry->FittedCaption && Room == Entry->FittedRoom) {
+      return;
+    }
+    Entry->FittedCaption = Element.Caption;
+    Entry->FittedRoom = Room;
+    Entry->FittedShown = Fitted(Element.Caption, Room);
+    Shown = Entry->FittedShown;
+  }
   // setting the inner RML throws the text away and builds it again
   std::string& Caption = Entry->Applied["#caption"];
-  const std::string Rml = Rml::StringUtilities::EncodeRml(Element->Caption);
+  const std::string Rml = Rml::StringUtilities::EncodeRml(Shown);
   if (Caption != Rml || Entry->Element->GetNumChildren() == 0) {
     Entry->Element->SetInnerRML(Rml);
     Caption = Rml;
@@ -150,6 +213,21 @@ void OverlayMirror::Place(const OverlayModel& Model, const std::string& Name) {
     return;
   }
   SetBox(&Found->second, *Element);
+  // a new width can fit more or less of the caption
+  if (Element->Kind == UiElementKind::Text && Element->Ellipsis) {
+    SetCaption(&Found->second, *Element);
+  }
+}
+
+void OverlayMirror::RefitCaptions(const OverlayModel& Model,
+                                  Rml::Context* Context) {
+  for (auto& [Name, Entry] : Mirrors) {
+    const UiElement* Element = Model.Find(Name);
+    if (Element != nullptr && Element->Ellipsis &&
+        Entry.Element->GetContext() == Context) {
+      SetCaption(&Entry, *Element);
+    }
+  }
 }
 
 void OverlayMirror::Set(Mirrored* Entry, const std::string& Property,

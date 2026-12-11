@@ -274,6 +274,8 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   Text.Height = Event.Dimensions[1];
   Text.CharHeight = UiStyle::Game().TextHeight;
   Text.Caption = Event.Text;
+  Text.Centred = Event.Centred;
+  Text.Ellipsis = Event.Ellipsis;
   Model.AddElement(Text);
   Redraw(Text.Name);
 
@@ -447,6 +449,7 @@ void OverlayController::RefitContext(Rml::Context* Context) {
   }
   for (TextEntry& Entry : Entries) FitEntry(&Entry);
   RefitGroups("");
+  Mirror.RefitCaptions(Model, Context);
 }
 
 void OverlayController::GroupElements(OverlayGroupEvent Event) {

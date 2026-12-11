@@ -113,7 +113,8 @@ struct OverlayEditTextEvent {
         NameOfExisting(Name) {}
 };
 
-// add a new text overlay to an existing panel
+// add a new text overlay to an existing panel. Centred and Ellipsis are as
+// UiElement has them
 struct OverlayAddTextToPanelEvent {
   std::string PanelName;
   std::string TextName;
@@ -121,6 +122,8 @@ struct OverlayAddTextToPanelEvent {
   std::string MaterialName;
   std::vector<float> Position;
   std::vector<float> Dimensions;
+  bool Centred = false;
+  bool Ellipsis = false;
   OverlayAddTextToPanelEvent(std::string Pn, std::string Tn, std::string txt,
                              std::string Mname, std::vector<float> Pos,
                              std::vector<float> Dim)

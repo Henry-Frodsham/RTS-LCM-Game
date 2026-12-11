@@ -46,6 +46,10 @@ class OverlayMirror {
   float HeightToWidth(const OverlayModel& Model,
                       const std::string& Name) const;
 
+  // fits every Ellipsis caption drawn in Context to its box again, once the
+  // context is a new size
+  void RefitCaptions(const OverlayModel& Model, Rml::Context* Context);
+
   // the element mirroring Name, or null
   Rml::Element* Find(const OverlayModel& Model, const std::string& Name) const;
 
@@ -70,6 +74,11 @@ class OverlayMirror {
     // left, top, width and height, in the units they are set in
     float Box[4] = {-1.f, -1.f, -1.f, -1.f};
     std::unordered_map<std::string, std::string> Applied;
+    // what an Ellipsis caption was last fitted for: the caption, and its
+    // box's width in font sizes (see Fitted)
+    std::string FittedCaption;
+    float FittedRoom = -1.f;
+    std::string FittedShown;
   };
   std::unordered_map<std::string, Mirrored> Mirrors;
 
@@ -78,6 +87,8 @@ class OverlayMirror {
                   const std::string& Value);
   // sets the element's place and size, those of them that changed
   static void SetBox(Mirrored* Entry, const UiElement& Element);
+  // sets the text's caption, if it changed, cut to fit if it has Ellipsis
+  static void SetCaption(Mirrored* Entry, const UiElement& Element);
 
   Rml::ElementDocument* DocumentFor(const UiOverlay& Overlay);
   // Name, then everything inside it, so a parent is always there first

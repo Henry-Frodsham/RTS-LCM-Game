@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <RmlUi/Core.h>
+
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,6 +22,7 @@
 #include "instance/Player.h"
 #include "net/CommandCodec.h"
 #include "render/RenderSystem.h"
+#include "render/ViewPortController.h"
 #include "sim/CityComponents.h"
 #include "sim/ECSHelper.h"
 #include "sim/InstanceInboxEvent.h"
@@ -426,8 +429,8 @@ TEST_CASE("Text entry - focusing one by event, and submitting it, as the "
 
 // --------------------------------------------------- the management tab
 
-TEST_CASE("City management tab - opens headed with the selected city's name, "
-          "and closes with none selected") {
+TEST_CASE("City management tab - opens with the selected city's name "
+          "centred in its header, and closes with none selected") {
   const int Thread = NextThreadNumber();
   CityManagementTab Tab(Thread);
   CHECK_FALSE(Tab.IsOpen());
@@ -435,23 +438,141 @@ TEST_CASE("City management tab - opens headed with the selected city's name, "
   REQUIRE(Panel != nullptr);
   CHECK_FALSE(Panel->Visible);
 
-  Tab.ShowFor(std::string("Avalon"));
+  Tab.ShowFor(std::string("Sargot"));
   CHECK(Tab.IsOpen());
-  CHECK_EQ(Tab.Heading(), "Manage Avalon");
-  const UiElement* Title = Drawn("city_tab_title_text", Thread);
+  CHECK_EQ(Tab.Title(), "Sargot");
+  const UiElement* Title = Drawn("city_tab_title", Thread);
   REQUIRE(Title != nullptr);
-  CHECK_EQ(Title->Caption, "Manage Avalon");
+  CHECK_EQ(Title->Caption, "Sargot");
   CHECK(Title->Visible);
+  CHECK(Title->Centred);
+  CHECK(Title->Ellipsis);
   Panel = Drawn("city_tab_panel", Thread);
   CHECK(Panel->Visible);
   // down the left of the viewport
   CHECK_LT(Panel->Left, 0.05f);
 
   Tab.ShowFor(std::string("Byzantium"));
-  CHECK_EQ(Drawn("city_tab_title_text", Thread)->Caption, "Manage Byzantium");
+  CHECK_EQ(Drawn("city_tab_title", Thread)->Caption, "Byzantium");
 
   Tab.ShowFor(std::nullopt);
   CHECK_FALSE(Tab.IsOpen());
   CHECK_FALSE(Drawn("city_tab_panel", Thread)->Visible);
-  CHECK_FALSE(Drawn("city_tab_title_text", Thread)->Visible);
+  CHECK_FALSE(Drawn("city_tab_header", Thread)->Visible);
+  CHECK_FALSE(Drawn("city_tab_title", Thread)->Visible);
+}
+
+TEST_CASE("City management tab - the header spans the top of the panel, "
+          "clear of its edges, round the name, and nothing resizes with "
+          "the name") {
+  const int Thread = NextThreadNumber();
+  CityManagementTab Tab(Thread);
+  Tab.ShowFor(std::string("Sargot"));
+  const UiElement Panel = *Drawn("city_tab_panel", Thread);
+  const UiElement Header = *Drawn("city_tab_header", Thread);
+  const UiElement Title = *Drawn("city_tab_title", Thread);
+
+  CHECK(Header.Bordered);
+  CHECK_GT(Header.Left, Panel.Left);
+  CHECK_GT(Header.Top, Panel.Top);
+  CHECK_LT(Header.Left + Header.Width, Panel.Left + Panel.Width);
+  CHECK_LT(Header.Top + Header.Height, Panel.Top + Panel.Height);
+  // most of the panel's width, not just the name's
+  CHECK_GT(Header.Width, Panel.Width * 0.8f);
+  // the name's box sits inside the header, centred across it
+  CHECK_EQ(Title.Parent, Header.Name);
+  CHECK(Title.Left == doctest::Approx(Header.Width * 0.5f));
+  CHECK_LT(Title.Width, Header.Width);
+  CHECK_GT(Title.Top, 0.f);
+  CHECK_LT(Title.Top + Title.Height, Header.Height);
+
+  Tab.ShowFor(std::string(kMaxCityNameLength, 'W'));
+  CHECK(Drawn("city_tab_panel", Thread)->Width == Panel.Width);
+  CHECK(Drawn("city_tab_header", Thread)->Width == Header.Width);
+  CHECK(Drawn("city_tab_title", Thread)->Width == Title.Width);
+}
+
+// ------------------------------------------------------------ ellipsis
+
+namespace {
+// an Ellipsis caption in a viewport's context, 1600 x 900
+struct EllipsisText {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  OverlayController& Control = Overlays();
+  std::string Name;
+  Rml::Context* Context = nullptr;
+
+  EllipsisText(const std::string& Caption, float Width) {
+    const int Thread = NextThreadNumber();
+    const std::string Overlay = "E_overlay_" + std::to_string(Thread);
+    const std::string Panel = "E_panel_" + std::to_string(Thread);
+    Name = "E_text_" + std::to_string(Thread);
+    ViewPortController* Viewport = RS.CreateViewPort();
+    Control.CreateOverlay(CreateOverlayEvent(Overlay, nullptr, Viewport));
+    Control.AddBox(OverlayAddBoxEvent({0.1f, 0.1f}, {0.5f, 0.05f}, Panel,
+                                      "#404040", Overlay));
+    OverlayAddTextToPanelEvent Text(Panel, Name, Caption, "WHITE",
+                                    {0.25f, 0.f}, {Width, 0.025f});
+    Text.Centred = true;
+    Text.Ellipsis = true;
+    Control.AddTextToPanel(std::move(Text));
+    Context = Control.FindDrawn(Name)->GetContext();
+    Context->SetDimensions(Rml::Vector2i(1600, 900));
+    Control.RefitContext(Context);
+    Context->Update();
+  }
+
+  std::string Shown() const {
+    return Control.FindDrawn(Name)->GetInnerRML();
+  }
+  const UiElement& Element() const {
+    return *Control.GetModel().Find(Name);
+  }
+};
+
+bool EndsInEllipsis(const std::string& Text) {
+  return Text.size() > 3 && Text.compare(Text.size() - 3, 3, "...") == 0;
+}
+}  // namespace
+
+TEST_CASE("Ellipsis - a caption that fits is drawn whole") {
+  EllipsisText Text("Sargot", 0.3f);
+  CHECK_EQ(Text.Shown(), "Sargot");
+}
+
+TEST_CASE("Ellipsis - one too long for its box is cut short, ending in "
+          "dots, and the model keeps it whole") {
+  const std::string Long = "Constantinople by the Sea";
+  EllipsisText Text(Long, 0.05f);
+  const std::string Shown = Text.Shown();
+  CHECK(EndsInEllipsis(Shown));
+  CHECK_LT(Shown.size(), Long.size());
+  // what is kept is the start of the name
+  CHECK_EQ(Long.compare(0, Shown.size() - 3, Shown, 0, Shown.size() - 3), 0);
+  CHECK_EQ(Text.Element().Caption, Long);
+}
+
+TEST_CASE("Ellipsis - a box that grows or shrinks fits the caption again") {
+  const std::string Long = "Constantinople by the Sea";
+  EllipsisText Text(Long, 0.05f);
+  const UiElement& Element = Text.Element();
+  Text.Control.PlaceElement(Text.Name, Element.Left, Element.Top, 0.9f,
+                            Element.Height);
+  CHECK_EQ(Text.Shown(), Long);
+  Text.Control.PlaceElement(Text.Name, Element.Left, Element.Top, 0.05f,
+                            Element.Height);
+  CHECK(EndsInEllipsis(Text.Shown()));
+
+  // as does a viewport that becomes narrower
+  Text.Control.PlaceElement(Text.Name, Element.Left, Element.Top, 0.3f,
+                            Element.Height);
+  CHECK_EQ(Text.Shown(), Long);
+  Text.Context->SetDimensions(Rml::Vector2i(300, 900));
+  Text.Control.RefitContext(Text.Context);
+  CHECK(EndsInEllipsis(Text.Shown()));
+}
+
+TEST_CASE("Ellipsis - a box too narrow for anything shows only the dots") {
+  EllipsisText Text("Sargot", 0.0001f);
+  CHECK_EQ(Text.Shown(), "...");
 }

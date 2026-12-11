@@ -4,10 +4,11 @@
 #include <string>
 
 #include "ui/UIBackdrop.h"
-#include "ui/UILabel.h"
 
-// the management tab of the city a player has selected: a panel down the
-// left of their viewport headed "Manage <name>". only the heading for now
+// the management tab of the city a player has selected: a panel of fixed
+// size down the left of their viewport, with a header box across its top
+// holding the city's name, centred. a name too long for the header ends in
+// "...". nothing else yet
 class CityManagementTab {
  public:
   explicit CityManagementTab(int ThreadId);
@@ -17,11 +18,16 @@ class CityManagementTab {
   void ShowFor(const std::optional<std::string>& City);
 
   bool IsOpen() const { return Open; }
-  const std::string& Heading() const { return ShownHeading; }
+  // the name in its header
+  const std::string& Title() const { return ShownTitle; }
 
  private:
+  void Show(bool Visible);
+
   UIBackdrop Panel;
-  UILabel Title;
+  std::string OverlayName;
+  std::string HeaderName;
+  std::string TitleName;
   bool Open = false;
-  std::string ShownHeading;
+  std::string ShownTitle;
 };

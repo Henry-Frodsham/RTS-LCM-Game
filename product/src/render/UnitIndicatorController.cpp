@@ -46,10 +46,9 @@ struct BannerLook {
 constexpr BannerLook kOwnBanner{"#D3D3D3", "#1A1A1A"};       // light grey
 constexpr BannerLook kSelectedBanner{"#505050", "#FFFFFF"};  // dark grey
 constexpr BannerLook kForeignBanner{"#6B1F1F", "#FFFFFF"};
-// the caption's height as a share of the plate's, and the width of the box
-// it is centred in (see PlaceBanner)
+// the caption's height as a share of the plate's, and its box's width
 constexpr float kCaptionShare = 0.6f;
-constexpr float kCaptionBoxWidth = 1.f;
+constexpr float kCaptionWidthShare = 0.88f;
 }  // namespace
 
 UnitIndicatorController::UnitIndicatorController(
@@ -137,6 +136,7 @@ void UnitIndicatorController::BuildBannerSlot(ViewPortPool* Pool,
   Caption.Overlay = Pool->IndicatorOverlay;
   Caption.Parent = Plate.Name;
   Caption.Centred = true;
+  Caption.Ellipsis = true;
 
   if (!Overlays->AddPanel(Plate) || !Overlays->AddCaption(Caption)) {
     IndicatorErrorReporter.Report(ErrorDetail::CreateError(
@@ -162,14 +162,12 @@ void UnitIndicatorController::PlaceBanner(BannerSlot* Slot,
     Slot->AppliedMaterial = Look.Plate;
   }
 
-  // the caption's line is centred in a box centred on the plate. RmlUi only
-  // centres a line that fits its box, and starts one that doesn't at the
-  // box's left edge, so the box is a whole viewport wide: a caption longer
-  // than the plate overhangs it evenly rather than running off to one side
+  // the caption's line is centred in a box centred on the plate, a little
+  // narrower than it. one too long for the box ends in "..." (Ellipsis)
   const float CharHeight = Placed.Height * kCaptionShare;
   Overlays->PlaceElement(Slot->Caption, Placed.Width * 0.5f,
-                         (Placed.Height - CharHeight) * 0.5f, kCaptionBoxWidth,
-                         CharHeight);
+                         (Placed.Height - CharHeight) * 0.5f,
+                         Placed.Width * kCaptionWidthShare, CharHeight);
   if (Banner.Caption != Slot->AppliedCaption ||
       CharHeight != Slot->AppliedCharHeight ||
       Look.Text != Slot->AppliedTextColour) {
