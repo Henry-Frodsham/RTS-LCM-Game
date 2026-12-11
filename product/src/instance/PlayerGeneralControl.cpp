@@ -127,13 +127,14 @@ bool PlayerGeneralControl::CursorRay(float ScreenX, float ScreenY,
 // back through a callback: a frame or more for each step
 void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
                                                  bool Additive) {
-  SimRay Ray;
-  if (!CursorRay(Context.MouseX, Context.MouseY, &Ray)) {
-    return;
+  CameraSnapshot Snapshot;
+  if (!Camera(&Snapshot)) {
+    return;  // no viewport answers to this device yet
   }
+  // the camera goes too, so the simulation can tell a click on a banner
   InteractionWheelToNotify->Factory->CommandQueue->Enqueue(
-      SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Ray,
-                            Additive));
+      SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Snapshot,
+                            Context.MouseX, Context.MouseY, Additive));
 }
 
 // the box goes to the simulation the same way as the click, with the camera

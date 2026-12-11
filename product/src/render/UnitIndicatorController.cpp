@@ -36,6 +36,20 @@ const char* const kTrackMaterial = "BLACK";
 
 constexpr float kHealthyThreshold = 0.66f;
 constexpr float kWoundedThreshold = 0.33f;
+
+// a banner's plate and the colour of its caption: the viewer's own, the
+// viewer's own while selected, and everybody else's
+struct BannerLook {
+  const char* Plate;
+  const char* Text;
+};
+constexpr BannerLook kOwnBanner{"#D3D3D3", "#1A1A1A"};       // light grey
+constexpr BannerLook kSelectedBanner{"#505050", "#FFFFFF"};  // dark grey
+constexpr BannerLook kForeignBanner{"#6B1F1F", "#FFFFFF"};
+// the caption's height as a share of the plate's, and the width of the box
+// it is centred in (see PlaceBanner)
+constexpr float kCaptionShare = 0.6f;
+constexpr float kCaptionBoxWidth = 1.f;
 }  // namespace
 
 UnitIndicatorController::UnitIndicatorController(
@@ -44,6 +58,10 @@ UnitIndicatorController::UnitIndicatorController(
 
 void UnitIndicatorController::SyncIndicators(SyncUnitIndicatorsEvent Event) {
   Snapshot = std::move(Event.Entries);
+}
+
+void UnitIndicatorController::SyncBanners(std::vector<UnitBanner> Banners) {
+  BannerSnapshot = std::move(Banners);
 }
 
 int UnitIndicatorController::BandForRatio(float Ratio) {
@@ -87,8 +105,91 @@ UnitIndicatorController::ViewPortPool* UnitIndicatorController::EnsurePoolFor(
   for (int Index = 0; Index < kSlotsPerViewPort; ++Index) {
     BuildSlot(Stored, Index);
   }
+  Stored->Banners.resize(kMaxBanners);
+  for (int Index = 0; Index < static_cast<int>(kMaxBanners); ++Index) {
+    BuildBannerSlot(Stored, Index);
+  }
 
   return Stored;
+}
+
+void UnitIndicatorController::BuildBannerSlot(ViewPortPool* Pool,
+                                              int SlotIndex) {
+  const std::string Suffix = "_" + std::to_string(Pool->InstanceNumber) + "_" +
+                             std::to_string(SlotIndex);
+
+  BannerSlot& Slot = Pool->Banners[SlotIndex];
+  Slot.AppliedMaterial = kOwnBanner.Plate;
+  Slot.AppliedCharHeight = 0.f;
+  Slot.Visible = false;
+
+  UiElement Plate;
+  Plate.Name = "UNIT_BANNER_PLATE" + Suffix;
+  Plate.Overlay = Pool->IndicatorOverlay;
+  Plate.Material = kOwnBanner.Plate;
+  Plate.Bordered = true;
+  Plate.Visible = false;
+
+  // the caption hangs off the plate, centred on it, so it moves with it
+  UiElement Caption;
+  Caption.Name = "UNIT_BANNER_CAPTION" + Suffix;
+  Caption.Kind = UiElementKind::Text;
+  Caption.Overlay = Pool->IndicatorOverlay;
+  Caption.Parent = Plate.Name;
+  Caption.Centred = true;
+
+  if (!Overlays->AddPanel(Plate) || !Overlays->AddCaption(Caption)) {
+    IndicatorErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        "a unit banner could not be added to " + Pool->IndicatorOverlay));
+  }
+  Slot.Plate = Plate.Name;
+  Slot.Caption = Caption.Name;
+}
+
+void UnitIndicatorController::PlaceBanner(BannerSlot* Slot,
+                                          const PlacedBanner& Placed,
+                                          const UnitBanner& Banner,
+                                          int Viewer) {
+  Overlays->PlaceElement(Slot->Plate, Placed.Left, Placed.Top, Placed.Width,
+                         Placed.Height);
+
+  const BannerLook& Look = Banner.Owner != Viewer ? kForeignBanner
+                           : Banner.SelectedBy == Viewer ? kSelectedBanner
+                                                         : kOwnBanner;
+  if (Slot->AppliedMaterial != Look.Plate) {
+    Overlays->SetMaterial(Slot->Plate, Look.Plate);
+    Slot->AppliedMaterial = Look.Plate;
+  }
+
+  // the caption's line is centred in a box centred on the plate. RmlUi only
+  // centres a line that fits its box, and starts one that doesn't at the
+  // box's left edge, so the box is a whole viewport wide: a caption longer
+  // than the plate overhangs it evenly rather than running off to one side
+  const float CharHeight = Placed.Height * kCaptionShare;
+  Overlays->PlaceElement(Slot->Caption, Placed.Width * 0.5f,
+                         (Placed.Height - CharHeight) * 0.5f, kCaptionBoxWidth,
+                         CharHeight);
+  if (Banner.Caption != Slot->AppliedCaption ||
+      CharHeight != Slot->AppliedCharHeight ||
+      Look.Text != Slot->AppliedTextColour) {
+    Overlays->SetCaption(Slot->Caption, Banner.Caption, CharHeight, Look.Text);
+    Slot->AppliedCaption = Banner.Caption;
+    Slot->AppliedCharHeight = CharHeight;
+    Slot->AppliedTextColour = Look.Text;
+  }
+
+  if (!Slot->Visible) {
+    Overlays->SetVisible(Slot->Plate, true);
+    Slot->Visible = true;
+  }
+}
+
+void UnitIndicatorController::HideBanner(BannerSlot* Slot) {
+  if (Slot->Visible) {
+    Overlays->SetVisible(Slot->Plate, false);
+    Slot->Visible = false;
+  }
 }
 
 void UnitIndicatorController::BuildSlot(ViewPortPool* Pool, int SlotIndex) {
@@ -177,57 +278,81 @@ void UnitIndicatorController::Update(
       continue;
     }
 
-    const Vec3 CameraPos = ViewPort->GetCameraPosition();
+    UpdateBars(ViewPort, Pool);
+    UpdateBanners(ViewPort, Pool);
+  }
+}
 
-    Candidates.clear();
-    for (const UnitIndicatorEntry& Entry : Snapshot) {
-      // a bar held open by somebody's selection is theirs alone. one held
-      // open by damage carries ExclusiveToPlayerID 0 and is shown to
-      // everybody, because who is hurt and how badly is not private
-      if (Entry.ExclusiveToPlayerID != 0 &&
-          Entry.ExclusiveToPlayerID != ViewPort->GetViewerPlayerId()) {
-        continue;
-      }
+void UnitIndicatorController::UpdateBanners(ViewPortController* ViewPort,
+                                            ViewPortPool* Pool) {
+  const Vec3 Centre = GlobeInt ? GlobeInt->GetGlobeCentre() : Vec3::Zero();
+  const float Radius = GlobeInt ? GlobeInt->GetGlobeRadius() : 0.f;
+  const std::vector<PlacedBanner> Placed = LayOutBanners(
+      BannerSnapshot, ViewPort->TakeCameraSnapshot(), Centre, Radius);
 
-      // a unit round the back of the planet must not leave a bar hanging over
-      // the horizon, where the player can see the bar but not the unit
-      const Vec3& Anchor = Entry.WorldAnchor;
-      if (GlobeInt && GlobeInt->IsPointBeyondHorizon(CameraPos, Anchor)) {
-        continue;
-      }
+  // LayOutBanners caps the list at the pool's size
+  const int Viewer = ViewPort->GetViewerPlayerId();
+  for (size_t Index = 0; Index < Placed.size(); ++Index) {
+    PlaceBanner(&Pool->Banners[Index], Placed[Index],
+                BannerSnapshot[Placed[Index].Index], Viewer);
+  }
+  for (size_t Index = Placed.size(); Index < Pool->Banners.size(); ++Index) {
+    HideBanner(&Pool->Banners[Index]);
+  }
+}
 
-      Candidates.emplace_back((Anchor - CameraPos).SquaredLength(), &Entry);
+void UnitIndicatorController::UpdateBars(ViewPortController* ViewPort,
+                                         ViewPortPool* Pool) {
+  const Vec3 CameraPos = ViewPort->GetCameraPosition();
+
+  Candidates.clear();
+  for (const UnitIndicatorEntry& Entry : Snapshot) {
+    // a bar held open by somebody's selection is theirs alone. one held
+    // open by damage carries ExclusiveToPlayerID 0 and is shown to
+    // everybody, because who is hurt and how badly is not private
+    if (Entry.ExclusiveToPlayerID != 0 &&
+        Entry.ExclusiveToPlayerID != ViewPort->GetViewerPlayerId()) {
+      continue;
     }
 
-    // more units in combat at once than there are slots is the only case
-    // where this matters, and when it happens the ones the player is looking
-    // closely at are the ones worth spending a slot on
-    if (Candidates.size() > static_cast<std::size_t>(kSlotsPerViewPort)) {
-      std::partial_sort(
-          Candidates.begin(), Candidates.begin() + kSlotsPerViewPort,
-          Candidates.end(),
-          [](const auto& A, const auto& B) { return A.first < B.first; });
-      Candidates.resize(kSlotsPerViewPort);
+    // a unit round the back of the planet must not leave a bar hanging over
+    // the horizon, where the player can see the bar but not the unit
+    const Vec3& Anchor = Entry.WorldAnchor;
+    if (GlobeInt && GlobeInt->IsPointBeyondHorizon(CameraPos, Anchor)) {
+      continue;
     }
 
-    std::size_t Used = 0;
-    for (const auto& Candidate : Candidates) {
-      float ScreenX = 0.f;
-      float ScreenY = 0.f;
-      if (!ViewPort->ProjectToViewport(Candidate.second->WorldAnchor,
-                                       &ScreenX, &ScreenY)) {
-        // off screen entirely - costs no slot, so a unit fighting just past
-        // the edge of the view cannot starve one that is in shot
-        continue;
-      }
+    Candidates.emplace_back((Anchor - CameraPos).SquaredLength(), &Entry);
+  }
 
-      PlaceSlot(&Pool->Slots[Used], ScreenX, ScreenY - kBarLift,
-                Candidate.second->HealthRatio);
-      ++Used;
+  // more units in combat at once than there are slots is the only case
+  // where this matters, and when it happens the ones the player is looking
+  // closely at are the ones worth spending a slot on
+  if (Candidates.size() > static_cast<std::size_t>(kSlotsPerViewPort)) {
+    std::partial_sort(
+        Candidates.begin(), Candidates.begin() + kSlotsPerViewPort,
+        Candidates.end(),
+        [](const auto& A, const auto& B) { return A.first < B.first; });
+    Candidates.resize(kSlotsPerViewPort);
+  }
+
+  std::size_t Used = 0;
+  for (const auto& Candidate : Candidates) {
+    float ScreenX = 0.f;
+    float ScreenY = 0.f;
+    if (!ViewPort->ProjectToViewport(Candidate.second->WorldAnchor,
+                                     &ScreenX, &ScreenY)) {
+      // off screen entirely - costs no slot, so a unit fighting just past
+      // the edge of the view cannot starve one that is in shot
+      continue;
     }
 
-    for (std::size_t Index = Used; Index < Pool->Slots.size(); ++Index) {
-      HideSlot(&Pool->Slots[Index]);
-    }
+    PlaceSlot(&Pool->Slots[Used], ScreenX, ScreenY - kBarLift,
+              Candidate.second->HealthRatio);
+    ++Used;
+  }
+
+  for (std::size_t Index = Used; Index < Pool->Slots.size(); ++Index) {
+    HideSlot(&Pool->Slots[Index]);
   }
 }

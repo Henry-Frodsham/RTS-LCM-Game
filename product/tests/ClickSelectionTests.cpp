@@ -28,8 +28,8 @@
 namespace {
 const std::vector<BiomeType> kEveryBiome = {
     BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra,
-    BiomeType::Mountain};  // NOLINT(whitespace/indent_namespace)
+    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
+    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
 
 constexpr int kMe = 1;
 constexpr int kRival = 2;

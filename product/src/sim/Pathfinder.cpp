@@ -78,8 +78,12 @@ PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
         continue;
       }
 
+      // a step costs its length times the cost of the tile it enters, the
+      // same rule WorldManager::AdvanceMovingEntities walks by
       const Vec3 NeighborPos = G.GetTileSurfacePosition(NeighborID);
-      const float TentativeG = CurrentG + (NeighborPos - CurrentPos).Length();
+      const float TentativeG =
+          CurrentG + (NeighborPos - CurrentPos).Length() *
+                         BiomeTravelCost(G.GetTile(NeighborID).GetBiome());
       if (TentativeG >= State.GScore[NeighborID]) {
         continue;  // not an improvement over a route already known
       }

@@ -212,7 +212,9 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         Registry.try_get<FacingArrowComponent>(Entity);
 
     // the walk happens on the transform. the render side is only told the
-    // result, and ignores it for a unit whose objects it hasn't made yet
+    // result, and ignores it for a unit whose objects it hasn't made yet.
+    // Budget is distance at a travel cost of 1; a step into slow ground uses
+    // it up that many times faster
     float Budget = Mover.Speed * DT;
 
     while (Budget > 0.f && !Mover.Path.empty()) {
@@ -220,6 +222,8 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       const Vec3 TargetPos = WorldGlobe->GetTileSurfacePosition(NextTile);
       const Vec3 Delta = TargetPos - Transform.Position;
       const float DistSq = Delta.SquaredLength();
+      const float Cost =
+          BiomeTravelCost(WorldGlobe->GetTile(NextTile).GetBiome());
 
       if (Facing && DistSq > kArrivalEpsilonSq) {
         // ComputeSurfaceFacing projects onto the tangent plane of the surface
@@ -234,15 +238,15 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         }
       }
 
-      if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) <= Budget) {
+      if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) * Cost <= Budget) {
         Transform.Position = TargetPos;
         Transform.Up = WorldGlobe->GetTileSurfaceNormal(NextTile);
-        Budget -= std::sqrt(DistSq);
+        Budget -= std::sqrt(DistSq) * Cost;
         Mover.Path.pop_front();
         Links.RenderQueue->Enqueue(
             RotateEntToSurfaceNormalEvent(Entity, Transform.Up));
       } else {
-        Transform.Position += Delta * (Budget / std::sqrt(DistSq));
+        Transform.Position += Delta * (Budget / (std::sqrt(DistSq) * Cost));
         Budget = 0.f;
       }
     }
@@ -458,13 +462,17 @@ void WorldManager::RefreshUnitIndicators(float DT) {
     // player only while nobody happens to be hitting it
     const int Exclusive = Fighting ? 0 : Selected->PlayerID;
 
+    const SelectableComponent* Shape =
+        Registry.try_get<SelectableComponent>(Entity);
     Snapshot.emplace_back(Entity, Transform.Position, Transform.Up,
-                          Health.Health / Health.MaxHealth, Exclusive);
+                          Health.Health / Health.MaxHealth, Exclusive,
+                          Shape ? Shape->Height : 0.f);
   }
 
   // sent unconditionally, empty included - an empty snapshot is how the last
   // bar left on screen gets taken off it
   Links.RenderQueue->Enqueue(SyncUnitIndicatorsEvent(std::move(Snapshot)));
+  Links.RenderQueue->Enqueue(SyncUnitBannersEvent(BannersIn(Registry)));
 
   // facing arrows. these are real scene nodes rather than pooled screen
   // space panels, so unlike the bars they are only touched on a change -

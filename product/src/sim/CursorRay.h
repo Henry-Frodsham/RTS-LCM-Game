@@ -29,10 +29,38 @@ struct CameraSnapshot {
   // Ogre::Matrix4 lays it out. it takes a point in normalised device
   // coordinates back into the world
   float InverseViewProjection[4][4] = {};
+  // the projection * view matrix itself, laid out the same way. it takes a
+  // point in the world to the screen, which is how a unit's banner is placed
+  // (UnitBanners.h)
+  float ViewProjection[4][4] = {};
+  // the viewport's width over its height, so something meant to be square on
+  // screen can be in the 0-1 space, which is stretched to the viewport
+  float Aspect = 1.f;
 
   // where the camera is, in world space. a box drag leaves out what is
   // beyond the globe's horizon from here
   Vec3 Position;
+
+  // where a point in the world appears on the viewport, in the same 0-1 space
+  // as RayThrough. false for one behind the camera, whose perspective divide
+  // would mirror it back onto the screen. a point beside the viewport is
+  // still placed, outside 0-1
+  bool Project(const Vec3& World, float* OutX, float* OutY) const {
+    const auto& M = ViewProjection;
+    auto Row = [&](int R) {
+      return M[R][0] * World.x + M[R][1] * World.y + M[R][2] * World.z +
+             M[R][3];
+    };
+    // for a perspective projection w is the point's depth in front of the
+    // camera
+    const float W = Row(3);
+    if (W <= 0.f) {
+      return false;
+    }
+    *OutX = (Row(0) / W) * 0.5f + 0.5f;
+    *OutY = 0.5f - (Row(1) / W) * 0.5f;
+    return true;
+  }
 
   // the ray from the camera through a point on the viewport, in the same
   // normalised 0-1 space (origin top left) as ActionContext::MouseX/Y.

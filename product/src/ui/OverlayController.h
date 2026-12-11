@@ -142,6 +142,12 @@ class OverlayController {
   // adds a panel, in its overlay or in its parent panel. false, with nothing
   // added, if the model refuses it
   bool AddPanel(const UiElement& Panel);
+  // the same for a piece of text, drawn in the style's text colour
+  bool AddCaption(const UiElement& Text);
+  // changes a piece of text's words, their height and their colour (empty
+  // for the style's)
+  void SetCaption(const std::string& Name, const std::string& Caption,
+                  float CharHeight, const std::string& TextColour = "");
   void PlaceElement(const std::string& Name, float Left, float Top,
                     float Width, float Height);
   void SetVisible(const std::string& Name, bool Visible);

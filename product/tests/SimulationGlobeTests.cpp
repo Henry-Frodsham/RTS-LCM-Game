@@ -21,8 +21,8 @@
 namespace {
 const std::vector<BiomeType> kEveryBiome = {
     BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra,
-    BiomeType::Mountain};  // NOLINT(whitespace/indent_namespace)
+    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
+    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
 
 // a tile two steps from Start, so a walk to it passes through another tile
 uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {
@@ -127,6 +127,37 @@ TEST_CASE("Simulation with no globe - a unit already holding a path does not "
 }
 
 // ------------------------------------------------------------ with a globe
+
+TEST_CASE("Simulation with a globe - a unit crosses ice at a quarter of its "
+          "speed") {
+  // how far one tick takes a slow walker towards tile 0's first neighbour,
+  // with that neighbour made Biome
+  const auto OneTickTowards = [](BiomeType Biome) {
+    Globe G = TestGlobe();
+    const uint32_t Next = G.GetTile(0).GetNeighbor(0);
+    G.GetTile(Next).SetBiome(Biome);
+    DetachedRenderQueue NoRenderer;
+    SimulationLinks Links = NoRenderer.Links();
+    Links.World = &G;
+    WorldManager WM(Links);
+
+    const entt::entity Unit = PlaceWalker(&WM, 1, G, 0);
+    MovableComponent* Mover =
+        WM.CompFactory->TryGetComponent<MovableComponent>(Unit);
+    Mover->Speed = 1e-3f;  // well short of the tile in one tick
+    Mover->Path = {Next};
+    WM.Step();
+    return (WM.CompFactory->TryGetComponent<TransformComponent>(Unit)
+                ->Position -
+            G.GetTileSurfacePosition(0))
+        .Length();
+  };
+  const float OnPlains = OneTickTowards(BiomeType::Plains);
+  const float OnIce = OneTickTowards(BiomeType::Ice);
+  REQUIRE_GT(OnIce, 0.f);
+  CHECK_EQ(OnPlains / OnIce,
+           doctest::Approx(BiomeTravelCost(BiomeType::Ice)).epsilon(0.01));
+}
 
 TEST_CASE("Simulation with a globe - a move order walks the unit to the goal "
          "tile's surface, standing on its normal") {

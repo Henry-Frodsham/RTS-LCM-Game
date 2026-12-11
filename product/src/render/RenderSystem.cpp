@@ -916,6 +916,8 @@ void RenderSystem::InitRenderResponsibility() {
   // than one event per unit, see SyncUnitIndicatorsEvent
   RenderBus->Subscribe<SyncUnitIndicatorsEvent>(std::bind(
       &RenderSystem::SyncUnitIndicators, this, std::placeholders::_1));
+  RenderBus->Subscribe<SyncUnitBannersEvent>(std::bind(
+      &RenderSystem::SyncUnitBanners, this, std::placeholders::_1));
 
   // units' render objects
   RenderBus->Subscribe<CreateSceneNodeEvent>(std::bind(
@@ -1166,6 +1168,10 @@ void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
   IndicatorSnapshot = std::move(Event.Entries);
 }
 
+void RenderSystem::SyncUnitBanners(SyncUnitBannersEvent Event) {
+  BannerSnapshot = std::move(Event.Banners);
+}
+
 void RenderSystem::PinUnitIndicators() {
   if (!IndicatorControl) {
     return;
@@ -1183,15 +1189,27 @@ void RenderSystem::PinUnitIndicators() {
     // it, so the bar stays over the unit as it walks between ticks
     Entry.Position = Objects->Position;
 
-    // the unit is turned so its local +Y is the surface normal, so the top
-    // of the mesh is its height along Up from where the unit stands.
-    // measuring the mesh rather than guessing an offset is the one thing the
-    // old billboard bar got right and is worth keeping
-    Entry.WorldAnchor = Entry.Position + Entry.Up * Objects->MeshTop;
+    // the unit is turned so its local +Y is the surface normal, so its top
+    // is its height along Up from where the unit stands
+    Entry.WorldAnchor =
+        Entry.Position +
+        Entry.Up * (Entry.Lift > 0.f ? Entry.Lift : Objects->MeshTop);
     Pinned.push_back(Entry);
   }
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
+
+  // banners follow the drawn unit the same way. a click is tested against
+  // where the tick left it (ECSHelper::BannerUnder), a sliver away at most
+  std::vector<UnitBanner> Banners;
+  Banners.reserve(BannerSnapshot.size());
+  for (UnitBanner Banner : BannerSnapshot) {
+    const UnitRenderObjects* Objects = FindUnitObjects(Banner.Entity);
+    if (!Objects || !Objects->HasMesh()) continue;
+    Banner.Position = Objects->Position;
+    Banners.push_back(std::move(Banner));
+  }
+  IndicatorControl->SyncBanners(std::move(Banners));
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {

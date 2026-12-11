@@ -45,16 +45,32 @@ inline CameraSnapshot CameraLookingAt(const Vec3& Eye, const Vec3& Target,
                                       {0.f, 0.f, 0.f, -1.f},
                                       {0.f, 0.f, 1.f / D, C / D}};
 
+  // and the two forward: the view takes the world into camera space, the
+  // projection camera space to the device
+  const float WorldToCamera[4][4] = {
+      {Right.x, Right.y, Right.z, -Right.Dot(Eye)},
+      {Up.x, Up.y, Up.z, -Up.Dot(Eye)},
+      {Back.x, Back.y, Back.z, -Back.Dot(Eye)},
+      {0.f, 0.f, 0.f, 1.f}};
+  const float CameraToDevice[4][4] = {{1.f / (Aspect * T), 0.f, 0.f, 0.f},
+                                      {0.f, 1.f / T, 0.f, 0.f},
+                                      {0.f, 0.f, C, D},
+                                      {0.f, 0.f, -1.f, 0.f}};
+
   CameraSnapshot Snapshot;
   for (int Row = 0; Row < 4; ++Row) {
     for (int Column = 0; Column < 4; ++Column) {
-      float Sum = 0.f;
+      float Inverse = 0.f;
+      float Forward = 0.f;
       for (int K = 0; K < 4; ++K) {
-        Sum += CameraToWorld[Row][K] * DeviceToCamera[K][Column];
+        Inverse += CameraToWorld[Row][K] * DeviceToCamera[K][Column];
+        Forward += CameraToDevice[Row][K] * WorldToCamera[K][Column];
       }
-      Snapshot.InverseViewProjection[Row][Column] = Sum;
+      Snapshot.InverseViewProjection[Row][Column] = Inverse;
+      Snapshot.ViewProjection[Row][Column] = Forward;
     }
   }
+  Snapshot.Aspect = Aspect;
   Snapshot.Position = Eye;
   return Snapshot;
 }

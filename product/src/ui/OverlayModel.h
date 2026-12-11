@@ -43,6 +43,8 @@ struct UiElement {
 
   // text only
   std::string Caption;
+  // a material name or #RRGGBB, empty for the style's text colour
+  std::string TextColour;
   float CharHeight = 0.025f;
   // centred text grows either side of Left, otherwise to its right
   bool Centred = false;

@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "core/SimMath.h"
+#include "sim/UnitBanners.h"
 
 // the events the simulation sends to the render side. they carry the
 // simulation's own math (SimMath.h) and no renderer types, so the simulation
@@ -107,18 +108,24 @@ struct UnitIndicatorEntry {
   // 0 means every viewport shows this bar - a unit in combat is public
   // information. otherwise the one player whose selection is holding it open
   int ExclusiveToPlayerID;
-  // where the bar is pinned - the top of the unit's mesh in world space.
-  // filled in on the render side, which is the side that knows how tall the
-  // mesh is (see RenderSystem::SyncUnitIndicators)
+  // how far above Position the bar stands: the top of the unit's pick shape,
+  // where its banner stands too (UnitBanner::Lift), so the two stay in one
+  // column on screen from any angle. 0 for a unit with no pick shape, whose
+  // bar stands on the top of its mesh instead
+  float Lift;
+  // where the bar is pinned in world space. filled in on the render side,
+  // from where the unit is drawn this frame (see
+  // RenderSystem::PinUnitIndicators)
   Vec3 WorldAnchor;
 
   UnitIndicatorEntry(entt::entity U, Vec3 Pos, Vec3 SurfaceUp,
-                     float Ratio, int Exclusive)
+                     float Ratio, int Exclusive, float L = 0.f)
       : Unit(U),
         Position(Pos),
         Up(SurfaceUp),
         HealthRatio(Ratio),
         ExclusiveToPlayerID(Exclusive),
+        Lift(L),
         WorldAnchor(Pos) {}
 };
 
@@ -130,6 +137,15 @@ struct SyncUnitIndicatorsEvent {
   std::vector<UnitIndicatorEntry> Entries;
   explicit SyncUnitIndicatorsEvent(std::vector<UnitIndicatorEntry> Es)
       : Entries(std::move(Es)) {}
+};
+
+// every banner in the world (UnitBanners.h), replacing whatever the render
+// side was holding. sent once per world tick, empty included, as the
+// indicator snapshot is
+struct SyncUnitBannersEvent {
+  std::vector<UnitBanner> Banners;
+  explicit SyncUnitBannersEvent(std::vector<UnitBanner> Bs)
+      : Banners(std::move(Bs)) {}
 };
 
 // creates a unit's facing arrow: a solid extruded arrow protruding out of the

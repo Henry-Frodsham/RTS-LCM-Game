@@ -106,6 +106,29 @@ class Reader {
   bool Failed = false;
 };
 
+void Write(Writer& W, const CameraSnapshot& Camera) {
+  for (const auto& Row : Camera.InverseViewProjection) {
+    for (float Value : Row) W.Bits(Value);
+  }
+  for (const auto& Row : Camera.ViewProjection) {
+    for (float Value : Row) W.Bits(Value);
+  }
+  W.Bits(Camera.Aspect);
+  W.Vec(Camera.Position);
+}
+CameraSnapshot ReadCamera(Reader& R) {
+  CameraSnapshot Camera;
+  for (auto& Row : Camera.InverseViewProjection) {
+    for (float& Value : Row) Value = R.Bits<float>();
+  }
+  for (auto& Row : Camera.ViewProjection) {
+    for (float& Value : Row) Value = R.Bits<float>();
+  }
+  Camera.Aspect = R.Bits<float>();
+  Camera.Position = R.Vec();
+  return Camera;
+}
+
 void Write(Writer& W, const SpawnCityCommand& C) {
   W.Text(C.NodeName);
   W.Text(C.MeshName);
@@ -143,13 +166,16 @@ void Write(Writer& W, const SelectAtCursorCommand& C) {
   W.Vec(C.Ray.Origin);
   W.Vec(C.Ray.Direction);
   W.Bits<uint8_t>(C.Additive);
+  W.Bits<uint8_t>(C.Screen.has_value());
+  if (C.Screen) {
+    Write(W, C.Screen->Camera);
+    W.Bits(C.Screen->X);
+    W.Bits(C.Screen->Y);
+  }
 }
 void Write(Writer& W, const SelectInBoxCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
-  for (const auto& Row : C.Camera.InverseViewProjection) {
-    for (float Value : Row) W.Bits(Value);
-  }
-  W.Vec(C.Camera.Position);
+  Write(W, C.Camera);
   W.Bits(C.X0);
   W.Bits(C.Y0);
   W.Bits(C.X1);
@@ -220,15 +246,17 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       Ray.Origin = R.Vec();
       Ray.Direction = R.Vec();
       const bool Additive = R.Bits<uint8_t>() != 0;
-      return SelectAtCursorCommand(Id, Ray, Additive);
+      SelectAtCursorCommand Command(Id, Ray, Additive);
+      if (R.Bits<uint8_t>() != 0) {
+        const CameraSnapshot Camera = ReadCamera(R);
+        const float X = R.Bits<float>(), Y = R.Bits<float>();
+        Command.Screen = SelectAtCursorCommand::ScreenPoint{Camera, X, Y};
+      }
+      return Command;
     }
     case 4: {
       const int Id = R.Bits<int32_t>();
-      CameraSnapshot Camera;
-      for (auto& Row : Camera.InverseViewProjection) {
-        for (float& Value : Row) Value = R.Bits<float>();
-      }
-      Camera.Position = R.Vec();
+      const CameraSnapshot Camera = ReadCamera(R);
       const float X0 = R.Bits<float>(), Y0 = R.Bits<float>(),
                   X1 = R.Bits<float>(), Y1 = R.Bits<float>();
       const bool Additive = R.Bits<uint8_t>() != 0;

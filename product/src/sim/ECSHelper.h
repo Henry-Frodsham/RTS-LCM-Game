@@ -143,6 +143,9 @@ class ECSHelper {
   void SelectAtCursor(const SelectAtCursorCommand& Command);
   void SelectInBox(const SelectInBoxCommand& Command);
   void ClearSelection(const ClearSelectionCommand& Command);
+  // the entity whose banner a click on a viewport lands on, or null
+  entt::entity BannerUnder(
+      const SelectAtCursorCommand::ScreenPoint& Screen) const;
 
   // drops PlayerId's preview searches and hides their preview line
   void CancelPathPreview(const CancelPathPreviewCommand& Command);

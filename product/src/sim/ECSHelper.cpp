@@ -12,6 +12,7 @@
 #include "sim/CursorRay.h"
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/InstanceInboxEvent.h"
+#include "sim/UnitBanners.h"
 #include "sim/UnitPicking.h"
 #include "sim/UnitRenderEvent.h"
 
@@ -125,6 +126,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.Destroyable = Blueprint->Destroyable;
       City.PickRadius = Blueprint->PickRadius;
       City.PickHeight = Blueprint->PickHeight;
+      City.Banner = Blueprint->Banner;
       return SpawnCity(City);
     }
     case EntityArchetype::Unit: {
@@ -137,6 +139,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       Unit.Destroyable = Blueprint->Destroyable;
       Unit.PickRadius = Blueprint->PickRadius;
       Unit.PickHeight = Blueprint->PickHeight;
+      Unit.Banner = Blueprint->Banner;
       return SpawnUnit(Unit);
     }
   }
@@ -204,8 +207,13 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
   }
   const float Reach =
       Ground.DidHit ? Ground.Distance : std::numeric_limits<float>::max();
-  const SelectablePick Pick =
-      PickSelectable(*RegistryToUse, Command.Ray, Reach);
+  SelectablePick Pick;
+  if (Command.Screen) {
+    Pick.Entity = BannerUnder(*Command.Screen);
+  }
+  if (!Pick.HasEntity()) {
+    Pick = PickSelectable(*RegistryToUse, Command.Ray, Reach);
+  }
 
   SelectionResult Result;
   const OwnershipComponent* Owner =
@@ -245,6 +253,21 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
 
   Result.Selection = SelectionOf(Command.PlayerId);
   PostSelectionResult(Command.PlayerId, std::move(Result));
+}
+
+// the banner drawn at the click, laid out as the player's viewport lays it
+// out (UnitBanners.h). there are no banners without a globe to stand on
+entt::entity ECSHelper::BannerUnder(
+    const SelectAtCursorCommand::ScreenPoint& Screen) const {
+  const Globe* WorldGlobe = CurrentGlobe();
+  if (!WorldGlobe) {
+    return entt::null;
+  }
+  const std::vector<UnitBanner> Banners = BannersIn(*RegistryToUse);
+  const std::vector<PlacedBanner> Placed =
+      LayOutBanners(Banners, Screen.Camera, WorldGlobe->GetCenter(),
+                    WorldGlobe->GetRadius());
+  return BannerAt(Banners, Placed, Screen.X, Screen.Y);
 }
 
 void ECSHelper::SelectInBox(const SelectInBoxCommand& Command) {

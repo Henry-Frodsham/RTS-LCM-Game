@@ -3,6 +3,7 @@
 
 #include <fmt/core.h>
 
+#include <iterator>
 #include <string>
 
 #include "render/RenderColours.h"
@@ -54,13 +55,11 @@ Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
 
 Rml::Element* OverlayMirror::Find(const OverlayModel& Model,
                                   const std::string& Name) const {
-  const UiElement* Element = Model.Find(Name);
-  if (Element == nullptr) {
-    return nullptr;
-  }
-  auto Found = Documents.find(Element->Overlay);
-  return Found == Documents.end() ? nullptr
-                                  : Found->second->GetElementById(Name);
+  // every element drawn was made by Sync, which keeps it
+  const auto Found = Mirrors.find(Name);
+  return Model.Find(Name) != nullptr && Found != Mirrors.end()
+             ? Found->second.Element
+             : nullptr;
 }
 
 void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
@@ -70,30 +69,32 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   if (Overlay == nullptr) {
     return;
   }
-  Rml::Element* Mirrored = Find(Model, Name);
-  if (Mirrored == nullptr) {
+  Mirrored* Entry = nullptr;
+  if (auto Found = Mirrors.find(Name); Found != Mirrors.end()) {
+    Entry = &Found->second;
+  } else {
     Rml::ElementDocument* Document = DocumentFor(*Overlay);
     if (Document == nullptr) return;
-    Rml::Element* Parent = Element->Parent.empty()
-                               ? Document
-                               : Document->GetElementById(Element->Parent);
-    if (Parent == nullptr) return;
-    Mirrored = Parent->AppendChild(Document->CreateElement("div"));
-    Mirrored->SetId(Name);
-    Mirrored->SetProperty("position", "absolute");
+    Rml::Element* Parent = Document;
+    if (!Element->Parent.empty()) {
+      auto ParentFound = Mirrors.find(Element->Parent);
+      if (ParentFound == Mirrors.end()) return;
+      Parent = ParentFound->second.Element;
+    }
+    Entry = &Mirrors[Name];
+    Entry->Element = Parent->AppendChild(Document->CreateElement("div"));
+    Entry->Element->SetId(Name);
+    Entry->Element->SetProperty("position", "absolute");
   }
+  const auto Prop = [Entry](const std::string& Property,
+                            const std::string& Value) {
+    Set(Entry, Property, Value);
+  };
 
-  // centred text grows either side of Left: it is given its own width and
-  // centred in it
-  const float Left =
-      Element->Centred ? Element->Left - Element->Width * 0.5f : Element->Left;
-  Mirrored->SetProperty("left", Vw(Left));
-  Mirrored->SetProperty("top", Vh(Element->Top));
-  Mirrored->SetProperty("width", Vw(Element->Width));
-  Mirrored->SetProperty("height", Vh(Element->Height));
-  Mirrored->SetProperty("display", Element->Visible ? "block" : "none");
+  SetBox(Entry, *Element);
+  Prop("display", Element->Visible ? "block" : "none");
   if (Element->Layer != 0) {
-    Mirrored->SetProperty("z-index", std::to_string(Element->Layer));
+    Prop("z-index", std::to_string(Element->Layer));
   }
 
   const UiStyle& Style = UiStyle::Game();
@@ -106,31 +107,83 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   const bool KeptInside = InBorder && Element->Kind == UiElementKind::Panel;
   const std::string Inset =
       InBorder && !KeptInside ? Vh(-Style.BorderWidth) : "0px";
-  Mirrored->SetProperty("margin-left", Inset);
-  Mirrored->SetProperty("margin-top", Inset);
+  Prop("margin-left", Inset);
+  Prop("margin-top", Inset);
   if (KeptInside) {
-    Mirrored->SetProperty("max-width", "100%");
-    Mirrored->SetProperty("max-height", "100%");
+    Prop("max-width", "100%");
+    Prop("max-height", "100%");
   }
 
   if (Element->Kind == UiElementKind::Panel) {
-    Mirrored->SetProperty("background-color", Background(*Element));
+    Prop("background-color", Background(*Element));
     if (Element->Bordered) {
       // inside the box, so it stays the size the model gives it
-      Mirrored->SetProperty("box-sizing", "border-box");
-      Mirrored->SetProperty("border-width", Vh(Style.BorderWidth));
-      Mirrored->SetProperty("border-color", Css(Style.BorderColour));
+      Prop("box-sizing", "border-box");
+      Prop("border-width", Vh(Style.BorderWidth));
+      Prop("border-color", Css(Style.BorderColour));
     }
     return;
   }
-  // text is drawn in the style's colour whatever its material
-  Mirrored->SetProperty("color", Css(Style.TextColour));
-  Mirrored->SetProperty("font-size", Vh(Element->CharHeight));
-  Mirrored->SetProperty("line-height", "1.0");
-  Mirrored->SetProperty("white-space", "nowrap");
-  Mirrored->SetProperty("text-align", Element->Centred ? "center" : "left");
-  Mirrored->SetProperty("overflow", Element->Clipped ? "hidden" : "visible");
-  Mirrored->SetInnerRML(Rml::StringUtilities::EncodeRml(Element->Caption));
+  // text is drawn in its own colour if it has one, else the style's,
+  // whatever its material
+  Prop("color", Css(Element->TextColour.empty() ? Style.TextColour
+                                                : Element->TextColour));
+  Prop("font-size", Vh(Element->CharHeight));
+  Prop("line-height", "1.0");
+  Prop("white-space", "nowrap");
+  Prop("text-align", Element->Centred ? "center" : "left");
+  Prop("overflow", Element->Clipped ? "hidden" : "visible");
+  // setting the inner RML throws the text away and builds it again
+  std::string& Caption = Entry->Applied["#caption"];
+  const std::string Rml = Rml::StringUtilities::EncodeRml(Element->Caption);
+  if (Caption != Rml || Entry->Element->GetNumChildren() == 0) {
+    Entry->Element->SetInnerRML(Rml);
+    Caption = Rml;
+  }
+}
+
+void OverlayMirror::Place(const OverlayModel& Model, const std::string& Name) {
+  const UiElement* Element = Model.Find(Name);
+  auto Found = Mirrors.find(Name);
+  if (Element == nullptr || Found == Mirrors.end()) {
+    Sync(Model, Name);  // not drawn yet, so drawn whole
+    return;
+  }
+  SetBox(&Found->second, *Element);
+}
+
+void OverlayMirror::Set(Mirrored* Entry, const std::string& Property,
+                        const std::string& Value) {
+  std::string& Last = Entry->Applied[Property];
+  if (Last == Value) {
+    return;
+  }
+  Entry->Element->SetProperty(Property, Value);
+  Last = Value;
+}
+
+void OverlayMirror::SetBox(Mirrored* Entry, const UiElement& Element) {
+  // centred text grows either side of Left: it is given its own width and
+  // centred in it
+  const float Left =
+      Element.Centred ? Element.Left - Element.Width * 0.5f : Element.Left;
+  // as numbers rather than text, which RmlUi would only parse back
+  const struct {
+    Rml::PropertyId Id;
+    float Value;
+    Rml::Unit Unit;
+  } Box[4] = {{Rml::PropertyId::Left, Left * 100.f, Rml::Unit::VW},
+              {Rml::PropertyId::Top, Element.Top * 100.f, Rml::Unit::VH},
+              {Rml::PropertyId::Width, Element.Width * 100.f, Rml::Unit::VW},
+              {Rml::PropertyId::Height, Element.Height * 100.f,
+               Rml::Unit::VH}};
+  for (int Index = 0; Index < 4; ++Index) {
+    if (Entry->Box[Index] != Box[Index].Value) {
+      Entry->Element->SetProperty(
+          Box[Index].Id, Rml::Property(Box[Index].Value, Box[Index].Unit));
+      Entry->Box[Index] = Box[Index].Value;
+    }
+  }
 }
 
 void OverlayMirror::Rehome(const OverlayModel& Model,
@@ -140,6 +193,12 @@ void OverlayMirror::Rehome(const OverlayModel& Model,
   if (Overlay == nullptr || Found == Documents.end() ||
       Found->second->GetContext() == FindContext(Overlay->Viewport)) {
     return;
+  }
+  // its elements go with it, and are made again in the new one
+  for (auto It = Mirrors.begin(); It != Mirrors.end();) {
+    It = It->second.Element->GetOwnerDocument() == Found->second
+             ? Mirrors.erase(It)
+             : std::next(It);
   }
   Found->second->Close();
   Documents.erase(Found);

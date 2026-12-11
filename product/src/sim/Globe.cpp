@@ -70,6 +70,8 @@ Colour BiomeToColour(BiomeType biome) {
       return Colour{0.75f, 0.75f, 0.80f};
     case BiomeType::Mountain:
       return Colour{0.45f, 0.40f, 0.38f};
+    case BiomeType::Ice:
+      return Colour{0.93f, 0.96f, 1.00f};
     default:
       return Colour{1.f, 1.f, 1.f};
   }
@@ -84,32 +86,83 @@ void Report(const Globe::ProgressCallback& OnProgress, float Fraction) {
   }
 }
 
-// shared by Generate and BuildVisualMeshData, so the render-only vertices
-// between tiles sample the exact field the tiles themselves were given
-FastNoiseLite MakeElevationNoise(unsigned int Seed) {
-  // Placeholder tuning constants - pull these from a ContinentPreset later.
-  constexpr float kNoiseFrequency = 1.6f;
-  constexpr int kOctaves = 4;
-
+FastNoiseLite MakeNoise(unsigned int Seed, float Frequency, int Octaves) {
   FastNoiseLite Noise;
   Noise.SetSeed(static_cast<int>(Seed));
   Noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
   Noise.SetFractalType(FastNoiseLite::FractalType_FBm);
-  Noise.SetFractalOctaves(kOctaves);
-  Noise.SetFrequency(kNoiseFrequency);
+  Noise.SetFractalOctaves(Octaves);
+  Noise.SetFrequency(Frequency);
   return Noise;
 }
 
-BiomeType BiomeFromElevation(float Elevation) {
-  constexpr float kSeaLevel = 0.0f;
-  if (Elevation < kSeaLevel) return BiomeType::Ocean;
+// shared by Generate and BuildVisualMeshData, so the render-only vertices
+// between tiles sample the exact fields the tiles themselves were given
+struct ClimateNoise {
+  FastNoiseLite Elevation;
+  FastNoiseLite Moisture;
+  FastNoiseLite Warmth;  // bends the climate bands so they aren't rings
 
-  const float Land = (Elevation - kSeaLevel) / (1.f - kSeaLevel);
-  if (Land < 0.15f) return BiomeType::Plains;
-  if (Land < 0.35f) return BiomeType::Forest;
-  if (Land < 0.60f) return BiomeType::Desert;
-  if (Land < 0.85f) return BiomeType::Tundra;
-  return BiomeType::Mountain;
+  explicit ClimateNoise(unsigned int Seed)
+      : Elevation(MakeNoise(Seed, 1.6f, 4)),
+        Moisture(MakeNoise(Seed + 1, 2.2f, 3)),
+        Warmth(MakeNoise(Seed + 2, 3.f, 2)) {}
+};
+
+struct Climate {
+  float Temperature;
+  BiomeType Biome;
+};
+
+// 0 on the equator, 1 at either pole
+float LatitudeFraction(const Vec3& Dir) {
+  return std::abs(DetMath::Asin(std::clamp(Dir.y, -1.f, 1.f))) /
+         (kPi * 0.5f);
+}
+
+// warm at the equator and cold at the poles and up high. rain comes from
+// noise, less of it in a belt around 25 degrees, where hot dry deserts form
+// the way the Sahara does, while the cooler latitudes past it stay green
+Climate ClimateAt(const ClimateNoise& Noise, const Vec3& Dir,
+                  float Elevation) {
+  constexpr float kLapseRate = 0.4f;  // cooling per unit of land height
+  constexpr float kWarmthJitter = 0.1f;
+  constexpr float kDryBeltLatitude = 0.28f;
+  constexpr float kDryBeltHalfWidth = 0.15f;
+  constexpr float kDryBeltStrength = 0.35f;
+
+  constexpr float kIceBelow = 0.15f;
+  constexpr float kTundraBelow = 0.3f;
+  constexpr float kMountainAbove = 0.65f;
+  constexpr float kDesertAbove = 0.5f;
+  constexpr float kDesertMoistureBelow = 0.3f;
+  constexpr float kForestMoistureAbove = 0.55f;
+
+  const float Latitude = LatitudeFraction(Dir);
+  const float Temperature =
+      1.f - Latitude - kLapseRate * std::max(0.f, Elevation) +
+      kWarmthJitter * Noise.Warmth.GetNoise(Dir.x, Dir.y, Dir.z);
+
+  const float FromBelt = (Latitude - kDryBeltLatitude) / kDryBeltHalfWidth;
+  const float Moisture =
+      0.5f + 0.5f * Noise.Moisture.GetNoise(Dir.x, Dir.y, Dir.z) -
+      kDryBeltStrength * std::max(0.f, 1.f - FromBelt * FromBelt);
+
+  BiomeType Biome = BiomeType::Plains;
+  if (Temperature < kIceBelow) {
+    Biome = BiomeType::Ice;
+  } else if (Elevation < 0.f) {
+    Biome = BiomeType::Ocean;
+  } else if (Elevation > kMountainAbove) {
+    Biome = BiomeType::Mountain;
+  } else if (Temperature < kTundraBelow) {
+    Biome = BiomeType::Tundra;
+  } else if (Temperature > kDesertAbove && Moisture < kDesertMoistureBelow) {
+    Biome = BiomeType::Desert;
+  } else if (Moisture > kForestMoistureAbove) {
+    Biome = BiomeType::Forest;
+  }
+  return Climate{Temperature, Biome};
 }
 
 float SurfaceScale(float Elevation) {
@@ -259,7 +312,14 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
       {-kPhi, 0, -1},
       {-kPhi, 0, 1},
   }};
-  for (auto& v : baseVerts) v = v.Normalised();
+  // turned about z so vertices 1 and 2 sit on the poles, giving each pole a
+  // tile of its own
+  const float Hyp = std::sqrt(1.f + kPhi * kPhi);
+  const float Cos = kPhi / Hyp;
+  const float Sin = 1.f / Hyp;
+  for (auto& v : baseVerts) {
+    v = Vec3(v.x * Cos - v.y * Sin, v.x * Sin + v.y * Cos, v.z).Normalised();
+  }
 
   // 20 base icosahedron faces (standard indexing).
   static const std::array<std::array<uint32_t, 3>, 20> baseFaces = {{
@@ -341,12 +401,15 @@ void Globe::BuildTilesFromMesh(const GeodesicMesh& mesh) {
 
 void Globe::AssignElevationAndBiome(unsigned int seed) {
   ElevationSeed = seed;
-  const FastNoiseLite Noise = MakeElevationNoise(seed);
+  const ClimateNoise Noise(seed);
   for (Tile& tile : Tiles) {
     const Vec3& dir = tile.GetCenter();
-    const float elevation = Noise.GetNoise(dir.x, dir.y, dir.z);  // ~[-1, 1]
+    const float elevation =
+        Noise.Elevation.GetNoise(dir.x, dir.y, dir.z);  // ~[-1, 1]
+    const Climate climate = ClimateAt(Noise, dir, elevation);
     tile.SetElevation(elevation);
-    tile.SetBiome(BiomeFromElevation(elevation));
+    tile.SetTemperature(climate.Temperature);
+    tile.SetBiome(climate.Biome);
   }
 }
 
@@ -361,7 +424,7 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
       RefineMesh(VisualMesh, std::max(1u, Refinement), [&OnProgress](float F) {
         Report(OnProgress, F * kRefineShare);
       });
-  const FastNoiseLite Noise = MakeElevationNoise(ElevationSeed);
+  const ClimateNoise Noise(ElevationSeed);
 
   VisualMeshBufferData Result;
   Result.VertexCount = Fine.Vertices.size();
@@ -371,10 +434,11 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
     // tile vertices keep the tile's own data, so the surface passes exactly
     // through every tile's GetTileSurfacePosition
     const bool IsTile = i < Tiles.size();
-    const float elevation = IsTile ? Tiles[i].GetElevation()
-                                   : Noise.GetNoise(dir.x, dir.y, dir.z);
-    const BiomeType biome =
-        IsTile ? Tiles[i].GetBiome() : BiomeFromElevation(elevation);
+    const float elevation =
+        IsTile ? Tiles[i].GetElevation()
+               : Noise.Elevation.GetNoise(dir.x, dir.y, dir.z);
+    const BiomeType biome = IsTile ? Tiles[i].GetBiome()
+                                   : ClimateAt(Noise, dir, elevation).Biome;
     const Vec3 pos = Center + dir * (Radius * SurfaceScale(elevation));
     const Colour colour = BiomeToColour(biome);
 

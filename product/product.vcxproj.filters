@@ -398,6 +398,9 @@
     <ClInclude Include="src\sim\UnitPicking.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\UnitBanners.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\UnitRenderEvent.h">
       <Filter>sim</Filter>
     </ClInclude>

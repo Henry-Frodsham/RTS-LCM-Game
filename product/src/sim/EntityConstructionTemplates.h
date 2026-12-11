@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <optional>  // NOLINT(build/include_order)
 #include <set>     // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
 
@@ -10,6 +11,7 @@
 #include "core/EventQueue.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
+#include "sim/UnitBanners.h"
 #include "sim/UnitComponents.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/WorldEvent.h"
@@ -63,6 +65,17 @@ inline entt::entity BuildGameObject(entt::registry* Registry,
 
   return Entity;
 }
+
+// the shape a click picks it by, and the banner that floats over it, if it
+// has one
+inline void AddPickAndBanner(entt::registry* Registry, entt::entity Entity,
+                             float PickRadius, float PickHeight,
+                             const std::optional<BannerSpec>& Banner) {
+  Registry->emplace<SelectableComponent>(Entity, PickRadius, PickHeight);
+  if (Banner) {
+    Registry->emplace<BannerComponent>(Entity, *Banner, PickHeight);
+  }
+}
 }  // namespace Detail
 
 inline entt::entity BuildCity(entt::registry* Registry,
@@ -73,8 +86,8 @@ inline entt::entity BuildCity(entt::registry* Registry,
       {Command.NodeName, Command.MeshName, Command.EntityName,
        Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
-  Registry->emplace<SelectableComponent>(Entity, Command.PickRadius,
-                                         Command.PickHeight);
+  Detail::AddPickAndBanner(Registry, Entity, Command.PickRadius,
+                            Command.PickHeight, Command.Banner);
   Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM,
                                             Command.Trains);
   Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
@@ -93,8 +106,8 @@ inline entt::entity BuildUnit(entt::registry* Registry,
       {Command.NodeName, Command.MeshName, Command.EntityName,
        Command.InitialPosition, Command.SurfaceNormal, Command.PlayerId});
 
-  Registry->emplace<SelectableComponent>(Entity, Command.PickRadius,
-                                         Command.PickHeight);
+  Detail::AddPickAndBanner(Registry, Entity, Command.PickRadius,
+                            Command.PickHeight, Command.Banner);
   if (Command.Destroyable) {
     Registry->emplace<DestroyableComponent>(Entity);
   }

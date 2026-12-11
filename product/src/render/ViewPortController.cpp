@@ -52,14 +52,17 @@ CameraSnapshot ViewPortController::TakeCameraSnapshot() const {
 
 CameraSnapshot ViewPortController::SnapshotOf(const OrbitCamera& Camera,
                                               float Aspect) {
-  const Mat4 Inverse = Camera.ViewProjection(Aspect).Inverse();
+  const Mat4 Forward = Camera.ViewProjection(Aspect);
+  const Mat4 Inverse = Forward.Inverse();
 
   CameraSnapshot Snapshot;
   for (int Row = 0; Row < 4; ++Row) {
     for (int Column = 0; Column < 4; ++Column) {
       Snapshot.InverseViewProjection[Row][Column] = Inverse.M[Row][Column];
+      Snapshot.ViewProjection[Row][Column] = Forward.M[Row][Column];
     }
   }
+  Snapshot.Aspect = Aspect;
   Snapshot.Position = Camera.Position();
   return Snapshot;
 }

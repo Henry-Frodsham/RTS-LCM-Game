@@ -299,9 +299,13 @@ class RenderSystem {
   // the last tick's health bar snapshot, as the simulation sent it
   std::vector<UnitIndicatorEntry> IndicatorSnapshot;
 
+  // keeps the tick's banners, pinned with the bars
+  void SyncUnitBanners(SyncUnitBannersEvent Event);
+  std::vector<UnitBanner> BannerSnapshot;
+
   // pins each health bar in IndicatorSnapshot to the top of its unit's mesh,
-  // where the unit is drawn this frame, and hands them to the indicator
-  // controller
+  // and each banner in BannerSnapshot to its unit, where the unit is drawn
+  // this frame, and hands them to the indicator controller
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);

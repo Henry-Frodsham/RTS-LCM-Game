@@ -3,6 +3,7 @@
 #include "sim/Biome.h"
 
 #include <entt/entt.hpp>
+#include <optional>  // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <utility>        // NOLINT(build/include_order)
@@ -11,6 +12,7 @@
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "core/SimMath.h"
+#include "sim/UnitBanners.h"
 #include "sim/WheelOption.h"
 
 // commands asking the simulation for a new entity. each is sent once, from
@@ -39,6 +41,8 @@ struct SpawnCityCommand {
   bool Destroyable = true;
   float PickRadius = 0.0225f;
   float PickHeight = 0.027f;
+  // its banner, standing on top of its pick cylinder. none by default
+  std::optional<BannerSpec> Banner;
 
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -72,6 +76,7 @@ struct SpawnUnitCommand {
   bool Destroyable = true;
   float PickRadius = 0.0125f;
   float PickHeight = 0.1f;
+  std::optional<BannerSpec> Banner;
 
   SpawnUnitCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -129,12 +134,30 @@ struct SpawnBlueprintCommand {
 //   joins the selection, or leaves it if it was already in it
 // - anything else, somebody else's unit or open ground: the player's
 //   selection turns to face where the ray met the ground
+//
+// a click from a viewport carries the camera and the point on it as well
+// (Screen), and a banner there (UnitBanners.h) is what it lands on, ahead of
+// anything the ray meets. a bare ray has no screen to have drawn banners on
 struct SelectAtCursorCommand {
+  // a point on a viewport, in the 0-1 space of CameraSnapshot::RayThrough
+  struct ScreenPoint {
+    CameraSnapshot Camera;
+    float X;
+    float Y;
+  };
+
   int PlayerId;
   SimRay Ray;
   bool Additive;
+  std::optional<ScreenPoint> Screen;
   SelectAtCursorCommand(int Id, SimRay CursorRay, bool Add)
       : PlayerId(Id), Ray(CursorRay), Additive(Add) {}
+  SelectAtCursorCommand(int Id, const CameraSnapshot& Camera, float X,
+                        float Y, bool Add)
+      : PlayerId(Id),
+        Ray(Camera.RayThrough(X, Y)),
+        Additive(Add),
+        Screen(ScreenPoint{Camera, X, Y}) {}
 };
 
 // a finished box drag: the rectangle it swept on the player's viewport, in

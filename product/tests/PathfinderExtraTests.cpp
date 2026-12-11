@@ -61,6 +61,63 @@ PathStatus RunToCompletion(AStarState& State, const Globe& G,
 
 }  // namespace
 
+TEST_CASE("Pathfinder - a route goes round ice when it can, and over it when "
+          "it can't") {
+  Globe G = MakeUniformGlobe(8);
+  const uint32_t Start = 0;
+  const uint32_t Goal = FindTileAtHopDistance(G, Start, 4);
+  const BiomeMask Walker = AllowOnly({BiomeType::Plains, BiomeType::Ice});
+
+  AStarState Clear = Pathfinder::BeginSearch(G, Start, Goal);
+  REQUIRE(RunToCompletion(Clear, G, Walker, 64) == PathStatus::Found);
+  const std::deque<uint32_t> Direct = Pathfinder::ReconstructPath(Clear);
+
+  SUBCASE("ice on the direct route is skirted") {
+    for (size_t i = 0; i + 1 < Direct.size(); ++i) {
+      G.GetTile(Direct[i]).SetBiome(BiomeType::Ice);
+    }
+    AStarState Search = Pathfinder::BeginSearch(G, Start, Goal);
+    REQUIRE(RunToCompletion(Search, G, Walker, 64) == PathStatus::Found);
+    for (uint32_t T : Pathfinder::ReconstructPath(Search)) {
+      CHECK(G.GetTile(T).GetBiome() != BiomeType::Ice);
+    }
+  }
+
+  SUBCASE("ice everywhere is still crossed, by the same route") {
+    for (uint32_t i = 0; i < G.GetTileCount(); ++i) {
+      G.GetTile(i).SetBiome(BiomeType::Ice);
+    }
+    AStarState Search = Pathfinder::BeginSearch(G, Start, Goal);
+    REQUIRE(RunToCompletion(Search, G, Walker, 64) == PathStatus::Found);
+    CHECK_EQ(Pathfinder::ReconstructPath(Search).size(), Direct.size());
+  }
+
+  SUBCASE("a mover that may not go on ice can't cross it at all") {
+    for (uint32_t i = 0; i < G.GetTileCount(); ++i) {
+      if (i != Start && i != Goal) G.GetTile(i).SetBiome(BiomeType::Ice);
+    }
+    AStarState Search = Pathfinder::BeginSearch(G, Start, Goal);
+    CHECK(RunToCompletion(Search, G, AllowOnly({BiomeType::Plains}), 64) ==
+          PathStatus::Failed);
+  }
+}
+
+TEST_CASE("Pathfinder - on a generated globe a walker reaches the pole and a "
+          "boat can't") {
+  Globe G;
+  G.Generate(20, 4321);
+  const uint32_t Pole = G.FindTileAt(Vec3::UnitY());
+  REQUIRE(G.GetTile(Pole).GetBiome() == BiomeType::Ice);
+
+  const std::vector<uint32_t> Boat =
+      Pathfinder::LabelRegions(G, AllowOnly({BiomeType::Ocean}));
+  const std::vector<uint32_t> Walker = Pathfinder::LabelRegions(
+      G, AllowOnly({BiomeType::Plains, BiomeType::Forest, BiomeType::Desert,
+                    BiomeType::Tundra, BiomeType::Ice}));
+  CHECK_EQ(Boat[Pole], Pathfinder::kNoRegion);
+  CHECK_NE(Walker[Pole], Pathfinder::kNoRegion);
+}
+
 TEST_CASE("Pathfinder - BeginSearch seeds the open set with the start tile") {
   Globe G = MakeUniformGlobe();
   AStarState State = Pathfinder::BeginSearch(G, 0, G.GetTile(0).GetNeighbor(0));

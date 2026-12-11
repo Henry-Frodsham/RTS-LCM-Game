@@ -3,6 +3,10 @@
   "about": "every entity a player can place. see EntityBlueprints.h for what each field means",
   "destroy_label": "DES",
   "found_without_selection": [ "city" ],
+  "banner_tiers": {
+    "major": {},
+    "minor": { "shrink_from": 1.6, "hide_from": 2.6 }
+  },
   "blueprints": [
     {
       "name": "city",
@@ -12,6 +16,7 @@
       "biomes": [ "Desert", "Forest", "Plains", "Tundra" ],
       "pick_radius": 0.0225,
       "pick_height": 0.027,
+      "banner": "major",
       "destroyable": true,
       "units_per_minute": 30,
       "trains": [ "unit", "boat" ]
@@ -21,9 +26,10 @@
       "label": "UNIT",
       "archetype": "unit",
       "mesh": "unit.gltf",
-      "biomes": [ "Desert", "Forest", "Plains", "Tundra" ],
+      "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Ice" ],
       "pick_radius": 0.0125,
       "pick_height": 0.1,
+      "banner": "minor",
       "destroyable": true,
       "health": 100,
       "range": 0.1,
@@ -38,6 +44,7 @@
       "biomes": [ "Ocean" ],
       "pick_radius": 0.0125,
       "pick_height": 0.1,
+      "banner": "minor",
       "destroyable": true,
       "health": 100,
       "range": 0.1,

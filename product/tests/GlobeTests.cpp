@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <utility>
@@ -161,4 +162,118 @@ TEST_CASE("Globe - CastRay misses when the ray points away from the globe") {
   SimRay Ray(Vec3(10.f, 0.f, 0.f), Vec3(1.f, 0.f, 0.f));
   GlobeRayHit Hit = G.CastRay(Ray);
   CHECK_FALSE(Hit.DidHit);
+}
+
+TEST_CASE("Globe - each pole has a tile of its own, capped with ice") {
+  for (const unsigned int Freq : {1u, 2u, 7u}) {
+    CAPTURE(Freq);
+    Globe G;
+    G.Generate(Freq, 1234);
+    for (const Vec3 Pole : {Vec3::UnitY(), -Vec3::UnitY()}) {
+      const uint32_t Id = G.FindTileAt(Pole);
+      REQUIRE(Id != InvalidTileID);
+      CHECK((G.GetTile(Id).GetCenter() - Pole).SquaredLength() < 1e-10f);
+      CHECK(G.GetTile(Id).GetBiome() == BiomeType::Ice);
+    }
+  }
+}
+
+namespace {
+// mean of Value over the tiles whose latitude, as |y|, is in [Low, High)
+template <typename F>
+float MeanInBand(const Globe& G, float Low, float High, F Value) {
+  float Sum = 0.f;
+  int Count = 0;
+  for (uint32_t i = 0; i < G.GetTileCount(); ++i) {
+    const float AbsY = std::abs(G.GetTile(i).GetCenter().y);
+    if (AbsY >= Low && AbsY < High) {
+      Sum += Value(G.GetTile(i));
+      ++Count;
+    }
+  }
+  REQUIRE_GT(Count, 0);
+  return Sum / static_cast<float>(Count);
+}
+}  // namespace
+
+TEST_CASE("Globe - temperature falls from the equator to the poles") {
+  Globe G;
+  G.Generate(20, 4321);
+  const auto Temperature = [](const Tile& T) { return T.GetTemperature(); };
+  // |y| bands: within ~12 degrees, ~30-45, ~65 and up
+  const float Equator = MeanInBand(G, 0.f, 0.2f, Temperature);
+  const float Middle = MeanInBand(G, 0.5f, 0.7f, Temperature);
+  const float Polar = MeanInBand(G, 0.9f, 1.01f, Temperature);
+  CHECK_GT(Equator, Middle);
+  CHECK_GT(Middle, Polar);
+}
+
+TEST_CASE("Globe - higher ground at the same latitude is colder") {
+  Globe G;
+  G.Generate(40, 4321);
+  // within ~17 degrees of the equator: sea against high land
+  float Sum[2] = {0.f, 0.f};
+  int Count[2] = {0, 0};
+  for (uint32_t i = 0; i < G.GetTileCount(); ++i) {
+    const Tile& T = G.GetTile(i);
+    if (std::abs(T.GetCenter().y) >= 0.3f) continue;
+    if (T.GetElevation() < 0.f || T.GetElevation() > 0.35f) {
+      const int High = T.GetElevation() > 0.35f ? 1 : 0;
+      Sum[High] += T.GetTemperature();
+      ++Count[High];
+    }
+  }
+  REQUIRE_GT(Count[0], 0);
+  REQUIRE_GT(Count[1], 0);
+  CHECK_GT(Sum[0] / Count[0], Sum[1] / Count[1]);
+}
+
+TEST_CASE("Globe - ice stays near the poles") {
+  for (const unsigned int Seed : {1u, 99u, 4321u}) {
+    CAPTURE(Seed);
+    Globe G;
+    G.Generate(20, Seed);
+    for (uint32_t i = 0; i < G.GetTileCount(); ++i) {
+      if (G.GetTile(i).GetBiome() == BiomeType::Ice) {
+        // nowhere within 30 degrees of the equator
+        CHECK(std::abs(G.GetTile(i).GetCenter().y) > 0.5f);
+      }
+    }
+  }
+}
+
+TEST_CASE("Globe - deserts gather in the subtropics, not the cool "
+          "latitudes past them") {
+  Globe G;
+  G.Generate(40, 4321);
+  const auto DesertShareOfLand = [&G](float Low, float High) {
+    int Land = 0;
+    int Desert = 0;
+    for (uint32_t i = 0; i < G.GetTileCount(); ++i) {
+      const Tile& T = G.GetTile(i);
+      const float AbsY = std::abs(T.GetCenter().y);
+      if (AbsY < Low || AbsY >= High || !T.IsLand()) continue;
+      ++Land;
+      Desert += T.GetBiome() == BiomeType::Desert ? 1 : 0;
+    }
+    REQUIRE_GT(Land, 0);
+    return static_cast<float>(Desert) / static_cast<float>(Land);
+  };
+  // ~15-35 degrees (Sahara-like) against ~45-60 (Europe-like)
+  const float Subtropics = DesertShareOfLand(0.26f, 0.57f);
+  const float CoolBelt = DesertShareOfLand(0.7f, 0.87f);
+  CHECK_GT(Subtropics, 0.f);
+  CHECK_GT(Subtropics, CoolBelt * 3.f);
+}
+
+TEST_CASE("Globe - a seed's climate is the same every time") {
+  Globe A;
+  Globe B;
+  A.Generate(10, 555);
+  B.Generate(10, 555);
+  REQUIRE_EQ(A.GetTileCount(), B.GetTileCount());
+  for (uint32_t i = 0; i < A.GetTileCount(); ++i) {
+    CHECK_EQ(A.GetTile(i).GetTemperature(), B.GetTile(i).GetTemperature());
+    CHECK(A.GetTile(i).GetBiome() == B.GetTile(i).GetBiome());
+  }
 }

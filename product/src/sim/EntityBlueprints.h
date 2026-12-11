@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sim/Biome.h"
+#include "sim/UnitBanners.h"
 
 // every kind of entity a player can put on the globe, read from
 // resources/entities/blueprints.json (EntityCatalogue::DefaultPath). a new
@@ -36,6 +37,9 @@ struct EntityBlueprint {
   float PickHeight = 0.f;
   // whether its owner can destroy it from the wheel (DestroyableComponent)
   bool Destroyable = false;
+  // its banner, from the "banner" key naming one of the catalogue's
+  // "banner_tiers", with Label for its caption. none without the key
+  std::optional<BannerSpec> Banner;
 
   // a city's: unit production, and what it can train from the wheel
   // (ProducesUnitsComponent)

@@ -5,6 +5,7 @@
 #include <array>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -20,13 +21,14 @@ namespace {
 using Json = nlohmann::json;
 
 // as BiomeType names them, Count aside
-constexpr std::array<std::pair<const char*, BiomeType>, 6> kBiomeNames = {{
+constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
     {"Ocean", BiomeType::Ocean},
     {"Plains", BiomeType::Plains},
     {"Forest", BiomeType::Forest},
     {"Desert", BiomeType::Desert},
     {"Tundra", BiomeType::Tundra},
     {"Mountain", BiomeType::Mountain},
+    {"Ice", BiomeType::Ice},
 }};
 
 bool Fail(std::string* Error, std::string Why) {
@@ -84,7 +86,45 @@ bool ReadBiomes(const Json& Entry, const std::string& Where,
   return true;
 }
 
-bool ReadBlueprint(const Json& Entry, std::size_t Index, EntityBlueprint* Out,
+using BannerTiers = std::map<std::string, BannerTier>;
+
+// the catalogue's "banner_tiers": each a name for when its banners shrink and
+// go (BannerTier). optional, as is either distance in a tier, but a tier that
+// shrinks has to go somewhere further out
+bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
+  const auto Found = Root.find("banner_tiers");
+  if (Found == Root.end()) {
+    return true;
+  }
+  if (!Found->is_object()) {
+    return Fail(Error, "\"banner_tiers\" is not an object");
+  }
+  for (const auto& [Name, Entry] : Found->items()) {
+    const std::string Where = "banner tier \"" + Name + "\"";
+    if (!Entry.is_object()) {
+      return Fail(Error, Where + " is not an object");
+    }
+    BannerTier Tier;
+    if ((Entry.contains("shrink_from") &&
+         !ReadPositive(Entry, "shrink_from", Where, &Tier.ShrinkFrom,
+                       Error)) ||
+        (Entry.contains("hide_from") &&
+         !ReadPositive(Entry, "hide_from", Where, &Tier.HideFrom, Error))) {
+      return false;
+    }
+    if (Entry.contains("shrink_from") && !Entry.contains("hide_from")) {
+      return Fail(Error, Where + " shrinks but never hides");
+    }
+    if (Tier.ShrinkFrom > Tier.HideFrom) {
+      return Fail(Error, Where + " hides before it shrinks");
+    }
+    (*Out)[Name] = Tier;
+  }
+  return true;
+}
+
+bool ReadBlueprint(const Json& Entry, std::size_t Index,
+                   const BannerTiers& Tiers, EntityBlueprint* Out,
                    std::string* Error) {
   std::string Where = "blueprint " + std::to_string(Index);
   if (!Entry.is_object()) {
@@ -113,6 +153,18 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index, EntityBlueprint* Out,
   if (Entry.contains("destroyable") &&
       !Read(Entry, "destroyable", Where, &Out->Destroyable, Error)) {
     return false;
+  }
+  if (Entry.contains("banner")) {
+    std::string TierName;
+    if (!Read(Entry, "banner", Where, &TierName, Error)) {
+      return false;
+    }
+    const auto Tier = Tiers.find(TierName);
+    if (Tier == Tiers.end()) {
+      return Fail(Error, Where + " names a banner tier there is none of: " +
+                             TierName);
+    }
+    Out->Banner = BannerSpec{Tier->second, Out->Label};
   }
 
   if (Archetype == "city") {
@@ -165,10 +217,14 @@ std::optional<EntityCatalogue> EntityCatalogue::Parse(const std::string& Text,
     Fail(Error, "the blueprints have no \"blueprints\" list");
     return std::nullopt;
   }
+  BannerTiers Tiers;
+  if (!ReadBannerTiers(Root, &Tiers, Error)) {
+    return std::nullopt;
+  }
   std::set<std::string> Names;
   for (std::size_t i = 0; i < Entries->size(); ++i) {
     EntityBlueprint Blueprint;
-    if (!ReadBlueprint((*Entries)[i], i, &Blueprint, Error)) {
+    if (!ReadBlueprint((*Entries)[i], i, Tiers, &Blueprint, Error)) {
       return std::nullopt;
     }
     if (!Names.insert(Blueprint.Name).second) {

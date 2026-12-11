@@ -129,7 +129,7 @@ namespace {
 // what RmlUi draws of an element is what the model says: in the context of
 // its overlay's viewport (or the shared one), shown or not as it and its
 // parents are, over its box, a panel in its material's colour and text in
-// white with its caption
+// its own colour (white unless given one) with its caption
 void CheckDrawn(const OverlayController& Control, const std::string& Name,
                 ViewPortController* Viewport = nullptr) {
   CAPTURE(Name);
@@ -196,8 +196,15 @@ void CheckDrawn(const OverlayController& Control, const std::string& Name,
   } else {
     CHECK_EQ(Drawn->GetInnerRML(),
              Rml::StringUtilities::EncodeRml(Element->Caption));
-    CHECK(Drawn->GetProperty<Rml::Colourb>("color") ==
-          Rml::Colourb(255, 255, 255, 255));
+    // white, unless it was given a colour of its own
+    Rgba Ink{1.f, 1.f, 1.f, 1.f};
+    if (!Element->TextColour.empty()) {
+      REQUIRE(RenderColours::FlatColour(Element->TextColour, &Ink));
+    }
+    const Rml::Colourb Written = Drawn->GetProperty<Rml::Colourb>("color");
+    CHECK_EQ(Written.red, static_cast<int>(Ink.R * 255.f + 0.5f));
+    CHECK_EQ(Written.green, static_cast<int>(Ink.G * 255.f + 0.5f));
+    CHECK_EQ(Written.blue, static_cast<int>(Ink.B * 255.f + 0.5f));
   }
 }
 
@@ -581,6 +588,169 @@ TEST_CASE("OverlayController - a box inside a panel is drawn but never "
   CheckDrawn(Control, "T904_Fill");
 }
 
+TEST_CASE("UnitIndicatorController - a banner is laid out where the "
+          "simulation would test a click on it, in its owner's colour") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  OverlayController& Control = *RS.GetOverlayController();
+  ViewPortController* ViewPort = RS.CreateViewPort();
+  ViewPort->RegisterControllingDevice(nullptr, 96);
+  ViewPort->SetOrbitDistanceLimits(1.f, 100.f);
+  ViewPort->InitOrbitCamera(Vec3::Zero(), 5.f);
+
+  UnitIndicatorController Indicators(&Control, nullptr);
+  UnitBanner Mine;
+  Mine.Entity = entt::entity{1};
+  Mine.Up = Vec3::UnitY();
+  Mine.Caption = "CITY";
+  Mine.Owner = ViewPort->GetViewerPlayerId();
+  Indicators.SyncBanners({Mine});
+  Indicators.Update({ViewPort});
+
+  const OverlayModel& Model = Control.GetModel();
+  const UiElement* Plate = Model.Find("UNIT_BANNER_PLATE_96_0");
+  const UiElement* Caption = Model.Find("UNIT_BANNER_CAPTION_96_0");
+  REQUIRE(Plate != nullptr);
+  REQUIRE(Caption != nullptr);
+  CHECK(Caption->Parent == Plate->Name);
+  CHECK_EQ(Caption->Caption, "CITY");
+
+  const std::vector<PlacedBanner> Expected = LayOutBanners(
+      {Mine}, ViewPort->TakeCameraSnapshot(), Vec3::Zero(), 0.f);
+  REQUIRE_EQ(Expected.size(), 1);
+  CHECK(Plate->Visible);
+  CHECK(Plate->Left == doctest::Approx(Expected[0].Left));
+  CHECK(Plate->Top == doctest::Approx(Expected[0].Top));
+  CHECK(Plate->Width == doctest::Approx(Expected[0].Width));
+  const std::string OwnColour = Plate->Material;
+  CheckDrawn(Control, Plate->Name, ViewPort);
+  CheckDrawn(Control, Caption->Name, ViewPort);
+
+  // selected, and then somebody else's, it changes colour
+  Mine.SelectedBy = Mine.Owner;
+  Indicators.SyncBanners({Mine});
+  Indicators.Update({ViewPort});
+  const std::string SelectedColour = Plate->Material;
+  CHECK_NE(SelectedColour, OwnColour);
+  Mine.Owner += 1;
+  Indicators.SyncBanners({Mine});
+  Indicators.Update({ViewPort});
+  CHECK_NE(Plate->Material, OwnColour);
+  CHECK_NE(Plate->Material, SelectedColour);
+
+  Indicators.SyncBanners({});
+  Indicators.Update({ViewPort});
+  CHECK_FALSE(Plate->Visible);
+  CheckDrawn(Control, Plate->Name, ViewPort);
+}
+
+TEST_CASE("UnitIndicatorController - a banner's caption and its unit's health "
+          "bar stay centred on the banner from every angle") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  OverlayController& Control = *RS.GetOverlayController();
+  ViewPortController* ViewPort = RS.CreateViewPort();
+  ViewPort->RegisterControllingDevice(nullptr, 95);
+  ViewPort->SetOrbitDistanceLimits(1.f, 100.f);
+  ViewPort->InitOrbitCamera(Vec3::Zero(), 3.f);
+  Rml::Context* Context = RS.GetUiContext(ViewPort);
+  REQUIRE(Context != nullptr);
+
+  // leaning, as a unit on a globe is, with a caption longer than its plate.
+  // its top, where the bar and banner stand, is the point the camera orbits,
+  // so it is on screen from every angle however narrow the viewport (the
+  // tests before this one may have split the window many ways)
+  const Vec3 Up = Vec3(1.f, 1.f, 0.5f).Normalised();
+  const Vec3 At = Up * -0.1f;
+  const std::string kLong = "SETTLEMENT";
+  UnitBanner Banner;
+  Banner.Entity = entt::entity{1};
+  Banner.Position = At;
+  Banner.Up = Up;
+  Banner.Lift = 0.1f;
+  Banner.Caption = kLong;
+  Banner.Owner = ViewPort->GetViewerPlayerId();
+  UnitIndicatorEntry Bar(entt::entity{1}, At, Up, 0.5f, 0, Banner.Lift);
+  Bar.WorldAnchor = At + Up * Banner.Lift;
+
+  UnitIndicatorController Indicators(&Control, nullptr);
+  Indicators.SyncBanners({Banner});
+  Indicators.SyncIndicators(SyncUnitIndicatorsEvent({Bar}));
+
+  const auto CentreX = [&Control](const std::string& Name) -> float {
+    Rml::Element* Drawn = Control.FindDrawn(Name);
+    return Drawn->GetAbsoluteOffset(Rml::BoxArea::Border).x +
+           Drawn->GetBox().GetSize(Rml::BoxArea::Border).x * 0.5f;
+  };
+
+  for (int Step = 0; Step < 24; ++Step) {
+    ViewPort->MoveCameraOrbitingPoint2DMotion(
+        Vec2(0.37f, Step % 4 < 2 ? 0.21f : -0.23f), Vec3::Zero());
+    Indicators.Update({ViewPort});
+    Context->Update();
+
+    const UiElement* Plate = Control.GetModel().Find("UNIT_BANNER_PLATE_95_0");
+    REQUIRE(Plate != nullptr);
+    REQUIRE(Plate->Visible);
+    CAPTURE(Step);
+    const float PlateX = CentreX("UNIT_BANNER_PLATE_95_0");
+    // within a pixel, as RmlUi rounds the layout to them
+    CHECK(std::abs(CentreX("UNIT_BANNER_CAPTION_95_0") - PlateX) <= 1.f);
+    REQUIRE(Control.GetModel().Find("UNIT_BAR_TRACK_95_0")->Visible);
+    CHECK(std::abs(CentreX("UNIT_BAR_TRACK_95_0") - PlateX) <= 1.f);
+    // and the line fits its box, which is when RmlUi centres it
+    Rml::Element* Caption = Control.FindDrawn("UNIT_BANNER_CAPTION_95_0");
+    CHECK(Rml::ElementUtilities::GetStringWidth(Caption, kLong) <
+          Caption->GetBox().GetSize(Rml::BoxArea::Content).x);
+  }
+}
+
+TEST_CASE("OverlayController - re-placing an element where it already is "
+          "leaves RmlUi's copy alone, and a change still reaches it") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  OverlayController& Control = *RS.GetOverlayController();
+  ViewPortController* ViewPort = RS.CreateViewPort();
+  ViewPort->RegisterControllingDevice(nullptr, 94);
+  Control.EnsureOverlay("T994_Overlay", ViewPort);
+
+  UiElement Panel;
+  Panel.Name = "T994_Panel";
+  Panel.Overlay = "T994_Overlay";
+  Panel.Material = "BLACK";
+  REQUIRE(Control.AddPanel(Panel));
+  UiElement Text;
+  Text.Name = "T994_Text";
+  Text.Kind = UiElementKind::Text;
+  Text.Overlay = "T994_Overlay";
+  Text.Parent = Panel.Name;
+  REQUIRE(Control.AddCaption(Text));
+  Control.SetCaption("T994_Text", "HELLO", 0.02f, "#1A1A1A");
+
+  // the text RmlUi built for the caption is kept, not built again, while the
+  // caption stays the same
+  Rml::Element* Drawn = Control.FindDrawn("T994_Text");
+  REQUIRE(Drawn != nullptr);
+  REQUIRE(Drawn->GetNumChildren() == 1);
+  const Rml::Element* Words = Drawn->GetChild(0);
+  Control.PlaceElement("T994_Text", 0.1f, 0.1f, 0.2f, 0.05f);
+  Control.PlaceElement("T994_Text", 0.1f, 0.1f, 0.2f, 0.05f);
+  CHECK(Drawn->GetChild(0) == Words);
+  CheckDrawn(Control, "T994_Text", ViewPort);
+
+  // changes still go through: a move, new words, a new colour
+  Control.PlaceElement("T994_Text", 0.3f, 0.2f, 0.2f, 0.05f);
+  CheckDrawn(Control, "T994_Text", ViewPort);
+  Control.SetCaption("T994_Text", "WORLD", 0.02f, "#FFFFFF");
+  REQUIRE(Drawn->GetNumChildren() == 1);
+  CHECK_EQ(Drawn->GetInnerRML(), "WORLD");
+  CheckDrawn(Control, "T994_Text", ViewPort);
+
+  // a colour the UI doesn't know is refused, and the caption is kept
+  Control.SetCaption("T994_Text", "NOPE", 0.02f, "CRIMSON");
+  CHECK_EQ(Control.GetModel().Find("T994_Text")->Caption, "WORLD");
+}
+
 TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
           "model over its unit, and hidden when the unit drops out") {
   RenderSystem& RS = RenderSystem::GetInstance();
@@ -629,9 +799,10 @@ TEST_CASE("UnitIndicatorController - a health bar is laid out in the overlay "
   CHECK_NE(Control.FindDrawn(Track->Name)->GetContext(),
            RS.GetSharedUiContext());
 
-  // a pool of tracks, made once. the overlay isn't a player's UI_Overlay_,
-  // so no hit test visits it and a press never lands on a bar
-  CHECK_EQ(Overlay->Elements.size(), 32);
+  // a pool of tracks and one of banner plates, made once. the overlay isn't
+  // a player's UI_Overlay_, so no hit test visits it and a press never lands
+  // on a bar
+  CHECK_EQ(Overlay->Elements.size(), 32 + kMaxBanners);
 
   Bars.SyncIndicators(SyncUnitIndicatorsEvent({}));
   Bars.Update({ViewPort});

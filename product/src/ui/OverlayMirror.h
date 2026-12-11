@@ -29,6 +29,10 @@ class OverlayMirror {
   // document) the first time. an element whose parent isn't mirrored, or
   // whose overlay has no context, is left out
   void Sync(const OverlayModel& Model, const std::string& Name);
+  // writes only the element's place and size, as the model has them: what
+  // moving it changes. the health bars and banners move every frame, so
+  // this is the path they take (OverlayController::PlaceElement)
+  void Place(const OverlayModel& Model, const std::string& Name);
 
   // how wide the text element's caption is laid out, in its viewport's
   // relative space. 0 for an element that isn't mirrored. its context is
@@ -53,6 +57,27 @@ class OverlayMirror {
  private:
   ContextFinder FindContext;
   std::unordered_map<std::string, Rml::ElementDocument*> Documents;
+
+  // each element drawn, by name, with what it was last given. RmlUi marks a
+  // property dirty whenever it is set, even to the value it has, and a dirty
+  // size or margin lays the whole document out again: with every health bar
+  // and banner synced each frame, that was a full layout per frame per
+  // element (the frame rate fell with every unit selected). so only a change
+  // is passed on. the element is kept too, as finding one by its id searches
+  // the whole document
+  struct Mirrored {
+    Rml::Element* Element = nullptr;
+    // left, top, width and height, in the units they are set in
+    float Box[4] = {-1.f, -1.f, -1.f, -1.f};
+    std::unordered_map<std::string, std::string> Applied;
+  };
+  std::unordered_map<std::string, Mirrored> Mirrors;
+
+  // sets Property on the element, if it changed
+  static void Set(Mirrored* Entry, const std::string& Property,
+                  const std::string& Value);
+  // sets the element's place and size, those of them that changed
+  static void SetBox(Mirrored* Entry, const UiElement& Element);
 
   Rml::ElementDocument* DocumentFor(const UiOverlay& Overlay);
   // Name, then everything inside it, so a parent is always there first

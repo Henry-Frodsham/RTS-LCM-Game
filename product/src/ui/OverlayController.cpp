@@ -68,6 +68,31 @@ bool OverlayController::AddPanel(const UiElement& Panel) {
   return true;
 }
 
+bool OverlayController::AddCaption(const UiElement& Text) {
+  if (Text.Kind != UiElementKind::Text ||
+      Model.FindOverlay(Text.Overlay) == nullptr) {
+    return false;
+  }
+  if (Model.AddElement(Text) == nullptr) return false;
+  Redraw(Text.Name);
+  return true;
+}
+
+void OverlayController::SetCaption(const std::string& Name,
+                                   const std::string& Caption,
+                                   float CharHeight,
+                                   const std::string& TextColour) {
+  UiElement* Element = Model.Find(Name);
+  if (Element == nullptr || Element->Kind != UiElementKind::Text ||
+      (!TextColour.empty() && !IsKnownMaterial(TextColour))) {
+    return;
+  }
+  Element->Caption = Caption;
+  Element->CharHeight = CharHeight;
+  Element->TextColour = TextColour;
+  Redraw(Name);
+}
+
 void OverlayController::PlaceElement(const std::string& Name, float Left,
                                      float Top, float Width, float Height) {
   if (UiElement* Element = Model.Find(Name)) {
@@ -75,7 +100,7 @@ void OverlayController::PlaceElement(const std::string& Name, float Left,
     Element->Top = Top;
     Element->Width = Width;
     Element->Height = Height;
-    Redraw(Name);
+    Mirror.Place(Model, Name);
   }
 }
 
