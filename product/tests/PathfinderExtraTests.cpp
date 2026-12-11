@@ -118,12 +118,18 @@ TEST_CASE("Pathfinder - on a generated globe a walker reaches the pole and a "
   CHECK_NE(Walker[Pole], Pathfinder::kNoRegion);
 }
 
-TEST_CASE("Pathfinder - BeginSearch seeds the open set with the start tile") {
+TEST_CASE("Pathfinder - BeginSearch seeds the open set with the goal tile, "
+          "and touches no other") {
+  // the search runs from the goal back to its starts
   Globe G = MakeUniformGlobe();
-  AStarState State = Pathfinder::BeginSearch(G, 0, G.GetTile(0).GetNeighbor(0));
+  const uint32_t Goal = G.GetTile(0).GetNeighbor(0);
+  AStarState State = Pathfinder::BeginSearch(G, 0, Goal);
   CHECK_EQ(State.Start, 0);
-  CHECK_FALSE(State.OpenSet.empty());
-  CHECK(State.GScore.at(0) == 0.f);
+  CHECK_EQ(State.OpenSet.size(), 1);
+  CHECK_EQ(State.OpenSet.top().TileID, Goal);
+  CHECK_EQ(State.Tiles.size(), 1);
+  CHECK_EQ(State.Tiles.at(Goal).GScore, 0.f);
+  CHECK_EQ(State.Waiting.count(0), 1);
 }
 
 TEST_CASE("Pathfinder - a search where Start equals Goal succeeds "

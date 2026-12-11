@@ -505,8 +505,7 @@ void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
         UpdatePathPreviewEvent({}, false, OComp->PlayerID));
 
     RegistryToUse->emplace_or_replace<PathRequestComponent>(
-        Event.Entity, GoalTile,
-        Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
+        Event.Entity, GoalTile, StartTile);
   }
 }
 
@@ -539,8 +538,7 @@ void ECSHelper::PreviewPath(const PreviewPathCommand& Event) {
   const auto [StartTile, GoalTile] = *Tiles;
 
   RegistryToUse->emplace_or_replace<PathPreviewRequestComponent>(
-      Event.Entity, GoalTile,
-      Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
+      Event.Entity, GoalTile, StartTile);
 }
 
 std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(

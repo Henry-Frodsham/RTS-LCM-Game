@@ -3,12 +3,14 @@
 #include <entt/entt.hpp>
 #include <map>  // NOLINT(build/include_order)
 #include <memory>  // NOLINT(build/include_order)
+#include <utility>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
 #include "sim/CityComponents.h"
 #include "sim/ECSHelper.h"
+#include "sim/Pathfinder.h"
 #include "sim/EntityInteractionEvaluator.h"
 #include "core/ErrorReporter.h"
 #include "sim/SimClock.h"
@@ -31,6 +33,11 @@ class WorldManager {
   // which it shares with its ECSHelper
   explicit WorldManager(SimulationLinks WorldLinks);
 
+  // the path searches running, one per goal tile and movement mask, shared
+  // by every unit sent there (AdvancePathRequests)
+  using SearchKey = std::pair<uint32_t, BiomeMask>;
+  using SearchMap = std::map<SearchKey, AStarState>;
+
   // runs one tick of the simulation, kSimTickSeconds long. the main loop
   // works out how many are due each frame (SimClock) and runs that many;
   // tests call it directly. anything a tick throws is reported here rather
@@ -42,6 +49,13 @@ class WorldManager {
   // on the inbox: a tick in lockstep (Lockstep.h), whose commands are every
   // peer's. the inbox is left for the lockstep to take from
   bool Step(const std::vector<QueuedCommand>& Commands);
+
+  // applies what is on the inbox now rather than at the next tick, and shows
+  // the render side the selection that results. offline only: a match's
+  // commands are every machine's, and must be applied on the tick they were
+  // given for. a click or a box shows its selection a frame later rather
+  // than up to a tick later. false if applying them threw (reported)
+  bool ApplyCommandsNow();
 
   // the simulation's one inbox is CompFactory->CommandQueue: every command
   // from another thread goes there, and Tick applies them first
@@ -80,6 +94,12 @@ class WorldManager {
   // advances any in-progress pathfinding searches, splitting a per-tick
   // expansion budget between them (see Pathfinder::ExpansionsPerSearch)
   void AdvancePathRequests();
+  SearchMap MoveSearches;
+  SearchMap PreviewSearches;
+  // how many ticks have stepped each kind's searches, for taking turns when
+  // there are more than one tick's budget can step
+  uint64_t MoveTurn = 0;
+  uint64_t PreviewTurn = 0;
 
   // same budget-limited stepping as AdvancePathRequests, but for hold-to-
   // preview drags (MovableComponent::PreviewPath) - stays silent on

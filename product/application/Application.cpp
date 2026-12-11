@@ -417,23 +417,38 @@ void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
   while (!RenderSingleton.IsWindowClosed()) {
-    AppQueue->Dispatch();
     std::vector<std::future<void>> Futures;
     Futures.reserve(1);
 
-    // before drawing, so ticks that have just finished are drawn this frame:
-    // their positions are already on the render queue
+    // ticks that have just finished are drawn this frame: their positions
+    // are already on the render queue
     CollectTicks(false);
-
-    // all drawing needs to be run on the main thread. the units are drawn
-    // as far between the simulation's last two ticks as the clock has got
-    // into the next one. while a tick is still running they are held at the
-    // last one, which is as far as the simulation has got
-    {
-      ZoneScopedN("RenderFrame");
-      RenderSingleton.RenderFrame(TicksRun.valid() ? 1.f : SimTicks.Alpha());
-    }
+    // the last frame's length: this one is only measured once it is drawn
     float DT = RenderSingleton.GetDeltaTime();
+
+    // input first, so what it asks for is drawn this frame. SDL wants its
+    // events pumped on the thread that owns the window, and the overseer
+    // reads and writes the listener's devices and queues below - it used to
+    // run on a pool thread alongside ReviseAndUpdate, so the two could touch
+    // them at once
+    {
+      ZoneScopedN("InputUpdate");
+      Input.Update();
+      ShowLobbySeats();
+    }
+    {
+      ZoneScopedN("InstancesUpdate");
+      Instances.ReviseAndUpdate(DT);
+    }
+
+    // an instance registered by the update above has no pages yet, and both it
+    // and the render system it builds them through are only safe to touch from
+    // this thread
+    SyncInstanceStates();
+
+    // what the instances just asked of this thread, the camera included
+    AppQueue->Dispatch();
+
     // the simulation moves in fixed ticks, as many as this frame's time
     // makes due - often none at a high frame rate. the clock is only touched
     // here, on the main thread, and the ticks run on a pool thread.
@@ -460,28 +475,26 @@ void Application::Loop() {
               return Match->TryStep(&WM);
             });
       });
+    } else if (!Match && !Paused && !WM.CompFactory->CommandQueue->Empty()) {
+      // offline, a click needn't wait for the next tick to be seen
+      TicksSubmitted = 0;
+      TicksRun = Workers.submit_task([this]() {
+        ZoneScopedN("SimCommandsNow");
+        WM.ApplyCommandsNow();
+        return 0;
+      });
     }
 
-    // on this thread, before the instances run. SDL wants its events pumped
-    // on the thread that owns the window, and the overseer reads and writes
-    // the listener's devices and queues below - it used to run on a pool
-    // thread alongside ReviseAndUpdate, so the two could touch them at once.
-    // input polled here also reaches the instances this frame rather than
-    // the next
+    // all drawing needs to be run on the main thread. the units are drawn
+    // as far between the simulation's last two ticks as the clock has got
+    // into the next one. while ticks are running they are held at the last
+    // one, which is as far as the simulation has got
     {
-      ZoneScopedN("InputUpdate");
-      Input.Update();
-      ShowLobbySeats();
+      ZoneScopedN("RenderFrame");
+      RenderSingleton.RenderFrame(TicksRun.valid() && TicksSubmitted > 0
+                                      ? 1.f
+                                      : SimTicks.Alpha());
     }
-    {
-      ZoneScopedN("InstancesUpdate");
-      Instances.ReviseAndUpdate(DT);
-    }
-
-    // an instance registered by the update above has no pages yet, and both it
-    // and the render system it builds them through are only safe to touch from
-    // this thread
-    SyncInstanceStates();
 
     Futures.push_back(
         Workers.submit_task([&InputAnalysisSingleton, DT]() {

@@ -128,5 +128,5 @@ TEST_CASE("Determinism - two armies crossing the globe and fighting end the "
   }
   CHECK_GT(Hurt, 0);
   CHECK_GT(Moved, 0);
-  CHECK_EQ(Hash.Value(), 0x83fec2d66f912565ull);
+  CHECK_EQ(Hash.Value(), 0x8ceacf9a9e8a96f5ull);
 }

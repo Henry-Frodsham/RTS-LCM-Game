@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <exception>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -30,15 +32,97 @@ constexpr float kCombatIndicatorSeconds = 3.f;
 // disengaged the defender should be free for whoever is still on it
 constexpr float kAttackerFacingHoldSeconds = 1.5f;
 
-// fails a search the region labels already show can't succeed, else steps it
-PathStatus StepSearch(AStarState& Search, const Globe& G,
-                      Pathfinder::RegionCache& Regions, BiomeMask Movable,
-                      int Budget) {
-  if (!Pathfinder::MayConnect(Regions.Get(G, Movable), Search.Start,
-                              Search.Goal)) {
-    return PathStatus::Failed;
+// steps the searches that requests of type Request wait on, a tick's worth,
+// and calls Done(Entity, Mover, Path, Found) for each request whose route is
+// now known or now known not to exist, removing the request after.
+//
+// requests for the same goal tile by units that walk the same ground share
+// one search, kept in Searches across ticks until nobody waits on it
+template <typename Request, typename DoneFn>
+void AdvanceSearches(entt::registry& Registry, const Globe& G,
+                     Pathfinder::RegionCache& Regions,
+                     WorldManager::SearchMap* Searches, uint64_t* Turn,
+                     DoneFn Done) {
+  auto View = Registry.view<Request, MovableComponent>();
+
+  // which searches are still wanted, and from where. a unit that has been
+  // given another order since stops counting towards its old one
+  std::vector<entt::entity> Unreachable;
+  std::set<WorldManager::SearchKey> Wanted;
+  for (auto& [Key, Search] : *Searches) {
+    Search.Waiting.clear();
   }
-  return Pathfinder::Step(Search, G, Movable, Budget);
+  for (auto [Entity, Req, Mover] : View.each()) {
+    if (!Pathfinder::MayConnect(Regions.Get(G, Mover.MovableBiomes),
+                                Req.StartTile, Req.GoalTile)) {
+      Unreachable.push_back(Entity);
+      continue;
+    }
+    const WorldManager::SearchKey Key{Req.GoalTile, Mover.MovableBiomes};
+    auto [Found, New] = Searches->try_emplace(Key);
+    if (New) {
+      Found->second = Pathfinder::BeginSearch(G, Req.StartTile, Req.GoalTile);
+    } else {
+      Pathfinder::Want(Found->second, G, Mover.MovableBiomes, Req.StartTile);
+    }
+    Wanted.insert(Key);
+  }
+  std::erase_if(*Searches, [&](const auto& Entry) {
+    return !Wanted.count(Entry.first);
+  });
+
+  // the tick's budget holds however many searches there are: past
+  // SearchesPerTick of them, they take turns, starting one further on each
+  // tick, so none is left waiting for good. Turn counts only the ticks that
+  // stepped something: a networked machine runs a different number of ticks
+  // before the globe arrives, and those mustn't shift whose turn it is
+  std::vector<AStarState*> Running;
+  std::vector<BiomeMask> Masks;
+  for (auto& [Key, Search] : *Searches) {
+    if (!Search.Waiting.empty()) {
+      Running.push_back(&Search);
+      Masks.push_back(Key.second);
+    }
+  }
+  std::vector<bool> Exhausted(Running.size(), false);
+  if (!Running.empty()) {
+    const int Budget = Pathfinder::ExpansionsPerSearch(Running.size());
+    const size_t Stepped = Pathfinder::SearchesPerTick(Running.size());
+    const size_t First = (*Turn)++ % Running.size();
+    for (size_t i = 0; i < Stepped; ++i) {
+      const size_t At = (First + i) % Running.size();
+      Exhausted[At] = Pathfinder::Step(*Running[At], G, Masks[At], Budget) ==
+                      PathStatus::Failed;
+    }
+  }
+
+  std::vector<entt::entity> Resolved;
+  for (const entt::entity Entity : Unreachable) {
+    Done(Entity, View.template get<MovableComponent>(Entity),
+         std::deque<uint32_t>(), false);
+    Resolved.push_back(Entity);
+  }
+  for (auto [Entity, Req, Mover] : View.each()) {
+    const auto Search = Searches->find({Req.GoalTile, Mover.MovableBiomes});
+    if (Search == Searches->end()) {
+      continue;  // unreachable, handled above
+    }
+    if (Pathfinder::Reached(Search->second, Req.StartTile)) {
+      Done(Entity, Mover,
+           Pathfinder::ReconstructPath(Search->second, Req.StartTile), true);
+      Resolved.push_back(Entity);
+      continue;
+    }
+    for (size_t i = 0; i < Running.size(); ++i) {
+      if (Running[i] == &Search->second && Exhausted[i]) {
+        Done(Entity, Mover, std::deque<uint32_t>(), false);
+        Resolved.push_back(Entity);
+      }
+    }
+  }
+  for (const entt::entity Entity : Resolved) {
+    Registry.remove<Request>(Entity);
+  }
 }
 }  // namespace
 
@@ -87,6 +171,22 @@ bool WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
   return Ran;
 }
 
+bool WorldManager::ApplyCommandsNow() {
+  // on a pool thread like a tick, so what it throws is reported the same way
+  try {
+    CompFactory->ApplyQueuedCommands();
+    RefreshUnitIndicators(0.f);
+  } catch (const std::exception& e) {
+    ECSReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::WORLD_TICK_FAILED,
+        fmt::format("applying commands between ticks threw, and the rest "
+                    "were skipped \n original error: {}",
+                    e.what())));
+    return false;
+  }
+  return true;
+}
+
 void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   if (Commands != nullptr) {
     CompFactory->ApplyCommands(*Commands);
@@ -113,36 +213,18 @@ void WorldManager::AdvancePathRequests() {
   if (!WorldGlobe) {
     return;
   }
-
-  auto View = Registry.view<PathRequestComponent, MovableComponent>();
-  // every search gets the same share, so the order the view walks them in
-  // can't change any of their results
-  const int Budget = Pathfinder::ExpansionsPerSearch(
-      Registry.view<PathRequestComponent>().size());
-
-  // requests can't be removed from the registry mid-view, so collect
-  // resolved entities and remove their PathRequestComponent afterwards
-  std::vector<entt::entity> Resolved;
-
-  for (auto [Entity, Request, Mover] : View.each()) {
-    const PathStatus Status =
-        StepSearch(Request.Search, *WorldGlobe, CompFactory->PathRegions(),
-                   Mover.MovableBiomes, Budget);
-
-    if (Status == PathStatus::Found) {
-      Mover.Path = Pathfinder::ReconstructPath(Request.Search);
-      Resolved.push_back(Entity);
-    } else if (Status == PathStatus::Failed) {
-      ECSReporter->Report(
-          ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
-      Resolved.push_back(Entity);
-    }
-    // PathStatus::InProgress - leave the component for next tick's budget
-  }
-
-  for (entt::entity Entity : Resolved) {
-    Registry.remove<PathRequestComponent>(Entity);
-  }
+  AdvanceSearches<PathRequestComponent>(
+      Registry, *WorldGlobe, CompFactory->PathRegions(), &MoveSearches,
+      &MoveTurn,
+      [this](entt::entity, MovableComponent& Mover,
+             std::deque<uint32_t> Path, bool Found) {
+        if (Found) {
+          Mover.Path = std::move(Path);
+        } else {
+          ECSReporter->Report(ErrorDetail::CreateError(
+              ErrorCode::PATH_DESTINATION_UNREACHABLE));
+        }
+      });
 }
 
 void WorldManager::AdvancePathPreviewRequests() {
@@ -150,47 +232,32 @@ void WorldManager::AdvancePathPreviewRequests() {
   if (!WorldGlobe) {
     return;
   }
-
-  auto View = Registry.view<PathPreviewRequestComponent, MovableComponent,
-                            TransformComponent, OwnershipComponent>();
-  // a budget of its own rather than a cut of the real searches', so however
-  // many previews a player drags can't slow anyone's actual move
-  const int Budget = Pathfinder::ExpansionsPerSearch(
-      Registry.view<PathPreviewRequestComponent>().size());
-  std::vector<entt::entity> Resolved;
-
-  for (auto [Entity, Request, Mover, Transform, Ownership] : View.each()) {
-    const PathStatus Status =
-        StepSearch(Request.Search, *WorldGlobe, CompFactory->PathRegions(),
-                   Mover.MovableBiomes, Budget);
-
-    if (Status == PathStatus::Found) {
-      Mover.PreviewPath = Pathfinder::ReconstructPath(Request.Search);
-      Resolved.push_back(Entity);
-
-      std::vector<Vec3> Points;
-      Points.reserve(Mover.PreviewPath.size() + 1);
-      Points.push_back(Transform.Position);
-      for (uint32_t TileID : Mover.PreviewPath) {
-        Points.push_back(WorldGlobe->GetTileSurfacePosition(TileID));
-      }
-
-      Links.RenderQueue->Enqueue(
-          UpdatePathPreviewEvent(Points, true, Ownership.PlayerID));
-    } else if (Status == PathStatus::Failed) {
-      // unlike a real move, a preview that can't find a route is expected
-      // and constant while dragging over water/mountains - no error report
-      Mover.PreviewPath.clear();
-      Resolved.push_back(Entity);
-      Links.RenderQueue->Enqueue(
-          UpdatePathPreviewEvent({}, false, Ownership.PlayerID));
-    }
-    // PathStatus::InProgress - leave the component for next tick's budget
-  }
-
-  for (entt::entity Entity : Resolved) {
-    Registry.remove<PathPreviewRequestComponent>(Entity);
-  }
+  // searches and a budget of their own rather than a cut of the real
+  // searches', so however many previews a player drags can't slow anyone's
+  // actual move
+  AdvanceSearches<PathPreviewRequestComponent>(
+      Registry, *WorldGlobe, CompFactory->PathRegions(), &PreviewSearches,
+      &PreviewTurn,
+      [this, WorldGlobe](entt::entity Entity, MovableComponent& Mover,
+                         std::deque<uint32_t> Path, bool Found) {
+        const int Owner = Registry.get<OwnershipComponent>(Entity).PlayerID;
+        if (!Found) {
+          // unlike a real move, a preview that can't find a route is
+          // expected and constant while dragging over water/mountains - no
+          // error report
+          Mover.PreviewPath.clear();
+          Links.RenderQueue->Enqueue(UpdatePathPreviewEvent({}, false, Owner));
+          return;
+        }
+        Mover.PreviewPath = std::move(Path);
+        std::vector<Vec3> Points;
+        Points.reserve(Mover.PreviewPath.size() + 1);
+        Points.push_back(Registry.get<TransformComponent>(Entity).Position);
+        for (uint32_t TileID : Mover.PreviewPath) {
+          Points.push_back(WorldGlobe->GetTileSurfacePosition(TileID));
+        }
+        Links.RenderQueue->Enqueue(UpdatePathPreviewEvent(Points, true, Owner));
+      });
 }
 
 void WorldManager::AdvanceMovingEntities(float DT) {

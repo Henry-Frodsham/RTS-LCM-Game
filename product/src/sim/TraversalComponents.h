@@ -105,12 +105,13 @@ inline bool IsTargetWithinFrontArc(const Vec3& Forward, const Vec3& AttackerPos,
 }
 
 // transient - attached only while a path is being solved, removed once the
-// search resolves (found or exhausted). see Pathfinder.h for the algorithm
+// search resolves (found or exhausted). the search itself is WorldManager's,
+// shared by every unit sent to the same goal (see Pathfinder.h)
 struct PathRequestComponent {
   uint32_t GoalTile;
-  AStarState Search;
-  PathRequestComponent(uint32_t Goal, AStarState State)
-      : GoalTile(Goal), Search(std::move(State)) {}
+  uint32_t StartTile;
+  PathRequestComponent(uint32_t Goal, uint32_t Start)
+      : GoalTile(Goal), StartTile(Start) {}
 };
 
 // same as PathRequestComponent but resolves into MovableComponent::PreviewPath
@@ -119,9 +120,9 @@ struct PathRequestComponent {
 // unlike a real move request which reports PATH_DESTINATION_UNREACHABLE
 struct PathPreviewRequestComponent {
   uint32_t GoalTile;
-  AStarState Search;
-  PathPreviewRequestComponent(uint32_t Goal, AStarState State)
-      : GoalTile(Goal), Search(std::move(State)) {}
+  uint32_t StartTile;
+  PathPreviewRequestComponent(uint32_t Goal, uint32_t Start)
+      : GoalTile(Goal), StartTile(Start) {}
 };
 
 // entity has this to set restrictions on where it can exist

@@ -13,6 +13,12 @@ int Pathfinder::ExpansionsPerSearch(size_t Searches) {
                   static_cast<int>(kExpansionsPerTick / Searches));
 }
 
+size_t Pathfinder::SearchesPerTick(size_t Searches) {
+  return std::min(Searches, static_cast<size_t>(
+                                kExpansionsPerTick /
+                                ExpansionsPerSearch(Searches)));
+}
+
 AStarState Pathfinder::BeginSearch(const Globe& G, uint32_t Start,
                                    uint32_t Goal) {
   AStarState State;
@@ -22,16 +28,56 @@ AStarState Pathfinder::BeginSearch(const Globe& G, uint32_t Start,
   }
   State.Start = Start;
   State.Goal = Goal;
-  State.GScore.assign(Count, kUnreached);
-  State.CameFrom.assign(Count, InvalidTileID);
-  State.Closed.assign(Count, false);
-
-  State.GScore[Start] = 0.f;
-  const Vec3 StartPos = G.GetTileSurfacePosition(Start);
-  const Vec3 GoalPos = G.GetTileSurfacePosition(Goal);
-  State.OpenSet.push(
-      AStarNode{Start, kHeuristicWeight * (GoalPos - StartPos).Length()});
+  State.Aim = G.GetTileSurfacePosition(Start);
+  State.Tiles[Goal] = AStarTileRecord{0.f, InvalidTileID};
+  State.OpenSet.push(AStarNode{
+      Goal, kHeuristicWeight *
+                (State.Aim - G.GetTileSurfacePosition(Goal)).Length()});
+  State.Waiting.insert(Start);
   return State;
+}
+
+void Pathfinder::Want(AStarState& State, const Globe& G, BiomeMask Movable,
+                      uint32_t Start) {
+  if (State.Goal == InvalidTileID || Start >= G.GetTileCount() ||
+      Reached(State, Start)) {
+    return;
+  }
+  // a start on ground the unit can't walk is only ever a route's first
+  // tile, and Step doesn't queue such tiles unless they're waiting. so if
+  // the search has already been past it, its route is the best step onto a
+  // tile the search has finished with
+  if (!MaskAllows(Movable, G.GetTile(Start).GetBiome())) {
+    const Tile& StartTile = G.GetTile(Start);
+    const Vec3 StartPos = G.GetTileSurfacePosition(Start);
+    AStarTileRecord Best{kUnreached, InvalidTileID, true};
+    for (uint8_t i = 0; i < StartTile.GetNeighborCount(); ++i) {
+      const uint32_t NeighborID = StartTile.GetNeighbor(i);
+      const auto Neighbor = State.Tiles.find(NeighborID);
+      const BiomeType Biome = G.GetTile(NeighborID).GetBiome();
+      if (Neighbor == State.Tiles.end() || !Neighbor->second.Closed ||
+          !MaskAllows(Movable, Biome)) {
+        continue;
+      }
+      const float Cost =
+          Neighbor->second.GScore +
+          (G.GetTileSurfacePosition(NeighborID) - StartPos).Length() *
+              BiomeTravelCost(Biome);
+      if (Cost < Best.GScore) {
+        Best = AStarTileRecord{Cost, NeighborID, true};
+      }
+    }
+    if (Best.Next != InvalidTileID) {
+      State.Tiles[Start] = Best;
+      return;
+    }
+  }
+  State.Waiting.insert(Start);
+}
+
+bool Pathfinder::Reached(const AStarState& State, uint32_t Start) {
+  const auto Found = State.Tiles.find(Start);
+  return Found != State.Tiles.end() && Found->second.Closed;
 }
 
 PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
@@ -39,16 +85,14 @@ PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
   if (State.Start == InvalidTileID || State.Goal == InvalidTileID) {
     return PathStatus::Failed;
   }
-  if (State.Start == State.Goal) {
-    return PathStatus::Found;
-  }
-
-  const Vec3 GoalPos = G.GetTileSurfacePosition(State.Goal);
 
   int Expansions = 0;
-  while (Expansions < MaxExpansions) {
+  while (!State.Waiting.empty()) {
     if (State.OpenSet.empty()) {
       return PathStatus::Failed;
+    }
+    if (Expansions >= MaxExpansions) {
+      return PathStatus::InProgress;
     }
 
     const AStarNode Current = State.OpenSet.top();
@@ -57,65 +101,72 @@ PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
     // entries go stale when a cheaper route to the same tile is found later;
     // rather than support a decrease-key we just push a new entry and skip
     // the old one here for free (doesn't count against the tick budget)
-    if (State.Closed[Current.TileID]) {
+    AStarTileRecord& Record = State.Tiles[Current.TileID];
+    if (Record.Closed) {
       continue;
     }
-    State.Closed[Current.TileID] = true;
+    Record.Closed = true;
     ++Expansions;
+    State.Waiting.erase(Current.TileID);
 
-    if (Current.TileID == State.Goal) {
-      return PathStatus::Found;
+    // a unit can step off ground it can't walk, so a route may begin on such
+    // a tile, but never pass through one. the goal has to be walkable too
+    const Tile& CurrentTile = G.GetTile(Current.TileID);
+    if (!MaskAllows(Movable, CurrentTile.GetBiome())) {
+      continue;
     }
 
-    const Tile& CurrentTile = G.GetTile(Current.TileID);
+    // a step costs its length times the cost of the tile it enters, the
+    // same rule WorldManager::AdvanceMovingEntities walks by. the search
+    // runs backwards, so the tile entered is Current
     const Vec3 CurrentPos = G.GetTileSurfacePosition(Current.TileID);
-    const float CurrentG = State.GScore[Current.TileID];
+    const float EnterCost = BiomeTravelCost(CurrentTile.GetBiome());
+    const float CurrentG = Record.GScore;
 
     for (uint8_t i = 0; i < CurrentTile.GetNeighborCount(); ++i) {
       const uint32_t NeighborID = CurrentTile.GetNeighbor(i);
-      if (State.Closed[NeighborID] ||
-          !MaskAllows(Movable, G.GetTile(NeighborID).GetBiome())) {
+      // a tile that can't be walked is no use unless a route starts there
+      if (!MaskAllows(Movable, G.GetTile(NeighborID).GetBiome()) &&
+          !State.Waiting.count(NeighborID)) {
         continue;
       }
-
-      // a step costs its length times the cost of the tile it enters, the
-      // same rule WorldManager::AdvanceMovingEntities walks by
       const Vec3 NeighborPos = G.GetTileSurfacePosition(NeighborID);
       const float TentativeG =
-          CurrentG + (NeighborPos - CurrentPos).Length() *
-                         BiomeTravelCost(G.GetTile(NeighborID).GetBiome());
-      if (TentativeG >= State.GScore[NeighborID]) {
+          CurrentG + (NeighborPos - CurrentPos).Length() * EnterCost;
+
+      auto [Neighbor, Added] = State.Tiles.try_emplace(
+          NeighborID, AStarTileRecord{kUnreached, InvalidTileID});
+      if (Neighbor->second.Closed || TentativeG >= Neighbor->second.GScore) {
         continue;  // not an improvement over a route already known
       }
+      Neighbor->second.GScore = TentativeG;
+      Neighbor->second.Next = Current.TileID;
 
-      State.GScore[NeighborID] = TentativeG;
-      State.CameFrom[NeighborID] = Current.TileID;
-
-      const float Heuristic = (GoalPos - NeighborPos).Length();
+      const float Heuristic = (State.Aim - NeighborPos).Length();
       State.OpenSet.push(
           AStarNode{NeighborID, TentativeG + kHeuristicWeight * Heuristic});
     }
   }
 
-  return PathStatus::InProgress;
+  return PathStatus::Found;
+}
+
+std::deque<uint32_t> Pathfinder::ReconstructPath(const AStarState& State,
+                                                 uint32_t From) {
+  std::deque<uint32_t> Path;
+  if (!Reached(State, From)) {
+    return Path;
+  }
+  // a closed tile's chain always ends at the goal
+  for (uint32_t T = State.Tiles.at(From).Next; T != InvalidTileID;
+       T = State.Tiles.at(T).Next) {
+    Path.push_back(T);
+  }
+  return Path;
 }
 
 std::deque<uint32_t> Pathfinder::ReconstructPath(const AStarState& State) {
-  std::deque<uint32_t> Path;
-  if (State.Start == InvalidTileID || State.Goal == InvalidTileID) {
-    return Path;
-  }
-
-  uint32_t Current = State.Goal;
-  while (Current != State.Start) {
-    Path.push_front(Current);
-    Current = State.CameFrom[Current];
-    if (Current == InvalidTileID) {
-      Path.clear();  // broken chain - shouldn't happen after a Found result
-      break;
-    }
-  }
-  return Path;
+  return ReconstructPath(State, State.Start);
 }
 
 std::vector<uint32_t> Pathfinder::LabelRegions(const Globe& G,

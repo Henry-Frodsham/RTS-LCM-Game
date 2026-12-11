@@ -191,6 +191,12 @@
     <ClCompile Include="TickInterpolationTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="ApplyNowTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GroupPathTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="UnitRangeTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

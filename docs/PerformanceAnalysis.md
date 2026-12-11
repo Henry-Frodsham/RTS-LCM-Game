@@ -8,9 +8,9 @@ December 2026, at commit `c4b06fe` (branch `globe_and_movement_redesign`). This 
 |---|---|---|---|
 | 1 | The main thread waits for simulation ticks every frame, so a slow tick stalls rendering and input | CPU, latency | **Fixed** (see below). Was: 2500 marching units gave 64 ms ticks and **~320 ms frames (3 fps)** |
 | 2 | `RefreshUnitRanges` is O(N²·log N) for a dense army: every range query returns almost every unit and then sorts them | CPU (sim) | **Fixed** (see below). Was: 83–93% of tick time; 28 ms/tick for 2500 idle units, 64 ms marching |
-| 3 | Each path search allocates per-tile arrays (~0.8 MB on a 100k-tile globe) | CPU, memory, latency | **High**. A 2500-unit group order peaks at **1.96 GB** and takes a 340–500 ms tick |
-| 4 | The per-search expansion floor (`kMinExpansionsPerSearch` = 64) overrides the per-tick budget and starves long searches | CPU, latency | **High**. A cross-continent order for ≥64 units takes **347 ticks (17 s)** before anyone moves, at up to 50 ms/tick |
-| 5 | Simulation commands wait for the next 20 Hz tick; in a match they also wait `InputDelay` = 3 ticks | Input latency | **Medium**. Clicks take 0–50 ms offline (mean ~22 ms measured), +150 ms online |
+| 3 | Each path search allocates per-tile arrays (~0.8 MB on a 100k-tile globe) | CPU, memory, latency | **Fixed** (see below). Was: a 2500-unit group order peaked at **1.96 GB** and took a 340–500 ms tick |
+| 4 | The per-search expansion floor (`kMinExpansionsPerSearch` = 64) overrides the per-tick budget and starves long searches | CPU, latency | **Fixed** (see below). Was: a cross-continent order for ≥64 units took **347 ticks (17 s)** before anyone moved, at up to 50 ms/tick |
+| 5 | Simulation commands wait for the next 20 Hz tick; in a match they also wait `InputDelay` = 3 ticks | Input latency | **Fixed offline** (see below). Was: clicks took 0–50 ms offline (mean ~22 ms measured); online still +150 ms |
 | 6 | One draw call per visible facing arrow | CPU (render) | **Medium**. 2695 draws with 2500 units selected; grows linearly |
 | 7 | Combat: `std::set` rebuilt for every unit every tick, plus `EvaluateTickerComponents` | CPU (sim) | **Medium**. 30 ms/tick in a 1000-unit battle |
 | 8 | No frame cap or vsync: the game renders at ~4000 fps in the menu | Power, heat | Low (it lowers latency) |
@@ -37,7 +37,21 @@ After both fixes (same machine, same harnesses):
 | 1000-unit battle, frame p95 | 22.0 ms | 1.4 ms |
 | 2500 group move order (pathing), frame max | 485 ms | 5.6 ms |
 
-The remaining slow ticks are pathfinding (#3, #4: the order tick is still 320–570 ms, but frames now continue through it) and battles (#7: ~35 ms per tick for 1000 units). Selection still waits for the next tick (#5), averaging 20–30 ms. The sections below describe the code as it was when the report was written.
+**#3 and #4, group orders.** One search now serves every unit sent to the same goal over the same ground. It runs backwards from the goal and stops once it has reached every waiting unit's tile, and each unit's route is read back along the tree it grew. A search keeps only the tiles it touches, in a hash map, rather than three arrays the size of the globe. `SearchesPerTick` caps how many searches a tick steps, so the 4096-expansion budget holds; past that number, searches take turns. A single search is about 2.4× slower per expansion than with arrays (3.4 ms against 1.4 ms to completion), but it is bounded by the same per-tick budget. The golden determinism hash was re-pinned on purpose, because the reverse search chooses slightly different routes (within the same bound of the shortest), and Linux reproduces the new value.
+
+**#5, offline input latency.** Input is now polled at the top of the frame, before the main thread's inbox is dispatched and the frame is drawn, which takes a frame off every input path. Offline, commands no longer wait for the next tick: when no tick is due, the loop applies what is queued straight away (`WorldManager::ApplyCommandsNow`) and sends the render side the new selection. In a match, commands still go through lockstep and its 3-tick input delay. A click on the ground turns the selected units, which is shared game state, so every machine must agree on each player's selection.
+
+| Scenario | before | after |
+|---|---|---|
+| 2000-unit cross-continent order, order tick (`bench_sim`) | 341 ms | **4.3 ms** |
+| …ticks until every unit has a route | 347 (17.4 s) | **12 (0.6 s)** |
+| …searching ticks, mean / max | 50.6 / 129 ms | 4.4 / 12 ms |
+| 500-unit move order, first unit drawn moving | 131 ms | 34 ms |
+| 2500-unit move order, first unit moving / every route found | 722 / 955 ms | **17 / 112 ms** |
+| Select 500 units, command to banner drawn (mean) | 22 ms | **3.2 ms** (2 frames) |
+| Select 2500 units (mean / max) | 50 / 55 ms | **7.0 / 10.2 ms** |
+
+What is left: battles (#7, ~40 ms per tick for 1000 units, though frames no longer wait for it), facing arrows drawn one call each (#6), and the 150 ms lockstep delay on every command in a match. A render-side prediction of the selection would hide that delay for clicks. The sections below describe the code as it was when the report was written.
 
 ## Method
 

@@ -66,6 +66,12 @@ class CommandInbox {
                                     std::move(Command)});
   }
 
+  // whether anything is waiting to be taken
+  bool Empty() {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    return Pending.empty();
+  }
+
   // closes the open tick and hands over its commands, sorted by (tick,
   // player, sequence). the next tick opens
   std::vector<QueuedCommand> Take() {
