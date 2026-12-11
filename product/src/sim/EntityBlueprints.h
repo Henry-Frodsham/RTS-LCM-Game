@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sim/Biome.h"
+#include "sim/CityPopulation.h"
 #include "sim/UnitBanners.h"
 
 // every kind of entity a player can put on the globe, read from
@@ -45,6 +46,8 @@ struct EntityBlueprint {
   // (ProducesUnitsComponent)
   int UnitsPerMinute = 0;
   std::vector<std::string> Trains;
+  // a city's people, from its optional "population": none without one
+  PopulationSpec Population;
 
   // a unit's
   float Health = 0.f;

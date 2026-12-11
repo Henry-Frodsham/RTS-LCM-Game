@@ -31,6 +31,9 @@ constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
     {"Ice", BiomeType::Ice},
 }};
 
+// a day of game time
+constexpr float kMaxSecondsPerPerson = 86400.f;
+
 bool Fail(std::string* Error, std::string Why) {
   if (Error != nullptr) {
     *Error = std::move(Why);
@@ -82,6 +85,57 @@ bool ReadBiomes(const Json& Entry, const std::string& Where,
       return Fail(Error, Where + " names a biome there is none of: " + Name);
     }
     Out->push_back(Known->second);
+  }
+  return true;
+}
+
+// a city's "population": its "start" heads, "seconds_per_person" between
+// new ones, and a "mix" of percentages by class (kSocialClassNames) adding up
+// to 100. a class the mix leaves out has a share of 0
+bool ReadPopulation(const Json& Entry, const std::string& Where,
+                    PopulationSpec* Out, std::string* Error) {
+  const auto Found = Entry.find("population");
+  if (!Found->is_object()) {
+    return Fail(Error, Where + "'s \"population\" is not an object");
+  }
+  const std::string Inner = Where + "'s population";
+  if (!Read(*Found, "start", Inner, &Out->Start, Error) ||
+      !ReadPositive(*Found, "seconds_per_person", Inner,
+                    &Out->SecondsPerPerson, Error)) {
+    return false;
+  }
+  if (Out->Start < 0) {
+    return Fail(Error, Inner + " starts below zero");
+  }
+  // so the ticks between heads (StartingPopulation) fit in 32 bits
+  if (Out->SecondsPerPerson > kMaxSecondsPerPerson) {
+    return Fail(Error, Inner + " grows too slowly to count in ticks");
+  }
+  const auto Mix = Found->find("mix");
+  if (Mix == Found->end() || !Mix->is_object()) {
+    return Fail(Error, Inner + " has no \"mix\" object");
+  }
+  int32_t Sum = 0;
+  for (const auto& [Key, Share] : Mix->items()) {
+    const auto Known = std::find_if(
+        kSocialClassNames.begin(), kSocialClassNames.end(),
+        [&Key](const SocialClassName& Name) { return Key == Name.Key; });
+    if (Known == kSocialClassNames.end()) {
+      return Fail(Error, Inner + " names a class there is none of: " + Key);
+    }
+    int32_t Percent = 0;
+    if (!Read(*Mix, Key.c_str(), Inner + "'s mix", &Percent, Error)) {
+      return false;
+    }
+    if (Percent < 0 || Percent > 100) {
+      return Fail(Error, Inner + "'s \"" + Key + "\" is not 0 to 100");
+    }
+    Out->Mix[Known - kSocialClassNames.begin()] = Percent;
+    Sum += Percent;
+  }
+  if (Sum != 100) {
+    return Fail(Error, Inner + "'s mix adds up to " + std::to_string(Sum) +
+                           ", not 100");
   }
   return true;
 }
@@ -180,6 +234,10 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !Read(Entry, "trains", Where, &Out->Trains, Error)) {
       return false;
     }
+    if (Entry.contains("population") &&
+        !ReadPopulation(Entry, Where, &Out->Population, Error)) {
+      return false;
+    }
     return true;
   }
   if (Archetype == "unit") {
@@ -195,6 +253,9 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
     }
     if (Entry.contains("trains")) {
       return Fail(Error, Where + " is a unit, and only a city trains");
+    }
+    if (Entry.contains("population")) {
+      return Fail(Error, Where + " is a unit, and only a city has people");
     }
     return true;
   }

@@ -58,6 +58,10 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
         InstanceUIWheel->ApplySelectionResult(Event.Result);
         PlayerUIOverlay->ApplySelectionResult(Event.Result);
       });
+  LocalBus->Subscribe<CityPopulationEvent>(
+      [this](const CityPopulationEvent& Event) {
+        PlayerUIOverlay->ApplyCityPopulation(Event.Heads);
+      });
   LocalBus->Subscribe<UnitProgressEvent>(
       [this](const UnitProgressEvent& Event) {
         GamePlayer->AddUnitProgress(Event.Progress);

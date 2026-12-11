@@ -152,6 +152,11 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   W.Bits<int32_t>(C.UnitProdPerM);
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Name);
+  W.Bits<int32_t>(C.Population.Start);
+  for (const int32_t Share : C.Population.Mix) {
+    W.Bits<int32_t>(Share);
+  }
+  W.Bits(C.Population.SecondsPerPerson);
 }
 void Write(Writer& W, const SpawnUnitCommand& C) {
   W.Text(C.NodeName);
@@ -240,6 +245,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       SpawnCityCommand City(std::move(Node), std::move(Mesh), std::move(Name),
                             At, Up, std::move(Biomes), Rate, Id);
       City.Name = R.Text();
+      City.Population.Start = R.Bits<int32_t>();
+      for (int32_t& Share : City.Population.Mix) {
+        Share = R.Bits<int32_t>();
+      }
+      City.Population.SecondsPerPerson = R.Bits<float>();
       return City;
     }
     case 1: {

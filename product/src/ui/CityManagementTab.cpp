@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "ui/CityManagementTab.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,18 +16,34 @@ constexpr float kTop = 0.15f;
 constexpr float kWidth = 0.22f;
 constexpr float kHeight = 0.6f;
 // the header's clearance from the panel's edges, and the name's from the
-// header's, across and down
+// header's, across and down. the population box keeps the header's from the
+// panel and from the header above it
 constexpr float kHeaderInsetX = 0.01f;
 constexpr float kHeaderInsetY = 0.015f;
 constexpr float kTitleInsetX = 0.008f;
 constexpr float kTitleInsetY = 0.012f;
+// a population line's height, in text heights, and where across the box its
+// value column starts
+constexpr float kRowSpacing = 1.3f;
+constexpr float kValueColumn = 0.55f;
+
+// "40 (40%)": a class's heads and its rounded share of Total
+std::string CountAndShare(int32_t Heads, int32_t Total) {
+  if (Total <= 0) {
+    return std::to_string(Heads);
+  }
+  const int64_t Percent = (int64_t{Heads} * 200 + Total) / (int64_t{Total} * 2);
+  return std::to_string(Heads) + " (" + std::to_string(Percent) + "%)";
+}
 }  // namespace
 
 CityManagementTab::CityManagementTab(int ThreadId)
     : Panel("city_tab_panel", {kLeft, kTop}, {kWidth, kHeight}, ThreadId),
       OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
       HeaderName("city_tab_header_" + std::to_string(ThreadId)),
-      TitleName("city_tab_title_" + std::to_string(ThreadId)) {
+      TitleName("city_tab_title_" + std::to_string(ThreadId)),
+      PopulationName("city_tab_population_" + std::to_string(ThreadId)),
+      Thread(ThreadId) {
   const UiStyle& Style = UiStyle::Game();
   const float HeaderWidth = kWidth - 2.f * kHeaderInsetX;
   const float HeaderHeight = Style.TextHeight + 2.f * kTitleInsetY;
@@ -42,7 +59,45 @@ CityManagementTab::CityManagementTab(int ThreadId)
   Title.Centred = true;
   Title.Ellipsis = true;
   RS.RenderQueue->Enqueue(std::move(Title));
+  Parts = {HeaderName, TitleName, PopulationName};
+
+  // the population box: a total, then a line per class
+  const float RowHeight = Style.TextHeight * kRowSpacing;
+  const float PopulationTop = kTop + 2.f * kHeaderInsetY + HeaderHeight;
+  const float PopulationHeight =
+      RowHeight * (kSocialClassCount + 1) + 2.f * kTitleInsetY;
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
+      {kLeft + kHeaderInsetX, PopulationTop}, {HeaderWidth, PopulationHeight},
+      PopulationName, Style.GroupColour(0), OverlayName, true));
+  TotalName = AddPopulationRow(0, "Population", "total");
+  for (std::size_t i = 0; i < kSocialClassCount; ++i) {
+    CountNames[i] = AddPopulationRow(static_cast<int>(i) + 1,
+                                     kSocialClassNames[i].Label,
+                                     kSocialClassNames[i].Key);
+  }
   Show(false);
+}
+
+std::string CityManagementTab::AddPopulationRow(int Row,
+                                                const std::string& Label,
+                                                const std::string& Key) {
+  const UiStyle& Style = UiStyle::Game();
+  const float BoxWidth = kWidth - 2.f * kHeaderInsetX;
+  const float Top = kTitleInsetY + Style.TextHeight * kRowSpacing * Row;
+  const float ValueLeft = BoxWidth * kValueColumn;
+  const std::string Base = "city_tab_population_" + Key;
+  const std::string LabelName = Base + "_label_" + std::to_string(Thread);
+  const std::string ValueName = Base + "_" + std::to_string(Thread);
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
+      PopulationName, LabelName, Label, "WHITE", {kTitleInsetX, Top},
+      {ValueLeft - 2.f * kTitleInsetX, Style.TextHeight}));
+  RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
+      PopulationName, ValueName, "0", "WHITE", {ValueLeft, Top},
+      {BoxWidth - ValueLeft - kTitleInsetX, Style.TextHeight}));
+  Parts.push_back(LabelName);
+  Parts.push_back(ValueName);
+  return ValueName;
 }
 
 void CityManagementTab::ShowFor(const std::optional<std::string>& City) {
@@ -51,19 +106,35 @@ void CityManagementTab::ShowFor(const std::optional<std::string>& City) {
     return;
   }
   if (*City != ShownTitle) {
-    RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
-        TitleName, OverlayName, {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD", *City));
+    SetText(TitleName, *City);
     ShownTitle = *City;
   }
   if (!Open) Show(true);
 }
 
+void CityManagementTab::ShowPopulation(const ClassCounts& Heads) {
+  int32_t Total = 0;
+  for (const int32_t Count : Heads) {
+    Total += Count;
+  }
+  SetText(TotalName, std::to_string(Total));
+  for (std::size_t i = 0; i < kSocialClassCount; ++i) {
+    SetText(CountNames[i], CountAndShare(Heads[i], Total));
+  }
+}
+
+void CityManagementTab::SetText(const std::string& Name,
+                                const std::string& Text) {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
+      Name, OverlayName, {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD", Text));
+}
+
 void CityManagementTab::Show(bool Visible) {
   Panel.ChangeVisibility(Visible);
   RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(
-      ChangeOverlayVisibilityEvent(OverlayName, HeaderName, Visible));
-  RS.RenderQueue->Enqueue(
-      ChangeOverlayVisibilityEvent(OverlayName, TitleName, Visible));
+  for (const std::string& Part : Parts) {
+    RS.RenderQueue->Enqueue(
+        ChangeOverlayVisibilityEvent(OverlayName, Part, Visible));
+  }
   Open = Visible;
 }

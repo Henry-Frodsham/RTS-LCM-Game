@@ -5,6 +5,7 @@
 #include <cstring>
 #include <vector>
 
+#include "sim/CityPopulation.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
@@ -57,6 +58,11 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     }
     if (const auto* Owner = Registry.try_get<OwnershipComponent>(Entity)) {
       Hash.Add(Owner->PlayerID);
+    }
+    if (const auto* City = Registry.try_get<CityPopulationComponent>(Entity)) {
+      Hash.Add(City->Heads);
+      Hash.Add(City->Mix);
+      Hash.Add(City->TicksToNextPerson);
     }
   }
   return Hash.Value();

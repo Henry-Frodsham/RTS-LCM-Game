@@ -5,6 +5,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -137,6 +138,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.PickHeight = Blueprint->PickHeight;
       City.Banner = Blueprint->Banner;
       City.Name = CleanCityName(Command.Name);
+      City.Population = Blueprint->Population;
       return SpawnCity(City);
     }
     case EntityArchetype::Unit: {
@@ -407,6 +409,33 @@ void ECSHelper::SendUnitProgress() {
     }
     Inbox->second->Enqueue(UnitProgressEvent(Pending->second));
     Pending = PendingUnitProgress.erase(Pending);
+  }
+}
+
+void ECSHelper::SendCityPopulations() {
+  // each player's first selected city: the one their tab is for
+  // (PostSelectionResult)
+  std::unordered_map<int, std::pair<uint64_t, const ClassCounts*>> Tabs;
+  for (auto [Entity, Selected, City] :
+       RegistryToUse->view<SelectedComponent, CityPopulationComponent>()
+           .each()) {
+    const auto [Tab, New] = Tabs.try_emplace(
+        Selected.PlayerID, std::make_pair(Selected.Order, &City.Heads));
+    if (!New && Selected.Order < Tab->second.first) {
+      Tab->second = {Selected.Order, &City.Heads};
+    }
+  }
+  for (const auto& [PlayerId, Tab] : Tabs) {
+    const auto Inbox = PlayerInboxes.find(PlayerId);
+    if (Inbox == PlayerInboxes.end()) {
+      continue;
+    }
+    const auto [Sent, New] = SentPopulations.try_emplace(PlayerId);
+    if (!New && Sent->second == *Tab.second) {
+      continue;
+    }
+    Sent->second = *Tab.second;
+    Inbox->second->Enqueue(CityPopulationEvent(*Tab.second));
   }
 }
 

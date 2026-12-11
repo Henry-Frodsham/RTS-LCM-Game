@@ -117,6 +117,9 @@
     <ClCompile Include="src\sim\ECSHelper.cpp">
       <Filter>sim</Filter>
     </ClCompile>
+    <ClCompile Include="src\sim\CityPopulation.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
     <ClCompile Include="src\sim\EntityBlueprints.cpp">
       <Filter>sim</Filter>
     </ClCompile>
@@ -333,6 +336,9 @@
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\CityComponents.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sim\CityPopulation.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\CommonGameObjectComponents.h">

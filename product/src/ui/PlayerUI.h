@@ -14,6 +14,8 @@ class PlayerUI {
   // what the simulation made of the player's last selection command: the
   // selected city's management tab opens, or closes with none selected
   void ApplySelectionResult(const SelectionResult& Result);
+  // the selected city's people, shown on its management tab
+  void ApplyCityPopulation(const ClassCounts& Heads);
 
  private:
   void SetUp();

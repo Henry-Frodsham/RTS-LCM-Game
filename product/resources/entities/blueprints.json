@@ -19,7 +19,12 @@
       "banner": "major",
       "destroyable": true,
       "units_per_minute": 30,
-      "trains": [ "unit", "boat" ]
+      "trains": [ "unit", "boat" ],
+      "population": {
+        "start": 100,
+        "seconds_per_person": 10,
+        "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 }
+      }
     },
     {
       "name": "unit",

@@ -10,6 +10,7 @@
 
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
+#include "sim/CityPopulation.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSFactoryEvent.h"
 #include "sim/EntityBlueprints.h"
@@ -88,6 +89,11 @@ class ECSHelper {
   // of the tick (UnitProgressEvent, InstanceInboxEvent.h). world thread only
   void PostUnitProgress(int PlayerId, float Progress);
   void SendUnitProgress();
+
+  // sends each player the population of the city on their management tab,
+  // the one they selected first (CityPopulationEvent), when it has changed
+  // since the last they were sent. world thread only
+  void SendCityPopulations();
 
   // the globe the simulation works on: SimulationLinks::World until a
   // GlobeBuiltEvent arrives on LinkInbox. null before there is one. world
@@ -182,6 +188,9 @@ class ECSHelper {
   // this tick's production, by player, until SendUnitProgress. a player with
   // no inbox yet keeps theirs summed here, one float however long it waits
   std::unordered_map<int, float> PendingUnitProgress;
+
+  // what SendCityPopulations last sent each player
+  std::unordered_map<int, ClassCounts> SentPopulations;
 
   // hands out SelectedComponent::Order
   uint64_t NextSelectionOrder = 0;

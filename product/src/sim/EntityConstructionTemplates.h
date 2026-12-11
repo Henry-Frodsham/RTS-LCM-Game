@@ -7,6 +7,7 @@
 
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
+#include "sim/CityPopulation.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "core/EventQueue.h"
 #include "sim/TransformComponent.h"
@@ -93,6 +94,8 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Detail::AddPickAndBanner(Registry, Entity, Command.PickRadius,
                             Command.PickHeight, Banner);
   Registry->emplace<CityNameComponent>(Entity, Command.Name);
+  Registry->emplace<CityPopulationComponent>(
+      Entity, StartingPopulation(Command.Population));
   Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM,
                                             Command.Trains);
   Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);

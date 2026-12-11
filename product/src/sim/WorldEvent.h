@@ -9,6 +9,7 @@
 #include <utility>        // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
+#include "sim/CityPopulation.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "core/SimMath.h"
@@ -46,6 +47,8 @@ struct SpawnCityCommand {
   // what its founder named it, which its banner shows in place of the
   // blueprint's caption. none (empty) keeps the caption
   std::string Name;
+  // who lives there to begin with, and how fast it grows. no one by default
+  PopulationSpec Population;
 
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,

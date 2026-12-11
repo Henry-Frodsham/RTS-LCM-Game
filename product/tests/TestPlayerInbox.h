@@ -19,6 +19,10 @@ class TestPlayerInbox {
         [this](const SelectionResultEvent& Event) {
           Results.push_back(Event.Result);
         });
+    Bus.Subscribe<CityPopulationEvent>(
+        [this](const CityPopulationEvent& Event) {
+          Populations.push_back(Event.Heads);
+        });
     Bus.Subscribe<UnitProgressEvent>(
         [this](const UnitProgressEvent& Event) {
           Progress += Event.Progress;
@@ -52,6 +56,13 @@ class TestPlayerInbox {
     return std::exchange(Progress, 0.f);
   }
 
+  // the populations of the player's tab city sent since the last call,
+  // oldest first
+  std::vector<ClassCounts> TakePopulations() {
+    Queue.Dispatch();
+    return std::exchange(Populations, {});
+  }
+
   // the queue itself, for a test that registers it by hand
   EventQueue* Inbox() { return &Queue; }
 
@@ -60,4 +71,5 @@ class TestPlayerInbox {
   EventQueue Queue{&Bus};
   std::vector<SelectionResult> Results;
   float Progress = 0.f;
+  std::vector<ClassCounts> Populations;
 };

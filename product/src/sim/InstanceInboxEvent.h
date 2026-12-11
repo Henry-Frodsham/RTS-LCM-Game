@@ -2,6 +2,7 @@
 #pragma once
 #include <utility>
 
+#include "sim/CityPopulation.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "sim/WorldEvent.h"
@@ -23,6 +24,14 @@ struct SelectionResultEvent {
 struct UnitProgressEvent {
   float Progress;
   explicit UnitProgressEvent(float Amount) : Progress(Amount) {}
+};
+
+// the people in the city on the player's management tab (SelectionResult::
+// City), by class. sent by the world thread at the end of a tick when they
+// differ from the last the player was sent
+struct CityPopulationEvent {
+  ClassCounts Heads;
+  explicit CityPopulationEvent(const ClassCounts& Counts) : Heads(Counts) {}
 };
 
 // the player's camera as the render side last drew it, and the globe it was

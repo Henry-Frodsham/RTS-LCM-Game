@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "sim/CityPopulation.h"
 #include "sim/Pathfinder.h"
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
@@ -206,6 +207,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   // combat, which only reads the ranges
   RefreshUnitRanges();
   EvaluateTickerComponents(DT);
+  GrowCities(&Registry);
   AdvancePathRequests();
   AdvancePathPreviewRequests();
   AdvanceMovingEntities(DT);
@@ -213,6 +215,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   RefreshUnitIndicators(DT);
   // last, so a player hears one total for the tick
   CompFactory->SendUnitProgress();
+  CompFactory->SendCityPopulations();
 }
 
 void WorldManager::AdvancePathRequests() {

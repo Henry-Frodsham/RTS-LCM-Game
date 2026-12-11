@@ -10,6 +10,10 @@ void PlayerUI::ApplySelectionResult(const SelectionResult& Result) {
   CityTab.ShowFor(Result.City);
 }
 
+void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads) {
+  CityTab.ShowPopulation(Heads);
+}
+
 void PlayerUI::SetUp() {
   RenderSystem& RS = RenderSystem::GetInstance();
   /*
