@@ -483,6 +483,15 @@ void Application::Loop() {
         WM.ApplyCommandsNow();
         return 0;
       });
+    } else if (!WM.CompFactory->LocalQueue->Empty()) {
+      // a selection is this machine's alone, so in a match too it is shown
+      // without waiting for a tick, or for lockstep's input delay
+      TicksSubmitted = 0;
+      TicksRun = Workers.submit_task([this]() {
+        ZoneScopedN("SimLocalCommandsNow");
+        WM.ApplyLocalCommands();
+        return 0;
+      });
     }
 
     // all drawing needs to be run on the main thread. the units are drawn

@@ -52,16 +52,12 @@ TEST_CASE("MeleeAttackComponent - stores damage") {
   CHECK(Comp.Damage == 12.5f);
 }
 
-TEST_CASE("RangeCacheComponent - stores range and starts with the given "
-         "entity set") {
-  entt::entity Foe = static_cast<entt::entity>(1);
-  std::set<entt::entity> Initial{Foe};
-
-  RangeCacheComponent Comp(Initial, 8.f);
+TEST_CASE("RangeCacheComponent - stores range and starts with nothing in "
+         "range") {
+  RangeCacheComponent Comp(8.f);
 
   CHECK(Comp.Range == 8.f);
-  CHECK_EQ(Comp.EntitiesInRange.count(Foe), 1);
-  CHECK_EQ(Comp.EntitiesInRange.size(), 1);
+  CHECK(Comp.EntitiesInRange.empty());
 }
 
 TEST_CASE("FacingComponent - stores the initial forward vector") {

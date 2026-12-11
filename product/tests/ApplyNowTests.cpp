@@ -95,3 +95,30 @@ TEST_CASE("ApplyCommandsNow - with nothing queued it changes nothing") {
   CHECK(WM.GetRegistry().view<HealthComponent>().empty());
   CHECK_EQ(Watch.TicksEnded, 0);
 }
+
+TEST_CASE("ApplyLocalCommands - applies only this machine's commands, and "
+          "leaves the shared ones for their tick") {
+  Watched Watch;
+  WorldManager WM(Watch.Render.Links());
+  WM.CompFactory->CommandQueue->Enqueue(
+      Soldier("local_a", Vec3(0.f, 0.f, -5.f), 1));
+  WM.CompFactory->LocalQueue->Enqueue(ClearSelectionCommand(1));
+
+  REQUIRE(WM.ApplyLocalCommands());
+  Watch.Drain();
+  CHECK(WM.CompFactory->LocalQueue->Empty());
+  CHECK_FALSE(WM.CompFactory->CommandQueue->Empty());
+  CHECK(WM.GetRegistry().view<HealthComponent>().empty());
+  CHECK_EQ(Watch.Snapshots, 1);
+
+  WM.Step();
+  CHECK_EQ(WM.GetRegistry().view<HealthComponent>().size(), 1);
+}
+
+TEST_CASE("ApplyLocalCommands - a tick applies what is waiting locally too") {
+  Watched Watch;
+  WorldManager WM(Watch.Render.Links());
+  WM.CompFactory->LocalQueue->Enqueue(ClearSelectionCommand(1));
+  WM.Step();
+  CHECK(WM.CompFactory->LocalQueue->Empty());
+}

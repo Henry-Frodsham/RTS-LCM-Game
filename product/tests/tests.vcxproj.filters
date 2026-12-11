@@ -194,6 +194,9 @@
     <ClCompile Include="ApplyNowTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="FacingArrowBatchTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="GroupPathTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>

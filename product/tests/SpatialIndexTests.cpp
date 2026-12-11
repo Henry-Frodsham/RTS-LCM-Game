@@ -14,7 +14,7 @@
 namespace {
 entt::entity E(uint32_t Id) { return static_cast<entt::entity>(Id); }
 
-// sorted, since the index answers in no fixed order
+// sorted, so a test can say what is found without saying in what order
 std::vector<entt::entity> Query(const SpatialIndex& Index, const Vec3& Centre,
                                 float Radius) {
   std::vector<entt::entity> Found;
@@ -95,6 +95,45 @@ TEST_CASE("SpatialIndex - finds every match once, whatever order they "
 
   CHECK(Query(Index, Vec3::Zero(), 0.5f) ==
         std::vector<entt::entity>{E(2), E(5), E(7), E(9)});
+}
+
+// the order is part of a match's state: combat visits the units in range in
+// it, so it may depend on nothing but what went in, and in what order
+TEST_CASE("SpatialIndex - a narrow query answers cell by cell, each cell in "
+          "the order it was filled") {
+  SpatialIndex Index(1.f);
+  Index.Insert(E(9), Vec3(0.5f, 0.5f, 0.5f));
+  Index.Insert(E(3), Vec3(-0.5f, 0.5f, 0.5f));
+  Index.Insert(E(1), Vec3(0.6f, 0.5f, 0.5f));
+  Index.Insert(E(20), Vec3(0.5f, -0.5f, 0.5f));
+  // far off, in cells of their own, so the index has more cells than the
+  // query's box and it reads the box rather than every cell
+  for (uint32_t Id = 100; Id < 120; ++Id) {
+    Index.Insert(E(Id), Vec3(2.f * Id, 0.f, 0.f));
+  }
+  std::vector<entt::entity> Found;
+  Index.QueryRadius(Vec3(0.f, 0.f, 0.5f), 0.9f, &Found);
+  // x, then y, then z, lowest first
+  CHECK(Found == std::vector<entt::entity>{E(3), E(20), E(9), E(1)});
+}
+
+TEST_CASE("SpatialIndex - a wide query answers in the order the cells were "
+          "first filled, not the hash map's") {
+  SpatialIndex Index(1.f);
+  Index.Insert(E(4), Vec3(50.f, 0.f, 0.f));
+  Index.Insert(E(8), Vec3(-50.f, 0.f, 0.f));
+  Index.Insert(E(2), Vec3(0.f, 30.f, 0.f));
+  Index.Insert(E(6), Vec3(50.5f, 0.f, 0.f));
+  std::vector<entt::entity> Found;
+  Index.QueryRadius(Vec3::Zero(), 100.f, &Found);
+  CHECK(Found == std::vector<entt::entity>{E(4), E(6), E(8), E(2)});
+
+  // and Reset forgets the old order
+  Index.Reset(1.f);
+  Index.Insert(E(2), Vec3(0.f, 30.f, 0.f));
+  Index.Insert(E(4), Vec3(50.f, 0.f, 0.f));
+  Index.QueryRadius(Vec3::Zero(), 100.f, &Found);
+  CHECK(Found == std::vector<entt::entity>{E(2), E(4)});
 }
 
 TEST_CASE("SpatialIndex - a query clears what Out held before") {

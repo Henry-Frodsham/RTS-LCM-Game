@@ -48,6 +48,8 @@ std::vector<QueuedCommand> OneOfEach() {
                               BiomeType::Plains, 1)),
       Stamped(PreviewPathCommand(Unit, Vec3(-7, 8, -9), BiomeType::Ocean, 2)),
       Stamped(DestroyEntityCommand(Unit, 3)),
+      Stamped(FaceTowardsCommand(
+          4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
   };
 }
 
@@ -127,6 +129,13 @@ TEST_CASE("CommandCodec - bytes that end early or name no command decode to "
   Unknown[8 + 4 + 4] = 200;
   size_t Offset = 0;
   CHECK_FALSE(CommandCodec::Decode(Unknown, &Offset).has_value());
+
+  // a list of units claiming more than are left
+  std::vector<uint8_t> Crowd = Bytes(Stamped(FaceTowardsCommand(
+      1, {static_cast<entt::entity>(3)}, Vec3())));
+  const uint32_t Many = 0x10000000u;
+  std::memcpy(Crowd.data() + 17 + 4, &Many, sizeof(Many));
+  CHECK_FALSE(CommandCodec::Decode(Crowd, &Offset).has_value());
 
   // a string claiming more bytes than are left
   std::vector<uint8_t> Lying = Bytes(Stamped(SpawnBlueprintCommand(

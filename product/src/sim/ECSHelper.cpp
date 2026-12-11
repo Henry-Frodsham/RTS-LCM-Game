@@ -25,6 +25,7 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       ParentReporter(Reporter),
       Links(std::move(WorldLinks)) {
   CommandQueue = std::make_unique<CommandInbox>();
+  LocalQueue = std::make_unique<CommandInbox>();
   LinkBus = std::make_unique<EventBus>();
   LinkInbox = std::make_unique<EventQueue>(LinkBus.get());
   LinkBus->Subscribe<GlobeBuiltEvent>(
@@ -55,6 +56,13 @@ void ECSHelper::ApplyCommands(const std::vector<QueuedCommand>& Commands) {
   for (const QueuedCommand& Queued : Commands) {
     Apply(Queued.Command);
   }
+  ApplyLocalCommands();
+}
+
+void ECSHelper::ApplyLocalCommands() {
+  for (const QueuedCommand& Queued : LocalQueue->Take()) {
+    Apply(Queued.Command);
+  }
 }
 
 void ECSHelper::Apply(const SimCommand& Command) {
@@ -72,6 +80,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const CancelPathPreviewCommand& C) { CancelPathPreview(C); },
           [this](const MoveUnitCommand& C) { MoveUnit(C); },
           [this](const PreviewPathCommand& C) { PreviewPath(C); },
+          [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
       },
       Command);
@@ -241,13 +250,13 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
     // itself rather than the ground the ray meets behind it, which at a low
     // camera angle can be well off to one side. it never empties the
     // selection: that is BACK's job
-    FaceSelectionTowards(
+    OrderSelectionToFace(
         Command.PlayerId,
         RegistryToUse->get<TransformComponent>(Pick.Entity).Position);
   } else if (Ground.DidHit) {
     // open ground: an order to face that way, and where the wheel places
     // new cities and units
-    FaceSelectionTowards(Command.PlayerId, Ground.HitPoint);
+    OrderSelectionToFace(Command.PlayerId, Ground.HitPoint);
     Result.Ground = Ground;
   }
 
@@ -444,8 +453,27 @@ std::vector<entt::entity> ECSHelper::SelectionOf(int PlayerId) const {
 // position or its path changes - only which way it is pointing, which is what
 // decides whether IsTargetWithinFrontArc will let its attacks land. anything
 // selected with nothing to turn (a city) is left alone
-void ECSHelper::FaceSelectionTowards(int PlayerId, const Vec3& Point) {
-  for (const entt::entity Entity : SelectionOf(PlayerId)) {
+void ECSHelper::OrderSelectionToFace(int PlayerId, const Vec3& Point) {
+  std::vector<entt::entity> Units = SelectionOf(PlayerId);
+  if (!Units.empty()) {
+    CommandQueue->Enqueue(
+        FaceTowardsCommand(PlayerId, std::move(Units), Point));
+  }
+}
+
+void ECSHelper::FaceTowards(const FaceTowardsCommand& Command) {
+  for (const entt::entity Entity : Command.Units) {
+    // only the player's own, still alive: a unit can die or change hands
+    // between the click and the order being carried out
+    if (!RegistryToUse->valid(Entity)) {
+      continue;
+    }
+    const OwnershipComponent* Owner =
+        RegistryToUse->try_get<OwnershipComponent>(Entity);
+    if (!Owner || Owner->PlayerID != Command.PlayerId) {
+      continue;
+    }
+    const Vec3& Point = Command.Point;
     TransformComponent* Transform =
         RegistryToUse->try_get<TransformComponent>(Entity);
     FacingComponent* Facing = RegistryToUse->try_get<FacingComponent>(Entity);

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <functional>  // NOLINT(build/include_order)
 #include <map>  // NOLINT(build/include_order)
 #include <memory>  // NOLINT(build/include_order)
 #include <utility>  // NOLINT(build/include_order)
@@ -57,6 +58,11 @@ class WorldManager {
   // than up to a tick later. false if applying them threw (reported)
   bool ApplyCommandsNow();
 
+  // the same for CompFactory->LocalQueue only: selections and previews,
+  // which no other machine sees, so a match can apply them between ticks
+  // too. false if applying them threw (reported)
+  bool ApplyLocalCommands();
+
   // the simulation's one inbox is CompFactory->CommandQueue: every command
   // from another thread goes there, and Tick applies them first
   std::unique_ptr<ECSHelper> CompFactory;
@@ -66,6 +72,10 @@ class WorldManager {
   const entt::registry& GetRegistry() const { return Registry; }
 
  private:
+  // what ApplyCommandsNow and ApplyLocalCommands run: Apply, then the
+  // selection shown to the render side, with anything thrown reported
+  bool ApplyBetweenTicks(const std::function<void()>& Apply);
+
   // what both Steps run: Tick, with anything it throws reported
   bool RunTick(const std::vector<QueuedCommand>* Commands);
   // one tick of the simulation. Commands are what it applies, or null for

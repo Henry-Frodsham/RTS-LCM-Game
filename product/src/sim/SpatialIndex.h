@@ -33,10 +33,9 @@ class SpatialIndex {
   void Insert(entt::entity Entity, const Vec3& Position);
 
   // every entity inserted within Radius of Centre, the boundary included.
-  // Out is cleared first. the order is not fixed: a wide query reads the
-  // cells in hash order, which differs between standard libraries, so a
-  // caller whose result depends on the order sorts it first. not sorting here
-  // was a large share of a tick, for callers that only put the answer in a set
+  // Out is cleared first. the order depends only on what was inserted and in
+  // what order, never on the standard library: the same inserts give the same
+  // answer on every machine of a match, so a caller needn't sort it
   void QueryRadius(const Vec3& Centre, float Radius,
                    std::vector<entt::entity>* Out) const;
 
@@ -70,4 +69,8 @@ class SpatialIndex {
   float InverseCellSize;
   size_t Count = 0;
   std::unordered_map<CellKey, std::vector<Entry>, CellKeyHash> Cells;
+  // the cells in the order they were first filled, which a wide query reads
+  // rather than the map's hash order. a map never moves its values, so the
+  // pointers last until Reset
+  std::vector<const std::vector<Entry>*> Filled;
 };

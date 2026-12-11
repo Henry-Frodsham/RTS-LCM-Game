@@ -108,19 +108,30 @@ class ECSHelper {
   // world thread calls the handlers' public counterparts directly instead
   std::unique_ptr<CommandInbox> CommandQueue;
 
+  // the commands that only change what this machine shows its own players:
+  // selecting, clearing a selection, and path previews. never sent to the
+  // other machines of a match, so they needn't wait for lockstep: the main
+  // loop applies them between ticks (WorldManager::ApplyLocalCommands) as
+  // well as at the start of each. what a click orders for everyone, turning
+  // the selection, goes back on CommandQueue as a FaceTowardsCommand
+  std::unique_ptr<CommandInbox> LocalQueue;
+
+  // applies everything queued on LocalQueue so far. world thread only
+  void ApplyLocalCommands();
+
   // how the simulation is wired to the rest of the game (SimulationLinks.h):
   // the built globe, and each player's inbox. any thread may queue here;
   // ApplyQueuedCommands dispatches it first, on the world thread
   std::unique_ptr<EventQueue> LinkInbox;
 
   // dispatches LinkInbox, then takes everything queued on CommandQueue so far
-  // and applies it, sorted by (tick, player, sequence) - see CommandInbox.
-  // world thread only
+  // and applies it, sorted by (tick, player, sequence) - see CommandInbox,
+  // then LocalQueue's. world thread only
   void ApplyQueuedCommands();
 
-  // dispatches LinkInbox, then applies Commands in the order given. how a
-  // tick runs in lockstep, where the commands are every peer's (Lockstep.h)
-  // rather than this inbox's. world thread only
+  // dispatches LinkInbox, then applies Commands in the order given, then
+  // LocalQueue's. how a tick runs in lockstep, where the commands are every
+  // peer's (Lockstep.h) rather than this inbox's. world thread only
   void ApplyCommands(const std::vector<QueuedCommand>& Commands);
 
   // applies one command now, on this thread. world thread only
@@ -181,9 +192,11 @@ class ECSHelper {
   void Unselect(entt::entity Entity);
   void UnselectAllOf(int PlayerId);
 
-  // turns each of PlayerId's selected units to look at a world point: what a
-  // click that didn't land on one of their own means
-  void FaceSelectionTowards(int PlayerId, const Vec3& Point);
+  // orders PlayerId's selected units to look at a world point: what a click
+  // that didn't land on one of their own means. queued on CommandQueue, as
+  // an order every machine of a match carries out (FaceTowardsCommand)
+  void OrderSelectionToFace(int PlayerId, const Vec3& Point);
+  void FaceTowards(const FaceTowardsCommand& Command);
 
   void MoveUnit(const MoveUnitCommand& Event);
 

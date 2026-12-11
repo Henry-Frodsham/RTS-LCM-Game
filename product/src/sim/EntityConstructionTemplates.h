@@ -118,8 +118,7 @@ inline entt::entity BuildUnit(entt::registry* Registry,
   Registry->emplace<FacingComponent>(Entity, Forward);
   Registry->emplace<FacingArrowComponent>(Entity);
   Registry->emplace<MeleeAttackComponent>(Entity, Command.Power);
-  Registry->emplace<RangeCacheComponent>(Entity, std::set<entt::entity>(),
-                                         Command.Radius);
+  Registry->emplace<RangeCacheComponent>(Entity, Command.Radius);
   Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);
   Registry->emplace<MovableComponent>(Entity, Command.AllowedBiomes,
                                       Command.MoveSpeed);

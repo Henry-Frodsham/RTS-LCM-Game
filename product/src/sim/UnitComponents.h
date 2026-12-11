@@ -57,10 +57,13 @@ struct MeleeAttackComponent {
   explicit MeleeAttackComponent(float D) : Damage(D) {}
 };
 
-// entities in range
+// the enemy units within Range, in an order that depends only on the
+// simulation's own state, so combat visits them the same way on every
+// machine (SpatialIndex::QueryRadius). refilled every tick by
+// WorldManager::RefreshUnitRanges. a vector kept between ticks rather than a
+// set rebuilt each one, which was a quarter of a large battle's tick
 struct RangeCacheComponent {
-  std::set<entt::entity> EntitiesInRange;
+  std::vector<entt::entity> EntitiesInRange;
   float Range;
-  RangeCacheComponent(std::set<entt::entity> Entities, float R)
-      : EntitiesInRange(Entities), Range(R) {}
+  explicit RangeCacheComponent(float R) : Range(R) {}
 };

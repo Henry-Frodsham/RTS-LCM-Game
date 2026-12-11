@@ -149,7 +149,10 @@ struct Instance {
     Frame();
   }
   // the simulation commands the instance has sent
-  size_t CommandsSent() { return Factory.CommandQueue->Take().size(); }
+  size_t CommandsSent() {
+    return Factory.CommandQueue->Take().size() +
+           Factory.LocalQueue->Take().size();
+  }
 };
 }  // namespace
 

@@ -33,7 +33,11 @@ std::set<entt::entity> InRangeOf(WorldManager* WM, entt::entity Unit) {
   const RangeCacheComponent* Range =
       WM->CompFactory->TryGetComponent<RangeCacheComponent>(Unit);
   REQUIRE(Range != nullptr);
-  return Range->EntitiesInRange;
+  // each at most once
+  const std::set<entt::entity> Unique(Range->EntitiesInRange.begin(),
+                                      Range->EntitiesInRange.end());
+  CHECK_EQ(Unique.size(), Range->EntitiesInRange.size());
+  return Unique;
 }
 
 void MoveTo(WorldManager* WM, entt::entity Unit, const Vec3& Position) {

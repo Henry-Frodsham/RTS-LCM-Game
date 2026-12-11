@@ -10,9 +10,9 @@ December 2026, at commit `c4b06fe` (branch `globe_and_movement_redesign`). This 
 | 2 | `RefreshUnitRanges` is O(N²·log N) for a dense army: every range query returns almost every unit and then sorts them | CPU (sim) | **Fixed** (see below). Was: 83–93% of tick time; 28 ms/tick for 2500 idle units, 64 ms marching |
 | 3 | Each path search allocates per-tile arrays (~0.8 MB on a 100k-tile globe) | CPU, memory, latency | **Fixed** (see below). Was: a 2500-unit group order peaked at **1.96 GB** and took a 340–500 ms tick |
 | 4 | The per-search expansion floor (`kMinExpansionsPerSearch` = 64) overrides the per-tick budget and starves long searches | CPU, latency | **Fixed** (see below). Was: a cross-continent order for ≥64 units took **347 ticks (17 s)** before anyone moved, at up to 50 ms/tick |
-| 5 | Simulation commands wait for the next 20 Hz tick; in a match they also wait `InputDelay` = 3 ticks | Input latency | **Fixed offline** (see below). Was: clicks took 0–50 ms offline (mean ~22 ms measured); online still +150 ms |
-| 6 | One draw call per visible facing arrow | CPU (render) | **Medium**. 2695 draws with 2500 units selected; grows linearly |
-| 7 | Combat: `std::set` rebuilt for every unit every tick, plus `EvaluateTickerComponents` | CPU (sim) | **Medium**. 30 ms/tick in a 1000-unit battle |
+| 5 | Simulation commands wait for the next 20 Hz tick; in a match they also wait `InputDelay` = 3 ticks | Input latency | **Fixed** (see below). Was: clicks took 0–50 ms offline (mean ~22 ms measured), +150 ms more in a match |
+| 6 | One draw call per visible facing arrow | CPU (render) | **Fixed** (see below). Was: 2695 draws with 2500 units selected, growing linearly |
+| 7 | Combat: `std::set` rebuilt for every unit every tick, plus `EvaluateTickerComponents` | CPU (sim) | **Improved** (see below). Was: ~30 ms/tick in a 1000-unit battle |
 | 8 | No frame cap or vsync: the game renders at ~4000 fps in the menu | Power, heat | Low (it lowers latency) |
 | 9 | The globe mesh is 1.8M triangles at 36 B/vertex, one of the three attributes unused, with no LOD | GPU | Low on this GPU, a risk on integrated GPUs |
 | 10 | Building the visual mesh is mostly noise sampling (402 ms of a 549 ms load) | CPU (load) | Low |
@@ -51,7 +51,28 @@ After both fixes (same machine, same harnesses):
 | Select 500 units, command to banner drawn (mean) | 22 ms | **3.2 ms** (2 frames) |
 | Select 2500 units (mean / max) | 50 / 55 ms | **7.0 / 10.2 ms** |
 
-What is left: battles (#7, ~40 ms per tick for 1000 units, though frames no longer wait for it), facing arrows drawn one call each (#6), and the 150 ms lockstep delay on every command in a match. A render-side prediction of the selection would hide that delay for clicks. The sections below describe the code as it was when the report was written.
+**#6, facing arrows.** `RenderSystem::CollectFacingArrows` moves every visible arrow's triangles into world space on the CPU once a frame and puts them end to end, one list per owner colour. `DrawViewPort` then draws each list in a single call. The transient vertex buffer was raised to 32 MB, which holds about 1.4 million arrow vertices.
+
+**#7, battles.** Three changes, each found by profiling a sustained fight under callgrind. A fight here means power 0.5, so armies stay alive; the earlier `bench_sim` battle used power 25, where most units die within a few ticks, and so it understated the cost.
+
+- `RangeCacheComponent` keeps a `std::vector` from tick to tick instead of rebuilding a `std::set` for every unit.
+- The vector is no longer sorted. `SpatialIndex::QueryRadius` now answers in an order that depends only on what was inserted and in what order. A narrow query reads its cells in X, Y, Z order; a wide one reads them in the order they were first filled, not the hash map's, which differs between standard libraries. Sorting hundreds of enemies per unit per tick had been about half the tick.
+- The combat loop looks up its component pools (health, transform, facing, combat window, attacker claim) once, not once for each attacker–target pair. A unit hit by hundreds of attackers has its combat window reset in place, and an attacker is marked once after its swings.
+
+The order in which combat visits the units in range can differ from before, but it is the same on every machine. The golden determinism hashes did not change, and Linux matches them. What remains is the game's rule itself: every unit strikes every enemy in range that it faces, about 250k pairs a tick at the height of a 1000-unit battle.
+
+**#5 in a match.** Selecting, clearing a selection and path previews change only what this machine shows its own player. They now go on a separate inbox, `ECSHelper::LocalQueue`, which is never sent to the other peers. The main loop applies it between ticks (`WorldManager::ApplyLocalCommands`), in a match too, so a selection no longer waits for lockstep's 3-tick input delay. The one shared effect of a click is to turn the selected units towards the ground or an enemy. The click now queues that as a `FaceTowardsCommand` naming the units, which goes through lockstep like any other order, so every machine turns the same units whatever each one has selected. In a match, the facing still shows after the input delay; the selection highlight shows at once.
+
+| Scenario | before | after |
+|---|---|---|
+| Draw calls, 2500 units selected | 2695 | **195** |
+| Draw calls, 500 units selected | 695 | 195 |
+| 1000-unit sustained fight, tick mean / p95 (`bench_sim`) | 8.6 / 30 ms | **3.5 / 12 ms** |
+| 2000-unit sustained fight, tick mean / p95 (`bench_sim`) | 21 / 69 ms | 8.0 / 26 ms |
+| 1000-unit battle in game, tick mean / p95 / max | 30.7 ms mean | **4.7 / 10.5 / 13 ms**, game speed 1.06× (99 ticks) |
+| Select in a match, command to banner drawn | ~175–200 ms | **3–7 ms** (measured offline; the path is the same) |
+
+Not yet checked by hand: none of the loop changes has been played with a mouse and a real window. The harnesses drive the game in-process with a hidden window. Still low severity and not changed: #8 (no frame cap), #9 (globe vertex format and LOD) and #10 (mesh build noise). The sections below describe the code as it was when the report was written.
 
 ## Method
 

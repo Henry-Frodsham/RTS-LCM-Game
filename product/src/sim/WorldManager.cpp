@@ -5,6 +5,7 @@
 #include <cmath>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -172,9 +173,17 @@ bool WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
 }
 
 bool WorldManager::ApplyCommandsNow() {
+  return ApplyBetweenTicks([this]() { CompFactory->ApplyQueuedCommands(); });
+}
+
+bool WorldManager::ApplyLocalCommands() {
+  return ApplyBetweenTicks([this]() { CompFactory->ApplyLocalCommands(); });
+}
+
+bool WorldManager::ApplyBetweenTicks(const std::function<void()>& Apply) {
   // on a pool thread like a tick, so what it throws is reported the same way
   try {
-    CompFactory->ApplyQueuedCommands();
+    Apply();
     RefreshUnitIndicators(0.f);
   } catch (const std::exception& e) {
     ECSReporter->Report(ErrorDetail::CreateError(
@@ -361,8 +370,13 @@ void WorldManager::RefreshUnitRanges() {
         continue;
       }
       Index.QueryRadius(Transform.Position, Range.Range, &Near);
-      Range.EntitiesInRange.insert(Near.begin(), Near.end());
+      Range.EntitiesInRange.insert(Range.EntitiesInRange.end(), Near.begin(),
+                                   Near.end());
     }
+    // each unit is in one player's index, so there are no repeats. the
+    // order (the players', then each index's) is the same on every machine.
+    // sorting it was most of a tick in a battle, where a unit has hundreds
+    // of enemies in range
   }
 }
 
@@ -400,6 +414,25 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   // again
   std::vector<entt::entity> Killed;
 
+  // the pools, looked up once: the loop below reads them for every pair of
+  // attacker and target, hundreds of thousands of times a tick in a battle,
+  // and finding a pool by type was a large share of that
+  auto& Healths = Registry.storage<HealthComponent>();
+  auto& Transforms = Registry.storage<TransformComponent>();
+  auto& Facings = Registry.storage<FacingComponent>();
+  auto& Combats = Registry.storage<InCombatComponent>();
+  auto& Engagements = Registry.storage<AttackedByComponent>();
+
+  // a unit hit by hundreds of attackers is marked hundreds of times a tick,
+  // so the window is reset in place rather than the component replaced
+  const auto MarkInCombat = [this, &Combats](entt::entity Unit) {
+    if (Combats.contains(Unit)) {
+      Combats.get(Unit).Remaining = kCombatIndicatorSeconds;
+    } else {
+      Registry.emplace<InCombatComponent>(Unit, kCombatIndicatorSeconds);
+    }
+  };
+
   for (auto Entity : AttackView) {
     auto& Range = AttackView.get<RangeCacheComponent>(Entity);
     auto& Attack = AttackView.get<MeleeAttackComponent>(Entity);
@@ -414,13 +447,16 @@ void WorldManager::EvaluateTickerComponents(float DT) {
     std::erase_if(Range.EntitiesInRange,
                   [&](entt::entity e) { return !Registry.valid(e); });
 
+    // whether a hit landed that didn't kill, which puts the attacker in the
+    // fight too. marked once after its swings rather than on every hit
+    bool Fought = false;
+    // nothing is destroyed until the loop is over (see Killed), so every
+    // unit left in range is still valid
     for (auto EntInRange : Range.EntitiesInRange) {
-      if (!Registry.valid(EntInRange)) {
-        continue;
-      }
-      auto& EntHealth = Registry.get<HealthComponent>(EntInRange);
+      auto& EntHealth = Healths.get(EntInRange);
       const TransformComponent* EntTransform =
-          Registry.try_get<TransformComponent>(EntInRange);
+          Transforms.contains(EntInRange) ? &Transforms.get(EntInRange)
+                                          : nullptr;
       if (EntHealth.Health <= 0) {
         continue;  // already killed this tick, see Killed above
       }
@@ -454,10 +490,8 @@ void WorldManager::EvaluateTickerComponents(float DT) {
           // both sides, not just the one being hit: the attacker's facing is
           // exactly what a player needs to see while it is swinging, since
           // facing is what IsTargetWithinFrontArc above gates the hit on
-          Registry.emplace_or_replace<InCombatComponent>(
-              EntInRange, kCombatIndicatorSeconds);
-          Registry.emplace_or_replace<InCombatComponent>(
-              Entity, kCombatIndicatorSeconds);
+          MarkInCombat(EntInRange);
+          Fought = true;
 
           // and note who the defender should be turning on. the actual
           // turning is TurnUnitsToFaceAttackers' job - all that happens here
@@ -466,9 +500,10 @@ void WorldManager::EvaluateTickerComponents(float DT) {
           // only for a defender that can actually turn: a city has no
           // FacingComponent, so TurnUnitsToFaceAttackers never walks it, and
           // a claim recorded on one would sit there going stale forever
-          if (Registry.all_of<FacingComponent>(EntInRange)) {
+          if (Facings.contains(EntInRange)) {
             AttackedByComponent* Engaged =
-                Registry.try_get<AttackedByComponent>(EntInRange);
+                Engagements.contains(EntInRange) ? &Engagements.get(EntInRange)
+                                                 : nullptr;
             const bool ExistingIsAlive =
                 Engaged != nullptr && Registry.valid(Engaged->Attacker);
 
@@ -488,6 +523,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
         ECSReporter->Report(
             ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
       }
+    }
+    if (Fought) {
+      MarkInCombat(Entity);
     }
   }
 

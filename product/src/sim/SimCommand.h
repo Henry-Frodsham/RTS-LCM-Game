@@ -21,7 +21,8 @@ using SimCommand =
     std::variant<SpawnCityCommand, SpawnUnitCommand, SpawnBlueprintCommand,
                  SelectAtCursorCommand, SelectInBoxCommand,
                  ClearSelectionCommand, CancelPathPreviewCommand,
-                 MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand>;
+                 MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand,
+                 FaceTowardsCommand>;
 
 // the player a command is from. every command names one
 inline int PlayerOf(const SimCommand& Command) {

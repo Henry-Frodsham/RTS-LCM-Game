@@ -61,7 +61,7 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
-  Factory->CommandQueue->Enqueue(ClearSelectionCommand(SimPlayerId));
+  Factory->LocalQueue->Enqueue(ClearSelectionCommand(SimPlayerId));
 }
 
 void InteractionWheel::PreviewGround(const GlobeRayHit& Hit) {
@@ -92,7 +92,7 @@ void InteractionWheel::PreviewGround(const GlobeRayHit& Hit) {
   }
   LastPreviewedTile = HoveredTile;
 
-  Factory->CommandQueue->Enqueue(PreviewPathCommand(
+  Factory->LocalQueue->Enqueue(PreviewPathCommand(
       PreviewFor, Position, SelectedBiome, SimPlayerId));
 }
 
@@ -111,7 +111,7 @@ void InteractionWheel::SetPreviewActive(bool Active) {
     // and put the line back
     RenderSystem::GetInstance().RenderQueue->Enqueue(
         UpdatePathPreviewEvent({}, false, SimPlayerId));
-    Factory->CommandQueue->Enqueue(CancelPathPreviewCommand(SimPlayerId));
+    Factory->LocalQueue->Enqueue(CancelPathPreviewCommand(SimPlayerId));
   }
 }
 

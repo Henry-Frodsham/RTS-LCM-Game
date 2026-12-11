@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <entt/entt.hpp>
+#include <variant>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
@@ -76,10 +77,13 @@ struct ClickWorld {
   }
 
   // sends the command, applies it the way a tick does, and hands
-  // back everything that came of it for Player
+  // back everything that came of it for Player. a click that orders the
+  // selection to turn queues that order as a command of its own
+  // (FaceTowardsCommand), carried out on the next apply, so that is run too
   std::vector<SelectionResult> Send(const SelectAtCursorCommand& Command,
                                     int Player = kMe) {
-    Factory.CommandQueue->Enqueue(Command);
+    Factory.LocalQueue->Enqueue(Command);
+    Factory.ApplyQueuedCommands();
     Factory.ApplyQueuedCommands();
     return TakeResults(Player);
   }
@@ -268,6 +272,73 @@ TEST_CASE("Click - one player's click never touches another's selection") {
   World.Click(0);
 
   CHECK(World.Factory.SelectionOf(kRival) == Entities{Theirs});
+}
+
+// a selection is only ever this machine's (ECSHelper::LocalQueue), but the
+// facing a click orders is everyone's: it goes out as a FaceTowardsCommand
+// naming the units, on CommandQueue, which a match sends to every machine
+
+TEST_CASE("Click - a click on the ground turns nothing itself: it queues one "
+         "face order naming the selection") {
+  ClickWorld World;
+  const entt::entity Unit = World.UnitOn(0, kMe);
+  World.Click(0);
+  const Vec3 Before = World.Registry.get<FacingComponent>(Unit).Forward;
+
+  World.Factory.LocalQueue->Enqueue(SelectAtCursorCommand(
+      kMe, World.StraightDownOnto(World.Beside(0)), false));
+  World.Factory.ApplyLocalCommands();
+
+  CHECK(World.Registry.get<FacingComponent>(Unit).Forward == Before);
+  const std::vector<QueuedCommand> Queued = World.Factory.CommandQueue->Take();
+  REQUIRE_EQ(Queued.size(), 1);
+  REQUIRE(std::holds_alternative<FaceTowardsCommand>(Queued[0].Command));
+  const auto& Order = std::get<FaceTowardsCommand>(Queued[0].Command);
+  CHECK_EQ(Order.PlayerId, kMe);
+  CHECK(Order.Units == Entities{Unit});
+}
+
+TEST_CASE("Click - the face order turns the units it names, even once the "
+         "selection has changed") {
+  ClickWorld World;
+  const entt::entity Unit = World.UnitOn(0, kMe);
+  World.Click(0);
+  const Vec3 Before = World.Registry.get<FacingComponent>(Unit).Forward;
+
+  World.Factory.LocalQueue->Enqueue(SelectAtCursorCommand(
+      kMe, World.StraightDownOnto(World.Beside(0)), false));
+  World.Factory.ApplyLocalCommands();
+  World.Factory.LocalQueue->Enqueue(ClearSelectionCommand(kMe));
+  World.Factory.ApplyLocalCommands();
+  REQUIRE(World.Selection().empty());
+
+  World.Factory.ApplyQueuedCommands();
+  CHECK_FALSE(World.Registry.get<FacingComponent>(Unit).Forward == Before);
+}
+
+TEST_CASE("Click - a face order leaves alone units that aren't the player's "
+         "or no longer exist") {
+  ClickWorld World;
+  const entt::entity Theirs = World.UnitOn(0, kRival);
+  const entt::entity Gone = World.UnitOn(World.Beside(0, 1), kMe);
+  const Vec3 Before = World.Registry.get<FacingComponent>(Theirs).Forward;
+  World.Factory.DestroyEntity(Gone);
+
+  World.Factory.CommandQueue->Enqueue(FaceTowardsCommand(
+      kMe, {Theirs, Gone},
+      World.G.GetTileSurfacePosition(World.Beside(0))));
+  World.Factory.ApplyQueuedCommands();
+
+  CHECK(World.Registry.get<FacingComponent>(Theirs).Forward == Before);
+}
+
+TEST_CASE("Click - with nothing selected, a click on the ground orders "
+         "nothing") {
+  ClickWorld World;
+  World.Factory.LocalQueue->Enqueue(
+      SelectAtCursorCommand(kMe, World.StraightDownOnto(0), false));
+  World.Factory.ApplyLocalCommands();
+  CHECK(World.Factory.CommandQueue->Empty());
 }
 
 TEST_CASE("Click - another player's click on the ground doesn't turn your "
@@ -633,6 +704,9 @@ TEST_CASE("Click - a click on somebody else's unit turns the selection to "
 
   World.Factory.CommandQueue->Enqueue(SelectAtCursorCommand(
       kMe, SimRay(Vec3(0.3f, 1.f, 0.f), -Vec3::UnitY()), false));
+  World.Factory.ApplyQueuedCommands();
+  // the face order the click gave, which every machine of a match carries
+  // out, on the next apply
   World.Factory.ApplyQueuedCommands();
 
   CHECK(World.Selection() == Entities{Mine});

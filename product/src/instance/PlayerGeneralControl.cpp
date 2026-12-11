@@ -132,7 +132,7 @@ void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
     return;  // no viewport answers to this device yet
   }
   // the camera goes too, so the simulation can tell a click on a banner
-  InteractionWheelToNotify->Factory->CommandQueue->Enqueue(
+  InteractionWheelToNotify->Factory->LocalQueue->Enqueue(
       SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Snapshot,
                             Context.MouseX, Context.MouseY, Additive));
 }
@@ -146,7 +146,7 @@ void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
   if (!Camera(&Snapshot)) {
     return;
   }
-  InteractionWheelToNotify->Factory->CommandQueue->Enqueue(SelectInBoxCommand(
+  InteractionWheelToNotify->Factory->LocalQueue->Enqueue(SelectInBoxCommand(
       InteractionWheelToNotify->PlayerId(), Snapshot, Cmd.OriginX, Cmd.OriginY,
       Cmd.Context.MouseX, Cmd.Context.MouseY, Cmd.Additive));
 }

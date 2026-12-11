@@ -369,6 +369,7 @@ void RenderSystem::RenderFrame(float TickAlpha) {
         ResizeTo(Width, Height);
       }
       UploadWaiting();
+      CollectFacingArrows(UnitObjects, &ArrowScratch);
       const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
       for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
         const size_t SceneView = Index * kViewsPerViewPort;
@@ -529,10 +530,9 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
   };
 
-  for (const auto& [Unit, Objects] : UnitObjects) {
-    if (!Objects.HasArrow || !Objects.Arrow.Visible) continue;
-    SubmitPositions(Objects.Arrow.Triangles, Objects.ArrowTransform(),
-                    Objects.Arrow.OwnerId, RenderColours::kFacingArrow, 0);
+  for (const auto& [Owner, Arrows] : ArrowScratch) {
+    SubmitPositions(Arrows, Mat4::Identity(), Owner,
+                    RenderColours::kFacingArrow, 0);
   }
 
   for (const auto& [Owner, Preview] : PathPreviews) {
@@ -725,6 +725,10 @@ void RenderSystem::Init() {
 bool RenderSystem::InitGpu() {
   bgfx::Init Setup;
   Setup.type = ShaderLibrary::NativeBackend();
+  // the per frame scratch the overlays are drawn from. every selected unit's
+  // facing arrow (60 vertices) goes in it once per viewport, so bgfx's 6 MB
+  // default runs out at about 2000 units in four viewports
+  Setup.limits.transientVbSize = 32 << 20;
   const SDL_PropertiesID Window = SDL_GetWindowProperties(SDLWindow);
 #if defined(_WIN32)
   Setup.platformData.nwh = SDL_GetPointerProperty(
@@ -1041,6 +1045,22 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
 const LoadedMesh* RenderSystem::FindMesh(const std::string& MeshName) const {
   auto Found = Meshes.find(MeshName);
   return Found == Meshes.end() ? nullptr : &Found->second;
+}
+
+void CollectFacingArrows(
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
+    FacingArrowBatches* Out) {
+  for (auto& [Owner, Arrows] : *Out) {
+    Arrows.clear();
+  }
+  for (const auto& [Unit, Objects] : Units) {
+    if (!Objects.HasArrow || !Objects.Arrow.Visible) continue;
+    const Mat4 Transform = Objects.ArrowTransform();
+    std::vector<Vec3>& Arrows = (*Out)[Objects.Arrow.OwnerId];
+    for (const Vec3& Point : Objects.Arrow.Triangles) {
+      Arrows.push_back(Transform.TransformPoint(Point));
+    }
+  }
 }
 
 void CollectUnitInstances(

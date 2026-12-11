@@ -96,6 +96,19 @@ class Reader {
     return List;
   }
   entt::entity Entity() { return static_cast<entt::entity>(Bits<uint32_t>()); }
+  std::vector<entt::entity> Entities() {
+    const uint32_t Count = Bits<uint32_t>();
+    std::vector<entt::entity> List;
+    // a count larger than what is left can't be real
+    if (!Ok() || (In.size() - At) / sizeof(uint32_t) < Count) {
+      Failed = true;
+      return List;
+    }
+    for (uint32_t Index = 0; Index < Count; ++Index) {
+      List.push_back(Entity());
+    }
+    return List;
+  }
 
   bool Ok() const { return !Failed; }
   size_t Offset() const { return At; }
@@ -205,6 +218,12 @@ void Write(Writer& W, const DestroyEntityCommand& C) {
   W.Entity(C.Entity);
   W.Bits<int32_t>(C.PlayerId);
 }
+void Write(Writer& W, const FaceTowardsCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Bits(static_cast<uint32_t>(C.Units.size()));
+  for (const entt::entity Unit : C.Units) W.Entity(Unit);
+  W.Vec(C.Point);
+}
 
 // the variant's alternatives, by index, read in the order Write wrote them.
 // a function's arguments are evaluated in no fixed order, so each value is
@@ -284,6 +303,12 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const entt::entity Unit = R.Entity();
       return DestroyEntityCommand(Unit, R.Bits<int32_t>());
     }
+    case 10: {
+      const int Id = R.Bits<int32_t>();
+      std::vector<entt::entity> Units = R.Entities();
+      const Vec3 Point = R.Vec();
+      return FaceTowardsCommand(Id, std::move(Units), Point);
+    }
     default:
       return std::nullopt;
   }
@@ -293,7 +318,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 10,
+  static_assert(std::variant_size_v<SimCommand> == 11,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

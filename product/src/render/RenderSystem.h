@@ -5,6 +5,7 @@
 #include <filesystem>  // NOLINT(build/c++17)
 #include <utility>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -119,6 +120,15 @@ void CollectUnitInstances(
     const std::unordered_map<std::string, LoadedMesh>& Meshes,
     const ViewFrustum& Frustum, UnitInstanceBatches* Out);
 
+// every visible facing arrow in Units, moved into world space and gathered by
+// owner, so each owner's arrows are one draw rather than one each. the arrows
+// all share one shape, so the vertices are moved here rather than drawn
+// instanced. Out's lists are emptied first but keep their memory
+using FacingArrowBatches = std::map<float, std::vector<Vec3>>;
+void CollectFacingArrows(
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
+    FacingArrowBatches* Out);
+
 // a player's hold-to-preview path line: a ribbon along the path, as a
 // triangle strip
 struct PathPreviewObject {
@@ -214,6 +224,8 @@ class RenderSystem {
   bgfx::VertexLayout GlobeLayout;
   bgfx::VertexLayout PositionLayout;
   UnitInstanceBatches InstanceScratch;
+  // this frame's facing arrows, gathered once and drawn in every view
+  FacingArrowBatches ArrowScratch;
   bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
 
