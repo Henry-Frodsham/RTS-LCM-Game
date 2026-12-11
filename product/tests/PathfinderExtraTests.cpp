@@ -2,7 +2,6 @@
 #include <doctest/doctest.h>
 
 #include <deque>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -42,20 +41,16 @@ Globe MakeUniformGlobe(unsigned int Freq = 2) {
   return G;
 }
 
-std::unordered_map<BiomeType, bool> AllowOnly(
-    std::initializer_list<BiomeType> Allowed) {
-  std::unordered_map<BiomeType, bool> Map;
-  for (int i = 0; i < static_cast<int>(BiomeType::Count); ++i) {
-    Map[static_cast<BiomeType>(i)] = false;
-  }
+BiomeMask AllowOnly(std::initializer_list<BiomeType> Allowed) {
+  BiomeMask Mask = 0;
   for (BiomeType B : Allowed) {
-    Map[B] = true;
+    Mask |= BiomeBit(B);
   }
-  return Map;
+  return Mask;
 }
 
 PathStatus RunToCompletion(AStarState& State, const Globe& G,
-                           const std::unordered_map<BiomeType, bool>& Movable,
+                           BiomeMask Movable,
                            int BudgetPerStep, int MaxSteps = 10000) {
   PathStatus Status = PathStatus::InProgress;
   for (int i = 0; i < MaxSteps && Status == PathStatus::InProgress; ++i) {
@@ -106,7 +101,7 @@ TEST_CASE("Pathfinder - fails immediately when no biome is movable") {
   const uint32_t Goal = G.GetTile(Start).GetNeighbor(0);
 
   AStarState State = Pathfinder::BeginSearch(G, Start, Goal);
-  const std::unordered_map<BiomeType, bool> NothingMovable = AllowOnly({});
+  const BiomeMask NothingMovable = AllowOnly({});
   const PathStatus Status = Pathfinder::Step(State, G, NothingMovable, 64);
 
   CHECK(Status == PathStatus::Failed);

@@ -76,8 +76,8 @@ class WorldManager {
 
   void EvaluateTickerComponents(float DT);
 
-  // advances any in-progress pathfinding searches by a bounded number of
-  // node expansions per entity per tick (see Pathfinder::kMaxExpansionsPerTick)
+  // advances any in-progress pathfinding searches, splitting a per-tick
+  // expansion budget between them (see Pathfinder::ExpansionsPerSearch)
   void AdvancePathRequests();
 
   // same budget-limited stepping as AdvancePathRequests, but for hold-to-

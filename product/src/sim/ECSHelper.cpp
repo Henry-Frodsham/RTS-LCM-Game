@@ -311,6 +311,7 @@ void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
 
 void ECSHelper::OnGlobeBuilt(const GlobeBuiltEvent& Event) {
   Links.World = Event.World;
+  Regions.Clear();
 }
 
 void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {

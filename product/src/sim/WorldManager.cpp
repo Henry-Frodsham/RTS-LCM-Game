@@ -28,6 +28,17 @@ constexpr float kCombatIndicatorSeconds = 3.f;
 // between two ticks of a continuing assault - once an attacker really has
 // disengaged the defender should be free for whoever is still on it
 constexpr float kAttackerFacingHoldSeconds = 1.5f;
+
+// fails a search the region labels already show can't succeed, else steps it
+PathStatus StepSearch(AStarState& Search, const Globe& G,
+                      Pathfinder::RegionCache& Regions, BiomeMask Movable,
+                      int Budget) {
+  if (!Pathfinder::MayConnect(Regions.Get(G, Movable), Search.Start,
+                              Search.Goal)) {
+    return PathStatus::Failed;
+  }
+  return Pathfinder::Step(Search, G, Movable, Budget);
+}
 }  // namespace
 
 WorldManager::WorldManager(SimulationLinks WorldLinks)
@@ -103,6 +114,10 @@ void WorldManager::AdvancePathRequests() {
   }
 
   auto View = Registry.view<PathRequestComponent, MovableComponent>();
+  // every search gets the same share, so the order the view walks them in
+  // can't change any of their results
+  const int Budget = Pathfinder::ExpansionsPerSearch(
+      Registry.view<PathRequestComponent>().size());
 
   // requests can't be removed from the registry mid-view, so collect
   // resolved entities and remove their PathRequestComponent afterwards
@@ -110,8 +125,8 @@ void WorldManager::AdvancePathRequests() {
 
   for (auto [Entity, Request, Mover] : View.each()) {
     const PathStatus Status =
-        Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
-                         Pathfinder::kMaxExpansionsPerTick);
+        StepSearch(Request.Search, *WorldGlobe, CompFactory->PathRegions(),
+                   Mover.MovableBiomes, Budget);
 
     if (Status == PathStatus::Found) {
       Mover.Path = Pathfinder::ReconstructPath(Request.Search);
@@ -137,12 +152,16 @@ void WorldManager::AdvancePathPreviewRequests() {
 
   auto View = Registry.view<PathPreviewRequestComponent, MovableComponent,
                             TransformComponent, OwnershipComponent>();
+  // a budget of its own rather than a cut of the real searches', so however
+  // many previews a player drags can't slow anyone's actual move
+  const int Budget = Pathfinder::ExpansionsPerSearch(
+      Registry.view<PathPreviewRequestComponent>().size());
   std::vector<entt::entity> Resolved;
 
   for (auto [Entity, Request, Mover, Transform, Ownership] : View.each()) {
     const PathStatus Status =
-        Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
-                         Pathfinder::kMaxExpansionsPerTick);
+        StepSearch(Request.Search, *WorldGlobe, CompFactory->PathRegions(),
+                   Mover.MovableBiomes, Budget);
 
     if (Status == PathStatus::Found) {
       Mover.PreviewPath = Pathfinder::ReconstructPath(Request.Search);

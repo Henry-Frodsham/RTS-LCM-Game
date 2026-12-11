@@ -94,6 +94,10 @@ class ECSHelper {
   // thread only
   const Globe* CurrentGlobe() const { return Links.World; }
 
+  // connected regions of CurrentGlobe() per movement mask, dropped whenever
+  // a new globe arrives. world thread only
+  Pathfinder::RegionCache& PathRegions() { return Regions; }
+
   // PlayerId's selection as the simulation holds it, the longest selected
   // first. world thread only, like everything else that reads the registry
   std::vector<entt::entity> SelectionOf(int PlayerId) const;
@@ -125,6 +129,8 @@ class ECSHelper {
  private:
   // the render queue and globe this factory was handed (SimulationLinks.h)
   SimulationLinks Links;
+
+  Pathfinder::RegionCache Regions;
 
   EntityCatalogue Catalogue;
 

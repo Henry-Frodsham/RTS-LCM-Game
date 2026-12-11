@@ -70,11 +70,19 @@ class Globe {
   void Generate(unsigned int subdivisionFreq, unsigned int seed,
                 const ProgressCallback& OnProgress = {});
 
+  // max visual displacement of the highest terrain, as a fraction of Radius
+  static constexpr float kHeightScale = 0.10f;
+
   // Prepares the visual mesh's vertex/index data as plain buffers. Reads
   // only Globe/Tile state, so - like Generate() - this is safe to run off
   // the main thread once Generate() has completed.
+  // Refinement splits each tile triangle into Refinement^2 render-only
+  // triangles whose height and colour are sampled from the same elevation
+  // field the tiles were, so coastlines and biome borders are smoother than
+  // the tile grid without adding tiles. The tile vertices stay exactly where
+  // GetTileSurfacePosition puts them. 0 is treated as 1 (the bare tile mesh).
   VisualMeshBufferData BuildVisualMeshData(
-      const ProgressCallback& OnProgress = {}) const;
+      unsigned int Refinement, const ProgressCallback& OnProgress = {}) const;
 
   uint32_t GetTileCount() const { return static_cast<uint32_t>(Tiles.size()); }
   const Tile& GetTile(uint32_t id) const { return Tiles[id]; }
@@ -111,6 +119,7 @@ class Globe {
   std::vector<Tile> Tiles;
   Vec3 Center;
   float Radius;
+  unsigned int ElevationSeed = 0;
 
   TileSpatialIndex SpatialIndex;
 

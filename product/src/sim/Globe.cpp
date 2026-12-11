@@ -75,9 +75,6 @@ Colour BiomeToColour(BiomeType biome) {
   }
 }
 
-// max visual displacement, as a fraction of Radius
-constexpr float kHeightScale = 0.05f;
-
 // a build reports its progress in stages, and a caller that does not care
 // hands in nothing at all, so every report goes through here rather than each
 // stage repeating the same check
@@ -85,6 +82,133 @@ void Report(const Globe::ProgressCallback& OnProgress, float Fraction) {
   if (OnProgress) {
     OnProgress(Fraction);
   }
+}
+
+// shared by Generate and BuildVisualMeshData, so the render-only vertices
+// between tiles sample the exact field the tiles themselves were given
+FastNoiseLite MakeElevationNoise(unsigned int Seed) {
+  // Placeholder tuning constants - pull these from a ContinentPreset later.
+  constexpr float kNoiseFrequency = 1.6f;
+  constexpr int kOctaves = 4;
+
+  FastNoiseLite Noise;
+  Noise.SetSeed(static_cast<int>(Seed));
+  Noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+  Noise.SetFractalType(FastNoiseLite::FractalType_FBm);
+  Noise.SetFractalOctaves(kOctaves);
+  Noise.SetFrequency(kNoiseFrequency);
+  return Noise;
+}
+
+BiomeType BiomeFromElevation(float Elevation) {
+  constexpr float kSeaLevel = 0.0f;
+  if (Elevation < kSeaLevel) return BiomeType::Ocean;
+
+  const float Land = (Elevation - kSeaLevel) / (1.f - kSeaLevel);
+  if (Land < 0.15f) return BiomeType::Plains;
+  if (Land < 0.35f) return BiomeType::Forest;
+  if (Land < 0.60f) return BiomeType::Desert;
+  if (Land < 0.85f) return BiomeType::Tundra;
+  return BiomeType::Mountain;
+}
+
+float SurfaceScale(float Elevation) {
+  return 1.f + std::max(0.f, Elevation) * Globe::kHeightScale;
+}
+
+// The barycentric walk doesn't guarantee consistent winding, so force every
+// face to wind outward (normal pointing away from the globe centre) -
+// otherwise you'll get inside-out lighting/culling.
+void WindOutward(GeodesicMesh& Mesh) {
+  for (auto& Face : Mesh.Faces) {
+    const Vec3& A = Mesh.Vertices[Face[0]];
+    const Vec3& B = Mesh.Vertices[Face[1]];
+    const Vec3& C = Mesh.Vertices[Face[2]];
+    if ((B - A).Cross(C - A).Dot(A + B + C) < 0.f) {
+      std::swap(Face[1], Face[2]);
+    }
+  }
+}
+
+// Splits every face of Coarse into Refinement^2 faces. Vertex i of the
+// result is vertex i of Coarse; points along a shared edge are generated
+// once, from the edge's lower-indexed end, so neighbouring faces stitch
+// without cracks.
+GeodesicMesh RefineMesh(const GeodesicMesh& Coarse, unsigned int Refinement,
+                        const Globe::ProgressCallback& OnProgress) {
+  const unsigned int R = Refinement;
+  GeodesicMesh Fine;
+  Fine.Vertices = Coarse.Vertices;
+  Fine.Faces.reserve(Coarse.Faces.size() * R * R);
+
+  // first of the R - 1 interior vertices of edge (low, high)
+  std::unordered_map<uint64_t, uint32_t> EdgeStart;
+  const auto EdgeVertex = [&](uint32_t A, uint32_t B, unsigned int Step) {
+    if (Step == 0) return A;
+    if (Step == R) return B;
+    if (A > B) {
+      std::swap(A, B);
+      Step = R - Step;
+    }
+    const uint64_t Key = (static_cast<uint64_t>(A) << 32) | B;
+    auto It = EdgeStart.find(Key);
+    if (It == EdgeStart.end()) {
+      It = EdgeStart.emplace(Key, static_cast<uint32_t>(Fine.Vertices.size()))
+               .first;
+      for (unsigned int S = 1; S < R; ++S) {
+        Fine.Vertices.push_back(
+            (Coarse.Vertices[A] * static_cast<float>(R - S) +
+             Coarse.Vertices[B] * static_cast<float>(S))
+                .Normalised());
+      }
+    }
+    return It->second + Step - 1;
+  };
+
+  constexpr size_t kReportEvery = 4096;
+  for (size_t F = 0; F < Coarse.Faces.size(); ++F) {
+    const auto& Face = Coarse.Faces[F];
+    // point (I, J) has weights (I, J, R - I - J) on the face's corners
+    std::vector<std::vector<uint32_t>> Grid(R + 1);
+    for (unsigned int I = 0; I <= R; ++I) {
+      Grid[I].resize(R - I + 1);
+      for (unsigned int J = 0; J <= R - I; ++J) {
+        const unsigned int K = R - I - J;
+        uint32_t Id;
+        if (K == 0) {
+          Id = EdgeVertex(Face[0], Face[1], J);
+        } else if (I == 0) {
+          Id = EdgeVertex(Face[1], Face[2], K);
+        } else if (J == 0) {
+          Id = EdgeVertex(Face[0], Face[2], K);
+        } else {
+          Id = static_cast<uint32_t>(Fine.Vertices.size());
+          Fine.Vertices.push_back(
+              (Coarse.Vertices[Face[0]] * static_cast<float>(I) +
+               Coarse.Vertices[Face[1]] * static_cast<float>(J) +
+               Coarse.Vertices[Face[2]] * static_cast<float>(K))
+                  .Normalised());
+        }
+        Grid[I][J] = Id;
+      }
+    }
+    for (unsigned int I = 0; I < R; ++I) {
+      for (unsigned int J = 0; J < R - I; ++J) {
+        Fine.Faces.push_back({Grid[I][J], Grid[I + 1][J], Grid[I][J + 1]});
+        if (J < R - I - 1) {
+          Fine.Faces.push_back(
+              {Grid[I + 1][J], Grid[I + 1][J + 1], Grid[I][J + 1]});
+        }
+      }
+    }
+    if (F % kReportEvery == 0) {
+      Report(OnProgress, static_cast<float>(F) /
+                             static_cast<float>(Coarse.Faces.size()));
+    }
+  }
+
+  WindOutward(Fine);
+  return Fine;
 }
 
 // what each stage of Generate is worth, as a share of the whole. the
@@ -183,20 +307,7 @@ GeodesicMesh Globe::BuildSubdividedIcosahedron(
                            static_cast<float>(baseFaces.size()));
   }
 
-  // The barycentric walk above doesn't guarantee consistent winding, so
-  // force every face to wind outward (normal pointing away from the globe
-  // centre) - otherwise you'll get inside-out lighting/culling.
-  for (auto& face : mesh.Faces) {
-    const Vec3& a = mesh.Vertices[face[0]];
-    const Vec3& b = mesh.Vertices[face[1]];
-    const Vec3& c = mesh.Vertices[face[2]];
-    const Vec3 centroid = (a + b + c) / 3.f;
-    const Vec3 normal = (b - a).Cross(c - a);
-    if (normal.Dot(centroid) < 0.f) {
-      std::swap(face[1], face[2]);
-    }
-  }
-
+  WindOutward(mesh);
   return mesh;
 }
 
@@ -229,39 +340,13 @@ void Globe::BuildTilesFromMesh(const GeodesicMesh& mesh) {
 }
 
 void Globe::AssignElevationAndBiome(unsigned int seed) {
-  // Placeholder tuning constants - pull these from a ContinentPreset later.
-  constexpr float kNoiseFrequency = 1.6f;
-  constexpr int kOctaves = 4;
-  constexpr float kSeaLevel = 0.0f;
-
-  FastNoiseLite noise;
-  noise.SetSeed(static_cast<int>(seed));
-  noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
-  noise.SetFractalType(FastNoiseLite::FractalType_FBm);
-  noise.SetFractalOctaves(kOctaves);
-  noise.SetFrequency(kNoiseFrequency);
-
+  ElevationSeed = seed;
+  const FastNoiseLite Noise = MakeElevationNoise(seed);
   for (Tile& tile : Tiles) {
     const Vec3& dir = tile.GetCenter();
-    const float elevation = noise.GetNoise(dir.x, dir.y, dir.z);  // ~[-1, 1]
+    const float elevation = Noise.GetNoise(dir.x, dir.y, dir.z);  // ~[-1, 1]
     tile.SetElevation(elevation);
-
-    if (elevation < kSeaLevel) {
-      tile.SetBiome(BiomeType::Ocean);
-      continue;
-    }
-
-    const float land = (elevation - kSeaLevel) / (1.f - kSeaLevel);
-    if (land < 0.15f)
-      tile.SetBiome(BiomeType::Plains);
-    else if (land < 0.35f)
-      tile.SetBiome(BiomeType::Forest);
-    else if (land < 0.60f)
-      tile.SetBiome(BiomeType::Desert);
-    else if (land < 0.85f)
-      tile.SetBiome(BiomeType::Tundra);
-    else
-      tile.SetBiome(BiomeType::Mountain);
+    tile.SetBiome(BiomeFromElevation(elevation));
   }
 }
 
@@ -270,21 +355,28 @@ uint32_t Globe::FindTileAt(const Vec3& directionFromCenter) const {
 }
 
 VisualMeshBufferData Globe::BuildVisualMeshData(
-    const ProgressCallback& OnProgress) const {
+    unsigned int Refinement, const ProgressCallback& OnProgress) const {
+  constexpr float kRefineShare = 0.5f;
+  const GeodesicMesh Fine =
+      RefineMesh(VisualMesh, std::max(1u, Refinement), [&OnProgress](float F) {
+        Report(OnProgress, F * kRefineShare);
+      });
+  const FastNoiseLite Noise = MakeElevationNoise(ElevationSeed);
+
   VisualMeshBufferData Result;
-
-  const size_t vertexCount = VisualMesh.Vertices.size();
-  const size_t indexCount = VisualMesh.Faces.size() * 3;
-  Result.VertexCount = vertexCount;
-
-  Result.VertexData.resize(vertexCount * 9);  // pos3 + normal3 + colour3
-  for (size_t i = 0; i < vertexCount; ++i) {
-    const Vec3& dir = VisualMesh.Vertices[i];
-    const float elevation = Tiles[i].GetElevation();
-    const Vec3 pos =
-        Center +
-        dir * (Radius * (1.f + std::max(0.f, elevation) * kHeightScale));
-    const Colour colour = BiomeToColour(Tiles[i].GetBiome());
+  Result.VertexCount = Fine.Vertices.size();
+  Result.VertexData.resize(Result.VertexCount * 9);  // pos3 + normal3 + colour3
+  for (size_t i = 0; i < Result.VertexCount; ++i) {
+    const Vec3& dir = Fine.Vertices[i];
+    // tile vertices keep the tile's own data, so the surface passes exactly
+    // through every tile's GetTileSurfacePosition
+    const bool IsTile = i < Tiles.size();
+    const float elevation = IsTile ? Tiles[i].GetElevation()
+                                   : Noise.GetNoise(dir.x, dir.y, dir.z);
+    const BiomeType biome =
+        IsTile ? Tiles[i].GetBiome() : BiomeFromElevation(elevation);
+    const Vec3 pos = Center + dir * (Radius * SurfaceScale(elevation));
+    const Colour colour = BiomeToColour(biome);
 
     float* v = &Result.VertexData[i * 9];
     v[0] = pos.x;
@@ -298,25 +390,21 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
     v[8] = colour.b;
   }
 
-  Report(OnProgress, 0.5f);
+  Report(OnProgress, 0.9f);
 
-  Result.IndexData.resize(indexCount);
-  for (size_t f = 0; f < VisualMesh.Faces.size(); ++f) {
-    Result.IndexData[f * 3 + 0] = VisualMesh.Faces[f][0];
-    Result.IndexData[f * 3 + 1] = VisualMesh.Faces[f][1];
-    Result.IndexData[f * 3 + 2] = VisualMesh.Faces[f][2];
+  Result.IndexData.reserve(Fine.Faces.size() * 3);
+  for (const auto& Face : Fine.Faces) {
+    Result.IndexData.insert(Result.IndexData.end(), Face.begin(), Face.end());
   }
 
   Report(OnProgress, 1.f);
-
   return Result;
 }
 
 Vec3 Globe::GetDisplacedVertexPosition(uint32_t VertexIndex) const {
   const Vec3& Dir = VisualMesh.Vertices[VertexIndex];
   const float Elevation = Tiles[VertexIndex].GetElevation();
-  return Center +
-         Dir * (Radius * (1.f + std::max(0.f, Elevation) * kHeightScale));
+  return Center + Dir * (Radius * SurfaceScale(Elevation));
 }
 
 GlobeRayHit Globe::CastRay(const SimRay& LocalRay) const {
@@ -355,8 +443,7 @@ GlobeRayHit Globe::CastRay(const SimRay& LocalRay) const {
   }
 
   const float TileElevation = Tiles[TileID].GetElevation();
-  const float TileRadius =
-      Radius * (1.f + std::max(0.f, TileElevation) * kHeightScale);
+  const float TileRadius = Radius * SurfaceScale(TileElevation);
   const std::pair<bool, float> PreciseHit = HitAhead(TileRadius);
 
   if (!PreciseHit.first) {

@@ -73,7 +73,7 @@ TEST_CASE("Determinism - the test globe is the same on every platform") {
   for (uint32_t Id = 0; Id < G.GetTileCount(); Id += 7) {
     Hash.Add(G.FindTileAt(G.GetTile(Id).GetCenter() + Vec3(0.01f, 0.f, 0.f)));
   }
-  CHECK_EQ(Hash.Value(), 0x53121a68b3512319ull);
+  CHECK_EQ(Hash.Value(), 0xee010858ec775224ull);
 }
 
 TEST_CASE("Determinism - two armies crossing the globe and fighting end the "
@@ -128,5 +128,5 @@ TEST_CASE("Determinism - two armies crossing the globe and fighting end the "
   }
   CHECK_GT(Hurt, 0);
   CHECK_GT(Moved, 0);
-  CHECK_EQ(Hash.Value(), 0xf6471ad07fc35ee5ull);
+  CHECK_EQ(Hash.Value(), 0xc58a9bf00a429645ull);
 }

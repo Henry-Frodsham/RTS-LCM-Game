@@ -835,8 +835,7 @@ void RenderSystem::ConfigureViewPortForGlobe(ViewPortController* Controller) {
   Controller->SetClipDistances(GlobeRadius * kNearClipRadiusFraction,
                                GlobeRadius * kFarClipRadiusFraction);
 
-  const float SurfaceRadius =
-      GlobeRadius * 1.05f;  // matches kHeightScale headroom
+  const float SurfaceRadius = GlobeRadius * (1.f + Globe::kHeightScale);
   Controller->SetOrbitDistanceLimits(
       SurfaceRadius * 2.f,    // never clip terrain
       SurfaceRadius * 6.0f);  // arbitrary max zoom-out

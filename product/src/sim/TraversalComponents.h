@@ -10,14 +10,11 @@
 #include "sim/Pathfinder.h"
 #include "core/SimMath.h"
 
-// store existable/movable biomes as a map, for fast checks on movement or
-// placement queries
-
 // entity has this if it cant move, sets restrictions on where it can move
 // also owns the entity's active movement state - the remaining path is
 // walked tile by tile in WorldManager::AdvanceMovingEntities
 struct MovableComponent {
-  std::unordered_map<BiomeType, bool> MovableBiomes;
+  BiomeMask MovableBiomes = 0;
   float Speed;                // world units/sec
   std::deque<uint32_t> Path;  // remaining tile IDs to visit, front() = next
 
@@ -29,21 +26,18 @@ struct MovableComponent {
   explicit MovableComponent(const std::vector<BiomeType>& AllowedTypes,
                             float MoveSpeed = 3.f)
       : Speed(MoveSpeed) {
-    for (int i = 0; i < static_cast<int>(BiomeType::Count); ++i) {
-      MovableBiomes[static_cast<BiomeType>(i)] = false;
-    }
     for (BiomeType Type : AllowedTypes) {
-      MovableBiomes[Type] = true;
+      if (MaskAllows(~BiomeMask{0}, Type)) {
+        MovableBiomes |= BiomeBit(Type);
+      }
     }
   }
 
   bool IsMoving() const { return !Path.empty(); }
 
-  // whether this can walk on Biome. false for a value outside the enum,
-  // rather than throwing the way MovableBiomes.at() would
+  // whether this can walk on Biome. false for a value outside the enum
   bool CanMoveOn(BiomeType Biome) const {
-    const auto Found = MovableBiomes.find(Biome);
-    return Found != MovableBiomes.end() && Found->second;
+    return MaskAllows(MovableBiomes, Biome);
   }
 };
 
