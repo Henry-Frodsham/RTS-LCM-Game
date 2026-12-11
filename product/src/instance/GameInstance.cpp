@@ -48,6 +48,7 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   LocalBus->Subscribe<AssignPlayerIdEvent>(
       [this](const AssignPlayerIdEvent& Event) {
         InstanceUIWheel->SetPlayerId(Event.PlayerId);
+        PlayerUIOverlay->SetPlayerId(Event.PlayerId);
       });
 
   // what the render and world threads send about the game
@@ -62,7 +63,15 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       });
   LocalBus->Subscribe<CityPopulationEvent>(
       [this](const CityPopulationEvent& Event) {
-        PlayerUIOverlay->ApplyCityPopulation(Event.Heads);
+        PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity);
+      });
+  LocalBus->Subscribe<CityProjectsEvent>(
+      [this](const CityProjectsEvent& Event) {
+        PlayerUIOverlay->ApplyCityProjects(Event);
+      });
+  LocalBus->Subscribe<CityResourcesEvent>(
+      [this](const CityResourcesEvent& Event) {
+        PlayerUIOverlay->ApplyCityResources(Event.Stock);
       });
   LocalBus->Subscribe<UnitProgressEvent>(
       [this](const UnitProgressEvent& Event) {

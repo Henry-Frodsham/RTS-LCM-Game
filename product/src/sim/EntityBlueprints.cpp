@@ -33,6 +33,10 @@ constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
 
 // a day of game time
 constexpr float kMaxSecondsPerPerson = 86400.f;
+// bounds on a city's "gathering", so the work towards a unit fits in 64 bits
+// (CityStockComponent) however many people the city has
+constexpr int32_t kMaxRings = 8;
+constexpr int32_t kMaxYield = 10000;
 
 bool Fail(std::string* Error, std::string Why) {
   if (Error != nullptr) {
@@ -91,7 +95,8 @@ bool ReadBiomes(const Json& Entry, const std::string& Where,
 
 // a city's "population": its "start" heads, "seconds_per_person" between
 // new ones, and a "mix" of percentages by class (kSocialClassNames) adding up
-// to 100. a class the mix leaves out has a share of 0
+// to 100. a class the mix leaves out has a share of 0. an optional
+// "capacity" is the most heads it holds; without one it has no limit
 bool ReadPopulation(const Json& Entry, const std::string& Where,
                     PopulationSpec* Out, std::string* Error) {
   const auto Found = Entry.find("population");
@@ -106,6 +111,14 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
   }
   if (Out->Start < 0) {
     return Fail(Error, Inner + " starts below zero");
+  }
+  if (Found->contains("capacity")) {
+    if (!Read(*Found, "capacity", Inner, &Out->Capacity, Error)) {
+      return false;
+    }
+    if (Out->Capacity < Out->Start) {
+      return Fail(Error, Inner + " starts above its \"capacity\"");
+    }
   }
   // so the ticks between heads (StartingPopulation) fit in 32 bits
   if (Out->SecondsPerPerson > kMaxSecondsPerPerson) {
@@ -136,6 +149,128 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
   if (Sum != 100) {
     return Fail(Error, Inner + "'s mix adds up to " + std::to_string(Sum) +
                            ", not 100");
+  }
+  return true;
+}
+
+// a city's "gathering": the "rings" of tiles around it that are its land,
+// and "per_minute", each biome's yield of each resource (kResources). a
+// biome or resource it leaves out yields nothing
+bool ReadGathering(const Json& Entry, const std::string& Where,
+                   GatheringSpec* Out, std::string* Error) {
+  const auto Found = Entry.find("gathering");
+  if (!Found->is_object()) {
+    return Fail(Error, Where + "'s \"gathering\" is not an object");
+  }
+  const std::string Inner = Where + "'s gathering";
+  if (!Read(*Found, "rings", Inner, &Out->Rings, Error)) {
+    return false;
+  }
+  if (Out->Rings < 0 || Out->Rings > kMaxRings) {
+    return Fail(Error, Inner + "'s \"rings\" is not 0 to " +
+                           std::to_string(kMaxRings));
+  }
+  const auto Yields = Found->find("per_minute");
+  if (Yields == Found->end() || !Yields->is_object()) {
+    return Fail(Error, Inner + " has no \"per_minute\" object");
+  }
+  for (const auto& [Biome, Resources] : Yields->items()) {
+    const auto KnownBiome = std::find_if(
+        kBiomeNames.begin(), kBiomeNames.end(),
+        [&Biome](const auto& Pair) { return Biome == Pair.first; });
+    if (KnownBiome == kBiomeNames.end()) {
+      return Fail(Error, Inner + " names a biome there is none of: " + Biome);
+    }
+    if (!Resources.is_object()) {
+      return Fail(Error, Inner + "'s \"" + Biome + "\" is not an object");
+    }
+    ResourceCounts& Into =
+        Out->Yields[static_cast<std::size_t>(KnownBiome->second)];
+    for (const auto& [Key, Yield] : Resources.items()) {
+      const auto Known = std::find_if(
+          kResources.begin(), kResources.end(),
+          [&Key](const ResourceInfo& Info) { return Key == Info.Key; });
+      if (Known == kResources.end()) {
+        return Fail(Error,
+                    Inner + " names a resource there is none of: " + Key);
+      }
+      int32_t PerMinute = 0;
+      if (!Read(Resources, Key.c_str(), Inner + "'s " + Biome, &PerMinute,
+                Error)) {
+        return false;
+      }
+      if (PerMinute < 0 || PerMinute > kMaxYield) {
+        return Fail(Error, Inner + "'s " + Biome + " \"" + Key +
+                               "\" is not 0 to " + std::to_string(kMaxYield));
+      }
+      Into[Known - kResources.begin()] = PerMinute;
+    }
+  }
+  return true;
+}
+
+// a city's "zone": its "radius" at its starting capacity, the
+// "people_per_house" each house drawn stands for, and the "house_mesh" in
+// resources/globe/mesh they are drawn with
+bool ReadZone(const Json& Entry, const std::string& Where, ZoneSpec* Out,
+              std::string* Error) {
+  const auto Found = Entry.find("zone");
+  if (!Found->is_object()) {
+    return Fail(Error, Where + "'s \"zone\" is not an object");
+  }
+  const std::string Inner = Where + "'s zone";
+  if (!ReadPositive(*Found, "radius", Inner, &Out->Radius, Error) ||
+      !Read(*Found, "people_per_house", Inner, &Out->PeoplePerHouse, Error) ||
+      !Read(*Found, "house_mesh", Inner, &Out->HouseMesh, Error)) {
+    return false;
+  }
+  if (Out->PeoplePerHouse <= 0) {
+    return Fail(Error, Inner + "'s \"people_per_house\" must be above zero");
+  }
+  if (Out->HouseMesh.empty()) {
+    return Fail(Error, Inner + " has an empty \"house_mesh\"");
+  }
+  return true;
+}
+
+// a city's "projects": each a "name", a "label" for its button, the
+// "seconds" it takes and the "capacity" it adds when done. no two alike
+bool ReadProjects(const Json& Entry, const std::string& Where,
+                  std::vector<CityProjectSpec>* Out, std::string* Error) {
+  const auto Found = Entry.find("projects");
+  if (!Found->is_array()) {
+    return Fail(Error, Where + "'s \"projects\" is not a list");
+  }
+  for (const Json& Project : *Found) {
+    const std::string Inner = Where + "'s project " +
+                              std::to_string(Out->size());
+    if (!Project.is_object()) {
+      return Fail(Error, Inner + " is not an object");
+    }
+    CityProjectSpec Spec;
+    if (!Read(Project, "name", Inner, &Spec.Name, Error) ||
+        !Read(Project, "label", Inner, &Spec.Label, Error) ||
+        !ReadPositive(Project, "seconds", Inner, &Spec.Seconds, Error) ||
+        !Read(Project, "capacity", Inner, &Spec.Capacity, Error)) {
+      return false;
+    }
+    if (Spec.Name.empty() || Spec.Label.empty()) {
+      return Fail(Error, Inner + " has an empty name or label");
+    }
+    // so its ticks (CityProjectsComponent::Start) fit in 32 bits
+    if (Spec.Seconds > kMaxSecondsPerPerson) {
+      return Fail(Error, Inner + " takes too long to count in ticks");
+    }
+    if (Spec.Capacity < 0) {
+      return Fail(Error, Inner + "'s \"capacity\" is below zero");
+    }
+    for (const CityProjectSpec& Earlier : *Out) {
+      if (Earlier.Name == Spec.Name) {
+        return Fail(Error, Where + " has two projects called \"" +
+                               Spec.Name + "\"");
+      }
+    }
+    Out->push_back(std::move(Spec));
   }
   return true;
 }
@@ -194,14 +329,15 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
 
   std::string Archetype;
   if (!Read(Entry, "label", Where, &Out->Label, Error) ||
-      !Read(Entry, "mesh", Where, &Out->Mesh, Error) ||
+      (Entry.contains("mesh") &&
+       !Read(Entry, "mesh", Where, &Out->Mesh, Error)) ||
       !Read(Entry, "archetype", Where, &Archetype, Error) ||
       !ReadBiomes(Entry, Where, &Out->Biomes, Error) ||
       !ReadPositive(Entry, "pick_radius", Where, &Out->PickRadius, Error) ||
       !ReadPositive(Entry, "pick_height", Where, &Out->PickHeight, Error)) {
     return false;
   }
-  if (Out->Label.empty() || Out->Mesh.empty()) {
+  if (Out->Label.empty() || (Entry.contains("mesh") && Out->Mesh.empty())) {
     return Fail(Error, Where + " has an empty label or mesh");
   }
   if (Entry.contains("destroyable") &&
@@ -238,6 +374,18 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadPopulation(Entry, Where, &Out->Population, Error)) {
       return false;
     }
+    if (Entry.contains("gathering") &&
+        !ReadGathering(Entry, Where, &Out->Gathering, Error)) {
+      return false;
+    }
+    if (Entry.contains("zone") &&
+        !ReadZone(Entry, Where, &Out->Zone, Error)) {
+      return false;
+    }
+    if (Entry.contains("projects") &&
+        !ReadProjects(Entry, Where, &Out->Projects, Error)) {
+      return false;
+    }
     return true;
   }
   if (Archetype == "unit") {
@@ -256,6 +404,16 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
     }
     if (Entry.contains("population")) {
       return Fail(Error, Where + " is a unit, and only a city has people");
+    }
+    if (Entry.contains("gathering")) {
+      return Fail(Error, Where + " is a unit, and only a city gathers");
+    }
+    if (Entry.contains("zone") || Entry.contains("projects")) {
+      return Fail(Error, Where + " is a unit, and only a city has a zone and "
+                                 "projects");
+    }
+    if (Out->Mesh.empty()) {
+      return Fail(Error, Where + " is a unit, and has no \"mesh\"");
     }
     return true;
   }

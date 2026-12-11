@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "sim/Biome.h"
+#include "sim/CityHousing.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/UnitBanners.h"
 
 // every kind of entity a player can put on the globe, read from
@@ -27,7 +29,8 @@ struct EntityBlueprint {
   std::string Name;
   // the caption on its interaction wheel button
   std::string Label;
-  // a file in resources/globe/mesh
+  // a file in resources/globe/mesh. a city may have none, and is drawn as its
+  // zone
   std::string Mesh;
   EntityArchetype Archetype = EntityArchetype::Unit;
   // where it may stand, and for a unit where it may walk
@@ -48,6 +51,13 @@ struct EntityBlueprint {
   std::vector<std::string> Trains;
   // a city's people, from its optional "population": none without one
   PopulationSpec Population;
+  // what a city's land yields its gatherers, from its optional "gathering":
+  // nothing without one
+  GatheringSpec Gathering;
+  // its ground and houses, from its optional "zone": none without one
+  ZoneSpec Zone;
+  // what it can build, from its optional "projects"
+  std::vector<CityProjectSpec> Projects;
 
   // a unit's
   float Health = 0.f;

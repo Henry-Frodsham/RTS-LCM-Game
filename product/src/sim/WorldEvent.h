@@ -9,7 +9,9 @@
 #include <utility>        // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
+#include "sim/CityHousing.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "core/SimMath.h"
@@ -49,6 +51,12 @@ struct SpawnCityCommand {
   std::string Name;
   // who lives there to begin with, and how fast it grows. no one by default
   PopulationSpec Population;
+  // what the land around it yields. nothing by default
+  GatheringSpec Gathering;
+  // the ground it stands on, which grows with its capacity, and what it can
+  // build. no zone, and nothing to build, by default
+  ZoneSpec Zone;
+  std::vector<CityProjectSpec> Projects;
 
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -61,6 +69,16 @@ struct SpawnCityCommand {
         AllowedBiomes(std::move(Biomes)),
         UnitProdPerM(UPM),
         PlayerId(Id) {}
+};
+
+// the player's tab city (the city they selected first) starts the project
+// its blueprint calls Project. nothing happens if they don't own it, it is
+// building something already, or it can't build that
+struct StartCityProjectCommand {
+  int PlayerId;
+  std::string Project;
+  StartCityProjectCommand(int Id, std::string Name)
+      : PlayerId(Id), Project(std::move(Name)) {}
 };
 
 // a unit: owned, fights in melee, faces a direction and walks the globe

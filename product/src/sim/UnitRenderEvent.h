@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "core/SimMath.h"
+#include "sim/CityHousing.h"
 #include "sim/UnitBanners.h"
 
 // the events the simulation sends to the render side. they carry the
@@ -199,6 +200,23 @@ struct ChangeFacingArrowVisibilityEvent {
 struct DestroyUnitRenderObjectsEvent {
   entt::entity Unit;
   explicit DestroyUnitRenderObjectsEvent(entt::entity U) : Unit(U) {}
+};
+
+// a city's zone, as LayOutCity places it: the line round it, drawn faint
+// red on its owner's viewport while the city is selected, and its houses,
+// drawn in HouseMesh for everyone. replaces what the city had before. sent
+// when the city is founded and whenever its zone grows
+struct UpdateCityZoneEvent {
+  entt::entity City;
+  std::vector<GroundPoint> Outline;
+  std::vector<GroundPoint> Houses;
+  std::string HouseMesh;
+  UpdateCityZoneEvent(entt::entity C, std::vector<GroundPoint> Line,
+                      std::vector<GroundPoint> Places, std::string Mesh)
+      : City(C),
+        Outline(std::move(Line)),
+        Houses(std::move(Places)),
+        HouseMesh(std::move(Mesh)) {}
 };
 
 // draws (or hides) the hold-to-preview path line. Points are world-space,

@@ -15,7 +15,9 @@
 #include <utility>
 #include <vector>
 
+#include "sim/CityHousing.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
@@ -208,6 +210,10 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   RefreshUnitRanges();
   EvaluateTickerComponents(DT);
   GrowCities(&Registry);
+  GatherResources(&Registry);
+  for (const entt::entity Built : AdvanceCityProjects(&Registry)) {
+    CompFactory->RefreshCityZone(Built);
+  }
   AdvancePathRequests();
   AdvancePathPreviewRequests();
   AdvanceMovingEntities(DT);
@@ -216,6 +222,8 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   // last, so a player hears one total for the tick
   CompFactory->SendUnitProgress();
   CompFactory->SendCityPopulations();
+  CompFactory->SendCityResources();
+  CompFactory->SendCityProjects();
 }
 
 void WorldManager::AdvancePathRequests() {

@@ -5,7 +5,9 @@
 #include <cstring>
 #include <vector>
 
+#include "sim/CityHousing.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
@@ -63,6 +65,19 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Heads);
       Hash.Add(City->Mix);
       Hash.Add(City->TicksToNextPerson);
+      Hash.Add(City->Capacity);
+    }
+    if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
+      Hash.Add(City->Active);
+      Hash.Add(City->TicksDone);
+    }
+    if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
+      Hash.Add(City->Radius);
+    }
+    if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {
+      Hash.Add(City->Stock);
+      Hash.Add(City->Progress);
+      Hash.Add(City->Richness);
     }
   }
   return Hash.Value();

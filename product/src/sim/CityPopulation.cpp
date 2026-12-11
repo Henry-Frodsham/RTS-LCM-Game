@@ -29,7 +29,9 @@ void CityPopulationComponent::AddPerson() {
 
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec) {
   CityPopulationComponent Population;
-  const int32_t Start = std::max(Spec.Start, int32_t{0});
+  Population.Capacity = std::max(Spec.Capacity, int32_t{0});
+  const int32_t Start =
+      std::min(std::max(Spec.Start, int32_t{0}), Population.Capacity);
   for (std::size_t i = 0; i < kSocialClassCount; ++i) {
     Population.Mix[i] = std::max(Spec.Mix[i], int32_t{0});
     Population.Heads[i] = static_cast<int32_t>(
@@ -48,7 +50,10 @@ CityPopulationComponent StartingPopulation(const PopulationSpec& Spec) {
 
 void GrowCities(entt::registry* Registry) {
   for (auto [Entity, City] : Registry->view<CityPopulationComponent>().each()) {
-    if (City.TicksPerPerson <= 0 || --City.TicksToNextPerson > 0) {
+    // a full city's clock stops, so with room again it gains its next head
+    // a whole interval later
+    if (City.TicksPerPerson <= 0 || City.Total() >= City.Capacity ||
+        --City.TicksToNextPerson > 0) {
       continue;
     }
     City.AddPerson();

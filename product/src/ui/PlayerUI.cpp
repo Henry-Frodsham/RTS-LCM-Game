@@ -1,22 +1,43 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "ui/PlayerUI.h"
 
-PlayerUI::PlayerUI(Player* player, int ThreadId)
-    : GamePlayer(player), Id(ThreadId), CityTab(ThreadId) {
+#include <string>
+
+PlayerUI::PlayerUI(Player* player, int ThreadId, CommandInbox* Commands)
+    : GamePlayer(player),
+      Id(ThreadId),
+      Commands(Commands),
+      SimPlayerId(ThreadId),
+      CityTab(ThreadId) {
   SetUp();
 }
 
 void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                       InputDevice* Device) {
-  CityTab.Listen(InstanceBus, Inbox, Device);
+  CityTab.Listen(InstanceBus, Inbox, Device,
+                 [this](const std::string& Project) {
+                   if (Commands) {
+                     Commands->Enqueue(
+                         StartCityProjectCommand(SimPlayerId, Project));
+                   }
+                 });
 }
 
 void PlayerUI::ApplySelectionResult(const SelectionResult& Result) {
   CityTab.ShowFor(Result.City);
 }
 
-void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads) {
-  CityTab.ShowPopulation(Heads);
+void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads,
+                                   int32_t Capacity) {
+  CityTab.ShowPopulation(Heads, Capacity);
+}
+
+void PlayerUI::ApplyCityProjects(const CityProjectsEvent& Projects) {
+  CityTab.ShowProjects(Projects);
+}
+
+void PlayerUI::ApplyCityResources(const ResourceCounts& Stock) {
+  CityTab.ShowResources(Stock);
 }
 
 void PlayerUI::SetUp() {

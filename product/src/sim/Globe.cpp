@@ -465,6 +465,27 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
   return Result;
 }
 
+Globe::SurfaceSample Globe::SampleSurface(const Vec3& Direction) const {
+  // the slope over about a refined triangle of the game's globe either side
+  constexpr float kNormalStep = 0.002f;
+  const ClimateNoise Noise(ElevationSeed);
+  const auto At = [this, &Noise](const Vec3& Dir) {
+    const Vec3 Unit = Dir.Normalised();
+    const float Elevation = Noise.Elevation.GetNoise(Unit.x, Unit.y, Unit.z);
+    return Center + Unit * (Radius * SurfaceScale(Elevation));
+  };
+  const Vec3 Dir = Direction.Normalised();
+  const Vec3 Across = Dir.Perpendicular();
+  const Vec3 Along = Dir.Cross(Across).Normalised();
+  const Vec3 SlopeAcross = At(Dir + Across * kNormalStep) -
+                           At(Dir - Across * kNormalStep);
+  const Vec3 SlopeAlong =
+      At(Dir + Along * kNormalStep) - At(Dir - Along * kNormalStep);
+  Vec3 Normal = SlopeAcross.Cross(SlopeAlong).Normalised();
+  if (Normal.Dot(Dir) < 0.f) Normal = -Normal;
+  return {At(Dir), Normal};
+}
+
 Vec3 Globe::GetDisplacedVertexPosition(uint32_t VertexIndex) const {
   const Vec3& Dir = VisualMesh.Vertices[VertexIndex];
   const float Elevation = Tiles[VertexIndex].GetElevation();

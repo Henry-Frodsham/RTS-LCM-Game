@@ -1,9 +1,12 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <cstdint>
 #include <utility>
 #include <vector>
 
+#include "sim/CityHousing.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "sim/WorldEvent.h"
@@ -28,11 +31,35 @@ struct UnitProgressEvent {
 };
 
 // the people in the city on the player's management tab (SelectionResult::
-// City), by class. sent by the world thread at the end of a tick when they
-// differ from the last the player was sent
+// City), by class, and the most its housing holds. sent by the world thread
+// at the end of a tick when they differ from the last the player was sent
 struct CityPopulationEvent {
   ClassCounts Heads;
-  explicit CityPopulationEvent(const ClassCounts& Counts) : Heads(Counts) {}
+  int32_t Capacity;
+  explicit CityPopulationEvent(const ClassCounts& Counts,
+                               int32_t Most = kNoCapacity)
+      : Heads(Counts), Capacity(Most) {}
+  bool operator==(const CityPopulationEvent&) const = default;
+};
+
+// the stock of each resource in the same city, sent as its people are
+struct CityResourcesEvent {
+  ResourceCounts Stock;
+  explicit CityResourcesEvent(const ResourceCounts& Counts) : Stock(Counts) {}
+  bool operator==(const CityResourcesEvent&) const = default;
+};
+
+// what the same city can build, and how far it is with the project under
+// way: Active indexes Projects, or is -1 for none, and Percent is 0 to 100.
+// sent as its people are
+struct CityProjectsEvent {
+  std::vector<CityProjectSpec> Projects;
+  int32_t Active;
+  int32_t Percent;
+  CityProjectsEvent(std::vector<CityProjectSpec> Available, int32_t Under,
+                    int32_t Done)
+      : Projects(std::move(Available)), Active(Under), Percent(Done) {}
+  bool operator==(const CityProjectsEvent&) const = default;
 };
 
 // the player's camera as the render side last drew it, and the globe it was

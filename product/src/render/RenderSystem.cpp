@@ -26,15 +26,27 @@ namespace {
 // relative rather than a fixed world unit so it stays proportionate if the
 // globe is ever resized
 constexpr float kPathPreviewHalfWidthFraction = 0.01f;
+// a city's zone line: thinner than a path, and lifted off the ground so the
+// terrain between its corners doesn't hide it
+constexpr float kCityZoneHalfWidthFraction = 0.0015f;
+constexpr float kCityZoneLiftFraction = 0.002f;
+// how far a house sinks into the ground: a quarter of the game's house
+constexpr float kHouseSinkFraction = 0.003f;
+// each house's shade of kHouse, so a cluster of them doesn't read as one
+// block: a few steps between darker and full
+constexpr int kHouseShades = 4;
+constexpr float kHouseDarkest = 0.75f;
 
 // a line drawn by the GPU is a single-pixel hairline, which isn't visible
 // enough for a move preview. this builds a flat ribbon (a triangle strip of
 // quads lying on the surface) along the centreline instead, offsetting each
 // point perpendicular to the path using the local "up" (radial direction
 // from the globe centre) as an approximate surface normal
-std::vector<Vec3> BuildPathPreviewRibbon(const std::vector<Vec3>& Points,
-                                         const Vec3& GlobeCentre,
-                                         float HalfWidth) {
+// Ups, if given, are each point's surface normal, so the ribbon lies along
+// slopes rather than level with the globe's centre
+std::vector<Vec3> BuildPathPreviewRibbon(
+    const std::vector<Vec3>& Points, const Vec3& GlobeCentre, float HalfWidth,
+    const std::vector<Vec3>* Ups = nullptr) {
   std::vector<Vec3> Strip;
   const size_t Count = Points.size();
   Strip.reserve(Count * 2);
@@ -52,7 +64,8 @@ std::vector<Vec3> BuildPathPreviewRibbon(const std::vector<Vec3>& Points,
     }
     Tangent = Tangent.Normalised();
 
-    const Vec3 Up = (Points[i] - GlobeCentre).Normalised();
+    const Vec3 Up = Ups != nullptr ? (*Ups)[i]
+                                   : (Points[i] - GlobeCentre).Normalised();
     Vec3 Side = Tangent.Cross(Up);
     if (Side.SquaredLength() < 1e-12f) {
       Side = Tangent.Perpendicular();
@@ -535,6 +548,15 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
                     RenderColours::kFacingArrow, 0);
   }
 
+  // a selected city's zone line, on its owner's viewport. tested against
+  // depth, so the globe hides it from the far side
+  for (const auto& [Unit, Objects] : UnitObjects) {
+    if (Objects.Material != "RED_UNIT" || Objects.Zone.Ribbon.empty()) continue;
+    SubmitPositions(Objects.Zone.Ribbon, Mat4::Identity(), Objects.OwnerId,
+                    RenderColours::kCityZone,
+                    BGFX_STATE_PT_TRISTRIP | BGFX_STATE_DEPTH_TEST_LEQUAL);
+  }
+
   for (const auto& [Owner, Preview] : PathPreviews) {
     if (!Preview.Visible) continue;
     SubmitPositions(Preview.Strip, Mat4::Identity(),
@@ -959,6 +981,8 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::ChangeCameraDepth, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdatePathPreviewEvent>(
       std::bind(&RenderSystem::UpdatePathPreview, this, std::placeholders::_1));
+  RenderBus->Subscribe<UpdateCityZoneEvent>(
+      std::bind(&RenderSystem::UpdateCityZone, this, std::placeholders::_1));
 
   // globe events
   RenderBus->Subscribe<ChangeGlobeVisibilityEvent>(std::bind(
@@ -1074,6 +1098,29 @@ void CollectUnitInstances(
     Instances.clear();
   }
   for (const auto& [Unit, Objects] : Units) {
+    const auto House = Meshes.find(Objects.Zone.HouseMesh);
+    if (House != Meshes.end()) {
+      const LoadedMesh& Mesh = House->second;
+      const Vec3 Middle = (Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f;
+      const float Reach = (Mesh.BoundsMax - Mesh.BoundsMin).Length() * 0.5f;
+      for (size_t i = 0; i < Objects.Zone.Houses.size(); ++i) {
+        const Mat4& Transform = Objects.Zone.Houses[i];
+        if (!Frustum.Intersects(Transform.TransformPoint(Middle), Reach)) {
+          continue;
+        }
+        UnitInstance Instance;
+        ToBgfx(Transform, Instance.Model);
+        const float Shade =
+            kHouseDarkest + (1.f - kHouseDarkest) *
+                                static_cast<float>(i % kHouseShades) /
+                                static_cast<float>(kHouseShades - 1);
+        Instance.ColourAndOwner[0] = RenderColours::kHouse.R * Shade;
+        Instance.ColourAndOwner[1] = RenderColours::kHouse.G * Shade;
+        Instance.ColourAndOwner[2] = RenderColours::kHouse.B * Shade;
+        Instance.ColourAndOwner[3] = -1.f;
+        (*Out)[Objects.Zone.HouseMesh].push_back(Instance);
+      }
+    }
     if (!Objects.HasMesh()) continue;
     const auto Found = Meshes.find(Objects.MeshName);
     if (Found == Meshes.end()) continue;
@@ -1222,17 +1269,21 @@ void RenderSystem::PinUnitIndicators() {
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
 
-  // banners follow the drawn unit the same way. a click is tested against
-  // where the tick left it (ECSHelper::BannerUnder), a sliver away at most
-  std::vector<UnitBanner> Banners;
-  Banners.reserve(BannerSnapshot.size());
-  for (UnitBanner Banner : BannerSnapshot) {
-    const UnitRenderObjects* Objects = FindUnitObjects(Banner.Entity);
-    if (!Objects || !Objects->HasMesh()) continue;
-    Banner.Position = Objects->Position;
-    Banners.push_back(std::move(Banner));
+  IndicatorControl->SyncBanners(PinBanners(BannerSnapshot, UnitObjects));
+}
+
+std::vector<UnitBanner> PinBanners(
+    const std::vector<UnitBanner>& Banners,
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units) {
+  std::vector<UnitBanner> Pinned;
+  Pinned.reserve(Banners.size());
+  for (UnitBanner Banner : Banners) {
+    const auto Found = Units.find(Banner.Entity);
+    if (Found == Units.end()) continue;
+    Banner.Position = Found->second.Position;
+    Pinned.push_back(std::move(Banner));
   }
-  IndicatorControl->SyncBanners(std::move(Banners));
+  return Pinned;
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
@@ -1292,7 +1343,8 @@ ViewPortController* RenderSystem::FindViewPortFromDevice(InputDevice* Device) {
 
 void RenderSystem::ChangeEntityMaterial(ChangeEntMaterialEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->HasMesh()) return;
+  // a city with no mesh still has its zone line shown while selected
+  if (!Objects) return;
   if (Event.MatName != "WHITE" && Event.MatName != "RED_UNIT") {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::MATERIAL_NOT_FOUND,
@@ -1331,6 +1383,38 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   Preview.Strip = BuildPathPreviewRibbon(Event.Points,
                                          GlobeInt->GetGlobeCentre(), HalfWidth);
   Preview.Visible = true;
+}
+
+void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.City);
+  if (!Objects) return;
+  CityZoneObject& Zone = Objects->Zone;
+  const float Radius = GlobeInt->GetGlobeRadius();
+  // lifted off the ground along its normal, and lying along its slope
+  std::vector<Vec3> Line;
+  std::vector<Vec3> Ups;
+  for (const GroundPoint& Point : Event.Outline) {
+    Line.push_back(Point.Position +
+                   Point.Up * (Radius * kCityZoneLiftFraction));
+    Ups.push_back(Point.Up);
+  }
+  Zone.Ribbon = Line.size() < 2 ? std::vector<Vec3>{}
+                                : BuildPathPreviewRibbon(
+                                      Line, GlobeInt->GetGlobeCentre(),
+                                      Radius * kCityZoneHalfWidthFraction,
+                                      &Ups);
+  Zone.Houses.clear();
+  for (const GroundPoint& House : Event.Houses) {
+    // tilted with the ground, and sunk a little into it, so a box on a
+    // slope has no gap under its downhill edge
+    Zone.Houses.push_back(Mat4::FromTransform(
+        House.Position - House.Up * (Radius * kHouseSinkFraction),
+        Quat::RotationBetween(Vec3::UnitY(), House.Up).Normalised(), 1.f));
+  }
+  // houses with no mesh to draw them in are left out, reported
+  Zone.HouseMesh = !Event.HouseMesh.empty() && EnsureMeshLoaded(Event.HouseMesh)
+                       ? Event.HouseMesh
+                       : std::string();
 }
 
 void RenderSystem::ChangeCameraOrbit(ChangeCameraOrbitAngleEvent Event) {

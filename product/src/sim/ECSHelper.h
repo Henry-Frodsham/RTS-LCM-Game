@@ -11,9 +11,11 @@
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSFactoryEvent.h"
 #include "sim/EntityBlueprints.h"
+#include "sim/InstanceInboxEvent.h"
 #include "core/ErrorReporter.h"
 #include "sim/SimCommand.h"
 #include "sim/SimulationLinks.h"
@@ -94,6 +96,15 @@ class ECSHelper {
   // the one they selected first (CityPopulationEvent), when it has changed
   // since the last they were sent. world thread only
   void SendCityPopulations();
+  // and the stock of it (CityResourcesEvent), likewise
+  void SendCityResources();
+  // and what it can build, and how far it is (CityProjectsEvent), likewise
+  void SendCityProjects();
+
+  // sizes City's zone to its capacity, picks it by the whole zone, and sends
+  // the render side its line and houses (UpdateCityZoneEvent). nothing for
+  // a city with no zone. world thread only
+  void RefreshCityZone(entt::entity City);
 
   // the globe the simulation works on: SimulationLinks::World until a
   // GlobeBuiltEvent arrives on LinkInbox. null before there is one. world
@@ -190,7 +201,18 @@ class ECSHelper {
   std::unordered_map<int, float> PendingUnitProgress;
 
   // what SendCityPopulations last sent each player
-  std::unordered_map<int, ClassCounts> SentPopulations;
+  std::unordered_map<int, CityPopulationEvent> SentPopulations;
+  // and SendCityResources
+  std::unordered_map<int, CityResourcesEvent> SentStocks;
+  // and SendCityProjects
+  std::unordered_map<int, CityProjectsEvent> SentProjects;
+
+  // each player's city on their management tab: the one they selected first
+  std::unordered_map<int, entt::entity> TabCities() const;
+  // Now to PlayerId, unless Sent says it is what they were last sent
+  template <typename Event>
+  void SendIfChanged(int PlayerId, const Event& Now,
+                     std::unordered_map<int, Event>* Sent);
 
   // hands out SelectedComponent::Order
   uint64_t NextSelectionOrder = 0;
@@ -219,4 +241,5 @@ class ECSHelper {
       const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
 
   void TryDestroyEntity(const DestroyEntityCommand& Event);
+  void StartCityProject(const StartCityProjectCommand& Command);
 };

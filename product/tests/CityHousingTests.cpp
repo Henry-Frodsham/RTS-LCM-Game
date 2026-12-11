@@ -1,0 +1,822 @@
+// Copyright (c) 2026 Henry Frodsham
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "DetachedRenderQueue.h"
+#include "TestGlobe.h"
+#include "TestPlayerInbox.h"
+#include "core/ErrorReporter.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
+#include "input/ActionCommand.h"
+#include "net/CommandCodec.h"
+#include "render/OrbitCamera.h"
+#include "render/RenderColours.h"
+#include "render/RenderSystem.h"
+#include "render/ViewFrustum.h"
+#include "sim/CityHousing.h"
+#include "sim/ECSHelper.h"
+#include "sim/EntityBlueprints.h"
+#include "sim/StateHash.h"
+#include "sim/TransformComponent.h"
+#include "ui/CityManagementTab.h"
+#include "ui/OverlayController.h"
+
+// a city's housing: the most people it holds, the zone of ground it stands
+// on and the houses drawn on it, and the projects that build more. and how
+// the renderer draws the zone, and the projects window shows the projects
+
+namespace {
+// 30 seconds of 0.05 second ticks
+constexpr int kHousingTicks = 600;
+
+CityProjectSpec Housing() { return {"housing", "BUILD HOUSING", 30.f, 250}; }
+
+ZoneSpec TestZone() { return {0.03f, 25, "house.gltf"}; }
+
+PopulationSpec Capped(int32_t Start, int32_t Capacity) {
+  PopulationSpec Spec;
+  Spec.Start = Start;
+  Spec.Mix = {40, 20, 5, 10, 25};
+  Spec.SecondsPerPerson = 10.f;
+  Spec.Capacity = Capacity;
+  return Spec;
+}
+
+// a catalogue with one city: its population capped at 500, and Extra (JSON)
+// after it, or the reason it was refused
+std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
+                                             std::string* Why,
+                                             const char* Archetype = "city") {
+  const std::string Stats =
+      std::string(Archetype) == "city"
+          ? R"("units_per_minute": 0, "population": { "start": 100,
+      "seconds_per_person": 10, "capacity": 500, "mix": { "unskilled": 40,
+      "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 } })"
+          : R"("mesh": "unit.gltf", "health": 1, "range": 0, "power": 0,
+      "speed": 1)";
+  const std::string Json = R"({ "destroy_label": "DES",
+    "found_without_selection": [ "town" ],
+    "blueprints": [ { "name": "town", "label": "TOWN", "archetype": ")" +
+                           std::string(Archetype) + R"(",
+      "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03, )" +
+                           Stats + Extra + "} ] }";
+  return EntityCatalogue::Parse(Json, Why);
+}
+
+std::string TestHousing() {
+  return R"(, "zone": { "radius": 0.03, "people_per_house": 25,
+      "house_mesh": "house.gltf" },
+    "projects": [ { "name": "housing", "label": "BUILD HOUSING",
+      "seconds": 30, "capacity": 250 } ])";
+}
+
+std::string Refusal(const std::string& Extra, const char* Archetype = "city") {
+  std::string Why;
+  CHECK_FALSE(CatalogueWith(Extra, &Why, Archetype).has_value());
+  return Why;
+}
+
+// a simulation founding housed towns for player 1, with their inbox, what
+// it sends the render side kept, and no globe
+struct TownWorld {
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
+  TestPlayerInbox Inbox;
+  std::vector<UpdateCityZoneEvent> Zones;
+  int Meshes = 0;
+
+  TownWorld() {
+    std::string Why;
+    const std::optional<EntityCatalogue> Catalogue =
+        CatalogueWith(TestHousing(), &Why);
+    REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+    Factory.SetCatalogue(*Catalogue);
+    Inbox.RegisterWith(&Factory, 1);
+    NoRenderer.Bus.Subscribe<UpdateCityZoneEvent>(
+        [this](const UpdateCityZoneEvent& Event) { Zones.push_back(Event); });
+    NoRenderer.Bus.Subscribe<CreateUnitMeshEvent>(
+        [this](const CreateUnitMeshEvent&) { ++Meshes; });
+  }
+
+  entt::entity Found(const Vec3& At = Vec3(0.f, 1.f, 0.f), int Player = 1) {
+    SpawnBlueprintCommand Town("town", "n", "e", At, Vec3::UnitY(),
+                               BiomeType::Plains, Player);
+    const entt::entity Entity = Factory.SpawnFromBlueprint(Town);
+    const bool Placed = Entity != entt::null;
+    REQUIRE(Placed);
+    NoRenderer.Queue.Dispatch();
+    return Entity;
+  }
+
+  void Select(entt::entity Entity) {
+    const Vec3 Above =
+        Registry.get<TransformComponent>(Entity).Position + Vec3::UnitY();
+    Factory.Apply(
+        SelectAtCursorCommand(1, SimRay(Above, -Vec3::UnitY()), false));
+    Inbox.TakeSelectionResults();
+  }
+
+  // a tick of building, and the zone of any city it finishes refreshed, as
+  // WorldManager::Tick has it
+  void Build(int Ticks) {
+    for (int i = 0; i < Ticks; ++i) {
+      for (const entt::entity City : AdvanceCityProjects(&Registry)) {
+        Factory.RefreshCityZone(City);
+      }
+    }
+    NoRenderer.Queue.Dispatch();
+  }
+
+  CityPopulationComponent& People(entt::entity Town) {
+    return Registry.get<CityPopulationComponent>(Town);
+  }
+  CityProjectsComponent& Projects(entt::entity Town) {
+    return Registry.get<CityProjectsComponent>(Town);
+  }
+};
+
+float Distance(const Vec3& A, const Vec3& B) { return (A - B).Length(); }
+
+// ---------------------------------------------------------------- the UI
+
+OverlayController& Overlays() {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  RS.RenderQueue->Dispatch();
+  return *RS.GetOverlayController();
+}
+
+int NextThreadNumber() {
+  static int Next = 960;
+  return Next++;
+}
+
+// a tab wired to an instance's inbox as PlayerUI wires it, with the
+// projects its buttons start kept
+struct ProjectsWorld {
+  int Thread = NextThreadNumber();
+  EventBus Bus;
+  EventQueue Inbox{&Bus};
+  CityManagementTab Tab{Thread};
+  std::vector<std::string> Started;
+
+  ProjectsWorld() {
+    Tab.Listen(Bus, &Inbox, nullptr, [this](const std::string& Project) {
+      Started.push_back(Project);
+    });
+    Tab.ShowFor(std::string("Sargot"));
+  }
+
+  const UiElement* Find(const std::string& Name) const {
+    return Overlays().GetModel().Find(Name + "_" + std::to_string(Thread));
+  }
+
+  void Press(const std::string& Name) {
+    const UiElement* Box = Find(Name);
+    REQUIRE(Box != nullptr);
+    const float X = Box->Left + Box->Width * 0.5f;
+    const float Y = Box->Top + Box->Height * 0.5f;
+    OverlayController& Control = Overlays();
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, true, Thread, nullptr), false));
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, false, Thread, nullptr), true));
+    Inbox.Dispatch();
+  }
+};
+}  // namespace
+
+// --------------------------------------------------------------- capacity
+
+TEST_CASE("Housing - a city starts no fuller than its capacity, and grows "
+          "until it is full") {
+  CHECK_EQ(StartingPopulation(Capped(100, 500)).Total(), 100);
+  CHECK_EQ(StartingPopulation(Capped(100, 60)).Total(), 60);
+  CHECK_EQ(StartingPopulation(Capped(100, -5)).Capacity, 0);
+  CHECK_EQ(StartingPopulation(Capped(100, -5)).Total(), 0);
+
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  Registry.emplace<CityPopulationComponent>(
+      Town, StartingPopulation(Capped(98, 100)));
+  auto& People = Registry.get<CityPopulationComponent>(Town);
+  for (int i = 0; i < 200 * 5; ++i) {
+    GrowCities(&Registry);
+  }
+  CHECK_EQ(People.Total(), 100);
+
+  // with room again, the next head comes a whole interval later
+  People.Capacity = 101;
+  for (int i = 0; i < 199; ++i) {
+    GrowCities(&Registry);
+  }
+  CHECK_EQ(People.Total(), 100);
+  GrowCities(&Registry);
+  CHECK_EQ(People.Total(), 101);
+}
+
+TEST_CASE("Housing - a city with no capacity given has no limit") {
+  PopulationSpec Spec = Capped(10, 0);
+  Spec.Capacity = PopulationSpec{}.Capacity;
+  CHECK_EQ(StartingPopulation(Spec).Capacity, kNoCapacity);
+}
+
+// ------------------------------------------------------------------ zone
+
+TEST_CASE("Housing - a zone keeps the ground per head it started with") {
+  const ZoneSpec Zone = TestZone();
+  CHECK_EQ(ZoneRadius(Zone, 500, 500), doctest::Approx(0.03f));
+  CHECK_EQ(ZoneRadius(Zone, 500, 1000),
+           doctest::Approx(0.03f * std::sqrt(2.f)));
+  CHECK_EQ(ZoneRadius(Zone, 500, 0), doctest::Approx(0.f));
+  // nothing to go by: the blueprint's radius
+  CHECK_EQ(ZoneRadius(Zone, 0, 750), doctest::Approx(0.03f));
+  CHECK_EQ(ZoneRadius(Zone, kNoCapacity, 750), doctest::Approx(0.03f));
+  CHECK_EQ(ZoneRadius(Zone, 500, kNoCapacity), doctest::Approx(0.03f));
+}
+
+TEST_CASE("Housing - a house for every PeoplePerHouse a city holds") {
+  CHECK_EQ(HousesFor(TestZone(), 500), 20);
+  CHECK_EQ(HousesFor(TestZone(), 760), 30);
+  CHECK_EQ(HousesFor(TestZone(), 24), 0);
+  CHECK_EQ(HousesFor(TestZone(), -100), 0);
+  CHECK_EQ(HousesFor({0.03f, 0, "house.gltf"}, 500), 0);
+  // a city with no limit has a drawable number
+  CHECK_LE(HousesFor(TestZone(), kNoCapacity), 2000);
+}
+
+TEST_CASE("Housing - a city's layout off the globe: a closed ring round it, "
+          "and its houses spread inside, none on another") {
+  const Vec3 Centre(1.f, 2.f, 3.f);
+  const CityLayout Layout = LayOutCity(Centre, Vec3::UnitY(), 0.03f, 20,
+                                       nullptr);
+  REQUIRE_GE(Layout.Outline.size(), 3u);
+  CHECK(Layout.Outline.front() == Layout.Outline.back());
+  for (const GroundPoint& Point : Layout.Outline) {
+    CHECK_EQ(Distance(Point.Position, Centre),
+             doctest::Approx(0.03f).epsilon(0.001));
+    CHECK_EQ(Point.Position.y, doctest::Approx(Centre.y));
+    CHECK(Point.Up == Vec3::UnitY());
+  }
+  REQUIRE_EQ(Layout.Houses.size(), 20u);
+  for (std::size_t i = 0; i < Layout.Houses.size(); ++i) {
+    CHECK_LT(Distance(Layout.Houses[i].Position, Centre), 0.03f);
+    CHECK(Layout.Houses[i].Up == Vec3::UnitY());
+    for (std::size_t j = 0; j < i; ++j) {
+      CHECK_GT(Distance(Layout.Houses[i].Position, Layout.Houses[j].Position),
+               0.004f);
+    }
+  }
+  CHECK(LayOutCity(Centre, Vec3::UnitY(), 0.03f, 0, nullptr).Houses.empty());
+}
+
+TEST_CASE("Housing - on the globe, the ring and houses stand on the ground") {
+  const Globe& World = TestGlobe();
+  const Vec3 Up = World.GetTile(0).GetCenter();
+  const Vec3 Centre = World.GetTileSurfacePosition(0) + World.GetCenter();
+  const CityLayout Layout = LayOutCity(Centre, Up, 0.03f, 10, &World);
+  const float Lowest = World.GetRadius() * 0.95f;
+  const float Highest = World.GetRadius() * (1.f + Globe::kHeightScale);
+  for (const GroundPoint& House : Layout.Houses) {
+    const float Out = Distance(House.Position, World.GetCenter());
+    CHECK_GE(Out, Lowest);
+    CHECK_LE(Out, Highest);
+    CHECK_GT(House.Up.Dot(Up), 0.5f);
+  }
+  for (const GroundPoint& Point : Layout.Outline) {
+    CHECK_LE(Distance(Point.Position, World.GetCenter()), Highest);
+    CHECK_GT(Point.Up.Dot(Up), 0.5f);
+  }
+}
+
+// the highest tile of the test globe: the steepest ground to stand on
+uint32_t HighestTile(const Globe& World) {
+  uint32_t Best = 0;
+  for (uint32_t i = 1; i < World.GetTileCount(); ++i) {
+    if (World.GetTile(i).GetElevation() > World.GetTile(Best).GetElevation()) {
+      Best = i;
+    }
+  }
+  return Best;
+}
+
+TEST_CASE("Housing - the globe's surface passes through every tile as "
+          "drawn, with a normal across its slope") {
+  const Globe& World = TestGlobe();
+  const uint32_t Peak = HighestTile(World);
+  REQUIRE_GT(World.GetTile(Peak).GetElevation(), 0.f);
+  const Vec3 Dir = World.GetTile(Peak).GetCenter();
+  const Globe::SurfaceSample Here = World.SampleSurface(Dir);
+  const Vec3 Tile = World.GetTileSurfacePosition(Peak);
+  CHECK_EQ(Here.Position.x, doctest::Approx(Tile.x));
+  CHECK_EQ(Here.Position.y, doctest::Approx(Tile.y));
+  CHECK_EQ(Here.Position.z, doctest::Approx(Tile.z));
+  CHECK_EQ(Here.Normal.Length(), doctest::Approx(1.f));
+  CHECK_GT(Here.Normal.Dot(Dir), 0.f);
+
+  // a step either way along the ground is square to the normal
+  const Vec3 Step = Dir.Perpendicular() * 0.001f;
+  const Vec3 Ground = World.SampleSurface(Dir + Step).Position -
+                      World.SampleSurface(Dir - Step).Position;
+  CHECK_EQ(Ground.Normalised().Dot(Here.Normal),
+           doctest::Approx(0.f).epsilon(0.05));
+  // and sampling the same place twice gives the same answer
+  CHECK(World.SampleSurface(Dir).Position == Here.Position);
+  CHECK(World.SampleSurface(Dir).Normal == Here.Normal);
+}
+
+TEST_CASE("Housing - on high ground every house and every corner of the "
+          "zone line takes the slope under it, not the city's") {
+  const Globe& World = TestGlobe();
+  const uint32_t Peak = HighestTile(World);
+  const Vec3 Up = World.GetTile(Peak).GetCenter();
+  const Vec3 Centre = World.GetTileSurfacePosition(Peak) + World.GetCenter();
+  const CityLayout Layout = LayOutCity(Centre, Up, 0.03f, 20, &World);
+  int Tilted = 0;
+  for (const GroundPoint& House : Layout.Houses) {
+    const Globe::SurfaceSample Ground =
+        World.SampleSurface(House.Position - World.GetCenter());
+    CHECK_EQ(Distance(House.Position, Ground.Position + World.GetCenter()),
+             doctest::Approx(0.f).epsilon(1e-4));
+    CHECK_GT(House.Up.Dot(Ground.Normal), 0.999f);
+    if (House.Up.Dot(Up) < 0.999f) ++Tilted;
+  }
+  CHECK_GT(Tilted, 0);
+  // no two neighbours of the line lean exactly alike on a mountain
+  int Differ = 0;
+  for (std::size_t i = 1; i < Layout.Outline.size(); ++i) {
+    if (!(Layout.Outline[i].Up == Layout.Outline[i - 1].Up)) ++Differ;
+  }
+  CHECK_GT(Differ, 0);
+}
+
+// -------------------------------------------------------------- projects
+
+TEST_CASE("Housing - a project starts once, by name, and not while another "
+          "is under way") {
+  CityProjectsComponent City;
+  City.Available = {Housing()};
+  CHECK_EQ(City.Percent(), 0);
+  CHECK_FALSE(City.Start("castle"));
+  CHECK_EQ(City.Active, -1);
+  REQUIRE(City.Start("housing"));
+  CHECK_EQ(City.Active, 0);
+  CHECK_EQ(City.TicksNeeded, kHousingTicks);
+  CHECK_FALSE(City.Start("housing"));
+
+  City.TicksDone = 300;
+  CHECK_EQ(City.Percent(), 50);
+}
+
+TEST_CASE("Housing - building housing takes 30 seconds, then houses 250 "
+          "more, and the city can build again") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  Registry.emplace<CityPopulationComponent>(
+      Town, StartingPopulation(Capped(100, 500)));
+  auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
+  Projects.Available = {Housing()};
+  REQUIRE(Projects.Start("housing"));
+
+  for (int i = 0; i < kHousingTicks - 1; ++i) {
+    CHECK(AdvanceCityProjects(&Registry).empty());
+  }
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Capacity, 500);
+  CHECK_EQ(Projects.Percent(), 99);
+  const std::vector<entt::entity> Done = AdvanceCityProjects(&Registry);
+  REQUIRE_EQ(Done.size(), 1u);
+  CHECK(Done[0] == Town);
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Capacity, 750);
+  CHECK_EQ(Projects.Active, -1);
+  CHECK(Projects.Start("housing"));
+}
+
+TEST_CASE("Housing - a project finishing in a city with no limit leaves it "
+          "with none") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  PopulationSpec Spec = Capped(10, 0);
+  Spec.Capacity = kNoCapacity;
+  Registry.emplace<CityPopulationComponent>(Town, StartingPopulation(Spec));
+  auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
+  Projects.Available = {{"quick", "QUICK", 0.01f, 250}};
+  REQUIRE(Projects.Start("quick"));
+  CHECK_EQ(AdvanceCityProjects(&Registry).size(), 1u);
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Capacity, kNoCapacity);
+}
+
+TEST_CASE("Housing - two simulations build alike, and the state hash sees "
+          "every tick of it") {
+  TownWorld A;
+  TownWorld B;
+  A.Projects(A.Found()).Start("housing");
+  B.Projects(B.Found()).Start("housing");
+  const uint64_t Before = HashSimulation(A.Registry);
+  CHECK_EQ(Before, HashSimulation(B.Registry));
+  A.Build(1);
+  CHECK_NE(HashSimulation(A.Registry), Before);
+  A.Build(kHousingTicks - 1);
+  B.Build(kHousingTicks);
+  CHECK_EQ(HashSimulation(A.Registry), HashSimulation(B.Registry));
+}
+
+// ------------------------------------------------------------ blueprints
+
+TEST_CASE("Housing - the game's city holds 500, has a zone of houses and "
+          "no mesh, and builds housing for 250 more in 30 seconds") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const EntityBlueprint* City = Game->Find("city");
+  REQUIRE(City != nullptr);
+  CHECK(City->Mesh.empty());
+  CHECK_EQ(City->Population.Capacity, 500);
+  CHECK_GT(City->Zone.Radius, 0.f);
+  CHECK_GT(City->Zone.PeoplePerHouse, 0);
+  CHECK_EQ(City->Zone.HouseMesh, "house.gltf");
+  REQUIRE_EQ(City->Projects.size(), 1u);
+  CHECK(City->Projects[0] == Housing());
+}
+
+TEST_CASE("Housing - a blueprint's zone and projects are read as given, "
+          "and are none without them") {
+  std::string Why;
+  std::optional<EntityCatalogue> Catalogue =
+      CatalogueWith(TestHousing(), &Why);
+  REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+  const EntityBlueprint* Town = Catalogue->Find("town");
+  CHECK_EQ(Town->Population.Capacity, 500);
+  CHECK_EQ(Town->Zone.Radius, doctest::Approx(0.03f));
+  CHECK_EQ(Town->Zone.PeoplePerHouse, 25);
+  CHECK_EQ(Town->Zone.HouseMesh, "house.gltf");
+  REQUIRE_EQ(Town->Projects.size(), 1u);
+  CHECK(Town->Projects[0] == Housing());
+
+  Catalogue = CatalogueWith("", &Why);
+  REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+  CHECK_EQ(Catalogue->Find("town")->Zone.Radius, 0.f);
+  CHECK(Catalogue->Find("town")->Projects.empty());
+}
+
+TEST_CASE("Housing - a blueprint's capacity, zone and projects are refused "
+          "when they can't be used") {
+  const auto Zone = [](const std::string& Radius, const std::string& People,
+                       const std::string& Mesh) {
+    return R"(, "zone": { "radius": )" + Radius +
+           R"(, "people_per_house": )" + People + R"(, "house_mesh": )" +
+           Mesh + " }";
+  };
+  const auto Project = [](const std::string& Body) {
+    return R"(, "projects": [ )" + Body + " ]";
+  };
+  const std::string Good =
+      R"({ "name": "h", "label": "H", "seconds": 30, "capacity": 250 })";
+
+  CHECK_NE(Refusal(Zone("0", "25", R"("house.gltf")")).find("radius"),
+           std::string::npos);
+  CHECK_NE(Refusal(Zone("0.03", "0", R"("house.gltf")"))
+               .find("people_per_house"),
+           std::string::npos);
+  CHECK_NE(Refusal(Zone("0.03", "25", R"("")")).find("house_mesh"),
+           std::string::npos);
+  CHECK_NE(Refusal(R"(, "zone": 3)").find("not an object"),
+           std::string::npos);
+  CHECK_NE(Refusal(R"(, "projects": {})").find("not a list"),
+           std::string::npos);
+  CHECK_NE(Refusal(Project("3")).find("not an object"), std::string::npos);
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "seconds": 0,
+      "capacity": 1 })"))
+               .find("seconds"),
+           std::string::npos);
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "seconds": 1e9,
+      "capacity": 1 })"))
+               .find("too long"),
+           std::string::npos);
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "seconds": 1,
+      "capacity": -1 })"))
+               .find("below zero"),
+           std::string::npos);
+  CHECK_NE(Refusal(Project(R"({ "name": "", "label": "H", "seconds": 1,
+      "capacity": 1 })"))
+               .find("empty name"),
+           std::string::npos);
+  CHECK_NE(Refusal(Project(Good + ", " + Good)).find("two projects"),
+           std::string::npos);
+  CHECK_NE(Refusal(TestHousing(), "unit").find("only a city has a zone"),
+           std::string::npos);
+}
+
+TEST_CASE("Housing - a population can't start above its capacity, and a "
+          "unit can't go without a mesh though a city can") {
+  std::string Why;
+  const std::string Over = R"({ "destroy_label": "DES",
+    "found_without_selection": [], "blueprints": [ { "name": "t",
+      "label": "T", "archetype": "city", "biomes": [ "Plains" ],
+      "pick_radius": 0.02, "pick_height": 0.03, "units_per_minute": 0,
+      "population": { "start": 100, "seconds_per_person": 10,
+      "capacity": 50, "mix": { "unskilled": 100 } } } ] })";
+  CHECK_FALSE(EntityCatalogue::Parse(Over, &Why).has_value());
+  CHECK_NE(Why.find("above its \"capacity\""), std::string::npos);
+
+  const std::string Bare = R"({ "destroy_label": "DES",
+    "found_without_selection": [], "blueprints": [ { "name": "u",
+      "label": "U", "archetype": "unit", "biomes": [ "Plains" ],
+      "pick_radius": 0.02, "pick_height": 0.03, "health": 1, "range": 0,
+      "power": 0, "speed": 1 } ] })";
+  CHECK_FALSE(EntityCatalogue::Parse(Bare, &Why).has_value());
+  CHECK_NE(Why.find("no \"mesh\""), std::string::npos);
+}
+
+TEST_CASE("Housing - a city's capacity, zone and projects go over the wire "
+          "with its command") {
+  SpawnCityCommand City("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+                        {BiomeType::Plains}, 30, 2);
+  City.Population = Capped(100, 500);
+  City.Zone = TestZone();
+  City.Projects = {Housing(), {"walls", "BUILD WALLS", 60.f, 0}};
+  std::vector<uint8_t> Wire;
+  CommandCodec::Encode(QueuedCommand{1, 2, 0, City}, &Wire);
+  size_t Offset = 0;
+  const std::optional<QueuedCommand> Got = CommandCodec::Decode(Wire, &Offset);
+  REQUIRE(Got.has_value());
+  const auto& Back = std::get<SpawnCityCommand>(Got->Command);
+  CHECK_EQ(Back.Population.Capacity, 500);
+  CHECK_EQ(Back.Zone.Radius, 0.03f);
+  CHECK_EQ(Back.Zone.PeoplePerHouse, 25);
+  CHECK_EQ(Back.Zone.HouseMesh, "house.gltf");
+  CHECK(Back.Projects == City.Projects);
+
+  const QueuedCommand Start{3, 2, 1, StartCityProjectCommand(2, "housing")};
+  Wire.clear();
+  CommandCodec::Encode(Start, &Wire);
+  Offset = 0;
+  const std::optional<QueuedCommand> Started =
+      CommandCodec::Decode(Wire, &Offset);
+  REQUIRE(Started.has_value());
+  CHECK_EQ(std::get<StartCityProjectCommand>(Started->Command).Project,
+           "housing");
+  CHECK_EQ(std::get<StartCityProjectCommand>(Started->Command).PlayerId, 2);
+}
+
+// ----------------------------------------------------------- the world
+
+TEST_CASE("Housing - a city is founded as a zone of houses with no mesh, "
+          "picked anywhere on its ground") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  CHECK_EQ(World.Meshes, 0);
+  REQUIRE_EQ(World.Zones.size(), 1u);
+  const UpdateCityZoneEvent& Zone = World.Zones[0];
+  CHECK(Zone.City == Town);
+  CHECK_EQ(Zone.HouseMesh, "house.gltf");
+  CHECK_EQ(Zone.Houses.size(), 20u);
+  CHECK(Zone.Outline.front() == Zone.Outline.back());
+  CHECK_EQ(World.Registry.get<CityZoneComponent>(Town).Radius,
+           doctest::Approx(0.03f));
+  CHECK_EQ(World.Registry.get<SelectableComponent>(Town).Radius,
+           doctest::Approx(0.03f));
+  CHECK_EQ(World.People(Town).Capacity, 500);
+}
+
+TEST_CASE("Housing - the player builds housing in the city on their tab, "
+          "and its zone grows round the new houses") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Select(Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  CHECK_EQ(World.Projects(Town).Active, 0);
+  World.Zones.clear();
+
+  World.Build(kHousingTicks);
+  CHECK_EQ(World.People(Town).Capacity, 750);
+  REQUIRE_EQ(World.Zones.size(), 1u);
+  CHECK_EQ(World.Zones[0].Houses.size(), 30u);
+  const float Grown = 0.03f * std::sqrt(1.5f);
+  CHECK_EQ(World.Registry.get<CityZoneComponent>(Town).Radius,
+           doctest::Approx(Grown));
+  CHECK_EQ(World.Registry.get<SelectableComponent>(Town).Radius,
+           doctest::Approx(Grown));
+}
+
+TEST_CASE("Housing - nothing is built for a player with no city on their "
+          "tab, in another's city, or for a project the city lacks") {
+  TownWorld World;
+  const entt::entity Theirs = World.Found(Vec3(0.f, 1.f, 0.f), 2);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  CHECK_EQ(World.Projects(Theirs).Active, -1);
+
+  // selected by player 1, but player 2's
+  World.Select(Theirs);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  CHECK_EQ(World.Projects(Theirs).Active, -1);
+
+  const entt::entity Mine = World.Found(Vec3(5.f, 1.f, 0.f));
+  World.Select(Mine);
+  World.Factory.Apply(StartCityProjectCommand(1, "castle"));
+  CHECK_EQ(World.Projects(Mine).Active, -1);
+}
+
+TEST_CASE("Housing - the player is sent their tab city's capacity, and its "
+          "projects as they progress") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Select(Town);
+  World.Factory.SendCityPopulations();
+  World.Factory.SendCityProjects();
+  CHECK_EQ(World.Inbox.TakeCapacities(), std::vector<int32_t>{500});
+  std::vector<CityProjectsEvent> Sent = World.Inbox.TakeProjects();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK(Sent[0].Projects == std::vector<CityProjectSpec>{Housing()});
+  CHECK_EQ(Sent[0].Active, -1);
+
+  World.Factory.SendCityProjects();
+  CHECK(World.Inbox.TakeProjects().empty());
+
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  World.Build(kHousingTicks / 2);
+  World.Factory.SendCityProjects();
+  Sent = World.Inbox.TakeProjects();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK_EQ(Sent[0].Active, 0);
+  CHECK_EQ(Sent[0].Percent, 50);
+
+  World.Build(kHousingTicks / 2);
+  World.Factory.SendCityPopulations();
+  World.Factory.SendCityProjects();
+  CHECK_EQ(World.Inbox.TakeCapacities(), std::vector<int32_t>{750});
+  Sent = World.Inbox.TakeProjects();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK_EQ(Sent[0].Active, -1);
+}
+
+// ---------------------------------------------------------- the renderer
+
+TEST_CASE("Housing - the renderer keeps a city's zone as a ribbon round it "
+          "and a transform for each house") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  const auto City = static_cast<entt::entity>(0x5EED);
+  RS.RenderQueue->Enqueue(CreateSceneNodeEvent(City, "zone", Vec3::Zero()));
+  const CityLayout Layout =
+      LayOutCity(Vec3(0.f, 1.f, 0.f), Vec3::UnitY(), 0.03f, 5, nullptr);
+  RS.RenderQueue->Enqueue(
+      UpdateCityZoneEvent(City, Layout.Outline, Layout.Houses, "house.gltf"));
+  RS.RenderQueue->Dispatch();
+  const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(City);
+  REQUIRE(Objects != nullptr);
+  CHECK_EQ(Objects->Zone.Ribbon.size(), Layout.Outline.size() * 2);
+  CHECK_EQ(Objects->Zone.Houses.size(), 5u);
+  CHECK_EQ(Objects->Zone.HouseMesh, "house.gltf");
+  CHECK(RS.FindMesh("house.gltf") != nullptr);
+
+  // a mesh that can't be loaded draws no houses
+  RS.RenderQueue->Enqueue(UpdateCityZoneEvent(City, Layout.Outline,
+                                              Layout.Houses, "nowhere.gltf"));
+  RS.RenderQueue->Dispatch();
+  CHECK(RS.GetUnitRenderObjects(City)->Zone.HouseMesh.empty());
+  RS.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(City));
+  RS.RenderQueue->Dispatch();
+}
+
+TEST_CASE("Housing - houses in view are drawn brown for every viewer, "
+          "alongside the units") {
+  OrbitCamera Camera;
+  Camera.SetClipDistances(1.f, 100.f);
+  Camera.SetDistanceLimits(1.f, 50.f);
+  Camera.Init(Vec3::Zero(), 10.f);
+  const ViewFrustum Frustum =
+      ViewFrustum::FromViewProjection(Camera.ViewProjection(1.5f));
+
+  LoadedMesh House;
+  House.BoundsMin = Vec3(-0.1f, 0.f, -0.1f);
+  House.BoundsMax = Vec3(0.1f, 0.2f, 0.1f);
+  const std::unordered_map<std::string, LoadedMesh> Meshes = {
+      {"house.gltf", House}};
+  UnitRenderObjects City;
+  City.OwnerId = 3.f;
+  City.Zone.HouseMesh = "house.gltf";
+  City.Zone.Houses = {Mat4::FromTransform(Vec3::Zero(), Quat(), 1.f),
+                      Mat4::FromTransform(Vec3(1.f, 0.f, 0.f), Quat(), 1.f),
+                      // behind the camera
+                      Mat4::FromTransform(Vec3(0.f, 0.f, 50.f), Quat(), 1.f)};
+  const std::unordered_map<entt::entity, UnitRenderObjects> Units = {
+      {static_cast<entt::entity>(1), City}};
+
+  UnitInstanceBatches Batches;
+  CollectUnitInstances(Units, Meshes, Frustum, &Batches);
+  REQUIRE_EQ(Batches["house.gltf"].size(), 2u);
+  for (const UnitInstance& Instance : Batches["house.gltf"]) {
+    CHECK_EQ(Instance.ColourAndOwner[3], -1.f);
+    CHECK_LE(Instance.ColourAndOwner[0], RenderColours::kHouse.R);
+    CHECK_GT(Instance.ColourAndOwner[0], Instance.ColourAndOwner[2]);
+  }
+}
+
+TEST_CASE("Housing - a city with no mesh keeps its banner, pinned where it "
+          "is drawn, and a banner with nothing drawn is left out") {
+  UnitRenderObjects City;
+  City.Position = Vec3(0.f, 1.f, 0.f);
+  const auto Drawn = static_cast<entt::entity>(1);
+  const std::unordered_map<entt::entity, UnitRenderObjects> Units = {
+      {Drawn, City}};
+  UnitBanner Mine;
+  Mine.Entity = Drawn;
+  Mine.Position = Vec3(5.f, 5.f, 5.f);
+  UnitBanner Gone;
+  Gone.Entity = static_cast<entt::entity>(2);
+
+  const std::vector<UnitBanner> Pinned = PinBanners({Mine, Gone}, Units);
+  REQUIRE_EQ(Pinned.size(), 1u);
+  CHECK(Pinned[0].Entity == Drawn);
+  CHECK(Pinned[0].Position == City.Position);
+}
+
+TEST_CASE("Housing - a city with no mesh still takes the selected colour, "
+          "which shows its zone line") {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  const auto City = static_cast<entt::entity>(0x5EEE);
+  RS.RenderQueue->Enqueue(CreateSceneNodeEvent(City, "zone", Vec3::Zero()));
+  RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(City, "RED_UNIT"));
+  RS.RenderQueue->Dispatch();
+  CHECK_EQ(RS.GetUnitRenderObjects(City)->Material, "RED_UNIT");
+  RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(City, "WHITE"));
+  RS.RenderQueue->Dispatch();
+  CHECK_EQ(RS.GetUnitRenderObjects(City)->Material, "WHITE");
+  RS.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(City));
+  RS.RenderQueue->Dispatch();
+}
+
+// ----------------------------------------------------------- the tab UI
+
+TEST_CASE("City management tab - the population total shows out of the "
+          "city's capacity") {
+  ProjectsWorld World;
+  World.Tab.ShowPopulation({40, 20, 5, 10, 25}, 500);
+  CHECK_EQ(World.Find("city_tab_population_total")->Caption, "100 / 500");
+  World.Tab.ShowPopulation({40, 20, 5, 10, 25});
+  CHECK_EQ(World.Find("city_tab_population_total")->Caption, "100");
+}
+
+TEST_CASE("City management tab - the projects window has a line for each "
+          "project, its button starting it and its bar showing progress") {
+  ProjectsWorld World;
+  World.Tab.ShowProjects(CityProjectsEvent({Housing()}, -1, 0));
+  const UiElement* Button = World.Find("city_project_0");
+  const UiElement* Bar = World.Find("city_project_bar_0");
+  REQUIRE(Button != nullptr);
+  REQUIRE(Bar != nullptr);
+  CHECK_FALSE(Button->Visible);
+  REQUIRE_FALSE(Button->Children.empty());
+  CHECK_EQ(Overlays().GetModel().Find(Button->Children[0])->Caption,
+           "BUILD HOUSING");
+
+  World.Press("city_tab_projects");
+  CHECK(World.Find("city_project_0")->Visible);
+  CHECK(World.Find("city_project_bar_0")->Visible);
+  const UiElement* Window = World.Find("city_projects_window");
+  CHECK_GT(Bar->Left, Button->Left + Button->Width);
+  CHECK_LT(Bar->Left + Bar->Width, Window->Left + Window->Width);
+
+  World.Press("city_project_0");
+  CHECK_EQ(World.Started, std::vector<std::string>{"housing"});
+
+  // half way, the bar is half full
+  World.Tab.ShowProjects(CityProjectsEvent({Housing()}, 0, 50));
+  const UiElement* Fill = World.Find("city_project_bar_0_fill");
+  REQUIRE(Fill != nullptr);
+  CHECK_EQ(Fill->Width, doctest::Approx(Bar->Width * 0.5f).epsilon(0.01));
+
+  World.Tab.ShowFor(std::nullopt);
+  CHECK_FALSE(World.Find("city_project_0")->Visible);
+  CHECK_FALSE(World.Find("city_project_bar_0")->Visible);
+}
+
+TEST_CASE("City management tab - a city with fewer projects hides the "
+          "lines it doesn't use, and a press on one starts nothing") {
+  ProjectsWorld World;
+  World.Press("city_tab_projects");
+  World.Tab.ShowProjects(CityProjectsEvent(
+      {Housing(), {"walls", "BUILD WALLS", 60.f, 0}}, -1, 0));
+  CHECK(World.Find("city_project_1")->Visible);
+  World.Tab.ShowProjects(CityProjectsEvent({Housing()}, -1, 0));
+  CHECK(World.Find("city_project_0")->Visible);
+  CHECK_FALSE(World.Find("city_project_1")->Visible);
+
+  World.Inbox.Enqueue(CityProjectPressedCommand{1});
+  World.Inbox.Dispatch();
+  CHECK(World.Started.empty());
+}

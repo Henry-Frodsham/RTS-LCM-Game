@@ -54,6 +54,15 @@ struct FacingArrowObject {
   bool Visible = false;
 };
 
+// a city's zone, as UpdateCityZoneEvent last gave it: the ribbon round it,
+// a triangle strip drawn while the city is selected, and its houses, each
+// drawn in HouseMesh where its transform puts it
+struct CityZoneObject {
+  std::vector<Vec3> Ribbon;
+  std::vector<Mat4> Houses;
+  std::string HouseMesh;
+};
+
 // everything the render side holds for one unit, drawn every frame from here
 struct UnitRenderObjects {
   // the labels the unit and its mesh were made with, for debugging
@@ -78,6 +87,9 @@ struct UnitRenderObjects {
 
   bool HasArrow = false;
   FacingArrowObject Arrow;
+
+  // a city's ground, if it is one
+  CityZoneObject Zone;
 
   // where the simulation had the unit at the end of the last two ticks. the
   // unit is placed between them every frame (PlaceUnitsBetweenTicks)
@@ -113,8 +125,10 @@ using UnitInstanceBatches =
     std::unordered_map<std::string, std::vector<UnitInstance>>;
 
 // every unit in Units with a mesh in Meshes whose bounding sphere is in
-// Frustum, by mesh. Out's lists are emptied first but keep their memory, so
-// a frame reuses the last one's. run per view by RenderSystem::DrawViewPort
+// Frustum, by mesh, and every city's houses in the same way. houses are
+// everyone's: their owner is -1, which vs_unit shows every viewer alike.
+// Out's lists are emptied first but keep their memory, so a frame reuses the
+// last one's. run per view by RenderSystem::DrawViewPort
 void CollectUnitInstances(
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
     const std::unordered_map<std::string, LoadedMesh>& Meshes,
@@ -128,6 +142,15 @@ using FacingArrowBatches = std::map<float, std::vector<Vec3>>;
 void CollectFacingArrows(
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
     FacingArrowBatches* Out);
+
+// Banners moved to where their units are drawn this frame, leaving out any
+// whose unit the render side has no objects for. a banner stands on its own
+// Lift, so a unit drawn with no mesh of its own, a city drawn as its zone,
+// keeps its banner. a click is tested against where the tick left the unit
+// (ECSHelper::BannerUnder), a sliver away at most
+std::vector<UnitBanner> PinBanners(
+    const std::vector<UnitBanner>& Banners,
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units);
 
 // a player's hold-to-preview path line: a ribbon along the path, as a
 // triangle strip
@@ -321,6 +344,7 @@ class RenderSystem {
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
+  void UpdateCityZone(UpdateCityZoneEvent Event);
 
   // an options page rewrote VideoSettings or GlobeSettings - reread it, so a
   // later read is current. nothing here is applied to the window on the spot:

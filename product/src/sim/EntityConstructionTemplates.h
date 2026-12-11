@@ -7,7 +7,9 @@
 
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
+#include "sim/CityHousing.h"
 #include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "core/EventQueue.h"
 #include "sim/TransformComponent.h"
@@ -56,8 +58,11 @@ inline entt::entity BuildGameObject(entt::registry* Registry,
 
   RenderQueue->Enqueue(
       CreateSceneNodeEvent(Entity, Spec.NodeName, Spec.InitialPosition));
-  RenderQueue->Enqueue(
-      CreateUnitMeshEvent(Entity, Spec.EntityName, Spec.MeshName));
+  // a city with no mesh is drawn as its zone instead (UpdateCityZoneEvent)
+  if (!Spec.MeshName.empty()) {
+    RenderQueue->Enqueue(
+        CreateUnitMeshEvent(Entity, Spec.EntityName, Spec.MeshName));
+  }
   // the mesh reads its owner off a shader parameter, so a player's own
   // selection highlight only shows on their own viewport
   RenderQueue->Enqueue(AddOwnerShipToEntEvent(Entity, Spec.PlayerId));
@@ -79,9 +84,11 @@ inline void AddPickAndBanner(entt::registry* Registry, entt::entity Entity,
 }
 }  // namespace Detail
 
+// Land: the tiles it gathers from, by biome (LandAround)
 inline entt::entity BuildCity(entt::registry* Registry,
                               EventQueue* RenderQueue,
-                              const SpawnCityCommand& Command) {
+                              const SpawnCityCommand& Command,
+                              const BiomeCounts& Land = {}) {
   const entt::entity Entity = Detail::BuildGameObject(
       Registry, RenderQueue,
       {Command.NodeName, Command.MeshName, Command.EntityName,
@@ -96,6 +103,17 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Registry->emplace<CityNameComponent>(Entity, Command.Name);
   Registry->emplace<CityPopulationComponent>(
       Entity, StartingPopulation(Command.Population));
+  Registry->emplace<CityStockComponent>(
+      Entity, StartingStock(Command.Gathering, Land));
+  Registry->emplace<CityProjectsComponent>(Entity).Available =
+      Command.Projects;
+  if (Command.Zone.Radius > 0.f) {
+    const int32_t Capacity =
+        Registry->get<CityPopulationComponent>(Entity).Capacity;
+    Registry->emplace<CityZoneComponent>(
+        Entity, Command.Zone, Capacity,
+        ZoneRadius(Command.Zone, Capacity, Capacity));
+  }
   Registry->emplace<ProducesUnitsComponent>(Entity, Command.UnitProdPerM,
                                             Command.Trains);
   Registry->emplace<ExistableComponent>(Entity, Command.AllowedBiomes);

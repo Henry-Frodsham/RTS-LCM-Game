@@ -157,6 +157,23 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits<int32_t>(Share);
   }
   W.Bits(C.Population.SecondsPerPerson);
+  W.Bits<int32_t>(C.Population.Capacity);
+  W.Bits<int32_t>(C.Gathering.Rings);
+  for (const ResourceCounts& Biome : C.Gathering.Yields) {
+    for (const int32_t Yield : Biome) {
+      W.Bits<int32_t>(Yield);
+    }
+  }
+  W.Bits(C.Zone.Radius);
+  W.Bits<int32_t>(C.Zone.PeoplePerHouse);
+  W.Text(C.Zone.HouseMesh);
+  W.Bits(static_cast<uint32_t>(C.Projects.size()));
+  for (const CityProjectSpec& Project : C.Projects) {
+    W.Text(Project.Name);
+    W.Text(Project.Label);
+    W.Bits(Project.Seconds);
+    W.Bits<int32_t>(Project.Capacity);
+  }
 }
 void Write(Writer& W, const SpawnUnitCommand& C) {
   W.Text(C.NodeName);
@@ -225,6 +242,10 @@ void Write(Writer& W, const DestroyEntityCommand& C) {
   W.Entity(C.Entity);
   W.Bits<int32_t>(C.PlayerId);
 }
+void Write(Writer& W, const StartCityProjectCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Project);
+}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -250,6 +271,25 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Share = R.Bits<int32_t>();
       }
       City.Population.SecondsPerPerson = R.Bits<float>();
+      City.Population.Capacity = R.Bits<int32_t>();
+      City.Gathering.Rings = R.Bits<int32_t>();
+      for (ResourceCounts& Biome : City.Gathering.Yields) {
+        for (int32_t& Yield : Biome) {
+          Yield = R.Bits<int32_t>();
+        }
+      }
+      City.Zone.Radius = R.Bits<float>();
+      City.Zone.PeoplePerHouse = R.Bits<int32_t>();
+      City.Zone.HouseMesh = R.Text();
+      const uint32_t Projects = R.Bits<uint32_t>();
+      for (uint32_t i = 0; i < Projects && R.Ok(); ++i) {
+        CityProjectSpec Project;
+        Project.Name = R.Text();
+        Project.Label = R.Text();
+        Project.Seconds = R.Bits<float>();
+        Project.Capacity = R.Bits<int32_t>();
+        City.Projects.push_back(std::move(Project));
+      }
       return City;
     }
     case 1: {
@@ -324,6 +364,10 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const Vec3 Point = R.Vec();
       return FaceTowardsCommand(Id, std::move(Units), Point);
     }
+    case 11: {
+      const int Id = R.Bits<int32_t>();
+      return StartCityProjectCommand(Id, R.Text());
+    }
     default:
       return std::nullopt;
   }
@@ -333,7 +377,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 11,
+  static_assert(std::variant_size_v<SimCommand> == 12,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

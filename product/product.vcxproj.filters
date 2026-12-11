@@ -120,6 +120,12 @@
     <ClCompile Include="src\sim\CityPopulation.cpp">
       <Filter>sim</Filter>
     </ClCompile>
+    <ClCompile Include="src\sim\CityResources.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sim\CityHousing.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
     <ClCompile Include="src\sim\EntityBlueprints.cpp">
       <Filter>sim</Filter>
     </ClCompile>
@@ -148,6 +154,9 @@
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\GenericButton.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\CityMarketWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\GenericLoadingProgress.cpp">
@@ -341,6 +350,12 @@
     <ClInclude Include="src\sim\CityPopulation.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\CityResources.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sim\CityHousing.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\CommonGameObjectComponents.h">
       <Filter>sim</Filter>
     </ClInclude>
@@ -420,6 +435,9 @@
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\GenericButton.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\CityMarketWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\GenericLoadingProgress.h">

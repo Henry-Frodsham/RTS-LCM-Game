@@ -27,6 +27,10 @@ Rgba OwnedUnitColour(const std::string& Material);
 // fs_owner_only's u_colour
 inline constexpr Rgba kFacingArrow{1.f, 0.85f, 0.1f, 1.f};
 inline constexpr Rgba kPathPreview{0.1f, 0.1f, 0.8f, 1.f};
+// a selected city's zone line, faint
+inline constexpr Rgba kCityZone{0.9f, 0.1f, 0.1f, 0.4f};
+// a city's houses, as vs_unit draws them for every viewer
+inline constexpr Rgba kHouse{0.45f, 0.3f, 0.15f, 1.f};
 // what a player sees of a unit they don't own, as vs_unit has it
 inline constexpr Rgba kForeignUnit{0.2f, 0.04f, 0.04f, 1.f};
 }  // namespace RenderColours

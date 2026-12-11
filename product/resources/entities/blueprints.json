@@ -12,7 +12,6 @@
       "name": "city",
       "label": "CITY",
       "archetype": "city",
-      "mesh": "city.gltf",
       "biomes": [ "Desert", "Forest", "Plains", "Tundra" ],
       "pick_radius": 0.0225,
       "pick_height": 0.027,
@@ -23,8 +22,24 @@
       "population": {
         "start": 100,
         "seconds_per_person": 10,
+        "capacity": 500,
         "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 }
-      }
+      },
+      "gathering": {
+        "rings": 2,
+        "per_minute": {
+          "Plains":   { "wood": 10, "stone": 15, "iron": 5,  "meat": 40, "bones": 15, "fur": 5 },
+          "Forest":   { "wood": 60, "stone": 5,  "iron": 2,  "meat": 30, "bones": 10, "fur": 15 },
+          "Desert":   { "wood": 2,  "stone": 30, "iron": 10, "meat": 5,  "bones": 5,  "fur": 1 },
+          "Tundra":   { "wood": 15, "stone": 15, "iron": 5,  "meat": 20, "bones": 10, "fur": 30 },
+          "Mountain": { "stone": 60, "iron": 30, "meat": 10, "bones": 5, "fur": 10 },
+          "Ice":      { "meat": 5, "bones": 2, "fur": 10 }
+        }
+      },
+      "zone": { "radius": 0.03, "people_per_house": 25, "house_mesh": "house.gltf" },
+      "projects": [
+        { "name": "housing", "label": "BUILD HOUSING", "seconds": 30, "capacity": 250 }
+      ]
     },
     {
       "name": "unit",

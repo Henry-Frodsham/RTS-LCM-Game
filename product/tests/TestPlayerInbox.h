@@ -22,6 +22,13 @@ class TestPlayerInbox {
     Bus.Subscribe<CityPopulationEvent>(
         [this](const CityPopulationEvent& Event) {
           Populations.push_back(Event.Heads);
+          Capacities.push_back(Event.Capacity);
+        });
+    Bus.Subscribe<CityProjectsEvent>(
+        [this](const CityProjectsEvent& Event) { Projects.push_back(Event); });
+    Bus.Subscribe<CityResourcesEvent>(
+        [this](const CityResourcesEvent& Event) {
+          Stocks.push_back(Event.Stock);
         });
     Bus.Subscribe<UnitProgressEvent>(
         [this](const UnitProgressEvent& Event) {
@@ -63,6 +70,25 @@ class TestPlayerInbox {
     return std::exchange(Populations, {});
   }
 
+  // the capacities sent alongside TakePopulations', oldest first
+  std::vector<int32_t> TakeCapacities() {
+    Queue.Dispatch();
+    return std::exchange(Capacities, {});
+  }
+
+  // the projects of the player's tab city sent since the last call
+  std::vector<CityProjectsEvent> TakeProjects() {
+    Queue.Dispatch();
+    return std::exchange(Projects, {});
+  }
+
+  // the stocks of the player's tab city sent since the last call, oldest
+  // first
+  std::vector<ResourceCounts> TakeStocks() {
+    Queue.Dispatch();
+    return std::exchange(Stocks, {});
+  }
+
   // the queue itself, for a test that registers it by hand
   EventQueue* Inbox() { return &Queue; }
 
@@ -72,4 +98,7 @@ class TestPlayerInbox {
   std::vector<SelectionResult> Results;
   float Progress = 0.f;
   std::vector<ClassCounts> Populations;
+  std::vector<ResourceCounts> Stocks;
+  std::vector<int32_t> Capacities;
+  std::vector<CityProjectsEvent> Projects;
 };

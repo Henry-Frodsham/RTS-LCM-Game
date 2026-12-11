@@ -1,0 +1,87 @@
+// Copyright (c) 2026 Henry Frodsham
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "core/SimMath.h"
+
+class Globe;
+
+// a city's ground: a disc round where it stands, as wide as the people it
+// houses need, with a house drawn for every PeoplePerHouse of them. what is
+// still to come is in docs/CityEconomy.md
+
+// as a city's blueprint gives it. Radius is the zone's at the city's
+// starting capacity; HouseMesh is a file in resources/globe/mesh
+struct ZoneSpec {
+  float Radius = 0.f;
+  int32_t PeoplePerHouse = 0;
+  std::string HouseMesh;
+};
+
+struct CityZoneComponent {
+  ZoneSpec Spec;
+  // the capacity Spec.Radius is for, and the radius now
+  int32_t BaseCapacity = 0;
+  float Radius = 0.f;
+};
+
+// a zone's radius once it houses Capacity: as much ground a head as it
+// started with. Spec's own with no base, or no limit, to go by
+float ZoneRadius(const ZoneSpec& Spec, int32_t BaseCapacity,
+                 int32_t Capacity);
+
+// a point on the ground, with Up the surface normal there
+struct GroundPoint {
+  Vec3 Position;
+  Vec3 Up;
+  bool operator==(const GroundPoint&) const = default;
+};
+
+// where a city's zone line and houses stand: a closed loop round the zone,
+// and Houses spread evenly across it, nearest the middle first. each on
+// Ground's drawn surface and tilted with it when there is one, otherwise on
+// the plane through Centre
+struct CityLayout {
+  std::vector<GroundPoint> Outline;
+  std::vector<GroundPoint> Houses;
+};
+CityLayout LayOutCity(const Vec3& Centre, const Vec3& Up, float Radius,
+                      int32_t Houses, const Globe* Ground);
+
+// the houses a city of Capacity people has: none with no PeoplePerHouse
+int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity);
+
+// something a city can build, as its blueprint lists it: Name is what a
+// StartCityProjectCommand asks for, Label what its button says. it takes
+// Seconds, then houses Capacity more people
+struct CityProjectSpec {
+  std::string Name;
+  std::string Label;
+  float Seconds = 0.f;
+  int32_t Capacity = 0;
+  bool operator==(const CityProjectSpec&) const = default;
+};
+
+// a city's projects: what it can build, and the one under way, if any
+struct CityProjectsComponent {
+  std::vector<CityProjectSpec> Available;
+  // an index into Available, or -1 for none
+  int32_t Active = -1;
+  int32_t TicksDone = 0;
+  int32_t TicksNeeded = 0;
+
+  // starts the project called Name. false, changing nothing, while another
+  // is under way or for a project the city can't build
+  bool Start(const std::string& Name);
+  // how far the project under way is, 0 to 100. 0 with none
+  int32_t Percent() const;
+};
+
+// one tick on every city's project. a project that finishes adds its
+// capacity to the city's people (CityPopulationComponent). returns the
+// cities whose project finished, in entity order
+std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry);

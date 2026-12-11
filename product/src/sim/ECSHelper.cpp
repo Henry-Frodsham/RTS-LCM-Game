@@ -83,12 +83,59 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const PreviewPathCommand& C) { PreviewPath(C); },
           [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
+          [this](const StartCityProjectCommand& C) { StartCityProject(C); },
       },
       Command);
 }
 
 entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
-  return EntityTemplates::BuildCity(RegistryToUse, Links.RenderQueue, Command);
+  // the land it gathers from, as it stands when founded. none without a globe
+  BiomeCounts Land{};
+  if (const Globe* WorldGlobe = CurrentGlobe()) {
+    Land = LandAround(*WorldGlobe,
+                      WorldGlobe->FindTileAt(Command.InitialPosition -
+                                             WorldGlobe->GetCenter()),
+                      Command.Gathering.Rings);
+  }
+  const entt::entity City = EntityTemplates::BuildCity(
+      RegistryToUse, Links.RenderQueue, Command, Land);
+  RefreshCityZone(City);
+  return City;
+}
+
+void ECSHelper::RefreshCityZone(entt::entity City) {
+  auto* Zone = RegistryToUse->try_get<CityZoneComponent>(City);
+  if (Zone == nullptr) {
+    return;
+  }
+  const int32_t Capacity =
+      RegistryToUse->get<CityPopulationComponent>(City).Capacity;
+  Zone->Radius = ZoneRadius(Zone->Spec, Zone->BaseCapacity, Capacity);
+  // a click anywhere on its ground picks it
+  auto& Pick = RegistryToUse->get<SelectableComponent>(City);
+  Pick.Radius = std::max(Pick.Radius, Zone->Radius);
+  const auto& At = RegistryToUse->get<TransformComponent>(City);
+  CityLayout Layout =
+      LayOutCity(At.Position, At.Up, Zone->Radius,
+                 HousesFor(Zone->Spec, Capacity), CurrentGlobe());
+  Links.RenderQueue->Enqueue(UpdateCityZoneEvent(
+      City, std::move(Layout.Outline), std::move(Layout.Houses),
+      Zone->Spec.HouseMesh));
+}
+
+void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(Command.PlayerId);
+  if (Tab == Tabs.end()) {
+    return;
+  }
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
+  auto* Projects = RegistryToUse->try_get<CityProjectsComponent>(Tab->second);
+  if (Owner == nullptr || Owner->PlayerID != Command.PlayerId ||
+      Projects == nullptr) {
+    return;
+  }
+  Projects->Start(Command.Project);
 }
 
 entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
@@ -139,6 +186,9 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.Banner = Blueprint->Banner;
       City.Name = CleanCityName(Command.Name);
       City.Population = Blueprint->Population;
+      City.Gathering = Blueprint->Gathering;
+      City.Zone = Blueprint->Zone;
+      City.Projects = Blueprint->Projects;
       return SpawnCity(City);
     }
     case EntityArchetype::Unit: {
@@ -412,30 +462,68 @@ void ECSHelper::SendUnitProgress() {
   }
 }
 
-void ECSHelper::SendCityPopulations() {
+std::unordered_map<int, entt::entity> ECSHelper::TabCities() const {
   // each player's first selected city: the one their tab is for
   // (PostSelectionResult)
-  std::unordered_map<int, std::pair<uint64_t, const ClassCounts*>> Tabs;
-  for (auto [Entity, Selected, City] :
-       RegistryToUse->view<SelectedComponent, CityPopulationComponent>()
-           .each()) {
-    const auto [Tab, New] = Tabs.try_emplace(
-        Selected.PlayerID, std::make_pair(Selected.Order, &City.Heads));
-    if (!New && Selected.Order < Tab->second.first) {
-      Tab->second = {Selected.Order, &City.Heads};
+  std::unordered_map<int, std::pair<uint64_t, entt::entity>> Firsts;
+  for (auto [Entity, Selected, Name] :
+       RegistryToUse->view<SelectedComponent, CityNameComponent>().each()) {
+    const auto [First, New] = Firsts.try_emplace(
+        Selected.PlayerID, std::make_pair(Selected.Order, Entity));
+    if (!New && Selected.Order < First->second.first) {
+      First->second = {Selected.Order, Entity};
     }
   }
-  for (const auto& [PlayerId, Tab] : Tabs) {
-    const auto Inbox = PlayerInboxes.find(PlayerId);
-    if (Inbox == PlayerInboxes.end()) {
-      continue;
+  std::unordered_map<int, entt::entity> Tabs;
+  for (const auto& [PlayerId, First] : Firsts) {
+    Tabs.emplace(PlayerId, First.second);
+  }
+  return Tabs;
+}
+
+template <typename Event>
+void ECSHelper::SendIfChanged(int PlayerId, const Event& Now,
+                              std::unordered_map<int, Event>* Sent) {
+  const auto Inbox = PlayerInboxes.find(PlayerId);
+  if (Inbox == PlayerInboxes.end()) {
+    return;
+  }
+  const auto Last = Sent->find(PlayerId);
+  if (Last != Sent->end() && Last->second == Now) {
+    return;
+  }
+  Sent->insert_or_assign(PlayerId, Now);
+  Inbox->second->Enqueue(Now);
+}
+
+void ECSHelper::SendCityPopulations() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    if (const auto* People =
+            RegistryToUse->try_get<CityPopulationComponent>(City)) {
+      SendIfChanged(PlayerId,
+                    CityPopulationEvent(People->Heads, People->Capacity),
+                    &SentPopulations);
     }
-    const auto [Sent, New] = SentPopulations.try_emplace(PlayerId);
-    if (!New && Sent->second == *Tab.second) {
-      continue;
+  }
+}
+
+void ECSHelper::SendCityResources() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    if (const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City)) {
+      SendIfChanged(PlayerId, CityResourcesEvent(Stock->Stock), &SentStocks);
     }
-    Sent->second = *Tab.second;
-    Inbox->second->Enqueue(CityPopulationEvent(*Tab.second));
+  }
+}
+
+void ECSHelper::SendCityProjects() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    if (const auto* Projects =
+            RegistryToUse->try_get<CityProjectsComponent>(City)) {
+      SendIfChanged(PlayerId,
+                    CityProjectsEvent(Projects->Available, Projects->Active,
+                                      Projects->Percent()),
+                    &SentProjects);
+    }
   }
 }
 

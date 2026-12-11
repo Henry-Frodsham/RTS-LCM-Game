@@ -110,6 +110,16 @@ class Globe {
 
   GlobeRayHit CastRay(const SimRay& LocalRay) const;
 
+  // the drawn surface in Direction from the centre: where it stands and its
+  // normal, from the elevation field the visual mesh samples between tiles
+  // (BuildVisualMeshData), so it follows the ground as drawn rather than the
+  // nearest tile, as CastRay does
+  struct SurfaceSample {
+    Vec3 Position;
+    Vec3 Normal;
+  };
+  SurfaceSample SampleSurface(const Vec3& Direction) const;
+
  private:
   GeodesicMesh BuildSubdividedIcosahedron(
       unsigned int subdivisionFreq, const ProgressCallback& OnProgress) const;
