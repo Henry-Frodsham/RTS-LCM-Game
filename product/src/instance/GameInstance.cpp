@@ -32,6 +32,8 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   // translator, and the wheel's button presses on the wheel
   InstanceTranslator->Listen(*LocalBus);
   InstanceUIWheel->Listen(*LocalBus, LocalQueue.get());
+  PlayerUIOverlay->Listen(*LocalBus, LocalQueue.get(),
+                          InstanceTranslator->ManagedDevice);
 
   InstanceCursor =
       std::make_unique<Cursor>(InstanceTranslator.get(), InstanceNumber);

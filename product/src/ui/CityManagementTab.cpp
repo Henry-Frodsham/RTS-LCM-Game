@@ -2,9 +2,11 @@
 #include "ui/CityManagementTab.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
@@ -16,8 +18,8 @@ constexpr float kTop = 0.15f;
 constexpr float kWidth = 0.22f;
 constexpr float kHeight = 0.6f;
 // the header's clearance from the panel's edges, and the name's from the
-// header's, across and down. the population box keeps the header's from the
-// panel and from the header above it
+// header's, across and down. the boxes below keep the header's from the
+// panel and from the box above
 constexpr float kHeaderInsetX = 0.01f;
 constexpr float kHeaderInsetY = 0.015f;
 constexpr float kTitleInsetX = 0.008f;
@@ -26,15 +28,6 @@ constexpr float kTitleInsetY = 0.012f;
 // value column starts
 constexpr float kRowSpacing = 1.3f;
 constexpr float kValueColumn = 0.55f;
-
-// "40 (40%)": a class's heads and its rounded share of Total
-std::string CountAndShare(int32_t Heads, int32_t Total) {
-  if (Total <= 0) {
-    return std::to_string(Heads);
-  }
-  const int64_t Percent = (int64_t{Heads} * 200 + Total) / (int64_t{Total} * 2);
-  return std::to_string(Heads) + " (" + std::to_string(Percent) + "%)";
-}
 }  // namespace
 
 CityManagementTab::CityManagementTab(int ThreadId)
@@ -43,6 +36,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
       HeaderName("city_tab_header_" + std::to_string(ThreadId)),
       TitleName("city_tab_title_" + std::to_string(ThreadId)),
       PopulationName("city_tab_population_" + std::to_string(ThreadId)),
+      ActionsName("city_tab_actions_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
   const UiStyle& Style = UiStyle::Game();
   const float HeaderWidth = kWidth - 2.f * kHeaderInsetX;
@@ -59,7 +53,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
   Title.Centred = true;
   Title.Ellipsis = true;
   RS.RenderQueue->Enqueue(std::move(Title));
-  Parts = {HeaderName, TitleName, PopulationName};
+  Parts = {HeaderName, TitleName, PopulationName, ActionsName};
 
   // the population box: a total, then a line per class
   const float RowHeight = Style.TextHeight * kRowSpacing;
@@ -75,7 +69,48 @@ CityManagementTab::CityManagementTab(int ThreadId)
                                      kSocialClassNames[i].Label,
                                      kSocialClassNames[i].Key);
   }
+
+  // the actions box, as tall as a button with the name's clearance round it
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
+      {kLeft + kHeaderInsetX, ActionsTop()},
+      {HeaderWidth, ActionsHeight()}, ActionsName, Style.GroupColour(0),
+      OverlayName, true));
   Show(false);
+}
+
+void CityManagementTab::Listen(EventBus& InstanceBus, EventQueue* Inbox,
+                               InputDevice* Device) {
+  const float Middle = kLeft + kWidth * 0.5f;
+  ProjectsButton = std::make_unique<GenericButton>(
+      "city_tab_projects", "PROJECTS",
+      std::vector<float>{Middle, ActionsTop() + ActionsHeight() * 0.5f},
+      Device,
+      [](EventQueue& Queue, float, float) {
+        Queue.Enqueue(OpenCityProjectsCommand{});
+      },
+      Inbox, Thread);
+  ProjectsButton->ChangeVisibility(Open);
+  Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
+  InstanceBus.Subscribe<OpenCityProjectsCommand>(
+      [this](const OpenCityProjectsCommand&) {
+        if (Open) Projects->Open();
+      });
+  InstanceBus.Subscribe<CloseCityProjectsCommand>(
+      [this](const CloseCityProjectsCommand&) { Projects->Close(); });
+}
+
+float CityManagementTab::ActionsTop() {
+  const UiStyle& Style = UiStyle::Game();
+  const float HeaderHeight = Style.TextHeight + 2.f * kTitleInsetY;
+  const float PopulationHeight =
+      Style.TextHeight * kRowSpacing * (kSocialClassCount + 1) +
+      2.f * kTitleInsetY;
+  return kTop + 3.f * kHeaderInsetY + HeaderHeight + PopulationHeight;
+}
+
+float CityManagementTab::ActionsHeight() {
+  const UiStyle& Style = UiStyle::Game();
+  return Style.TextHeight + 2.f * (Style.ButtonPaddingY + kTitleInsetY);
 }
 
 std::string CityManagementTab::AddPopulationRow(int Row,
@@ -119,7 +154,7 @@ void CityManagementTab::ShowPopulation(const ClassCounts& Heads) {
   }
   SetText(TotalName, std::to_string(Total));
   for (std::size_t i = 0; i < kSocialClassCount; ++i) {
-    SetText(CountNames[i], CountAndShare(Heads[i], Total));
+    SetText(CountNames[i], std::to_string(Heads[i]));
   }
 }
 
@@ -135,6 +170,13 @@ void CityManagementTab::Show(bool Visible) {
   for (const std::string& Part : Parts) {
     RS.RenderQueue->Enqueue(
         ChangeOverlayVisibilityEvent(OverlayName, Part, Visible));
+  }
+  if (ProjectsButton) {
+    ProjectsButton->ChangeVisibility(Visible);
+  }
+  // a city's projects close with its tab
+  if (!Visible && ProjectsOpen()) {
+    Projects->Close();
   }
   Open = Visible;
 }

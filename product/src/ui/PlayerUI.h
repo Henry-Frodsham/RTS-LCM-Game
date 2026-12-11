@@ -9,6 +9,9 @@ class PlayerUI {
  public:
   PlayerUI(Player* player, int ThreadId);
 
+  // wires the city tab's buttons to the instance's inbox and bus
+  void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device);
+
   void Update();
 
   // what the simulation made of the player's last selection command: the

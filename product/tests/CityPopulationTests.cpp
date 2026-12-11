@@ -10,6 +10,9 @@
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "core/ErrorReporter.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
+#include "input/ActionCommand.h"
 #include "net/CommandCodec.h"
 #include "render/RenderSystem.h"
 #include "sim/CityPopulation.h"
@@ -20,7 +23,8 @@
 #include "ui/OverlayController.h"
 
 // a city's people: how a blueprint starts them, how they grow a head at a
-// time towards the city's mix, and how the city's management tab shows them
+// time towards the city's mix, and how the city's management tab shows them.
+// and the tab's PROJECTS button, which opens the city's projects window
 
 namespace {
 const ClassCounts kGameMix = {40, 20, 5, 10, 25};
@@ -130,6 +134,38 @@ int NextThreadNumber() {
   static int Next = 870;
   return Next++;
 }
+
+// a tab wired to an instance's inbox as GameInstance wires it, its buttons
+// pressed as the main thread presses them
+struct ProjectsWorld {
+  int Thread = NextThreadNumber();
+  EventBus Bus;
+  EventQueue Inbox{&Bus};
+  CityManagementTab Tab{Thread};
+
+  ProjectsWorld() { Tab.Listen(Bus, &Inbox, nullptr); }
+
+  const UiElement& Find(const std::string& Name) const {
+    const UiElement* Found = Drawn(Name, Thread);
+    REQUIRE(Found != nullptr);
+    return *Found;
+  }
+
+  // a press and release in the middle of Name, then the inbox dispatched
+  void Press(const std::string& Name) {
+    const UiElement& Box = Find(Name);
+    const float X = Box.Left + Box.Width * 0.5f;
+    const float Y = Box.Top + Box.Height * 0.5f;
+    OverlayController& Control = Overlays();
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, true, Thread, nullptr), false));
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, false, Thread, nullptr), true));
+    Inbox.Dispatch();
+  }
+
+  bool WindowShown() const { return Find("city_projects_window").Visible; }
+};
 }  // namespace
 
 // ------------------------------------------------------ starting people
@@ -416,26 +452,21 @@ TEST_CASE("City management tab - the population sits in a bordered box of "
            "Nobles");
 }
 
-TEST_CASE("City management tab - shows each class's heads and share, and "
-          "the total") {
+TEST_CASE("City management tab - shows each class's heads, and the total") {
   const int Thread = NextThreadNumber();
   CityManagementTab Tab(Thread);
   Tab.ShowFor(std::string("Sargot"));
   Tab.ShowPopulation(kGameMix);
   CHECK_EQ(Drawn("city_tab_population_total", Thread)->Caption, "100");
-  CHECK_EQ(Drawn("city_tab_population_unskilled", Thread)->Caption,
-           "40 (40%)");
-  CHECK_EQ(Drawn("city_tab_population_noble", Thread)->Caption, "5 (5%)");
+  CHECK_EQ(Drawn("city_tab_population_unskilled", Thread)->Caption, "40");
+  CHECK_EQ(Drawn("city_tab_population_noble", Thread)->Caption, "5");
 
-  // shares rounded to the nearest whole percent
   Tab.ShowPopulation({2, 1, 0, 0, 0});
   CHECK_EQ(Drawn("city_tab_population_total", Thread)->Caption, "3");
-  CHECK_EQ(Drawn("city_tab_population_unskilled", Thread)->Caption,
-           "2 (67%)");
-  CHECK_EQ(Drawn("city_tab_population_skilled", Thread)->Caption, "1 (33%)");
+  CHECK_EQ(Drawn("city_tab_population_skilled", Thread)->Caption, "1");
 
-  // an empty city has no shares to give
   Tab.ShowPopulation({0, 0, 0, 0, 0});
+  CHECK_EQ(Drawn("city_tab_population_total", Thread)->Caption, "0");
   CHECK_EQ(Drawn("city_tab_population_garrison", Thread)->Caption, "0");
 }
 
@@ -454,4 +485,85 @@ TEST_CASE("City management tab - the population box hides and shows with "
   CHECK_FALSE(Drawn("city_tab_population", Thread)->Visible);
   CHECK_FALSE(Drawn("city_tab_population_skilled", Thread)->Visible);
   CHECK_FALSE(Drawn("city_tab_population_total_label", Thread)->Visible);
+}
+
+// --------------------------------------------------------------- projects
+
+TEST_CASE("City management tab - a PROJECTS button sits in a bordered box "
+          "of its own under the population, and shows with the tab") {
+  ProjectsWorld World;
+  CHECK_FALSE(World.Find("city_tab_actions").Visible);
+  CHECK_FALSE(World.Find("city_tab_projects").Visible);
+
+  World.Tab.ShowFor(std::string("Sargot"));
+  const UiElement Panel = World.Find("city_tab_panel");
+  const UiElement Population = World.Find("city_tab_population");
+  const UiElement Actions = World.Find("city_tab_actions");
+  const UiElement Button = World.Find("city_tab_projects");
+  CHECK(Actions.Visible);
+  CHECK(Actions.Bordered);
+  CHECK(Button.Visible);
+  CHECK_GT(Actions.Top, Population.Top + Population.Height);
+  CHECK(Actions.Left == doctest::Approx(Population.Left));
+  CHECK(Actions.Width == doctest::Approx(Population.Width));
+  CHECK_LT(Actions.Top + Actions.Height, Panel.Top + Panel.Height);
+  // the button inside it, centred across it
+  CHECK_GT(Button.Top, Actions.Top);
+  CHECK_LT(Button.Top + Button.Height, Actions.Top + Actions.Height);
+  CHECK(Button.Left + Button.Width * 0.5f ==
+        doctest::Approx(Actions.Left + Actions.Width * 0.5f));
+  REQUIRE_FALSE(Button.Children.empty());
+  CHECK_EQ(Overlays().GetModel().Find(Button.Children[0])->Caption,
+           "PROJECTS");
+}
+
+TEST_CASE("City management tab - PROJECTS opens an empty window in the "
+          "middle of the screen, and its X closes it") {
+  ProjectsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CHECK_FALSE(World.Tab.ProjectsOpen());
+  CHECK_FALSE(World.WindowShown());
+
+  World.Press("city_tab_projects");
+  CHECK(World.Tab.ProjectsOpen());
+  CHECK(World.WindowShown());
+  const UiElement Window = World.Find("city_projects_window");
+  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
+  // the X in its top right corner
+  const UiElement Close = World.Find("city_projects_close");
+  CHECK(Close.Visible);
+  CHECK_GT(Close.Left, Window.Left + Window.Width * 0.5f);
+  CHECK_LE(Close.Left + Close.Width, Window.Left + Window.Width);
+  CHECK_GE(Close.Top, Window.Top);
+  CHECK_LT(Close.Top + Close.Height, Window.Top + Window.Height * 0.5f);
+
+  // pressed again while open, it stays open
+  World.Press("city_tab_projects");
+  CHECK(World.Tab.ProjectsOpen());
+
+  World.Press("city_projects_close");
+  CHECK_FALSE(World.Tab.ProjectsOpen());
+  CHECK_FALSE(World.WindowShown());
+  CHECK_FALSE(World.Find("city_projects_close").Visible);
+  // the tab stays open
+  CHECK(World.Tab.IsOpen());
+}
+
+TEST_CASE("City management tab - the projects window closes with the tab, "
+          "and can't be opened without it") {
+  ProjectsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Press("city_tab_projects");
+  REQUIRE(World.Tab.ProjectsOpen());
+
+  World.Tab.ShowFor(std::nullopt);
+  CHECK_FALSE(World.Tab.ProjectsOpen());
+  CHECK_FALSE(World.WindowShown());
+  CHECK_FALSE(World.Find("city_tab_projects").Visible);
+
+  // a press that was already on its way when the tab closed opens nothing
+  World.Inbox.Enqueue(OpenCityProjectsCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Tab.ProjectsOpen());
 }

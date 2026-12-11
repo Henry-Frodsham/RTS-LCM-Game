@@ -6,6 +6,11 @@ PlayerUI::PlayerUI(Player* player, int ThreadId)
   SetUp();
 }
 
+void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
+                      InputDevice* Device) {
+  CityTab.Listen(InstanceBus, Inbox, Device);
+}
+
 void PlayerUI::ApplySelectionResult(const SelectionResult& Result) {
   CityTab.ShowFor(Result.City);
 }
