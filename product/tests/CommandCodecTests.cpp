@@ -25,8 +25,9 @@ SpawnCityCommand GoodsCity() {
                         Vec3(0, 1, 0), {BiomeType::Plains, BiomeType::Forest},
                         6, 2);
   City.Resources = {{"ore", "Ore", 7}, {"bar", "Bar", 30}};
-  City.Population.Needs[static_cast<std::size_t>(SocialClass::Noble)] = {
-      0, 12};
+  City.Population.Needs[static_cast<std::size_t>(SocialClass::Noble)][2] = {
+      {{0, 1}, 12}, {{1}, 3}};
+  City.Population.Savings[static_cast<std::size_t>(SocialClass::Noble)] = 40;
   City.Population.Taxes[static_cast<std::size_t>(SocialClass::Skilled)] = 75;
   City.Population.Wages[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
   City.Projects = {{"house", "HOUSE", 2.5f, 10, 1234567890123}};
@@ -147,6 +148,7 @@ TEST_CASE("CommandCodec - a city's goods, its people's needs and its jobs' "
   const auto& City = std::get<SpawnCityCommand>(Got->Command);
   CHECK_EQ(City.Resources, Sent.Resources);
   CHECK(City.Population.Needs == Sent.Population.Needs);
+  CHECK(City.Population.Savings == Sent.Population.Savings);
   CHECK(City.Population.Taxes == Sent.Population.Taxes);
   CHECK(City.Population.Wages == Sent.Population.Wages);
   CHECK(City.Projects == Sent.Projects);

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <vector>
 
 #include <entt/entt.hpp>
 
@@ -40,8 +41,25 @@ inline constexpr std::array<SocialClassName, kSocialClassCount>
     }};
 
 using ClassCounts = std::array<int32_t, kSocialClassCount>;
-// per class, a count of each of its city's goods
-using ClassGoods = std::array<ResourceCounts, kSocialClassCount>;
+
+// one need: Amount hundredths a head a minute of any one of Goods (indexes
+// into its city's goods), which substitute for each other
+struct NeedSpec {
+  std::vector<int32_t> Goods;
+  int32_t Amount = 0;
+  bool operator==(const NeedSpec&) const = default;
+};
+
+// a class's needs in strata, each bought only once the one before is met:
+// basics first, then comforts, then luxuries
+enum class Stratum : uint8_t { Basic, Comfort, Luxury, Count };
+inline constexpr std::size_t kStrataCount =
+    static_cast<std::size_t>(Stratum::Count);
+// each stratum's key in resources/entities/blueprints.json
+inline constexpr std::array<const char*, kStrataCount> kStratumKeys = {
+    "basic", "comfort", "luxury"};
+using Strata = std::array<std::vector<NeedSpec>, kStrataCount>;
+using ClassNeeds = std::array<Strata, kSocialClassCount>;
 
 // a share of the whole, worked in integers so every simulation agrees
 inline constexpr int32_t kWholeShare = 10000;
@@ -64,19 +82,20 @@ inline constexpr int32_t kNoCapacity = std::numeric_limits<int32_t>::max();
 // a city's population as its blueprint starts it: Start heads, split by Mix
 // (percentages of it, which a blueprint has add up to 100), and one more
 // head every SecondsPerPerson until there are Capacity. a city with Start 0
-// has no one, and never grows. Needs is what one head of each class uses up
-// a minute, in hundredths of each good, indexed as its city's goods are
-// (CityResources.h). Wages is what an employed head of each class is paid
-// a minute to begin with, in hundredths of money, and Taxes the percent of
-// its pay its city's owner takes
+// has no one, and never grows. Needs is what one head of each class buys a
+// minute, by stratum. Wages is what an employed head of each class is paid
+// a minute to begin with, in hundredths of money, Taxes the percent of its
+// pay its city's owner takes, and Savings the whole coins each head of a
+// class starts with
 struct PopulationSpec {
   int32_t Start = 0;
   ClassCounts Mix{};
   float SecondsPerPerson = 0.f;
   int32_t Capacity = kNoCapacity;
-  ClassGoods Needs{};
+  ClassNeeds Needs{};
   ClassCounts Wages{};
   ClassCounts Taxes{};
+  ClassCounts Savings{};
 };
 
 // money worked towards in a minute's ticks: a whole coin is
@@ -96,11 +115,16 @@ struct CityPopulationComponent {
   int32_t TicksToNextPerson = 0;
   // the most heads its housing holds. it stops growing there
   int32_t Capacity = kNoCapacity;
-  // as PopulationSpec has them, and the share of each class's needs met
-  // as of the last tick of work (WorkBuildings), out of kWholeShare
-  ClassGoods Needs{};
+  // as PopulationSpec has them, and as of the last turn of work
+  // (WorkBuildings), out of kWholeShare: the share of each class's basic
+  // needs met, which sets how fast the city grows, and its standard of
+  // living, the share of each stratum it bought added up, so up to
+  // kStrataCount wholes
+  ClassNeeds Needs{};
   ClassCounts Met = AllMet();
-  // the good each class is shortest of, as of the same tick, or kNoGood
+  ClassCounts Living{};
+  // the basic good each class is shortest of, as of the same turn, for want
+  // of money or of stock, or kNoGood
   ClassCounts Lacking = NoneLacking();
   ClassCounts Taxes{};
   // what an employed head of each class is paid a minute, in hundredths of
@@ -125,7 +149,8 @@ struct CityPopulationComponent {
 
 // Spec's starting population: each class's share rounded down, then the
 // heads that rounding lost added one at a time as AddPerson adds them. no
-// more than its capacity, which is never below 0
+// more than its capacity, which is never below 0, each class with its starting
+// savings
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec);
 
 // one tick of growth for every city with room for more, as fast as its

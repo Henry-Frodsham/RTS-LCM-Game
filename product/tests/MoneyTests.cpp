@@ -33,8 +33,9 @@ constexpr int kTicksPerMinute = 1200;
 constexpr int32_t kOwner = 7;
 
 // a placed city of Unskilled heads, each paying Tax percent of its pay and
-// needing Needs a minute, owned by kOwner unless Owned is false. Buildings
-// places for the unskilled in a building that makes nothing, if any
+// needing Needs a minute, with kRich saved, owned by kOwner unless Owned is
+// false. Buildings places for the unskilled in a building that makes nothing,
+// if any
 entt::entity City(entt::registry* Registry, int32_t Unskilled, int32_t Tax,
                   int32_t Buildings = 0, const ResourceCounts& Needs = Rates(),
                   bool Owned = true) {
@@ -44,8 +45,8 @@ entt::entity City(entt::registry* Registry, int32_t Unskilled, int32_t Tax,
   CityPopulationComponent People;
   People.Heads[kUnskilled] = Unskilled;
   People.Taxes[kUnskilled] = Tax;
-  for (ResourceCounts& Class : People.Needs) Class = Rates();
-  People.Needs[kUnskilled] = Needs;
+  People.Savings.fill(kRich);
+  People.Needs[kUnskilled] = Basic(Needs);
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
   BuildingsSpec Spec;
@@ -179,7 +180,7 @@ TEST_CASE("Money - an owner pays a service's workers their wages and takes "
   CHECK_EQ(MoneyOf(Registry, kOwner), -1);
   const CityPopulationComponent& People =
       Registry.get<CityPopulationComponent>(Town);
-  CHECK_EQ(People.Savings[kUnskilled], kMoneyPerCoin * 18 / 10);
+  CHECK_EQ(People.Savings[kUnskilled] - kRich, kMoneyPerCoin * 18 / 10);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 20);
   CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Profit[0], -200);
 }
@@ -197,7 +198,7 @@ TEST_CASE("Money - a building that makes something earns what it makes at "
   CHECK_EQ(Buildings.Profit[0], 2 * 1000 - 2 * 300);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Earning, 1400);
   CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Savings[kUnskilled],
-           600);
+           kRich + 600);
 }
 
 TEST_CASE("Money - heads out of work are paid nothing, and a city with no "
@@ -209,10 +210,10 @@ TEST_CASE("Money - heads out of work are paid nothing, and a city with no "
   Registry.get<CityPopulationComponent>(Wild).Wages[kUnskilled] = 100;
   Work(&Registry, kTicksPerMinute);
   CHECK_EQ(Registry.get<CityPopulationComponent>(Idle).Savings[kUnskilled],
-           0);
+           kRich);
   // the wild city's workers are still paid, by no one
   CHECK_GT(Registry.get<CityPopulationComponent>(Wild).Savings[kUnskilled],
-           0);
+           kRich);
   CHECK_EQ(MoneyOf(Registry, kOwner), 0);
   CHECK_EQ(Registry.get<CityStockComponent>(Idle).Taxes, 0);
 }

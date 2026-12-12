@@ -140,15 +140,48 @@ bool ReadTable(const Json& Table, const std::string& Where,
   return true;
 }
 
+// one stratum of a class's needs: an object of amounts a head a minute, to
+// the hundredth, each keyed by a good or by goods that substitute for each
+// other, joined by "|" ("meat|fish")
+bool ReadNeeds(const Json& Table, const std::string& Where,
+               const std::vector<std::string>& Resources,
+               std::vector<NeedSpec>* Out, std::string* Error) {
+  if (!Table.is_object()) return Fail(Error, Where + " are not an object");
+  for (const auto& [Key, Value] : Table.items()) {
+    NeedSpec Need;
+    for (std::size_t From = 0; From <= Key.size();) {
+      const std::size_t To = std::min(Key.find('|', From), Key.size());
+      const std::string Good = Key.substr(From, To - From);
+      const auto Known = std::find(Resources.begin(), Resources.end(), Good);
+      if (Known == Resources.end()) {
+        return Fail(Error, Where + " name what there is none of: " + Good);
+      }
+      Need.Goods.push_back(static_cast<int32_t>(Known - Resources.begin()));
+      From = To + 1;
+    }
+    if (!Value.is_number()) {
+      return Fail(Error, Where + "' \"" + Key + "\" is the wrong type");
+    }
+    const double Amount = Value.get<double>() * 100.0;
+    if (Amount < 0.0 || Amount > kMaxYield) {
+      return Fail(Error, Where + "' \"" + Key + "\" is out of range");
+    }
+    Need.Amount = static_cast<int32_t>(std::lround(Amount));
+    Out->push_back(std::move(Need));
+  }
+  return true;
+}
+
 // a city's "population": its "start" heads, "seconds_per_person" between
 // new ones, and a "mix" of percentages by class (kSocialClassNames) adding up
 // to 100. a class the mix leaves out has a share of 0. an optional
 // "capacity" is the most heads it holds; without one it has no limit. its
-// optional "needs" are by class, each the hundredths of Goods one head uses
-// up a minute; a class or good they leave out needs none. its optional
+// optional "needs" are by class, each by stratum (kStratumKeys, ReadNeeds);
+// a class or stratum they leave out needs nothing. its optional
 // "wages" are by class too: what an employed head is paid a minute to begin
 // with, to the hundredth. and its optional "taxes", by class: the whole
-// percent of its pay its city's owner takes, 0 to 100
+// percent of its pay its city's owner takes, 0 to 100. and its optional
+// "savings", by class: the whole coins each head starts with
 bool ReadPopulation(const Json& Entry, const std::string& Where,
                     const std::vector<ResourceSpec>& Goods,
                     PopulationSpec* Out, std::string* Error) {
@@ -212,6 +245,11 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
                  &Out->Wages, Error)) {
     return false;
   }
+  if (Found->contains("savings") &&
+      !ReadTable((*Found)["savings"], Inner + "'s savings", Classes, 1.f,
+                 &Out->Savings, Error)) {
+    return false;
+  }
   if (Found->contains("taxes") &&
       !ReadTable((*Found)["taxes"], Inner + "'s taxes", Classes, 1.f,
                  &Out->Taxes, Error)) {
@@ -222,7 +260,6 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
   }
   std::vector<std::string> Resources;
   for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
-  for (ResourceCounts& Each : Out->Needs) Each.assign(Goods.size(), 0);
   const auto Needs = Found->find("needs");
   if (Needs == Found->end()) {
     return true;
@@ -238,9 +275,23 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
       return Fail(Error, Inner + "'s needs name a class there is none of: " +
                              Key);
     }
-    if (!ReadTable(Table, Inner + "'s " + Key + " needs", Resources, 100.f,
-                   &Out->Needs[Known - kSocialClassNames.begin()], Error)) {
-      return false;
+    if (!Table.is_object()) {
+      return Fail(Error, Inner + "'s " + Key + " needs are not an object");
+    }
+    Strata& Class = Out->Needs[Known - kSocialClassNames.begin()];
+    for (const auto& [Name, Needs] : Table.items()) {
+      const auto Level =
+          std::find(kStratumKeys.begin(), kStratumKeys.end(), Name);
+      if (Level == kStratumKeys.end()) {
+        return Fail(Error, Inner + "'s " + Key +
+                               " needs name a stratum there is none of: " +
+                               Name);
+      }
+      if (!ReadNeeds(Needs, Inner + "'s " + Key + " " + Name + " needs",
+                     Resources, &Class[Level - kStratumKeys.begin()],
+                     Error)) {
+        return false;
+      }
     }
   }
   return true;
@@ -779,8 +830,15 @@ bool EveryGoodMadeAndUsed(const EntityCatalogue& Catalogue,
         Made = Made || Has(Building.PerMinute, r);
         Used = Used || Has(Building.Inputs, r) || Has(Building.Upkeep, r);
       }
-      for (const ResourceCounts& Needs : Blueprint.Population.Needs) {
-        Used = Used || Has(Needs, r);
+      for (const Strata& Class : Blueprint.Population.Needs) {
+        for (const std::vector<NeedSpec>& Needs : Class) {
+          for (const NeedSpec& Need : Needs) {
+            Used = Used || (Need.Amount > 0 &&
+                            std::find(Need.Goods.begin(), Need.Goods.end(),
+                                      static_cast<int32_t>(r)) !=
+                                Need.Goods.end());
+          }
+        }
       }
       for (const CityProjectSpec& Project : Blueprint.Projects) {
         Used = Used || Has(Project.Materials, r);

@@ -54,6 +54,11 @@ CityPopulationComponent StartingPopulation(const PopulationSpec& Spec) {
   while (Population.Total() < Start) {
     Population.AddPerson();
   }
+  for (std::size_t i = 0; i < kSocialClassCount; ++i) {
+    Population.Savings[i] = int64_t{Population.Heads[i]} *
+                            std::max(Spec.Savings[i], int32_t{0}) *
+                            kMoneyPerCoin;
+  }
   if (Start > 0 && Spec.SecondsPerPerson > 0.f) {
     Population.TicksPerPerson = static_cast<int32_t>(std::max(
         1L, std::lround(Spec.SecondsPerPerson / kSimTickSeconds)));

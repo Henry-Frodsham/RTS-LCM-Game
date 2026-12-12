@@ -318,25 +318,82 @@ void WorkBuildings(entt::registry* Registry) {
       }
     }
 
-    // then the people's needs, from what the jobs leave: each good shared
-    // among the classes by what each wants of it, and each class as well
-    // off as its scarcest good leaves it
+    // then each class buys down its strata from what the buildings leave,
+    // as far as its savings go: each need from its cheapest good, and a
+    // stratum it can't wholly afford the last it buys. each good is shared
+    // among the classes by what each buys of it
     std::array<Amounts, kSocialClassCount> Wants;
+    // each stratum's goods as chosen, before what it could afford of them
+    std::array<std::array<Amounts, kStrataCount>, kSocialClassCount> Chosen;
+    std::array<std::array<int64_t, kStrataCount>, kSocialClassCount> Afford{};
     Amounts Wanted(Count, 0);
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      Wants[c] = Times(People.Needs[c], People.Heads[c] * Ticks, Count);
+      Wants[c].assign(Count, 0);
+      int64_t Budget = std::max<int64_t>(People.Savings[c], 0);
+      const int64_t Heads = std::max(People.Heads[c], 0);
+      for (auto& Stratum : Chosen[c]) Stratum.assign(Count, 0);
+      for (std::size_t s = 0; s < kStrataCount; ++s) {
+        Amounts& Stratum = Chosen[c][s];
+        int64_t Cost = 0;
+        for (const NeedSpec& Need : People.Needs[c][s]) {
+          int32_t Cheapest = kNoGood;
+          for (const int32_t Good : Need.Goods) {
+            if (Good < 0 || static_cast<std::size_t>(Good) >= Count) continue;
+            if (Cheapest == kNoGood ||
+                Stock.Prices[Good] < Stock.Prices[Cheapest]) {
+              Cheapest = Good;
+            }
+          }
+          if (Cheapest == kNoGood) continue;
+          const int64_t Amount =
+              int64_t{std::max(Need.Amount, 0)} * Heads * Ticks;
+          Stratum[Cheapest] += Amount;
+          Cost += Amount * Stock.Prices[Cheapest];
+        }
+        Afford[c][s] = Cost <= Budget ? kWhole : Budget * kWhole / Cost;
+        Budget -= Cost * Afford[c][s] / kWhole;
+        const Amounts Buying = Scaled(Stratum, Afford[c][s]);
+        for (std::size_t r = 0; r < Count; ++r) Wants[c][r] += Buying[r];
+        if (Afford[c][s] < kWhole) break;
+      }
       for (std::size_t r = 0; r < Count; ++r) Wanted[r] += Wants[c][r];
     }
-    Amounts Eaten(Count, 0);
     std::vector<int64_t> Shares(Count, kWhole);
     for (std::size_t r = 0; r < Count; ++r) {
       Amounts One(Count, 0);
       One[r] = Wanted[r];
       Shares[r] = Covers(One);
-      Eaten[r] = Wanted[r] * Shares[r] / kWhole;
       Demand[r] += Wanted[r] / Ticks;
     }
-    Take(Eaten);
+    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+      Amounts Got(Count, 0);
+      for (std::size_t r = 0; r < Count; ++r) {
+        Got[r] = Wants[c][r] * Shares[r] / kWhole;
+      }
+      People.Savings[c] =
+          std::max<int64_t>(People.Savings[c] - Take(Got), 0);
+      // how much of each stratum it got: what it could afford, less what
+      // the stock was short of. the basic good it went shortest of, or the
+      // first it couldn't afford, is what it lacks
+      People.Living[c] = 0;
+      for (std::size_t s = 0; s < kStrataCount; ++s) {
+        int64_t Met = Afford[c][s];
+        int32_t Short = kNoGood;
+        for (std::size_t r = 0; r < Count; ++r) {
+          if (Chosen[c][s][r] <= 0) continue;
+          const int64_t Got = Afford[c][s] * Shares[r] / kWhole;
+          if (Got < Met || (Short == kNoGood && Met < kWhole)) {
+            Met = std::min(Met, Got);
+            Short = static_cast<int32_t>(r);
+          }
+        }
+        People.Living[c] += static_cast<int32_t>(Met);
+        if (s == 0) {
+          People.Met[c] = static_cast<int32_t>(Met);
+          People.Lacking[c] = Short;
+        }
+      }
+    }
     // enough kept back to start each project, though nothing uses it up
     if (const auto* Projects =
             Registry->try_get<CityProjectsComponent>(Entity)) {
@@ -347,17 +404,6 @@ void WorkBuildings(entt::registry* Registry) {
                         kStockMinutes - 1) / kStockMinutes;
         }
       }
-    }
-    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      int64_t Met = kWhole;
-      People.Lacking[c] = kNoGood;
-      for (std::size_t r = 0; r < Count; ++r) {
-        if (Wants[c][r] > 0 && Shares[r] < Met) {
-          Met = Shares[r];
-          People.Lacking[c] = static_cast<int32_t>(r);
-        }
-      }
-      People.Met[c] = static_cast<int32_t>(Met);
     }
 
     // each class saves its pay, less its owner's taxes

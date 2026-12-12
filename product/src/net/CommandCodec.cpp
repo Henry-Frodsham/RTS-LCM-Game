@@ -176,9 +176,18 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   }
   W.Bits(C.Population.SecondsPerPerson);
   W.Bits<int32_t>(C.Population.Capacity);
-  for (const ResourceCounts& Needs : C.Population.Needs) W.Counts(Needs);
+  for (const Strata& Class : C.Population.Needs) {
+    for (const std::vector<NeedSpec>& Needs : Class) {
+      W.Bits(static_cast<uint32_t>(Needs.size()));
+      for (const NeedSpec& Need : Needs) {
+        W.Counts(Need.Goods);
+        W.Bits(Need.Amount);
+      }
+    }
+  }
   for (const int32_t Tax : C.Population.Taxes) W.Bits<int32_t>(Tax);
   for (const int32_t Wage : C.Population.Wages) W.Bits<int32_t>(Wage);
+  for (const int32_t Coins : C.Population.Savings) W.Bits<int32_t>(Coins);
   W.Bits(static_cast<uint32_t>(C.Resources.size()));
   for (const ResourceSpec& Good : C.Resources) {
     W.Text(Good.Key);
@@ -319,9 +328,22 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       }
       City.Population.SecondsPerPerson = R.Bits<float>();
       City.Population.Capacity = R.Bits<int32_t>();
-      for (ResourceCounts& Needs : City.Population.Needs) Needs = R.Counts();
+      for (Strata& Class : City.Population.Needs) {
+        for (std::vector<NeedSpec>& Needs : Class) {
+          const uint32_t Count = R.Bits<uint32_t>();
+          for (uint32_t i = 0; i < Count && R.Ok(); ++i) {
+            NeedSpec Need;
+            Need.Goods = R.Counts();
+            Need.Amount = R.Bits<int32_t>();
+            Needs.push_back(std::move(Need));
+          }
+        }
+      }
       for (int32_t& Tax : City.Population.Taxes) Tax = R.Bits<int32_t>();
       for (int32_t& Wage : City.Population.Wages) Wage = R.Bits<int32_t>();
+      for (int32_t& Coins : City.Population.Savings) {
+        Coins = R.Bits<int32_t>();
+      }
       const uint32_t Goods = R.Bits<uint32_t>();
       for (uint32_t i = 0; i < Goods && R.Ok(); ++i) {
         ResourceSpec Good;

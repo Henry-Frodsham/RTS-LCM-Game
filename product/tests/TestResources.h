@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 
 // goods written out here rather than read from resources/entities, so a
@@ -48,3 +49,17 @@ inline ResourceCounts Rates(
   for (const auto& [Good, Amount] : Each) Counts[Good] = Amount;
   return Counts;
 }
+
+// a class's needs: each of Rates' goods a basic need of its own
+inline Strata Basic(const ResourceCounts& Rates) {
+  Strata Needs;
+  for (std::size_t r = 0; r < Rates.size(); ++r) {
+    if (Rates[r] > 0) {
+      Needs[0].push_back({{static_cast<int32_t>(r)}, Rates[r]});
+    }
+  }
+  return Needs;
+}
+
+// savings enough for a class to buy all it needs in any test
+inline constexpr int64_t kRich = int64_t{1} << 50;

@@ -62,8 +62,8 @@ entt::entity StoreCity(entt::registry* Registry, int32_t Storage,
   if (Owned) Registry->emplace<OwnershipComponent>(Entity, kOwner);
   CityPopulationComponent People;
   People.Heads[kUnskilled] = Wanting;
-  for (ResourceCounts& Class : People.Needs) Class = Rates();
-  People.Needs[kUnskilled] = Rates({{kStone, 100}});
+  People.Savings.fill(kRich);
+  People.Needs[kUnskilled] = Basic(Rates({{kStone, 100}}));
   Registry->emplace<CityPopulationComponent>(Entity, People);
   CityStockComponent Stock = StartingStock(TestGoods(), Storage);
   Stock.Stock[kStone] = Stone;
@@ -88,7 +88,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "population": { "start": 10, "capacity": 10,
       "seconds_per_person": 10, "mix": { "unskilled": 100 },
-      "needs": { "unskilled": { "meat": 0.06 } } } )" +
+      "needs": { "unskilled": { "basic": { "meat": 0.06 } } } } )" +
           Extra + " } ] }",
       Why);
 }
@@ -130,8 +130,8 @@ TEST_CASE("Problems - a job records how much of its work it did and the "
   Registry.emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
   People.Heads[kUnskilled] = 1;
-  for (ResourceCounts& Class : People.Needs) Class = Rates();
-  People.Needs[kUnskilled] = Rates({{kMeat, 6}});
+  People.Savings.fill(kRich);
+  People.Needs[kUnskilled] = Basic(Rates({{kMeat, 6}}));
   Registry.emplace<CityPopulationComponent>(Town, People);
   Registry.emplace<CityStockComponent>(Town, StartingStock(TestGoods()));
   // makes wood from iron, wearing tools, at half pace without them

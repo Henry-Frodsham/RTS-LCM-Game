@@ -38,14 +38,15 @@
         "seconds_per_person": 10,
         "capacity": 500,
         "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 },
-        "wages": { "unskilled": 1, "skilled": 2, "noble": 4, "wealthy": 4, "garrison": 1 },
+        "wages": { "unskilled": 1.5, "skilled": 3, "noble": 4, "wealthy": 4, "garrison": 1.5 },
+        "savings": { "unskilled": 5, "skilled": 10, "noble": 200, "wealthy": 200, "garrison": 5 },
         "taxes": { "unskilled": 10, "skilled": 15, "noble": 20, "wealthy": 20, "garrison": 10 },
         "needs": {
-          "unskilled": { "meat": 0.06 },
-          "skilled": { "meat": 0.06, "tools": 0.01 },
-          "noble": { "meat": 0.08, "fur": 0.05 },
-          "wealthy": { "meat": 0.08, "fur": 0.05 },
-          "garrison": { "meat": 0.08 }
+          "unskilled": { "basic": { "meat": 0.06 }, "luxury": { "fur": 0.01 } },
+          "skilled": { "basic": { "meat": 0.06 }, "comfort": { "tools": 0.01 }, "luxury": { "fur": 0.02 } },
+          "noble": { "basic": { "meat": 0.08 }, "luxury": { "fur": 0.05 } },
+          "wealthy": { "basic": { "meat": 0.08 }, "luxury": { "fur": 0.05 } },
+          "garrison": { "basic": { "meat": 0.08 }, "comfort": { "armour|weapons": 0.01 } }
         }
       },
       "buildings": {

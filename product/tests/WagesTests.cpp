@@ -61,7 +61,7 @@ entt::entity City(entt::registry* Registry, int32_t Heads, int32_t Wage,
   CityPopulationComponent People;
   People.Heads[kUnskilled] = Heads;
   People.Wages[kUnskilled] = Wage;
-  for (ResourceCounts& Class : People.Needs) Class = Rates();
+  People.Savings.fill(kRich);
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
   Registry->emplace<CityBuildingsComponent>(Entity, Buildings);

@@ -37,8 +37,8 @@ entt::entity City(entt::registry* Registry, int32_t Owner, int32_t Unskilled,
   }
   CityPopulationComponent People;
   People.Heads[kUnskilled] = Unskilled;
-  for (ResourceCounts& Class : People.Needs) Class = Rates();
-  People.Needs[kUnskilled] = Needs;
+  People.Savings.fill(kRich);
+  People.Needs[kUnskilled] = Basic(Needs);
   Registry->emplace<CityPopulationComponent>(Entity, People);
   CityStockComponent Stock = StartingStock(TestGoods());
   Stock.Stock[kStone] = Stone;
