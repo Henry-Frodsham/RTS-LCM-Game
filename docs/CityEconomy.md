@@ -68,6 +68,30 @@ Where the economy is heading, settled a few questions at a time. It replaces par
 - **Subsidies**: the treasury either subsidises a building type empire-wide (covering part of its wages, which raises its return for investors) or guarantees a good's price (buying any surplus at that price).
 - **Unrest escalates**: first lower productivity, then strikes (buildings stop), then riots (damage), then revolt (rebel units).
 - **The player's levers**: taxes and laws (tax rates per class, tariffs, bans), state buildings from the treasury (roads, warehouses, barracks, markets), founding settlements, and subsidies that make an industry attractive to investors without commanding them.
+- **UI**: a BUILDINGS window replaces JOBS. The city tab shows only heads per class; a separate POPULATION window shows each class's standard of living, average income and savings.
+
+## Milestone 1: buildings and wages in one city
+
+Each step leaves the game playable, with doctests for normal, edge and failing cases, and passes the pipeline (lint, Windows, Linux). The player's market pooling stays until caravans replace it in milestone 2.
+
+1. **Economy tick**: the economy runs once a second, apart from movement, with settlements spread across the second in a fixed round-robin by entity order, so the same cities tick on the same frames on every peer. Rates stay per minute, so balance is unchanged. Comes first because every later step's cost depends on it.
+2. **Buildings replace jobs**: `CityJobsComponent` becomes a list of buildings, each a blueprint `buildings` entry with a key, label, staffing per level by class, recipe (`inputs`, `outputs`), `upkeep` and an optional land biome that caps its levels at the matching tiles nearby. A new city's land picks its starting levels, all owned by the state. Workers fill levels as jobs fill slots today. Job modes (AUTO, FIRST, OFF) are retired: from step 3 workers follow wages instead. The JOBS window becomes a read-only BUILDINGS window (level, staffed, made).
+3. **Pop money and wages**: each class of a city keeps savings. Each city has a wage per class, drifting each tick towards balance: up while its jobs go unfilled, down while its heads go unemployed. A building sells what it makes and buys its inputs and upkeep at the market price, pays wages, and what is left is profit, paid to its owners by share (the state's share to the treasury). Workers go to the building paying best first. A building that can't pay the going wage loses its workers, then levels fall into disrepair. Income tax per class replaces the per-head tax.
+4. **Buying needs**: needs move into strata (basic, comfort, luxury) with substitution groups (bread, meat or fish for food). Each class buys down its strata with its income and savings at market prices, cheapest substitute first, and what it buys is the market's demand. Its standard of living is how far down its strata it buys, and it drives growth in place of today's share of needs met.
+5. **First goods and buildings**: the food, clothing, comfort, luxury and military chains above, as data. The check that every good is made and used stays.
+6. **Construction sector**: construction buildings employ workers and use up materials to make construction points, which build levels over time. Projects become levels of state buildings (housing, warehouse) built this way.
+7. **State and private investment**:
+   - In the BUILDINGS window, the player can fund a new level of any building from the treasury, or buy shares from private owners at a price based on profit.
+   - Nobles and wealthy pay a share of their savings into the player's investment pool. It builds the level with the best expected profit over cost, plus a bonus for goods its city is short of, and gives out the shares by what each group paid in.
+   - The BUILDINGS window shows each building's wage, profit and owners.
+8. **POPULATION window**: per class: heads, standard of living, average income and savings. The city tab keeps heads only.
+
+Left for later milestones:
+- **2**: a market of its own for every settlement, trading buildings and caravan units, roads, escorts and raiders, ships.
+- **3**: villages.
+- **4**: promotion, migration, absentee owners and unrest.
+- **5**: laws, subsidies, administration, soldiers and barracks, and the tech tree.
+- **6**: banking, interest, currencies and exchange.
 
 ## What exists
 
