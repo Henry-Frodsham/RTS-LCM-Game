@@ -37,6 +37,9 @@ class PlayerUI {
   void SetPlayerId(int PlayerId) { SimPlayerId = PlayerId; }
   // and its market, shown in its market window
   void ApplyCityResources(const MarketReport& Market);
+  // scrolls the open window that scrolls (CityManagementTab::Scroll), or
+  // returns false for the camera to zoom instead
+  bool Scroll(float Notches);
   // the player's money, in the bar along the top of the screen, as
   // MoneyEvent sends it
   void ShowMoney(int64_t Money);

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,9 @@ struct UiStyle {
 
   // the GroupColours entry for a group Depth levels above the controls
   const std::string& GroupColour(int Depth) const;
+  // how many lines of text, Spacing text heights apart, fit in a box Height
+  // tall with Inset clear above and below them. at least one
+  std::size_t LinesIn(float Height, float Spacing, float Inset) const;
 
   // the style Config holds. a value that can't be used is reported, and the
   // one above is kept in its place

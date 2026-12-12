@@ -308,13 +308,13 @@ TEST_CASE("City management tab - the market shows each good's net a "
   Tab.ShowResources(Report);
   Overlays();
   CHECK_EQ(Find("city_market_heading_net", Thread).Caption, "Net");
-  const UiElement& Wood = Find("city_market_wood_net", Thread);
+  const UiElement& Wood = Find("city_market_0_net", Thread);
   CHECK_EQ(Wood.Caption, "+0.50");
   CHECK_EQ(Wood.TextColour, "#6FCF6F");
-  const UiElement& Iron = Find("city_market_iron_net", Thread);
+  const UiElement& Iron = Find("city_market_2_net", Thread);
   CHECK_EQ(Iron.Caption, "-0.25");
   CHECK_EQ(Iron.TextColour, "#E06060");
-  const UiElement& Stone = Find("city_market_stone_net", Thread);
+  const UiElement& Stone = Find("city_market_1_net", Thread);
   CHECK_EQ(Stone.Caption, "0.00");
   CHECK_EQ(Stone.TextColour, "");
 
@@ -322,7 +322,7 @@ TEST_CASE("City management tab - the market shows each good's net a "
   Report.Supply[kIron] = 50;
   Tab.ShowResources(Report);
   Overlays();
-  CHECK_EQ(Find("city_market_iron_net", Thread).TextColour, "");
+  CHECK_EQ(Find("city_market_2_net", Thread).TextColour, "");
 }
 
 // --------------------------------------------------------------- storage

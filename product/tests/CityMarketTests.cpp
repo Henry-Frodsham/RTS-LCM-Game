@@ -521,17 +521,108 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   }
   CHECK_EQ(World.Find("city_market_heading_price").Caption, "Price");
   CHECK_LT(World.Find("city_market_heading").Top,
-           World.Find("city_market_wood").Top);
-  CHECK_EQ(World.Find("city_market_armour_label").Caption, "Armour");
+           World.Find("city_market_0").Top);
+  CHECK_EQ(World.Find("city_market_8_label").Caption, "Armour");
 
   Report.Stock[kTools] = 7;
   Report.Supply[kTools] = 240;
   Report.Demand[kTools] = 5;
   Report.Prices[kTools] = 75;
   World.Tab.ShowResources(Report);
-  CHECK_EQ(World.Find("city_market_tools").Caption, "7");
-  CHECK_EQ(World.Find("city_market_tools_supply").Caption, "2.40");
-  CHECK_EQ(World.Find("city_market_tools_demand").Caption, "0.05");
-  CHECK_EQ(World.Find("city_market_tools_price").Caption, "75");
-  CHECK_EQ(World.Find("city_market_wood_supply").Caption, "0.00");
+  CHECK_EQ(World.Find("city_market_6").Caption, "7");
+  CHECK_EQ(World.Find("city_market_6_supply").Caption, "2.40");
+  CHECK_EQ(World.Find("city_market_6_demand").Caption, "0.05");
+  CHECK_EQ(World.Find("city_market_6_price").Caption, "75");
+  CHECK_EQ(World.Find("city_market_0_supply").Caption, "0.00");
+}
+
+TEST_CASE("City management tab - the market scrolls goods past its box's "
+          "bottom into view, by whole lines and parts of one, and no "
+          "further than its last") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  MarketReport Report;
+  for (int g = 0; g < 40; ++g) {
+    Report.Goods.push_back({"g" + std::to_string(g), "Good " +
+                            std::to_string(g), 10});
+  }
+  Report.Stock.assign(40, 0);
+  for (int g = 0; g < 40; ++g) Report.Stock[g] = g;
+  World.Tab.ShowResources(Report);
+  // nothing open scrolls, so the camera zooms instead
+  CHECK_FALSE(World.Tab.Scroll(-1.f));
+
+  World.Inbox.Enqueue(OpenCityMarketCommand{});
+  World.Inbox.Dispatch();
+  const UiElement Box = World.Find("city_market_stock");
+  // as many lines as fit inside the box, fewer than the goods
+  std::size_t Fit = 0;
+  const auto Line = [&World](std::size_t i) {
+    return std::string("city_market_") + std::to_string(i) + "_label";
+  };
+  while (Overlays().GetModel().Find(Line(Fit) + "_" +
+                                    std::to_string(World.Thread)) &&
+         World.Find(Line(Fit)).Visible) {
+    const UiElement Label = World.Find(Line(Fit));
+    CHECK_LE(Label.Top + Label.Height, Box.Height);
+    ++Fit;
+  }
+  REQUIRE_GT(Fit, 1u);
+  REQUIRE_LT(Fit, 40u);
+  CHECK_EQ(World.Find(Line(0)).Caption, "Good 0");
+
+  // a bar down the box's left, its thumb the share of the goods shown
+  const UiElement Bar = World.Find("city_market_scroll");
+  CHECK(Bar.Visible);
+  CHECK(World.Find("city_market_scroll_thumb").Visible);
+  CHECK_LT(Bar.Left + Bar.Width, Box.Left);
+  CHECK(Bar.Top == doctest::Approx(Box.Top));
+  CHECK(Bar.Height == doctest::Approx(Box.Height));
+  CHECK(World.Find("city_market_scroll_thumb").Top == doctest::Approx(0.f));
+  CHECK(World.Find("city_market_scroll_thumb").Height ==
+        doctest::Approx(Bar.Height * static_cast<float>(Fit) / 40.f));
+
+  CHECK(World.Tab.Scroll(-1.f));
+  CHECK_EQ(World.Find(Line(0)).Caption, "Good 1");
+  CHECK_EQ(World.Find("city_market_0").Caption, "1");
+  // a shoulder held for part of a line moves nothing until it makes one
+  World.Tab.Scroll(-0.6f);
+  CHECK_EQ(World.Find(Line(0)).Caption, "Good 1");
+  World.Tab.Scroll(-0.6f);
+  CHECK_EQ(World.Find(Line(0)).Caption, "Good 2");
+
+  const float Thumb = World.Find("city_market_scroll_thumb").Top;
+  CHECK_GT(Thumb, 0.f);
+  World.Tab.Scroll(-1000.f);
+  CHECK_EQ(World.Find(Line(Fit - 1)).Caption, "Good 39");
+  // the thumb at the track's bottom
+  const UiElement AtEnd = World.Find("city_market_scroll_thumb");
+  CHECK_GT(AtEnd.Top, Thumb);
+  CHECK(AtEnd.Top + AtEnd.Height == doctest::Approx(Bar.Height));
+  CHECK_EQ(World.Find(Line(0)).Caption, "Good " + std::to_string(40 - Fit));
+  // and back up from the bottom at once, not from past it
+  World.Tab.Scroll(1.f);
+  CHECK_EQ(World.Find(Line(Fit - 1)).Caption, "Good 38");
+  World.Tab.Scroll(1000.f);
+  CHECK_EQ(World.Find(Line(0)).Caption, "Good 0");
+  CHECK_EQ(World.Find(Line(Fit - 1)).Caption,
+           "Good " + std::to_string(Fit - 1));
+
+  // fewer goods than fit scroll back to the top and no further
+  World.Tab.Scroll(-1000.f);
+  Report.Goods = TestGoods();
+  Report.Stock = Rates();
+  World.Tab.ShowResources(Report);
+  CHECK_EQ(World.Find(Line(0)).Caption, "Wood");
+  World.Tab.Scroll(-3.f);
+  CHECK_EQ(World.Find(Line(0)).Caption, "Wood");
+  CHECK_FALSE(World.Find(Line(TestGoods().size())).Visible);
+  // and the thumb fills the track
+  CHECK(World.Find("city_market_scroll_thumb").Height ==
+        doctest::Approx(Bar.Height));
+
+  World.Inbox.Enqueue(CloseCityMarketCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Find("city_market_scroll").Visible);
+  CHECK_FALSE(World.Find("city_market_scroll_thumb").Visible);
 }

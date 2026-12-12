@@ -193,13 +193,13 @@ void CityManagementTab::Listen(
       [this, Fund = std::move(Fund)](
           const CityBuildingFundPressedCommand& Press) {
         const std::optional<std::string> Building =
-            Buildings->BuildingOn(Press.Building);
+            Buildings->BuildingOn(Press.Slot);
         if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
       });
   InstanceBus.Subscribe<CityBuildingBuyPressedCommand>(
       [this, Buy = std::move(Buy)](const CityBuildingBuyPressedCommand& Press) {
         const std::optional<std::string> Building =
-            Buildings->BuildingToBuy(Press.Building);
+            Buildings->BuildingToBuy(Press.Slot);
         if (Open && Buildings->IsOpen() && Building && Buy) Buy(*Building);
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
@@ -337,6 +337,17 @@ void CityManagementTab::ShowClasses(const CityPopulationEvent& Classes) {
 
 void CityManagementTab::ShowResources(const MarketReport& Report) {
   if (Market) Market->ShowMarket(Report);
+}
+
+bool CityManagementTab::Scroll(float Notches) {
+  if (MarketOpen()) {
+    Market->Scroll(Notches);
+  } else if (BuildingsOpen()) {
+    Buildings->Scroll(Notches);
+  } else {
+    return false;
+  }
+  return true;
 }
 
 void CityManagementTab::SetText(const std::string& Name,

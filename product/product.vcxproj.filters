@@ -171,6 +171,9 @@
     <ClCompile Include="src\ui\GenericLoadingProgress.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="src\ui\ScrollBar.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="src\ui\GenericSlider.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -459,6 +462,9 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\GenericLoadingProgress.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\ScrollBar.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\GenericSlider.h">

@@ -4,6 +4,7 @@
 #include <fmt/core.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -91,6 +92,15 @@ UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
 const std::string& UiStyle::GroupColour(int Depth) const {
   const size_t Last = GroupColours.size() - 1;
   return GroupColours[std::min(static_cast<size_t>(std::max(Depth, 0)), Last)];
+}
+
+std::size_t UiStyle::LinesIn(float Height, float Spacing, float Inset) const {
+  // the first line's top at Inset, each after it Spacing lower, and the
+  // last line's bottom no lower than Inset from the bottom. a little slack
+  // so a box sized to its lines exactly still fits its last
+  const float Room = Height - 2.f * Inset - TextHeight + 1e-5f;
+  if (Room <= 0.f || Spacing <= 0.f) return 1;
+  return static_cast<std::size_t>(Room / (Spacing * TextHeight)) + 1;
 }
 
 const UiStyle& UiStyle::Game() {

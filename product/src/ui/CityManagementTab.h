@@ -64,6 +64,9 @@ class CityManagementTab {
   void ShowBuildings(const CityBuildingsEvent& Buildings);
   // and its market (CityResourcesEvent), for its market window
   void ShowResources(const MarketReport& Report);
+  // scrolls the open window that scrolls, its lines up for Notches above
+  // none. false, scrolling nothing, with none open
+  bool Scroll(float Notches);
 
   bool IsOpen() const { return Open; }
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }

@@ -377,19 +377,18 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   CHECK_LT(Close.Top + Close.Height, Box.Top);
 
   // no lines until a report says which goods there are
-  CHECK(Overlays().GetModel().Find("city_market_wood_" +
+  CHECK(Overlays().GetModel().Find("city_market_0_" +
                                    std::to_string(World.Thread)) == nullptr);
   World.Tab.ShowResources(Report(Rates()));
 
   // a line for each good, in order, inside the box
   float Above = 0.f;
-  for (const ResourceSpec& Resource : TestGoods()) {
-    const UiElement Label =
-        World.Find(std::string("city_market_") + Resource.Key + "_label");
-    const UiElement Amount =
-        World.Find(std::string("city_market_") + Resource.Key);
+  for (std::size_t i = 0; i < TestGoods().size(); ++i) {
+    const std::string Line = "city_market_" + std::to_string(i);
+    const UiElement Label = World.Find(Line + "_label");
+    const UiElement Amount = World.Find(Line);
     CHECK(Label.Visible);
-    CHECK_EQ(Label.Caption, Resource.Label);
+    CHECK_EQ(Label.Caption, TestGoods()[i].Label);
     CHECK_EQ(Label.Parent, Box.Name);
     CHECK_EQ(Amount.Parent, Box.Name);
     CHECK_GE(Label.Top, Above);
@@ -403,7 +402,7 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   World.Press("city_market_close");
   CHECK_FALSE(World.Tab.MarketOpen());
   CHECK_FALSE(World.Find("city_market_window").Visible);
-  CHECK_FALSE(World.Find("city_market_wood").Visible);
+  CHECK_FALSE(World.Find("city_market_0").Visible);
   CHECK(World.Tab.IsOpen());
 }
 
@@ -413,16 +412,16 @@ TEST_CASE("City management tab - the market shows the city's stock, kept "
   World.Tab.ShowFor(std::string("Sargot"));
   World.Tab.ShowResources(
       Report(Rates({{kWood, 12}, {kIron, 3}, {kMeat, 40}, {kBones, 7}})));
-  CHECK_EQ(World.Find("city_market_wood").Caption, "12");
-  CHECK_EQ(World.Find("city_market_meat").Caption, "40");
-  CHECK_EQ(World.Find("city_market_fur").Caption, "0");
+  CHECK_EQ(World.Find("city_market_0").Caption, "12");
+  CHECK_EQ(World.Find("city_market_3").Caption, "40");
+  CHECK_EQ(World.Find("city_market_5").Caption, "0");
 
   World.Press("city_tab_market");
   World.Tab.ShowResources(Report(Rates(
       {{kWood, 13}, {kStone, 1}, {kIron, 3}, {kMeat, 40}, {kBones, 7},
        {kFur, 2}})));
-  CHECK_EQ(World.Find("city_market_wood").Caption, "13");
-  CHECK_EQ(World.Find("city_market_fur").Caption, "2");
+  CHECK_EQ(World.Find("city_market_0").Caption, "13");
+  CHECK_EQ(World.Find("city_market_5").Caption, "2");
 }
 
 TEST_CASE("City management tab - the market shows only the goods its last "
@@ -431,28 +430,28 @@ TEST_CASE("City management tab - the market shows only the goods its last "
   World.Tab.ShowFor(std::string("Sargot"));
   World.Press("city_tab_market");
   World.Tab.ShowResources(Report(Rates()));
-  REQUIRE(World.Find("city_market_armour_label").Visible);
+  REQUIRE(World.Find("city_market_8_label").Visible);
 
   MarketReport Fewer;
   Fewer.Goods = {TestGoods()[kWood], TestGoods()[kStone]};
   Fewer.Stock = {5, 6};
   World.Tab.ShowResources(Fewer);
-  CHECK(World.Find("city_market_wood").Visible);
-  CHECK_EQ(World.Find("city_market_stone").Caption, "6");
-  CHECK_FALSE(World.Find("city_market_iron").Visible);
-  CHECK_FALSE(World.Find("city_market_armour_label").Visible);
+  CHECK(World.Find("city_market_0").Visible);
+  CHECK_EQ(World.Find("city_market_1").Caption, "6");
+  CHECK_FALSE(World.Find("city_market_2").Visible);
+  CHECK_FALSE(World.Find("city_market_8_label").Visible);
   // counts shorter than the goods show as none
-  CHECK_EQ(World.Find("city_market_wood_price").Caption, "0");
+  CHECK_EQ(World.Find("city_market_0_price").Caption, "0");
 
   World.Tab.ShowResources(MarketReport{});
-  CHECK_FALSE(World.Find("city_market_wood").Visible);
+  CHECK_FALSE(World.Find("city_market_0").Visible);
 
   // lines come back with the goods, but not while the window is closed
   World.Press("city_market_close");
   World.Tab.ShowResources(Report(Rates()));
-  CHECK_FALSE(World.Find("city_market_armour").Visible);
+  CHECK_FALSE(World.Find("city_market_8").Visible);
   World.Press("city_tab_market");
-  CHECK(World.Find("city_market_armour").Visible);
+  CHECK(World.Find("city_market_8").Visible);
 }
 
 TEST_CASE("City management tab - the market and projects windows are never "

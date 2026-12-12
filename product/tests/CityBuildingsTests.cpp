@@ -995,3 +995,69 @@ TEST_CASE("City management tab - the population window keeps up while "
   World.Inbox.Dispatch();
   CHECK_FALSE(World.Tab.PopulationOpen());
 }
+
+TEST_CASE("City management tab - the buildings window scrolls its lines, "
+          "and each fund and buy button stays with the building beside it") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  std::vector<BuildingReport> Many;
+  for (int b = 0; b < 30; ++b) {
+    Many.push_back({"B" + std::to_string(b), 1, 4, 4, "b" + std::to_string(b),
+                    0, 100, b % 2 == 0 ? 10 : 0, 5});
+  }
+  World.Tab.ShowBuildings(CityBuildingsEvent(Many, ClassCounts{}, 0));
+  CHECK_FALSE(World.Tab.Scroll(-1.f));
+  World.Press("city_tab_buildings");
+  const auto Label = [&World](std::size_t i) {
+    return World.Find("city_buildings_" + std::to_string(i) + "_label");
+  };
+  CHECK_EQ(Label(0).Caption, "Jobs");
+  CHECK_EQ(Label(1).Caption, "B0 (level 1)");
+  const UiElement Bar = World.Find("city_buildings_scroll");
+  CHECK(Bar.Visible);
+  CHECK_LT(Bar.Left + Bar.Width, World.Find("city_buildings_box").Left);
+  CHECK_LT(World.Find("city_buildings_scroll_thumb").Height, Bar.Height);
+
+  CHECK(World.Tab.Scroll(-1.f));
+  CHECK_GT(World.Find("city_buildings_scroll_thumb").Top, 0.f);
+  CHECK_EQ(Label(0).Caption, "B0 (level 1)");
+  // the first buttons are now beside B1, which has no room to fund
+  CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
+  CHECK(World.Find("city_buildings_fund_1").Visible);
+  World.Press("city_buildings_buy_0");
+  World.Press("city_buildings_fund_1");
+  CHECK_EQ(World.Bought, std::vector<std::string>{"b1"});
+  CHECK_EQ(World.Funded, std::vector<std::string>{"b2"});
+
+  // at the bottom, the classes' lines have no buttons beside them
+  World.Tab.Scroll(-1000.f);
+  std::size_t Last = 0;
+  while (const UiElement* Next = Overlays().GetModel().Find(
+             "city_buildings_" + std::to_string(Last + 1) + "_label_" +
+             std::to_string(World.Thread))) {
+    if (!Next->Visible) break;
+    ++Last;
+  }
+  CHECK_EQ(Label(Last).Caption, "Garrison");
+  CHECK_EQ(Label(Last - kSocialClassCount).Caption, "UNEMPLOYED");
+  CHECK_FALSE(World.Find("city_buildings_buy_" +
+                         std::to_string(Last - kSocialClassCount - 1))
+                  .Visible);
+  CHECK(World.Find("city_buildings_buy_" +
+                   std::to_string(Last - kSocialClassCount - 2))
+            .Visible);
+  // a press on its way to a line with no building buys nothing
+  World.Inbox.Enqueue(CityBuildingBuyPressedCommand{Last - 1});
+  World.Inbox.Dispatch();
+  CHECK_EQ(World.Bought.size(), 1u);
+
+  const UiElement Thumb = World.Find("city_buildings_scroll_thumb");
+  CHECK(Thumb.Top + Thumb.Height == doctest::Approx(Bar.Height));
+
+  World.Tab.Scroll(1000.f);
+  CHECK_EQ(Label(0).Caption, "Jobs");
+  CHECK(World.Find("city_buildings_scroll_thumb").Top ==
+        doctest::Approx(0.f));
+  World.Press("city_buildings_close");
+  CHECK_FALSE(World.Find("city_buildings_scroll").Visible);
+}

@@ -63,6 +63,8 @@ void PlayerUI::ApplyCityResources(const MarketReport& Market) {
   CityTab.ShowResources(Market);
 }
 
+bool PlayerUI::Scroll(float Notches) { return CityTab.Scroll(Notches); }
+
 void PlayerUI::ShowMoney(int64_t Money) {
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
       MoneyName, "UI_Overlay_" + std::to_string(Id), {-1.f, -1.f},

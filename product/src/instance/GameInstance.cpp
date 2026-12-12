@@ -149,8 +149,9 @@ void GameInstance::ApplyControlFrame(const ControlFrame& Frame) {
   if (Frame.CursorMoved) {
     InstanceCursor->Update();
   }
-  if (Frame.Zoom) {
-    UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(
-        InstanceTranslator->GetPreciseMouseWheelY(), this));
+  // the wheel and LB/RB scroll an open window rather than zoom past it
+  const float Wheel = InstanceTranslator->GetPreciseMouseWheelY();
+  if (Frame.Zoom && !PlayerUIOverlay->Scroll(Wheel)) {
+    UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(Wheel, this));
   }
 }

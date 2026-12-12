@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "ui/CityMarketWindow.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -19,11 +20,15 @@ constexpr float kTop = 0.5f - kHeight * 0.5f;
 // the X's centre, in from the window's top right corner
 constexpr float kCloseInsetX = 0.015f;
 constexpr float kCloseInsetY = 0.03f;
-// the stock box: clear of the window's sides, its top below the X, to its
-// bottom. its text clear of the box, as on the city management tab
+// the scroll bar down the window's left, and the stock box right of it:
+// clear of the window's sides, their tops below the X, to its bottom. the
+// box's text clear of the box, as on the city management tab
 constexpr float kBoxInsetX = 0.01f;
 constexpr float kBoxTop = 0.06f;
-constexpr float kBoxWidth = kWidth - 2.f * kBoxInsetX;
+constexpr float kBoxHeight = kHeight - kBoxTop - kBoxInsetX;
+constexpr float kBarWidth = 0.012f;
+constexpr float kBoxLeft = kBoxInsetX + kBarWidth + kBoxInsetX;
+constexpr float kBoxWidth = kWidth - kBoxLeft - kBoxInsetX;
 constexpr float kTextInsetX = 0.008f;
 constexpr float kTextInsetY = 0.012f;
 // a line's height, in text heights
@@ -68,14 +73,15 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
             Queue.Enqueue(CloseCityMarketCommand{});
           },
           Inbox, ThreadId),
+      Bar("city_market_scroll", {kLeft + kBoxInsetX, kTop + kBoxTop},
+          {kBarWidth, kBoxHeight}, ThreadId),
       OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
       StockName("city_market_stock_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
   const UiStyle& Style = UiStyle::Game();
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
-      {kLeft + kBoxInsetX, kTop + kBoxTop},
-      {kBoxWidth, kHeight - kBoxTop - kBoxInsetX}, StockName,
+      {kLeft + kBoxLeft, kTop + kBoxTop}, {kBoxWidth, kBoxHeight}, StockName,
       Style.GroupColour(0), OverlayName, true));
   Parts.push_back(StockName);
   for (std::size_t c = 0; c < kColumns.size(); ++c) {
@@ -94,8 +100,7 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
   Show(false);
 }
 
-const CityMarketWindow::Line& CityMarketWindow::LineFor(
-    std::size_t Index, const std::string& Key) {
+const CityMarketWindow::Line& CityMarketWindow::LineFor(std::size_t Index) {
   const UiStyle& Style = UiStyle::Game();
   RenderSystem& RS = RenderSystem::GetInstance();
   while (Lines.size() <= Index) {
@@ -108,8 +113,8 @@ const CityMarketWindow::Line& CityMarketWindow::LineFor(
       const float Right = c + 1 < kColumns.size()
                               ? kBoxWidth * kColumns[c + 1].Left
                               : kBoxWidth - kTextInsetX;
-      Row.push_back("city_market_" + Key + kColumns[c].Suffix + "_" +
-                    std::to_string(Thread));
+      Row.push_back("city_market_" + std::to_string(Lines.size()) +
+                    kColumns[c].Suffix + "_" + std::to_string(Thread));
       RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
           StockName, Row.back(), "", "WHITE", {Left, Top},
           {Right - Left - kTextInsetX, Style.TextHeight}));
@@ -121,26 +126,51 @@ const CityMarketWindow::Line& CityMarketWindow::LineFor(
 }
 
 void CityMarketWindow::ShowMarket(const MarketReport& Report) {
+  Market = Report;
+  Refresh();
+}
+
+void CityMarketWindow::Scroll(float Notches) {
+  const std::size_t Before = FirstShown();
+  Offset = std::clamp(Offset - Notches, 0.f, MaxOffset());
+  if (FirstShown() != Before) Refresh();
+}
+
+std::size_t CityMarketWindow::Fit() {
+  // the heading takes the box's first line
+  return UiStyle::Game().LinesIn(kBoxHeight, kRowSpacing, kTextInsetY) -
+         1;
+}
+
+float CityMarketWindow::MaxOffset() const {
+  const std::size_t Count = Market.Goods.size();
+  return Count > Fit() ? static_cast<float>(Count - Fit()) : 0.f;
+}
+
+void CityMarketWindow::Refresh() {
+  Offset = std::min(Offset, MaxOffset());
+  const std::size_t First = FirstShown();
+  const std::size_t Rows = std::min(Market.Goods.size(), Fit());
   // a report is the city's whole market, so every count is as long as its
-  // goods. lines are named by the good they were added for; every city
-  // takes its goods from the one catalogue, so they stay in step
-  const std::size_t Count = Report.Goods.size();
-  for (std::size_t r = 0; r < Count; ++r) {
-    const Line& Row = LineFor(r, Report.Goods[r].Key);
+  // goods
+  for (std::size_t i = 0; i < Rows; ++i) {
+    const std::size_t r = First + i;
+    const Line& Row = LineFor(i);
     const auto At = [r](const ResourceCounts& Counts) {
       return r < Counts.size() ? Counts[r] : 0;
     };
-    SetText(Row[0], Report.Goods[r].Label);
-    SetText(Row[1], std::to_string(At(Report.Stock)));
-    SetText(Row[2], PerMinute(At(Report.Supply)));
-    SetText(Row[3], PerMinute(At(Report.Demand)));
-    const int64_t Net = int64_t{At(Report.Supply)} - At(Report.Demand);
+    SetText(Row[0], Market.Goods[r].Label);
+    SetText(Row[1], std::to_string(At(Market.Stock)));
+    SetText(Row[2], PerMinute(At(Market.Supply)));
+    SetText(Row[3], PerMinute(At(Market.Demand)));
+    const int64_t Net = int64_t{At(Market.Supply)} - At(Market.Demand);
     SetText(Row[4], (Net > 0 ? "+" : "") + PerMinute(Net),
             Net > 0 ? kGainColour : Net < 0 ? kLossColour : "");
-    SetText(Row[5], std::to_string(At(Report.Prices)));
+    SetText(Row[5], std::to_string(At(Market.Prices)));
   }
+  Bar.Show(First, Rows, Market.Goods.size());
   const std::size_t Before = Used;
-  Used = Count;
+  Used = Rows;
   for (std::size_t i = 0; i < Lines.size(); ++i) {
     // only lines that came or went change
     if ((i < Used) != (i < Before)) ShowLine(Lines[i], Shown && i < Used);
@@ -167,6 +197,7 @@ void CityMarketWindow::SetText(const std::string& Name,
 void CityMarketWindow::Show(bool Visible) {
   Window.ChangeVisibility(Visible);
   CloseButton.ChangeVisibility(Visible);
+  Bar.ChangeVisibility(Visible);
   RenderSystem& RS = RenderSystem::GetInstance();
   for (const std::string& Part : Parts) {
     RS.RenderQueue->Enqueue(
