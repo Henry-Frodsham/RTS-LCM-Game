@@ -107,8 +107,9 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Registry->emplace<CityStockComponent>(
       Entity, StartingStock(Command.Resources, Command.Storage,
                             Command.StartingStock));
-  Registry->emplace<CityJobsComponent>(Entity,
-                                       StartingJobs(Command.Jobs, Land));
+  StaggerWork(&Registry->emplace<CityJobsComponent>(
+                  Entity, StartingJobs(Command.Jobs, Land)),
+              Entity);
   Registry->emplace<CityProjectsComponent>(Entity).Available =
       Command.Projects;
   if (Command.Zone.Radius > 0.f) {

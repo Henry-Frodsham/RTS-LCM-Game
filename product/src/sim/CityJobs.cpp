@@ -176,13 +176,20 @@ void WorkJobs(entt::registry* Registry) {
       int64_t{100} * std::lround(60.f / kSimTickSeconds);
   static const int32_t kTicksBetweenRanks =
       static_cast<int32_t>(std::lround(kSecondsBetweenRanks / kSimTickSeconds));
+  std::vector<entt::entity> Worked;
   for (auto [Entity, Jobs, People, Stock] :
        Registry
            ->view<CityJobsComponent, CityPopulationComponent,
                   CityStockComponent>()
            .each()) {
+    if (--Jobs.TicksToWork > 0) continue;
+    // a turn covers every tick since the last
+    const int32_t Ticks = std::max(Jobs.WorkEvery, 1);
+    Jobs.TicksToWork = Ticks;
+    Worked.push_back(Entity);
     GrowJobs(&Jobs, People.Total());
-    if (--Jobs.TicksToRank <= 0) {
+    Jobs.TicksToRank -= Ticks;
+    if (Jobs.TicksToRank <= 0) {
       RankJobs(&Jobs, Stock.Prices);
       Jobs.TicksToRank = kTicksBetweenRanks;
     }
@@ -224,10 +231,12 @@ void WorkJobs(entt::registry* Registry) {
     for (std::size_t i = 0; i < Jobs.Jobs.size(); ++i) {
       if (Jobs.Filled[i] <= 0) continue;
       const JobSpec& Job = Jobs.Jobs[i];
-      const Amounts Inputs = Times(Job.Inputs, Jobs.Filled[i], Count);
-      const Amounts Upkeep = Times(Job.Upkeep, Jobs.Filled[i], Count);
+      // what the turn's ticks use up, as if each worker worked them all
+      const int32_t Turns = Jobs.Filled[i] * Ticks;
+      const Amounts Inputs = Times(Job.Inputs, Turns, Count);
+      const Amounts Upkeep = Times(Job.Upkeep, Turns, Count);
       for (std::size_t r = 0; r < Count; ++r) {
-        Demand[r] += Inputs[r] + Upkeep[r];
+        Demand[r] += (Inputs[r] + Upkeep[r]) / Ticks;
       }
       const auto [Kept, Worn] = Scarcest(Upkeep);
       const int64_t Pace =
@@ -241,9 +250,9 @@ void WorkJobs(entt::registry* Registry) {
       Jobs.ShortOf[i] = Used != kNoGood ? Used : Worn;
       Take(Scaled(Using, Working));
       const Amounts Made = Scaled(
-          Scaled(Times(Job.PerMinute, Jobs.Filled[i], Count), Pace), Working);
+          Scaled(Times(Job.PerMinute, Turns, Count), Pace), Working);
       for (std::size_t r = 0; r < Count; ++r) {
-        Supply[r] += Made[r];
+        Supply[r] += Made[r] / Ticks;
         Stock.Progress[r] += Made[r];
       }
       // worn while working, as far as what is left covers it
@@ -257,7 +266,7 @@ void WorkJobs(entt::registry* Registry) {
     std::array<Amounts, kSocialClassCount> Wants;
     Amounts Wanted(Count, 0);
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      Wants[c] = Times(People.Needs[c], People.Heads[c], Count);
+      Wants[c] = Times(People.Needs[c], People.Heads[c] * Ticks, Count);
       for (std::size_t r = 0; r < Count; ++r) Wanted[r] += Wants[c][r];
     }
     Amounts Eaten(Count, 0);
@@ -267,7 +276,7 @@ void WorkJobs(entt::registry* Registry) {
       One[r] = Wanted[r];
       Shares[r] = Covers(One);
       Eaten[r] = Wanted[r] * Shares[r] / kWhole;
-      Demand[r] += Wanted[r];
+      Demand[r] += Wanted[r] / Ticks;
     }
     Take(Eaten);
     // enough kept back to start each project, though nothing uses it up
@@ -320,15 +329,22 @@ void WorkJobs(entt::registry* Registry) {
 
     // an owned city pays its owner its taxes, a coin at a time
     if (Owner == nullptr) continue;
-    Stock.Earning += Taxes;
+    Stock.Earning += Taxes * Ticks;
     const int64_t Paid = Stock.Earning / kWorkPerUnit;
     Stock.Earning %= kWorkPerUnit;
     if (Paid > 0) AddMoney(Registry, Owner->PlayerID, Paid);
   }
-  TradeMarkets(Registry);
+  TradeMarkets(Registry, &Worked);
 }
 
-void TradeMarkets(entt::registry* Registry) {
+void StaggerWork(CityJobsComponent* City, entt::entity Entity) {
+  City->WorkEvery = kTicksPerWork;
+  City->TicksToWork =
+      static_cast<int32_t>(entt::to_integral(Entity) % kTicksPerWork) + 1;
+}
+
+void TradeMarkets(entt::registry* Registry,
+                  const std::vector<entt::entity>* Due) {
   // each player's cities in the order the view has them, then each city
   // with no owner, or with goods its player's others haven't, on its own
   std::map<int32_t, std::vector<entt::entity>> Owned;
@@ -351,6 +367,13 @@ void TradeMarkets(entt::registry* Registry) {
     }
   }
   for (auto& [Player, Market] : Owned) Markets.push_back(std::move(Market));
+  // a market trades on its first city's turn, as often as that city works
+  if (Due != nullptr) {
+    std::erase_if(Markets, [Due](const std::vector<entt::entity>& Market) {
+      return std::find(Due->begin(), Due->end(), Market.front()) ==
+             Due->end();
+    });
+  }
 
   for (const std::vector<entt::entity>& Market : Markets) {
     const auto* Owner = Registry->try_get<OwnershipComponent>(Market.front());

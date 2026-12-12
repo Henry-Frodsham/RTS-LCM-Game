@@ -95,6 +95,8 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->BaseSlots);
       Hash.Add(City->SlotTotal);
       Hash.Add(City->Security);
+      Hash.Add(City->WorkEvery);
+      Hash.Add(City->TicksToWork);
     }
     if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {
       Hash.Add(City->Stock);

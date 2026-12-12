@@ -9,6 +9,7 @@
 
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
+#include "sim/SimClock.h"
 
 // a city's jobs: slots of work, each filled by one head of the job's class,
 // and only filled jobs bring anything in. a city starts with a number of
@@ -97,7 +98,21 @@ struct CityJobsComponent {
   int32_t BaseSlots = 0;
   int32_t PerHundred = 0;
   int32_t SlotTotal = 0;
+  // it works once every WorkEvery ticks, each time for all of them, and
+  // TicksToWork is how many ticks until its next turn (WorkJobs)
+  int32_t WorkEvery = 1;
+  int32_t TicksToWork = 0;
 };
+
+// the ticks between a game city's turns of work: a second's. cities take
+// their turns spread across the second (StaggerWork), so the economy costs
+// about the same every tick however many cities there are
+inline constexpr int32_t kTicksPerWork =
+    static_cast<int32_t>(1.f / kSimTickSeconds + 0.5f);
+
+// has City work every kTicksPerWork ticks, its first turn picked by Entity
+// so that cities are spread across the second alike on every peer
+void StaggerWork(CityJobsComponent* City, entt::entity Entity);
 
 // each job's slots, in Spec's order: its Fixed ones, then what is left of
 // Spec.Slots shared out by the jobs' weight over Land. shares are rounded
@@ -134,9 +149,10 @@ void RankJobs(CityJobsComponent* City, const ResourceCounts& Prices);
 bool SetJobMode(CityJobsComponent* City, const std::string& Job,
                 JobMode Mode);
 
-// one tick of work for every city: its slots grown with its people
-// (GrowJobs), its jobs ranked every
-// kSecondsBetweenRanks by the prices on its market, filled from its people,
+// one tick of work: every city whose turn it is works all the ticks since
+// its last (CityJobsComponent::WorkEvery). each turn has its slots grown
+// with its people (GrowJobs), its jobs ranked every kSecondsBetweenRanks by
+// the prices on its market, filled from its people,
 // each in
 // priority order using up what it needs from the stock and adding what it
 // brings in, and the market's supply, demand and prices taken from that.
@@ -163,7 +179,9 @@ inline constexpr int32_t kMaxTradeBonus = 5000;
 // kMaxTradeBonus), for its player. a city with no owner is a market of its
 // own, and sells nothing. a city whose goods differ from its player's first
 // city's trades alone
-void TradeMarkets(entt::registry* Registry);
+// with Due, only the markets whose first city is among them trade
+void TradeMarkets(entt::registry* Registry,
+                  const std::vector<entt::entity>* Due = nullptr);
 
 // what a city's tab warns of, worst first: a class short of a good it needs
 // (Subject its class, Good the good, Amount the percent met), a job slowed
