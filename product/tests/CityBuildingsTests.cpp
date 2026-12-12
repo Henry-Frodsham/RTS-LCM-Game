@@ -1,0 +1,788 @@
+// Copyright (c) 2026 Henry Frodsham
+#include <doctest/doctest.h>
+
+#include <limits>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "DetachedRenderQueue.h"
+#include "TestGlobe.h"
+#include "TestPlayerInbox.h"
+#include "TestResources.h"
+#include "core/ErrorReporter.h"
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
+#include "input/ActionCommand.h"
+#include "net/CommandCodec.h"
+#include "render/RenderSystem.h"
+#include "sim/CityBuildings.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/ECSHelper.h"
+#include "sim/EntityBlueprints.h"
+#include "sim/StateHash.h"
+#include "sim/TransformComponent.h"
+#include "ui/CityManagementTab.h"
+#include "ui/OverlayController.h"
+
+// a city's buildings: how the land round it caps them, how its people fill
+// their places in order, what the filled ones bring in and the security they
+// keep, how a blueprint sets them, and the BUILDINGS window
+
+namespace {
+constexpr std::size_t kForest = static_cast<std::size_t>(BiomeType::Forest);
+constexpr auto kMountain = static_cast<std::size_t>(BiomeType::Mountain);
+constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
+constexpr auto kGarrison = static_cast<std::size_t>(SocialClass::Garrison);
+// a minute of 0.05 second ticks
+constexpr int kTicksPerMinute = 1200;
+
+BuildingSpec Building(const char* Name, std::size_t Class) {
+  BuildingSpec Spec;
+  Spec.Name = Name;
+  Spec.Label = Name;
+  Spec.Staff[Class] = 1;
+  // as a blueprint reads it: a rate for every good, if only none
+  Spec.PerMinute = Spec.Inputs = Spec.Upkeep = Rates();
+  return Spec;
+}
+
+// 4 levels of guard post, then a lumber camp allowing 8 levels a forest tile
+// and a mine 8 a mountain tile, each starting at its cap and each level
+// employing a head. a lumberjack cuts a wood a minute, a miner half an iron,
+// a guard keeps 3 security
+BuildingsSpec TestSpec() {
+  BuildingsSpec Spec;
+  Spec.Rings = 1;
+  Spec.LandStart = 100;
+  BuildingSpec Guard = Building("guard", kGarrison);
+  Guard.Levels = 4;
+  Guard.Security = 3;
+  BuildingSpec Lumberjack = Building("lumberjack", kUnskilled);
+  Lumberjack.Land[kForest] = 800;
+  Lumberjack.PerMinute = Rates({{kWood, 100}});
+  BuildingSpec Miner = Building("miner", kUnskilled);
+  Miner.Land[kMountain] = 800;
+  Miner.PerMinute = Rates({{kIron, 50}});
+  Spec.Buildings = {Guard, Lumberjack, Miner};
+  return Spec;
+}
+
+BiomeCounts Land(int32_t Forest, int32_t Mountain) {
+  BiomeCounts Counts{};
+  Counts[kForest] = Forest;
+  Counts[kMountain] = Mountain;
+  return Counts;
+}
+
+ClassCounts Heads(int32_t Unskilled, int32_t Garrison) {
+  ClassCounts Counts{};
+  Counts[kUnskilled] = Unskilled;
+  Counts[kGarrison] = Garrison;
+  return Counts;
+}
+
+// a city of Unskilled and Garrison heads with TestSpec's buildings on Tiles
+entt::entity City(entt::registry* Registry, int32_t Unskilled,
+                  int32_t Garrison, const BiomeCounts& Tiles) {
+  // placed, as every city is, so the state hash sees it
+  const entt::entity Entity = Registry->create();
+  Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
+  CityPopulationComponent People;
+  People.Heads = Heads(Unskilled, Garrison);
+  Registry->emplace<CityPopulationComponent>(Entity, People);
+  Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
+  Registry->emplace<CityBuildingsComponent>(
+      Entity, StartingBuildings(TestSpec(), Tiles));
+  return Entity;
+}
+
+void Work(entt::registry* Registry, int Ticks) {
+  for (int i = 0; i < Ticks; ++i) {
+    WorkBuildings(Registry);
+  }
+}
+
+// TestSpec as a blueprint's JSON
+std::string TestBuildings() {
+  return R"(, "buildings": { "rings": 1, "land_start": 100, "list": [
+      { "name": "guard", "label": "guard", "staff": { "garrison": 1 },
+        "levels": 4, "security": 3 },
+      { "name": "lumberjack", "label": "lumberjack",
+        "staff": { "unskilled": 1 }, "land": { "Forest": 8 },
+        "per_minute": { "wood": 1 } },
+      { "name": "miner", "label": "miner", "staff": { "unskilled": 1 },
+        "land": { "Mountain": 8 }, "per_minute": { "iron": 0.5 } } ] })";
+}
+
+// a catalogue with one city with Buildings (JSON), or the reason it was
+// refused
+std::optional<EntityCatalogue> CatalogueWith(const std::string& Buildings,
+                                             std::string* Why,
+                                             const char* Archetype = "city") {
+  const std::string Stats =
+      std::string(Archetype) == "city"
+          ? R"("units_per_minute": 0, "population": { "start": 100,
+      "seconds_per_person": 10, "mix": { "unskilled": 75,
+      "garrison": 25 } })"
+          : R"("mesh": "unit.gltf", "health": 1, "range": 0, "power": 0,
+      "speed": 1)";
+  const std::string Json = R"({ "destroy_label": "DES", )" +
+                           TestGoodsJson() + R"(
+    "found_without_selection": [ "town" ],
+    "blueprints": [ { "name": "town", "label": "TOWN", "archetype": ")" +
+                           std::string(Archetype) + R"(",
+      "biomes": [ "Plains", "Forest", "Mountain" ],
+      "pick_radius": 0.02, "pick_height": 0.03, )" + Stats + Buildings +
+                           "} ] }";
+  return EntityCatalogue::Parse(Json, Why);
+}
+
+std::string Refusal(const std::string& Buildings,
+                    const char* Archetype = "city") {
+  std::string Why;
+  CHECK_FALSE(CatalogueWith(Buildings, &Why, Archetype).has_value());
+  return Why;
+}
+
+// buildings of just Building (JSON)
+std::string Only(const std::string& Building) {
+  return R"(, "buildings": { "rings": 1, "list": [ )" + Building + " ] }";
+}
+
+bool Says(const std::string& Why, const std::string& Part) {
+  const bool Found = Why.find(Part) != std::string::npos;
+  if (!Found) MESSAGE(Why);
+  return Found;
+}
+
+// a simulation founding towns with TestBuildings, with player 1's inbox and
+// no renderer, on the test globe or none
+struct TownWorld {
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory;
+  TestPlayerInbox Inbox;
+
+  explicit TownWorld(const Globe* World = nullptr)
+      : Factory(&Registry, &Reporter, {&NoRenderer.Queue, World}) {
+    std::string Why;
+    const std::optional<EntityCatalogue> Catalogue =
+        CatalogueWith(TestBuildings(), &Why);
+    REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+    Factory.SetCatalogue(*Catalogue);
+    Inbox.RegisterWith(&Factory, 1);
+  }
+
+  entt::entity Found(const Vec3& At) {
+    SpawnBlueprintCommand Town("town", "n", "e", At, At.Normalised(),
+                               BiomeType::Plains, 1);
+    const entt::entity Entity = Factory.SpawnFromBlueprint(Town);
+    const bool Placed = Entity != entt::null;
+    REQUIRE(Placed);
+    return Entity;
+  }
+
+  CityBuildingsComponent& Buildings(entt::entity Town) {
+    return Registry.get<CityBuildingsComponent>(Town);
+  }
+
+  void Select(entt::entity Entity) {
+    const Vec3 Above =
+        Registry.get<TransformComponent>(Entity).Position + Vec3::UnitY();
+    Factory.Apply(
+        SelectAtCursorCommand(1, SimRay(Above, -Vec3::UnitY()), false));
+    Inbox.TakeSelectionResults();
+  }
+};
+
+// ---------------------------------------------------------------- the UI
+
+OverlayController& Overlays() {
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.Init();
+  RS.RenderQueue->Dispatch();
+  return *RS.GetOverlayController();
+}
+
+int NextThreadNumber() {
+  static int Next = 960;
+  return Next++;
+}
+
+// a tab wired to an instance's inbox as GameInstance wires it, its buttons
+// pressed as the main thread presses them
+struct BuildingsWorld {
+  int Thread = NextThreadNumber();
+  EventBus Bus;
+  EventQueue Inbox{&Bus};
+  CityManagementTab Tab{Thread};
+
+  BuildingsWorld() { Tab.Listen(Bus, &Inbox, nullptr); }
+
+  const UiElement& Find(const std::string& Name) const {
+    const UiElement* Found =
+        Overlays().GetModel().Find(Name + "_" + std::to_string(Thread));
+    REQUIRE(Found != nullptr);
+    return *Found;
+  }
+
+  void Press(const std::string& Name) {
+    const UiElement& Box = Find(Name);
+    const float X = Box.Left + Box.Width * 0.5f;
+    const float Y = Box.Top + Box.Height * 0.5f;
+    OverlayController& Control = Overlays();
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, true, Thread, nullptr), false));
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, false, Thread, nullptr), true));
+    Inbox.Dispatch();
+  }
+};
+
+// three buildings, and 25 unskilled and 7 nobles out of work
+CityBuildingsEvent Report(int32_t Security) {
+  ClassCounts Idle{};
+  Idle[kUnskilled] = 25;
+  Idle[static_cast<std::size_t>(SocialClass::Noble)] = 7;
+  return CityBuildingsEvent({{"Guard post", 2, 10, 10},
+                             {"Hunting lodge", 3, 15, 12},
+                             {"Mine", 10, 50, 0}},
+                            Idle, Security);
+}
+}  // namespace
+
+// ------------------------------------------------------ the game's city
+
+TEST_CASE("Buildings - the game's city has guard posts and hunting lodges "
+          "for its garrison, makers for its skilled, and camps, mines and "
+          "quarries for its unskilled, capped by the land") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const BuildingsSpec& Spec = Game->Find("city")->Buildings;
+  CHECK_GT(Spec.Rings, 0);
+  std::vector<std::string> Names;
+  for (const BuildingSpec& Each : Spec.Buildings) Names.push_back(Each.Name);
+  CHECK_EQ(Names, std::vector<std::string>{
+                      "guard_post", "toolmaker", "weaponsmith", "armourer",
+                      "hunting_lodge", "lumber_camp", "mine", "quarry"});
+  const std::vector<std::size_t> Classes = {kGarrison,  kSkilled,  kSkilled,
+                                            kSkilled,   kGarrison, kUnskilled,
+                                            kUnskilled, kUnskilled};
+  for (std::size_t i = 0; i < Spec.Buildings.size(); ++i) {
+    CHECK_GT(Spec.Buildings[i].Staff[Classes[i]], 0);
+    CHECK_EQ(Spec.Buildings[i].IsLand(), i >= 4);
+  }
+  CHECK_GT(Spec.Buildings[0].Security, 0);
+  // the land's buildings each bring in their own goods
+  const auto Good = [&Game](const char* Key) {
+    const std::optional<std::size_t> Index =
+        FindResource(Game->Resources(), Key);
+    REQUIRE_MESSAGE(Index.has_value(), Key);
+    return *Index;
+  };
+  CHECK_GT(Spec.Buildings[4].PerMinute[Good("meat")], 0);
+  CHECK_GT(Spec.Buildings[5].PerMinute[Good("wood")], 0);
+  CHECK_GT(Spec.Buildings[6].PerMinute[Good("iron")], 0);
+  CHECK_GT(Spec.Buildings[7].PerMinute[Good("stone")], 0);
+
+  // every land a city can stand on but ocean gives it land buildings, and
+  // forest more lumber camps than mountain, which gives more mines
+  for (std::size_t b = 0; b < kBiomeCount; ++b) {
+    if (b == static_cast<std::size_t>(BiomeType::Ocean)) continue;
+    BiomeCounts All{};
+    All[b] = 19;
+    const CityBuildingsComponent City = StartingBuildings(Spec, All);
+    int32_t OnLand = 0;
+    for (std::size_t i = 4; i < City.Levels.size(); ++i) {
+      OnLand += City.Levels[i];
+    }
+    CHECK_MESSAGE(OnLand > 0, b);
+  }
+  const CityBuildingsComponent Woods = StartingBuildings(Spec, Land(19, 0));
+  const CityBuildingsComponent Peaks = StartingBuildings(Spec, Land(0, 19));
+  CHECK_GT(Woods.MaxLevels[5], Peaks.MaxLevels[5]);
+  CHECK_GT(Peaks.MaxLevels[6], Woods.MaxLevels[6]);
+}
+
+// ------------------------------------------------------------- filling
+
+TEST_CASE("Buildings - each class fills the places its buildings have for "
+          "it in order, the earlier first, and the rest stay idle") {
+  CityBuildingsComponent City = StartingBuildings(TestSpec(), Land(1, 1));
+  REQUIRE_EQ(City.Levels, std::vector<int32_t>{4, 8, 8});
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 0, 0});
+
+  FillBuildings(&City, Heads(10, 2));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{2, 8, 2});
+  FillBuildings(&City, Heads(50, 50));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{4, 8, 8});
+  CHECK_EQ(City.Idle, Heads(34, 46));
+  // and empty again as people go
+  FillBuildings(&City, Heads(0, 0));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 0, 0});
+  FillBuildings(&City, Heads(-7, -1));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 0, 0});
+  // a class no building employs is all idle
+  ClassCounts Nobles = Heads(0, 0);
+  Nobles[static_cast<std::size_t>(SocialClass::Noble)] = 5;
+  FillBuildings(&City, Nobles);
+  CHECK_EQ(City.Idle, Nobles);
+}
+
+TEST_CASE("Buildings - a level employing several classes takes each from "
+          "its own, and works with whoever it gets") {
+  BuildingsSpec Spec;
+  BuildingSpec Smithy = Building("smithy", kUnskilled);
+  Smithy.Staff[kUnskilled] = 2;
+  Smithy.Staff[kSkilled] = 1;
+  Smithy.Levels = 3;
+  Spec.Buildings = {Smithy};
+  CityBuildingsComponent City = StartingBuildings(Spec, {});
+  CHECK_EQ(City.Places(0), 9);
+  CHECK_EQ(City.Places(0, kUnskilled), 6);
+  CHECK_EQ(City.Places(0, kSkilled), 3);
+  ClassCounts People = Heads(10, 0);
+  People[kSkilled] = 1;
+  FillBuildings(&City, People);
+  CHECK_EQ(City.Filled[0], 7);
+  CHECK_EQ(City.Idle[kUnskilled], 4);
+  CHECK_EQ(City.Idle[kSkilled], 0);
+}
+
+TEST_CASE("Buildings - a city's security is what its filled guards keep") {
+  CityBuildingsComponent City = StartingBuildings(TestSpec(), Land(1, 1));
+  FillBuildings(&City, Heads(100, 3));
+  CHECK_EQ(City.Security, 9);
+  FillBuildings(&City, Heads(100, 100));
+  CHECK_EQ(City.Security, 12);
+  FillBuildings(&City, Heads(100, 0));
+  CHECK_EQ(City.Security, 0);
+}
+
+TEST_CASE("Buildings - workers fill buildings in order of what a worker's "
+          "work is worth, what it makes less what it uses up, and in list "
+          "order on a tie") {
+  CityBuildingsComponent City = StartingBuildings(TestSpec(), Land(1, 1));
+  CHECK_EQ(City.Order, std::vector<int32_t>{0, 1, 2});
+  // a lumberjack's wood is worth 100 x 10, a miner's iron 50 x 25
+  RankBuildings(&City, Rates({{kWood, 10}, {kIron, 25}}));
+  CHECK_EQ(City.Order, std::vector<int32_t>{2, 1, 0});
+  FillBuildings(&City, Heads(10, 0));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 2, 8});
+
+  // nothing priced: all worth the same, in list order
+  RankBuildings(&City, Rates());
+  CHECK_EQ(City.Order, std::vector<int32_t>{0, 1, 2});
+  RankBuildings(&City, {});
+  CHECK_EQ(City.Order, std::vector<int32_t>{0, 1, 2});
+
+  // a miner's half an iron at 25 is worth 1250, a smith's 0.25 tools at 60
+  // less its half an iron 250, and a lumberjack's wood at 3 is 300 - but at
+  // 2 only 200
+  BuildingsSpec Spec = TestSpec();
+  BuildingSpec Smith = Building("smith", kUnskilled);
+  Smith.Levels = 2;
+  Smith.Inputs = Rates({{kIron, 50}});
+  Smith.PerMinute = Rates({{kTools, 25}});
+  Spec.Buildings.push_back(Smith);
+  CityBuildingsComponent Smiths = StartingBuildings(Spec, Land(1, 0));
+  RankBuildings(&Smiths, Rates({{kWood, 3}, {kIron, 25}, {kTools, 60}}));
+  CHECK_EQ(Smiths.Order, std::vector<int32_t>{2, 1, 3, 0});
+  RankBuildings(&Smiths, Rates({{kWood, 2}, {kIron, 25}, {kTools, 60}}));
+  CHECK_EQ(Smiths.Order, std::vector<int32_t>{2, 3, 1, 0});
+}
+
+TEST_CASE("Buildings - a city ranks its buildings by its market's prices "
+          "every 30 seconds, and its workers follow") {
+  entt::registry Registry;
+  const entt::entity Town = City(&Registry, 10, 0, Land(1, 1));
+  CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  // ranked on the first tick, before anything is priced
+  Work(&Registry, 1);
+  CHECK_EQ(Buildings.Filled, std::vector<int32_t>{0, 8, 2});
+  CHECK_EQ(Buildings.TicksToRank, 600);
+  Work(&Registry, 599);
+  CHECK_EQ(Buildings.Filled, std::vector<int32_t>{0, 8, 2});
+  // wood and iron nobody wants are as cheap as they get, 2 and 6: a miner's
+  // half an iron is worth more than a lumberjack's wood
+  Work(&Registry, 1);
+  CHECK_EQ(Buildings.Filled, std::vector<int32_t>{0, 2, 8});
+  CHECK_EQ(Buildings.TicksToRank, 600);
+}
+
+// -------------------------------------------------------------- working
+
+TEST_CASE("Buildings - a filled place brings in its goods a minute, in "
+          "exactly a minute, and an empty one nothing") {
+  entt::registry Registry;
+  // 8 lumberjacks, one a wood a minute, and no miners
+  const entt::entity Town = City(&Registry, 8, 4, Land(1, 0));
+  Work(&Registry, kTicksPerMinute - 1);
+  const ResourceCounts& Stock = Registry.get<CityStockComponent>(Town).Stock;
+  CHECK_EQ(Stock[kWood], 7);
+  Work(&Registry, 1);
+  CHECK_EQ(Stock[kWood], 8);
+  CHECK_EQ(Stock[kIron], 0);
+  CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Security, 12);
+}
+
+TEST_CASE("Buildings - workers bring in goods only from the places they "
+          "fill") {
+  entt::registry Registry;
+  // 8 lumberjacks, and 8 more with no mine to work in
+  const entt::entity Town = City(&Registry, 16, 0, Land(1, 0));
+  Work(&Registry, kTicksPerMinute * 3);
+  const ResourceCounts& Stock = Registry.get<CityStockComponent>(Town).Stock;
+  CHECK_EQ(Stock[kWood], 24);
+  CHECK_EQ(Stock[kIron], 0);
+  CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Idle[kUnskilled], 8);
+  CHECK_EQ(Stock[kMeat], 0);
+}
+
+TEST_CASE("Buildings - a city with no people, or no land for its buildings, "
+          "brings in nothing") {
+  entt::registry Registry;
+  const entt::entity Empty = City(&Registry, 0, 0, Land(1, 1));
+  const entt::entity Landless = City(&Registry, 100, 100, Land(0, 0));
+  Work(&Registry, kTicksPerMinute * 2);
+  CHECK_EQ(Registry.get<CityStockComponent>(Empty).Stock, Rates());
+  CHECK_EQ(Registry.get<CityStockComponent>(Landless).Stock, Rates());
+}
+
+TEST_CASE("Buildings - a stock that can hold no more stays full") {
+  entt::registry Registry;
+  const entt::entity Town = City(&Registry, 100, 0, Land(1, 0));
+  ResourceCounts& Stock = Registry.get<CityStockComponent>(Town).Stock;
+  Stock[kWood] = std::numeric_limits<int32_t>::max() - 1;
+  Work(&Registry, kTicksPerMinute);
+  CHECK_EQ(Stock[kWood], std::numeric_limits<int32_t>::max());
+}
+
+TEST_CASE("Buildings - two simulations work alike, and the state hash sees "
+          "every place filled, every level and every tick of work") {
+  entt::registry A;
+  entt::registry B;
+  City(&A, 40, 25, Land(4, 3));
+  City(&B, 40, 25, Land(4, 3));
+  const uint64_t Before = HashSimulation(A);
+  CHECK_EQ(Before, HashSimulation(B));
+  Work(&A, 1);
+  CHECK_NE(HashSimulation(A), Before);
+  Work(&A, 2999);
+  Work(&B, 3000);
+  CHECK_EQ(HashSimulation(A), HashSimulation(B));
+
+  const entt::entity Town = B.view<CityBuildingsComponent>().front();
+  const uint64_t Worked = HashSimulation(B);
+  B.get<CityBuildingsComponent>(Town).Filled[0] = 0;
+  CHECK_NE(HashSimulation(B), Worked);
+  const uint64_t Unfilled = HashSimulation(B);
+  AddLevels(&B.get<CityBuildingsComponent>(Town), "guard", 1);
+  CHECK_NE(HashSimulation(B), Unfilled);
+}
+
+// ------------------------------------------------------------ blueprints
+
+TEST_CASE("Buildings - a city founded on the globe caps its land buildings "
+          "by the land round where it stands") {
+  const Globe& World = TestGlobe();
+  TownWorld Towns(&World);
+  const Vec3 At = World.GetTile(0).GetCenter() * World.GetRadius();
+  const entt::entity Town = Towns.Found(At);
+  BuildingsSpec Spec = TestSpec();
+  Spec.Buildings[0].HasLevels = true;
+  const CityBuildingsComponent Expected =
+      StartingBuildings(Spec, LandAround(World, 0, 1));
+  CHECK_EQ(Towns.Buildings(Town).Levels, Expected.Levels);
+  CHECK_EQ(Towns.Buildings(Town).MaxLevels, Expected.MaxLevels);
+  CHECK_EQ(Towns.Buildings(Town).Buildings, Spec.Buildings);
+}
+
+TEST_CASE("Buildings - a city founded with no globe has no land for its "
+          "land buildings") {
+  TownWorld Towns;
+  const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
+  CHECK_EQ(Towns.Buildings(Town).Levels, std::vector<int32_t>{4, 0, 0});
+}
+
+TEST_CASE("Buildings - a blueprint's buildings are read in order, goods to "
+          "the hundredth, and a blueprint without them has none") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Catalogue =
+      CatalogueWith(TestBuildings(), &Why);
+  REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+  const BuildingsSpec& Spec = Catalogue->Find("town")->Buildings;
+  CHECK_EQ(Spec.Rings, 1);
+  CHECK_EQ(Spec.LandStart, 100);
+  CHECK_EQ(Spec.WithoutUpkeep, 100);
+  BuildingsSpec Expected = TestSpec();
+  Expected.Buildings[0].HasLevels = true;
+  CHECK_EQ(Spec.Buildings, Expected.Buildings);
+
+  const std::optional<EntityCatalogue> Bare = CatalogueWith("", &Why);
+  REQUIRE_MESSAGE(Bare.has_value(), Why);
+  CHECK(Bare->Find("town")->Buildings.Buildings.empty());
+}
+
+TEST_CASE("Buildings - a blueprint's buildings are refused when they can't "
+          "be used") {
+  const std::string Fine =
+      R"({ "name": "g", "label": "G", "staff": { "garrison": 1 },
+      "levels": 1 })";
+  CHECK(Says(Refusal(R"(, "buildings": 3)"), "not an object"));
+  CHECK(Says(Refusal(R"(, "buildings": { "list": [] })"), "rings"));
+  CHECK(Says(Refusal(R"(, "buildings": { "rings": 9, "list": [] })"),
+             "\"rings\" is not 0 to 8"));
+  CHECK(Says(Refusal(R"(, "buildings": { "rings": 1, "without_upkeep": -1,
+      "list": [] })"),
+             "without_upkeep"));
+  CHECK(Says(Refusal(R"(, "buildings": { "rings": 1 })"), "\"list\""));
+  CHECK(Says(Refusal(Only("4")), "not an object"));
+  CHECK(Says(Refusal(Only(R"({ "label": "G", "staff": { "garrison": 1 },
+      "levels": 1 })")),
+             "name"));
+  CHECK(Says(Refusal(Only(R"({ "name": "", "label": "G",
+      "staff": { "garrison": 1 }, "levels": 1 })")),
+             "empty name"));
+  CHECK(Says(Refusal(Only(R"({ "name": "g", "label": "G",
+      "staff": { "garrison": 1 }, "levels": 1,
+      "per_minute": { "gold": 1 } })")),
+             "gold"));
+  CHECK(Says(Refusal(Only(R"({ "name": "g", "label": "G",
+      "staff": { "garrison": 1 }, "levels": 1,
+      "per_minute": { "wood": 101 } })")),
+             "out of range"));
+  CHECK(Says(Refusal(Only(R"({ "name": "g", "label": "G",
+      "staff": { "garrison": 1 }, "land": { "Forest": -1 } })")),
+             "out of range"));
+  CHECK(Says(Refusal(Only(R"({ "name": "g", "label": "G",
+      "staff": { "garrison": 1 }, "land": { "Forest": "lots" } })")),
+             "wrong type"));
+  CHECK(Says(Refusal(Only(R"({ "name": "g", "label": "G",
+      "staff": { "garrison": 1 }, "levels": 1, "security": -1 })")),
+             "security"));
+  CHECK(Says(Refusal(Only(Fine + ", " + Fine)), "two called"));
+  CHECK(Says(Refusal(TestBuildings(), "unit"), "only a city has buildings"));
+}
+
+TEST_CASE("Buildings - a city's buildings go over the wire with its "
+          "command") {
+  SpawnCityCommand City("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+                        {BiomeType::Plains}, 30, 2);
+  City.Buildings = TestSpec();
+  City.Buildings.WithoutUpkeep = 40;
+  std::vector<uint8_t> Wire;
+  CommandCodec::Encode(QueuedCommand{1, 2, 0, City}, &Wire);
+  size_t Offset = 0;
+  const std::optional<QueuedCommand> Got = CommandCodec::Decode(Wire, &Offset);
+  REQUIRE(Got.has_value());
+  const BuildingsSpec& Spec =
+      std::get<SpawnCityCommand>(Got->Command).Buildings;
+  CHECK_EQ(Spec.Rings, 1);
+  CHECK_EQ(Spec.LandStart, 100);
+  CHECK_EQ(Spec.WithoutUpkeep, 40);
+  CHECK_EQ(Spec.Buildings, TestSpec().Buildings);
+
+  // buildings cut off on the wire are no command at all
+  Wire.resize(Wire.size() / 2);
+  Offset = 0;
+  CHECK_FALSE(CommandCodec::Decode(Wire, &Offset).has_value());
+}
+
+// ------------------------------------------------- reporting to the player
+
+TEST_CASE("Buildings - the player is sent their selected city's buildings "
+          "and security, again only once they change, and nothing with no "
+          "city selected") {
+  TownWorld Towns;
+  const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
+  Towns.Factory.SendCityBuildings();
+  CHECK(Towns.Inbox.TakeBuildings().empty());
+
+  Towns.Select(Town);
+  Towns.Factory.SendCityBuildings();
+  std::vector<CityBuildingsEvent> Sent = Towns.Inbox.TakeBuildings();
+  REQUIRE_EQ(Sent.size(), 1);
+  CHECK_EQ(Sent[0], CityBuildingsEvent({{"guard", 4, 4, 0},
+                                        {"lumberjack", 0, 0, 0},
+                                        {"miner", 0, 0, 0}},
+                                       ClassCounts{}, 0));
+  Towns.Factory.SendCityBuildings();
+  CHECK(Towns.Inbox.TakeBuildings().empty());
+
+  FillBuildings(&Towns.Buildings(Town), Heads(3, 2));
+  Towns.Factory.SendCityBuildings();
+  Sent = Towns.Inbox.TakeBuildings();
+  REQUIRE_EQ(Sent.size(), 1);
+  CHECK_EQ(Sent[0].Buildings[0].Filled, 2);
+  CHECK_EQ(Sent[0].Idle[kUnskilled], 3);
+  CHECK_EQ(Sent[0].Security, 6);
+
+  Towns.Factory.Apply(ClearSelectionCommand(1));
+  Towns.Inbox.TakeSelectionResults();
+  FillBuildings(&Towns.Buildings(Town), Heads(0, 3));
+  Towns.Factory.SendCityBuildings();
+  CHECK(Towns.Inbox.TakeBuildings().empty());
+}
+
+// -------------------------------------------------------------- window
+
+TEST_CASE("City management tab - a BUILDINGS button sits under PROJECTS, "
+          "inside the actions box, and shows with the tab") {
+  BuildingsWorld World;
+  CHECK_FALSE(World.Find("city_tab_buildings").Visible);
+
+  World.Tab.ShowFor(std::string("Sargot"));
+  const UiElement Actions = World.Find("city_tab_actions");
+  const UiElement Projects = World.Find("city_tab_projects");
+  const UiElement Market = World.Find("city_tab_market");
+  const UiElement Buildings = World.Find("city_tab_buildings");
+  CHECK(Buildings.Visible);
+  CHECK(Buildings.Left == doctest::Approx(Projects.Left));
+  CHECK_GE(Buildings.Top, Projects.Top + Projects.Height);
+  CHECK_GE(Buildings.Top, Market.Top + Market.Height);
+  CHECK_GT(Projects.Top, Actions.Top);
+  CHECK_LT(Buildings.Top + Buildings.Height, Actions.Top + Actions.Height);
+  REQUIRE_FALSE(Buildings.Children.empty());
+  CHECK_EQ(Overlays().GetModel().Find(Buildings.Children[0])->Caption,
+           "BUILDINGS");
+
+  World.Tab.ShowFor(std::nullopt);
+  CHECK_FALSE(World.Find("city_tab_buildings").Visible);
+}
+
+TEST_CASE("City management tab - BUILDINGS opens a window in the middle of "
+          "the screen with the city's jobs and each building, and its X "
+          "closes it") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Tab.ShowBuildings(Report(20));
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Find("city_buildings_window").Visible);
+  CHECK_FALSE(World.Find("city_buildings_0").Visible);
+
+  World.Press("city_tab_buildings");
+  CHECK(World.Tab.BuildingsOpen());
+  const UiElement Window = World.Find("city_buildings_window");
+  const UiElement Box = World.Find("city_buildings_box");
+  CHECK(Window.Visible);
+  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
+  CHECK(Box.Visible);
+  CHECK(Box.Bordered);
+  CHECK_LT(World.Find("city_buildings_close").Top +
+               World.Find("city_buildings_close").Height,
+           Box.Top);
+
+  const std::vector<std::pair<std::string, std::string>> Expected = {
+      {"Jobs", "22 / 75"},
+      {"Guard post (level 2)", "10 / 10"},
+      {"Hunting lodge (level 3)", "12 / 15"},
+      {"Mine (level 10)", "0 / 50"},
+      {"UNEMPLOYED", "32"},
+      {"Unskilled", "25"},
+      {"Skilled", "0"},
+      {"Nobles", "7"},
+      {"Wealthy", "0"},
+      {"Garrison", "0"}};
+  float Above = 0.f;
+  for (std::size_t i = 0; i < Expected.size(); ++i) {
+    const std::string Name = "city_buildings_" + std::to_string(i);
+    const UiElement Label = World.Find(Name + "_label");
+    const UiElement Value = World.Find(Name);
+    CHECK(Label.Visible);
+    CHECK(Value.Visible);
+    CHECK_EQ(Label.Caption, Expected[i].first);
+    CHECK_EQ(Value.Caption, Expected[i].second);
+    CHECK_EQ(Label.Parent, Box.Name);
+    CHECK_GE(Label.Top, Above);
+    CHECK(Value.Top == doctest::Approx(Label.Top));
+    CHECK_LE(Label.Left + Label.Width, Value.Left);
+    CHECK_LE(Value.Top + Value.Height, Box.Height);
+    Above = Label.Top + Label.Height;
+  }
+
+  World.Press("city_buildings_close");
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Find("city_buildings_window").Visible);
+  CHECK_FALSE(World.Find("city_buildings_0").Visible);
+  CHECK(World.Tab.IsOpen());
+}
+
+TEST_CASE("City management tab - the buildings window keeps up while "
+          "closed, and lines for buildings a city no longer has are "
+          "hidden") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Tab.ShowBuildings(Report(20));
+  World.Press("city_tab_buildings");
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({{"Guard post", 2, 10, 4}}, ClassCounts{}, 8));
+  CHECK_EQ(World.Find("city_buildings_0").Caption, "4 / 10");
+  CHECK_EQ(World.Find("city_buildings_2_label").Caption, "UNEMPLOYED");
+  CHECK(World.Find("city_buildings_7").Visible);
+  CHECK_FALSE(World.Find("city_buildings_8").Visible);
+  CHECK_FALSE(World.Find("city_buildings_9_label").Visible);
+
+  World.Press("city_buildings_close");
+  World.Tab.ShowBuildings(Report(1));
+  CHECK_EQ(World.Find("city_buildings_0").Caption, "22 / 75");
+  CHECK_FALSE(World.Find("city_buildings_9").Visible);
+  World.Press("city_tab_buildings");
+  CHECK(World.Find("city_buildings_9").Visible);
+}
+
+TEST_CASE("City management tab - security is the last line of the city's "
+          "population box, kept up to date") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  const UiElement Security = World.Find("city_tab_population_security");
+  const UiElement Label = World.Find("city_tab_population_security_label");
+  const UiElement Garrison = World.Find("city_tab_population_garrison");
+  const UiElement Box = World.Find("city_tab_population");
+  CHECK(Security.Visible);
+  CHECK_EQ(Label.Caption, "Security");
+  CHECK_EQ(Security.Parent, Box.Name);
+  CHECK_GT(Security.Top, Garrison.Top);
+  CHECK_LE(Security.Top + Security.Height, Box.Height);
+  CHECK_LT(Box.Top + Box.Height, World.Find("city_tab_actions").Top);
+  World.Tab.ShowBuildings(Report(20));
+  CHECK_EQ(World.Find("city_tab_population_security").Caption, "20");
+  World.Tab.ShowBuildings(Report(6));
+  CHECK_EQ(World.Find("city_tab_population_security").Caption, "6");
+}
+
+TEST_CASE("City management tab - the buildings, market and projects windows "
+          "are never open together, and close with the tab") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Press("city_tab_buildings");
+  REQUIRE(World.Tab.BuildingsOpen());
+  World.Press("city_tab_market");
+  CHECK(World.Tab.MarketOpen());
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  World.Press("city_tab_buildings");
+  CHECK(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Tab.MarketOpen());
+  World.Press("city_tab_projects");
+  CHECK(World.Tab.ProjectsOpen());
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Find("city_buildings_box").Visible);
+
+  World.Press("city_tab_buildings");
+  World.Tab.ShowFor(std::nullopt);
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Find("city_buildings_window").Visible);
+  // a press already on its way when the tab closed opens nothing
+  World.Inbox.Enqueue(OpenCityBuildingsCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+}

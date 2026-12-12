@@ -103,8 +103,8 @@ class ECSHelper {
   void SendCityResources();
   // and what it can build, and how far it is (CityProjectsEvent), likewise
   void SendCityProjects();
-  // and its jobs and security (CityJobsEvent), likewise
-  void SendCityJobs();
+  // and its jobs and security (CityBuildingsEvent), likewise
+  void SendCityBuildings();
   // each player with an inbox their money (MoneyEvent), when it has changed
   void SendMoney();
 
@@ -213,8 +213,8 @@ class ECSHelper {
   std::unordered_map<int, CityResourcesEvent> SentStocks;
   // and SendCityProjects
   std::unordered_map<int, CityProjectsEvent> SentProjects;
-  // and SendCityJobs
-  std::unordered_map<int, CityJobsEvent> SentJobs;
+  // and SendCityBuildings
+  std::unordered_map<int, CityBuildingsEvent> SentBuildings;
   // and SendMoney
   std::unordered_map<int, MoneyEvent> SentMoney;
 
@@ -253,5 +253,4 @@ class ECSHelper {
 
   void TryDestroyEntity(const DestroyEntityCommand& Event);
   void StartCityProject(const StartCityProjectCommand& Command);
-  void SetJobMode(const SetJobModeCommand& Command);
 };

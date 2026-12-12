@@ -17,7 +17,7 @@
 #include "net/CommandCodec.h"
 #include "render/RenderSystem.h"
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
@@ -35,22 +35,21 @@ constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
 constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
 constexpr int32_t kOwner = 7;
 
-JobSpec Job(const char* Name, SocialClass Class) {
-  JobSpec Spec;
+BuildingSpec Building(const char* Name, SocialClass Class) {
+  BuildingSpec Spec;
   Spec.Name = Spec.Label = Name;
-  Spec.Class = Class;
-  Spec.Fixed = 2;
+  Spec.Staff[static_cast<std::size_t>(Class)] = 1;
+  Spec.Levels = 2;
   Spec.PerMinute = Spec.Inputs = Spec.Upkeep = Rates();
   return Spec;
 }
 
 // a lumberjack's and a smith's jobs, with nobody in them yet
-CityJobsComponent TwoJobs() {
-  JobsSpec Spec;
-  Spec.Slots = 4;
-  Spec.Jobs = {Job("lumberjack", SocialClass::Unskilled),
-               Job("smith", SocialClass::Skilled)};
-  return StartingJobs(Spec, {});
+CityBuildingsComponent TwoBuildings() {
+  BuildingsSpec Spec;
+  Spec.Buildings = {Building("lumberjack", SocialClass::Unskilled),
+               Building("smith", SocialClass::Skilled)};
+  return StartingBuildings(Spec, {});
 }
 
 // a placed city holding Storage of each good, owned by kOwner unless Owned
@@ -69,7 +68,7 @@ entt::entity StoreCity(entt::registry* Registry, int32_t Storage,
   CityStockComponent Stock = StartingStock(TestGoods(), Storage);
   Stock.Stock[kStone] = Stone;
   Registry->emplace<CityStockComponent>(Entity, Stock);
-  Registry->emplace<CityJobsComponent>(Entity, StartingJobs({}, {}));
+  Registry->emplace<CityBuildingsComponent>(Entity, StartingBuildings({}, {}));
   return Entity;
 }
 
@@ -136,21 +135,21 @@ TEST_CASE("Problems - a job records how much of its work it did and the "
   Registry.emplace<CityPopulationComponent>(Town, People);
   Registry.emplace<CityStockComponent>(Town, StartingStock(TestGoods()));
   // makes wood from iron, wearing tools, at half pace without them
-  JobsSpec Spec;
-  Spec.Slots = 1;
+  BuildingsSpec Spec;
   Spec.WithoutUpkeep = 50;
-  JobSpec Smelter = Job("smelter", SocialClass::Unskilled);
-  Smelter.Fixed = 1;
+  BuildingSpec Smelter = Building("smelter", SocialClass::Unskilled);
+  Smelter.Levels = 1;
   Smelter.Inputs = Rates({{kIron, 100}});
   Smelter.Upkeep = Rates({{kTools, 10}});
   Smelter.PerMinute = Rates({{kWood, 100}});
-  Spec.Jobs = {Smelter};
-  Registry.emplace<CityJobsComponent>(Town, StartingJobs(Spec, {}));
+  Spec.Buildings = {Smelter};
+  Registry.emplace<CityBuildingsComponent>(Town, StartingBuildings(Spec, {}));
 
-  WorkJobs(&Registry);
-  const CityJobsComponent& Jobs = Registry.get<CityJobsComponent>(Town);
-  CHECK_EQ(Jobs.Output, std::vector<int32_t>{0});
-  CHECK_EQ(Jobs.ShortOf, std::vector<int32_t>{kIron});
+  WorkBuildings(&Registry);
+  const CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  CHECK_EQ(Buildings.Output, std::vector<int32_t>{0});
+  CHECK_EQ(Buildings.ShortOf, std::vector<int32_t>{kIron});
   // and its one head, with no meat
   const auto& Fed = Registry.get<CityPopulationComponent>(Town);
   CHECK_EQ(Fed.Met[kUnskilled], 0);
@@ -158,24 +157,24 @@ TEST_CASE("Problems - a job records how much of its work it did and the "
   CHECK_EQ(Fed.Lacking[kSkilled], kNoGood);
 
   Registry.get<CityStockComponent>(Town).Stock[kIron] = 10;
-  WorkJobs(&Registry);
-  CHECK_EQ(Jobs.Output, std::vector<int32_t>{5000});
-  CHECK_EQ(Jobs.ShortOf, std::vector<int32_t>{kTools});
+  WorkBuildings(&Registry);
+  CHECK_EQ(Buildings.Output, std::vector<int32_t>{5000});
+  CHECK_EQ(Buildings.ShortOf, std::vector<int32_t>{kTools});
 
   Registry.get<CityStockComponent>(Town).Stock[kTools] = 10;
-  WorkJobs(&Registry);
-  CHECK_EQ(Jobs.Output, std::vector<int32_t>{kWholeShare});
-  CHECK_EQ(Jobs.ShortOf, std::vector<int32_t>{kNoGood});
+  WorkBuildings(&Registry);
+  CHECK_EQ(Buildings.Output, std::vector<int32_t>{kWholeShare});
+  CHECK_EQ(Buildings.ShortOf, std::vector<int32_t>{kNoGood});
 }
 
 TEST_CASE("Problems - a city's worst three, each kind in order and the "
           "worst of a kind first, and none for a city with no trouble") {
-  CityJobsComponent Jobs = TwoJobs();
-  Jobs.Filled = {2, 2};
-  Jobs.Output = {5000, kWholeShare};
-  Jobs.ShortOf = {kTools, kNoGood};
-  Jobs.Idle[kUnskilled] = 6;
-  Jobs.Idle[kSkilled] = 3;
+  CityBuildingsComponent Buildings = TwoBuildings();
+  Buildings.Filled = {2, 2};
+  Buildings.Output = {5000, kWholeShare};
+  Buildings.ShortOf = {kTools, kNoGood};
+  Buildings.Idle[kUnskilled] = 6;
+  Buildings.Idle[kSkilled] = 3;
   CityPopulationComponent People;
   People.Heads[kUnskilled] = 8;
   People.Heads[kSkilled] = 5;
@@ -189,29 +188,29 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
 
   using P = CityProblem;
   using K = ProblemKind;
-  CHECK_EQ(FindProblems(Jobs, People, Stock),
+  CHECK_EQ(FindProblems(Buildings, People, Stock),
            std::vector<P>{{K::Short, 1, kTools, 30},
                           {K::Short, 0, kMeat, 60},
                           {K::Slowed, 0, kTools, 50}});
   People.Met = AllMet();
-  CHECK_EQ(FindProblems(Jobs, People, Stock),
+  CHECK_EQ(FindProblems(Buildings, People, Stock),
            std::vector<P>{{K::Slowed, 0, kTools, 50},
                           {K::StoreFull, -1, kWood, 10},
                           {K::HousingFull}});
-  Jobs.Output = {kWholeShare, kWholeShare};
+  Buildings.Output = {kWholeShare, kWholeShare};
   Stock.Stock[kWood] = 9;
-  CHECK_EQ(FindProblems(Jobs, People, Stock),
+  CHECK_EQ(FindProblems(Buildings, People, Stock),
            std::vector<P>{{K::HousingFull},
                           {K::Idle, 0, kNoGood, 6},
                           {K::Idle, 1, kNoGood, 3}});
   // a class with no jobs isn't out of work, and nor is anyone in an empty
   // job slowed
   People.Capacity = kNoCapacity;
-  Jobs.Idle = {};
-  Jobs.Idle[static_cast<std::size_t>(SocialClass::Noble)] = 4;
-  Jobs.Filled = {0, 0};
-  Jobs.Output = {0, 0};
-  CHECK(FindProblems(Jobs, People, Stock).empty());
+  Buildings.Idle = {};
+  Buildings.Idle[static_cast<std::size_t>(SocialClass::Noble)] = 4;
+  Buildings.Filled = {0, 0};
+  Buildings.Output = {0, 0};
+  CHECK(FindProblems(Buildings, People, Stock).empty());
 }
 
 TEST_CASE("Problems - the player is sent their tab city's problems with "
@@ -236,9 +235,9 @@ TEST_CASE("Problems - the player is sent their tab city's problems with "
       1, SimRay(Vec3(0.f, 2.f, 0.f), -Vec3::UnitY()), false));
   Inbox.TakeSelectionResults();
 
-  WorkJobs(&Registry);
-  Factory.SendCityJobs();
-  const std::vector<CityJobsEvent> Sent = Inbox.TakeJobs();
+  WorkBuildings(&Registry);
+  Factory.SendCityBuildings();
+  const std::vector<CityBuildingsEvent> Sent = Inbox.TakeBuildings();
   REQUIRE_EQ(Sent.size(), 1u);
   CHECK_EQ(Sent[0].Problems,
            std::vector<ProblemReport>{
@@ -259,26 +258,26 @@ TEST_CASE("City management tab - the tab's last box lists the city's "
   CHECK(Find("city_tab_problems", Thread).Visible);
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "No problems");
 
-  CityJobsEvent Jobs({}, ClassCounts{}, 0);
-  Jobs.Problems = {{ProblemKind::Short, "Unskilled", "Meat", 60},
+  CityBuildingsEvent Buildings({}, ClassCounts{}, 0);
+  Buildings.Problems = {{ProblemKind::Short, "Unskilled", "Meat", 60},
                    {ProblemKind::Slowed, "Armourer", "Iron", 40},
                    {ProblemKind::StoreFull, "", "Wood", 200}};
-  Tab.ShowJobs(Jobs);
+  Tab.ShowBuildings(Buildings);
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption,
            "Meat short: Unskilled at 60%");
   CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
            "Iron short: Armourer at 40%");
   CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "Wood store full");
 
-  Jobs.Problems = {{ProblemKind::HousingFull, "", "", 0},
+  Buildings.Problems = {{ProblemKind::HousingFull, "", "", 0},
                    {ProblemKind::Idle, "Skilled", "", 12}};
-  Tab.ShowJobs(Jobs);
+  Tab.ShowBuildings(Buildings);
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "Housing full");
   CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
            "12 Skilled out of work");
   CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "");
 
-  Tab.ShowJobs(CityJobsEvent({}, ClassCounts{}, 0));
+  Tab.ShowBuildings(CityBuildingsEvent({}, ClassCounts{}, 0));
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "No problems");
   CHECK_EQ(Find("city_tab_problem_1", Thread).Caption, "");
 
@@ -334,7 +333,7 @@ TEST_CASE("Storage - a player's market keeps no more than its cities can "
   // 3 stone a minute wanted keeps 30, but the two can store only 20
   const entt::entity Quarry = StoreCity(&Registry, 10, 30, 0);
   const entt::entity Town = StoreCity(&Registry, 10, 0, 3);
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Town), 10);
   CHECK_EQ(StoneIn(Registry, Quarry), 10);
   // 10 sold, at stone's base: 300 offered against 300 wanted
@@ -345,14 +344,14 @@ TEST_CASE("Storage - a city with no owner loses what it can't store") {
   entt::registry Registry;
   const entt::entity Hoard = StoreCity(&Registry, 10, 30, 0, false);
   const entt::entity Wanting = StoreCity(&Registry, 10, 30, 1, false);
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Hoard), 10);
   CHECK_EQ(StoneIn(Registry, Wanting), 10);
   // and with no limit, keeps it all
   entt::registry Free;
   const entt::entity Unlimited =
       StoreCity(&Free, kNoStorageLimit, 30, 0, false);
-  WorkJobs(&Free);
+  WorkBuildings(&Free);
   CHECK_EQ(StoneIn(Free, Unlimited), 30);
 }
 

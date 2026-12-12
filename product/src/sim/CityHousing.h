@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -59,8 +60,9 @@ int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity);
 // StartCityProjectCommand asks for, Label what its button says. it costs
 // its owner Cost to start (Treasury.h), and the city Materials from its
 // stock, whole units indexed as its goods are (CityResources.h). it takes
-// Seconds, then houses Capacity more people, adds Slots to its jobs and
-// Storage to what it can store of each good
+// Seconds, then houses Capacity more people, adds Levels to its buildings
+// by name (up to their caps, CityBuildings.h) and Storage to what it can
+// store of each good
 struct CityProjectSpec {
   std::string Name;
   std::string Label;
@@ -68,7 +70,7 @@ struct CityProjectSpec {
   int32_t Capacity = 0;
   int64_t Cost = 0;
   std::vector<int32_t> Materials;
-  int32_t Slots = 0;
+  std::vector<std::pair<std::string, int32_t>> Levels;
   int32_t Storage = 0;
   bool operator==(const CityProjectSpec&) const = default;
 };
@@ -89,7 +91,7 @@ struct CityProjectsComponent {
 };
 
 // one tick on every city's project. a project that finishes adds its
-// capacity to the city's people (CityPopulationComponent), and its slots to
-// its jobs (CityJobsComponent::BaseSlots). returns the
-// cities whose project finished, in entity order
+// capacity to the city's people (CityPopulationComponent), and its levels
+// to its buildings (AddLevels). returns the cities whose project finished,
+// in entity order
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry);

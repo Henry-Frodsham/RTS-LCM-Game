@@ -10,7 +10,7 @@
 #include <vector>         // NOLINT(build/include_order)
 
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
@@ -52,11 +52,11 @@ struct SpawnCityCommand {
   std::string Name;
   // who lives there to begin with, and how fast it grows. no one by default
   PopulationSpec Population;
-  // the goods its market knows (EntityCatalogue::Resources), which its jobs'
-  // rates are indexed by, and its jobs, shared out by the land round it.
+  // the goods its market knows (EntityCatalogue::Resources), which its
+  // buildings' rates are indexed by, and its buildings, capped by its land.
   // none of either by default
   std::vector<ResourceSpec> Resources;
-  JobsSpec Jobs;
+  BuildingsSpec Buildings;
   // the most of each good it stores (CityStockComponent::Storage), and how
   // much of each it starts with, and keeps back
   int32_t Storage = kNoStorageLimit;
@@ -87,17 +87,6 @@ struct StartCityProjectCommand {
   std::string Project;
   StartCityProjectCommand(int Id, std::string Name)
       : PlayerId(Id), Project(std::move(Name)) {}
-};
-
-// the player's tab city works its job called Job as Mode (JobMode).
-// nothing happens if they don't own it, it has no such job, or Mode is none
-// of JobMode's
-struct SetJobModeCommand {
-  int PlayerId;
-  std::string Job;
-  JobMode Mode;
-  SetJobModeCommand(int Id, std::string Name, JobMode As)
-      : PlayerId(Id), Job(std::move(Name)), Mode(As) {}
 };
 
 // a unit: owned, fights in melee, faces a direction and walks the globe

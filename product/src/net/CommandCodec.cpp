@@ -185,24 +185,23 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Text(Good.Label);
     W.Bits<int32_t>(Good.BasePrice);
   }
-  W.Bits<int32_t>(C.Jobs.Slots);
-  W.Bits<int32_t>(C.Jobs.PerHundred);
-  W.Bits<int32_t>(C.Jobs.Rings);
-  W.Bits<int32_t>(C.Jobs.WithoutUpkeep);
+  W.Bits<int32_t>(C.Buildings.Rings);
+  W.Bits<int32_t>(C.Buildings.WithoutUpkeep);
+  W.Bits<int32_t>(C.Buildings.LandStart);
   W.Bits<int32_t>(C.Storage);
   W.Bits<int32_t>(C.StartingStock);
-  W.Bits(static_cast<uint32_t>(C.Jobs.Jobs.size()));
-  for (const JobSpec& Job : C.Jobs.Jobs) {
-    W.Text(Job.Name);
-    W.Text(Job.Label);
-    W.Bits(Job.Class);
-    W.Bits<int32_t>(Job.Fixed);
-    for (const int32_t Weight : Job.Weights) W.Bits<int32_t>(Weight);
-    W.Counts(Job.PerMinute);
-    W.Counts(Job.Inputs);
-    W.Counts(Job.Upkeep);
-    W.Bits<int32_t>(Job.Security);
-    W.Bits(Job.Mode);
+  W.Bits(static_cast<uint32_t>(C.Buildings.Buildings.size()));
+  for (const BuildingSpec& Building : C.Buildings.Buildings) {
+    W.Text(Building.Name);
+    W.Text(Building.Label);
+    for (const int32_t Staff : Building.Staff) W.Bits<int32_t>(Staff);
+    W.Bits<int32_t>(Building.Levels);
+    W.Bits(Building.HasLevels);
+    for (const int32_t Weight : Building.Land) W.Bits<int32_t>(Weight);
+    W.Counts(Building.PerMinute);
+    W.Counts(Building.Inputs);
+    W.Counts(Building.Upkeep);
+    W.Bits<int32_t>(Building.Security);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -215,7 +214,11 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits<int64_t>(Project.Cost);
     W.Bits<int32_t>(Project.Capacity);
     W.Counts(Project.Materials);
-    W.Bits<int32_t>(Project.Slots);
+    W.Bits(static_cast<uint32_t>(Project.Levels.size()));
+    for (const auto& [Name, Levels] : Project.Levels) {
+      W.Text(Name);
+      W.Bits<int32_t>(Levels);
+    }
     W.Bits<int32_t>(Project.Storage);
   }
 }
@@ -290,11 +293,6 @@ void Write(Writer& W, const StartCityProjectCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Project);
 }
-void Write(Writer& W, const SetJobModeCommand& C) {
-  W.Bits<int32_t>(C.PlayerId);
-  W.Text(C.Job);
-  W.Bits(C.Mode);
-}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -332,26 +330,25 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Good.BasePrice = R.Bits<int32_t>();
         City.Resources.push_back(std::move(Good));
       }
-      City.Jobs.Slots = R.Bits<int32_t>();
-      City.Jobs.PerHundred = R.Bits<int32_t>();
-      City.Jobs.Rings = R.Bits<int32_t>();
-      City.Jobs.WithoutUpkeep = R.Bits<int32_t>();
+      City.Buildings.Rings = R.Bits<int32_t>();
+      City.Buildings.WithoutUpkeep = R.Bits<int32_t>();
+      City.Buildings.LandStart = R.Bits<int32_t>();
       City.Storage = R.Bits<int32_t>();
       City.StartingStock = R.Bits<int32_t>();
-      const uint32_t Jobs = R.Bits<uint32_t>();
-      for (uint32_t i = 0; i < Jobs && R.Ok(); ++i) {
-        JobSpec Job;
-        Job.Name = R.Text();
-        Job.Label = R.Text();
-        Job.Class = R.Bits<SocialClass>();
-        Job.Fixed = R.Bits<int32_t>();
-        for (int32_t& Weight : Job.Weights) Weight = R.Bits<int32_t>();
-        Job.PerMinute = R.Counts();
-        Job.Inputs = R.Counts();
-        Job.Upkeep = R.Counts();
-        Job.Security = R.Bits<int32_t>();
-        Job.Mode = R.Bits<JobMode>();
-        City.Jobs.Jobs.push_back(std::move(Job));
+      const uint32_t Buildings = R.Bits<uint32_t>();
+      for (uint32_t i = 0; i < Buildings && R.Ok(); ++i) {
+        BuildingSpec Building;
+        Building.Name = R.Text();
+        Building.Label = R.Text();
+        for (int32_t& Staff : Building.Staff) Staff = R.Bits<int32_t>();
+        Building.Levels = R.Bits<int32_t>();
+        Building.HasLevels = R.Bits<bool>();
+        for (int32_t& Weight : Building.Land) Weight = R.Bits<int32_t>();
+        Building.PerMinute = R.Counts();
+        Building.Inputs = R.Counts();
+        Building.Upkeep = R.Counts();
+        Building.Security = R.Bits<int32_t>();
+        City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();
       City.Zone.PeoplePerHouse = R.Bits<int32_t>();
@@ -365,7 +362,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Project.Cost = R.Bits<int64_t>();
         Project.Capacity = R.Bits<int32_t>();
         Project.Materials = R.Counts();
-        Project.Slots = R.Bits<int32_t>();
+        const uint32_t Levels = R.Bits<uint32_t>();
+        for (uint32_t l = 0; l < Levels && R.Ok(); ++l) {
+          std::string Name = R.Text();
+          Project.Levels.emplace_back(std::move(Name), R.Bits<int32_t>());
+        }
         Project.Storage = R.Bits<int32_t>();
         City.Projects.push_back(std::move(Project));
       }
@@ -447,11 +448,6 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const int Id = R.Bits<int32_t>();
       return StartCityProjectCommand(Id, R.Text());
     }
-    case 12: {
-      const int Id = R.Bits<int32_t>();
-      std::string Job = R.Text();
-      return SetJobModeCommand(Id, std::move(Job), R.Bits<JobMode>());
-    }
     default:
       return std::nullopt;
   }
@@ -461,7 +457,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 13,
+  static_assert(std::variant_size_v<SimCommand> == 12,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

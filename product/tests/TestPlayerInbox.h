@@ -27,8 +27,9 @@ class TestPlayerInbox {
         });
     Bus.Subscribe<MoneyEvent>(
         [this](const MoneyEvent& Event) { Money.push_back(Event.Money); });
-    Bus.Subscribe<CityJobsEvent>(
-        [this](const CityJobsEvent& Event) { Jobs.push_back(Event); });
+    Bus.Subscribe<CityBuildingsEvent>([this](const CityBuildingsEvent& Event) {
+      Buildings.push_back(Event);
+    });
     Bus.Subscribe<CityProjectsEvent>(
         [this](const CityProjectsEvent& Event) { Projects.push_back(Event); });
     Bus.Subscribe<CityResourcesEvent>(
@@ -93,9 +94,9 @@ class TestPlayerInbox {
   }
 
   // the jobs of the player's tab city sent since the last call
-  std::vector<CityJobsEvent> TakeJobs() {
+  std::vector<CityBuildingsEvent> TakeBuildings() {
     Queue.Dispatch();
-    return std::exchange(Jobs, {});
+    return std::exchange(Buildings, {});
   }
 
   // the projects of the player's tab city sent since the last call
@@ -125,5 +126,5 @@ class TestPlayerInbox {
   std::vector<ClassCounts> Met;
   std::vector<int64_t> Money;
   std::vector<CityProjectsEvent> Projects;
-  std::vector<CityJobsEvent> Jobs;
+  std::vector<CityBuildingsEvent> Buildings;
 };

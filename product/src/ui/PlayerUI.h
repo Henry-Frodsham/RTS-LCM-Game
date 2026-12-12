@@ -29,8 +29,8 @@ class PlayerUI {
                            const ClassCounts& Met = AllMet());
   // what it can build, and how far it is, in its projects window
   void ApplyCityProjects(const CityProjectsEvent& Projects);
-  // and its jobs and security, in its jobs window
-  void ApplyCityJobs(const CityJobsEvent& Jobs);
+  // and its buildings and security, in its buildings window
+  void ApplyCityBuildings(const CityBuildingsEvent& Buildings);
   void SetPlayerId(int PlayerId) { SimPlayerId = PlayerId; }
   // and its market, shown in its market window
   void ApplyCityResources(const MarketReport& Market);

@@ -13,7 +13,7 @@
 #include "TestResources.h"
 #include "core/ErrorReporter.h"
 #include "input/ActionCommand.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
@@ -34,9 +34,9 @@ constexpr int32_t kOwner = 7;
 
 // a placed city of Unskilled heads, each paying Tax hundredths a minute
 // with a job and needing Needs a minute, owned by kOwner unless Owned is
-// false. Jobs unskilled jobs, if any
+// false. Buildings unskilled jobs, if any
 entt::entity City(entt::registry* Registry, int32_t Unskilled, int32_t Tax,
-                  int32_t Jobs = 0, const ResourceCounts& Needs = Rates(),
+                  int32_t Buildings = 0, const ResourceCounts& Needs = Rates(),
                   bool Owned = true) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
@@ -48,21 +48,22 @@ entt::entity City(entt::registry* Registry, int32_t Unskilled, int32_t Tax,
   People.Needs[kUnskilled] = Needs;
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
-  JobsSpec Spec;
-  if (Jobs > 0) {
-    JobSpec Labour;
+  BuildingsSpec Spec;
+  if (Buildings > 0) {
+    BuildingSpec Labour;
     Labour.Name = Labour.Label = "labourer";
-    Labour.Fixed = Jobs;
+    Labour.Levels = Buildings;
+    Labour.Staff[static_cast<std::size_t>(SocialClass::Unskilled)] = 1;
     Labour.PerMinute = Labour.Inputs = Labour.Upkeep = Rates();
-    Spec.Slots = Jobs;
-    Spec.Jobs = {Labour};
+    Spec.Buildings = {Labour};
   }
-  Registry->emplace<CityJobsComponent>(Entity, StartingJobs(Spec, {}));
+  Registry->emplace<CityBuildingsComponent>(Entity,
+                                            StartingBuildings(Spec, {}));
   return Entity;
 }
 
 void Work(entt::registry* Registry, int Ticks) {
-  for (int i = 0; i < Ticks; ++i) WorkJobs(Registry);
+  for (int i = 0; i < Ticks; ++i) WorkBuildings(Registry);
 }
 
 // a catalogue with TestGoods, a town costing 30 to found with a housing

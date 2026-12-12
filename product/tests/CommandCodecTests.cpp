@@ -30,17 +30,20 @@ SpawnCityCommand GoodsCity() {
   City.Population.Taxes[static_cast<std::size_t>(SocialClass::Skilled)] = 75;
   City.Population.Trade[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
   City.Projects = {{"house", "HOUSE", 2.5f, 10, 1234567890123}};
-  JobSpec Smelter;
+  City.Projects[0].Levels = {{"smelter", 2}, {"mine", 1}};
+  BuildingSpec Smelter;
   Smelter.Name = "smelter";
   Smelter.Label = "Smelter";
-  Smelter.Fixed = 2;
+  Smelter.Levels = 2;
   Smelter.Inputs = {50, 0};
   Smelter.PerMinute = {0, 25};
   Smelter.Upkeep = {5, 0};
-  Smelter.Mode = JobMode::Off;
-  City.Jobs.Slots = 2;
-  City.Jobs.WithoutUpkeep = 40;
-  City.Jobs.Jobs = {Smelter};
+  Smelter.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 2;
+  Smelter.HasLevels = true;
+  Smelter.Land[static_cast<std::size_t>(BiomeType::Forest)] = 150;
+  City.Buildings.LandStart = 30;
+  City.Buildings.WithoutUpkeep = 40;
+  City.Buildings.Buildings = {Smelter};
   return City;
 }
 
@@ -75,7 +78,6 @@ std::vector<QueuedCommand> OneOfEach() {
       Stamped(FaceTowardsCommand(
           4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
       Stamped(StartCityProjectCommand(2, "housing")),
-      Stamped(SetJobModeCommand(3, "miner", JobMode::First)),
   };
 }
 
@@ -148,9 +150,9 @@ TEST_CASE("CommandCodec - a city's goods, its people's needs and its jobs' "
   CHECK(City.Population.Taxes == Sent.Population.Taxes);
   CHECK(City.Population.Trade == Sent.Population.Trade);
   CHECK(City.Projects == Sent.Projects);
-  CHECK_EQ(City.Jobs.WithoutUpkeep, 40);
-  REQUIRE_EQ(City.Jobs.Jobs.size(), 1u);
-  CHECK_EQ(City.Jobs.Jobs[0], Sent.Jobs.Jobs[0]);
+  CHECK_EQ(City.Buildings.WithoutUpkeep, 40);
+  REQUIRE_EQ(City.Buildings.Buildings.size(), 1u);
+  CHECK_EQ(City.Buildings.Buildings[0], Sent.Buildings.Buildings[0]);
 }
 
 TEST_CASE("CommandCodec - bytes that end early or name no command decode to "

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/Globe.h"
 #include "sim/SimClock.h"
@@ -137,10 +137,10 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
           int64_t{Stock->Storage} + std::max(Done.Storage, 0),
           kNoStorageLimit - 1));
     }
-    if (auto* Jobs = Registry->try_get<CityJobsComponent>(Entity)) {
-      Jobs->BaseSlots = static_cast<int32_t>(std::min<int64_t>(
-          int64_t{Jobs->BaseSlots} + std::max(Done.Slots, 0),
-          std::numeric_limits<int32_t>::max()));
+    if (auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity)) {
+      for (const auto& [Name, Levels] : Done.Levels) {
+        AddLevels(Buildings, Name, Levels);
+      }
     }
     Projects.Active = -1;
     Projects.TicksDone = 0;

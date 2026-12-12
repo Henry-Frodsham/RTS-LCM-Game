@@ -11,12 +11,12 @@
 
 class Globe;
 
-// the goods a city's workers bring in, make and use up (CityJobs.h), as the
-// catalogue's "resources" list names them (EntityBlueprints.h): nothing in
-// the code names one. a good is known by its index in that list, and every
-// count of goods below is indexed alike. counted in whole units, and worked
-// towards in integers, so every lockstep simulation agrees on them
-// (StateHash.cpp). docs/CityEconomy.md has what is still to come
+// the goods a city's workers bring in, make and use up (CityBuildings.h),
+// as the catalogue's "resources" list names them (EntityBlueprints.h):
+// nothing in the code names one. a good is known by its index in that list,
+// and every count of goods below is indexed alike. counted in whole units,
+// and worked towards in integers, so every lockstep simulation agrees on
+// them (StateHash.cpp). docs/CityEconomy.md has what is still to come
 struct ResourceSpec {
   // how blueprints name it, its label in the city's market window, and its
   // price when supply meets demand
@@ -56,7 +56,7 @@ struct CityStockComponent {
   // than sell, however little is wanted (TradeMarkets)
   int32_t Reserve = 0;
   // per good, the work towards the next unit made, and towards the next
-  // unit used up (CityJobs.h)
+  // unit used up (CityBuildings.h)
   std::vector<int64_t> Progress;
   std::vector<int64_t> Used;
   // as of the last tick of work, in hundredths a minute: what the city's
@@ -65,7 +65,7 @@ struct CityStockComponent {
   ResourceCounts Supply;
   ResourceCounts Demand;
   ResourceCounts Prices;
-  // towards the next whole coin of tax for its owner (CityJobs.h), and as
+  // towards the next whole coin of tax for its owner (CityBuildings.h), and as
   // of the last tick, the taxes a minute in hundredths
   int64_t Earning = 0;
   int32_t Taxes = 0;

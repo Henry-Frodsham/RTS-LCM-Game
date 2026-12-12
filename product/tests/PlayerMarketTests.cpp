@@ -10,7 +10,7 @@
 
 #include "TestResources.h"
 #include "net/CommandCodec.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
@@ -45,7 +45,7 @@ entt::entity City(entt::registry* Registry, int32_t Owner, int32_t Unskilled,
   CityStockComponent Stock = StartingStock(TestGoods());
   Stock.Stock[kStone] = Stone;
   Registry->emplace<CityStockComponent>(Entity, Stock);
-  Registry->emplace<CityJobsComponent>(Entity, StartingJobs({}, {}));
+  Registry->emplace<CityBuildingsComponent>(Entity, StartingBuildings({}, {}));
   return Entity;
 }
 
@@ -86,7 +86,7 @@ TEST_CASE("Player market - a player's cities share one price for each good, "
   // against 1 wanted is a third of stone's base of 10
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
   const entt::entity Town = City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(Registry.get<CityStockComponent>(Quarry).Prices[kStone], 3);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Prices[kStone], 3);
   // each city's own supply and demand stay its own
@@ -99,7 +99,7 @@ TEST_CASE("Player market - stock goes to the cities that want it, the "
   entt::registry Registry;
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
   const entt::entity Town = City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   // ten minutes of the town's stone kept, there; 20 sold at 3
   CHECK_EQ(StoneIn(Registry, Town), 10);
   CHECK_EQ(StoneIn(Registry, Quarry), 0);
@@ -113,7 +113,7 @@ TEST_CASE("Player market - a shortage is shared by what each city wants, "
   const entt::entity Small =
       City(&Registry, kOwner, 1, Rates({{kStone, 100}}), 8);
   const entt::entity Large = City(&Registry, kOwner, 3, Rates({{kStone, 100}}));
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Small), 2);
   CHECK_EQ(StoneIn(Registry, Large), 6);
   CHECK_EQ(MoneyOf(Registry, kOwner), 0);
@@ -122,7 +122,7 @@ TEST_CASE("Player market - a shortage is shared by what each city wants, "
   entt::registry Odd;
   const entt::entity A = City(&Odd, kOwner, 1, Rates({{kStone, 100}}), 7);
   const entt::entity B = City(&Odd, kOwner, 3, Rates({{kStone, 100}}));
-  WorkJobs(&Odd);
+  WorkBuildings(&Odd);
   CHECK_EQ(StoneIn(Odd, A) + StoneIn(Odd, B), 7);
   CHECK_GE(StoneIn(Odd, A), 1);
   CHECK_LE(StoneIn(Odd, A), 2);
@@ -139,7 +139,7 @@ TEST_CASE("Player market - different players' cities, and cities with no "
   const entt::entity Nobodys = City(&Registry, kNoOwner, 0, Rates(), 30);
   const entt::entity Wanting =
       City(&Registry, kNoOwner, 2, Rates({{kStone, 50}}));
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   // nobody of mine wants stone: all of it sold, at a quarter of its base
   CHECK_EQ(StoneIn(Registry, Mine), 0);
   CHECK_EQ(MoneyOf(Registry, kOwner), 30 * 2);
@@ -157,7 +157,7 @@ TEST_CASE("Player market - a city whose goods differ from its player's "
   const entt::entity Odd = City(&Registry, kOwner, 0, Rates(), 30);
   CityStockComponent& Stock = Registry.get<CityStockComponent>(Odd);
   Stock.Goods[kStone].BasePrice = 20;
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Town), 0);
   // its 30 stone sold at a quarter of its own base
   CHECK_EQ(StoneIn(Registry, Odd), 0);
@@ -173,8 +173,8 @@ TEST_CASE("Player market - two simulations trade alike") {
     City(World, kOwner + 1, 5, Rates({{kStone, 30}}), 9);
   }
   for (int i = 0; i < 600; ++i) {
-    WorkJobs(&A);
-    WorkJobs(&B);
+    WorkBuildings(&A);
+    WorkBuildings(&B);
   }
   CHECK_EQ(HashSimulation(A), HashSimulation(B));
 }
@@ -200,13 +200,13 @@ TEST_CASE("Starting stock - a market sells nothing it keeps back, however "
   entt::registry Registry;
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 50);
   Registry.get<CityStockComponent>(Quarry).Reserve = 50;
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Quarry), 50);
   CHECK_EQ(MoneyOf(Registry, kOwner), 0);
 
   // 30 beyond it, at a quarter of stone's base
   Registry.get<CityStockComponent>(Quarry).Stock[kStone] = 80;
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Quarry), 50);
   CHECK_EQ(MoneyOf(Registry, kOwner), 30 * 2);
 }
@@ -219,7 +219,7 @@ TEST_CASE("Starting stock - a market keeps whichever is more, ten minutes "
     const entt::entity Town =
         City(&Registry, kOwner, 10, Rates({{kStone, 50}}), 80);
     Registry.get<CityStockComponent>(Town).Reserve = Reserve;
-    WorkJobs(&Registry);
+    WorkBuildings(&Registry);
     CHECK_EQ(StoneIn(Registry, Town), 80 - Sold);
     CHECK_EQ(MoneyOf(Registry, kOwner), Sold * 6);
   }
@@ -232,7 +232,7 @@ TEST_CASE("Starting stock - what nothing wants is shared by what each city "
   const entt::entity Empty = City(&Registry, kOwner, 0, Rates());
   Registry.get<CityStockComponent>(Full).Reserve = 50;
   Registry.get<CityStockComponent>(Empty).Reserve = 50;
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Full), 50);
   CHECK_EQ(StoneIn(Registry, Empty), 50);
   CHECK_EQ(MoneyOf(Registry, kOwner), 0);
@@ -285,7 +285,7 @@ TEST_CASE("Traders - each head of a trading class raises what its player's "
   auto& People = Registry.get<CityPopulationComponent>(Quarry);
   People.Heads[kNoble] = 10;
   People.Trade[kNoble] = 100;
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(MoneyOf(Registry, kOwner), 66);
 }
 
@@ -298,7 +298,7 @@ TEST_CASE("Traders - their raise stops at half as much again, and a class "
   People.Heads[kNoble] = 1000;
   People.Trade[kNoble] = 100;
   People.Heads[kWealthy] = 1000;
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   CHECK_EQ(MoneyOf(Registry, kOwner), 90);
 }
 
@@ -312,10 +312,11 @@ TEST_CASE("Traders - every head of a trading class is employed, and pays "
   People.Trade[kNoble] = 10;
   People.Taxes[kNoble] = 100;
   People.Taxes[kWealthy] = 100;
-  WorkJobs(&Registry);
-  const CityJobsComponent& Jobs = Registry.get<CityJobsComponent>(Town);
-  CHECK_EQ(Jobs.Idle[kNoble], 0);
-  CHECK_EQ(Jobs.Idle[kWealthy], 2);
+  WorkBuildings(&Registry);
+  const CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  CHECK_EQ(Buildings.Idle[kNoble], 0);
+  CHECK_EQ(Buildings.Idle[kWealthy], 2);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 300);
 }
 

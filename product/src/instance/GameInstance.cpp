@@ -70,9 +70,10 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       [this](const CityProjectsEvent& Event) {
         PlayerUIOverlay->ApplyCityProjects(Event);
       });
-  LocalBus->Subscribe<CityJobsEvent>([this](const CityJobsEvent& Event) {
-    PlayerUIOverlay->ApplyCityJobs(Event);
-  });
+  LocalBus->Subscribe<CityBuildingsEvent>(
+      [this](const CityBuildingsEvent& Event) {
+        PlayerUIOverlay->ApplyCityBuildings(Event);
+      });
   LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
     GamePlayer->Money = Event.Money;
     PlayerUIOverlay->ShowMoney(Event.Money);

@@ -8,7 +8,7 @@
 
 #include "sim/Biome.h"
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/UnitBanners.h"
@@ -55,8 +55,8 @@ struct EntityBlueprint {
   std::vector<std::string> Trains;
   // a city's people, from its optional "population": none without one
   PopulationSpec Population;
-  // a city's work, from its optional "jobs": none without them
-  JobsSpec Jobs;
+  // a city's workplaces, from its optional "buildings": none without them
+  BuildingsSpec Buildings;
   // its ground and houses, from its optional "zone": none without one
   ZoneSpec Zone;
   // what it can build, from its optional "projects"

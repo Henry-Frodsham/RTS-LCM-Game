@@ -91,7 +91,7 @@ struct CityPopulationComponent {
   // the most heads its housing holds. it stops growing there
   int32_t Capacity = kNoCapacity;
   // as PopulationSpec has them, and the share of each class's needs met
-  // as of the last tick of work (WorkJobs), out of kWholeShare
+  // as of the last tick of work (WorkBuildings), out of kWholeShare
   ClassGoods Needs{};
   ClassCounts Met = AllMet();
   // the good each class is shortest of, as of the same tick, or kNoGood

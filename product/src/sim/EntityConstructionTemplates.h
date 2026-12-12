@@ -8,7 +8,7 @@
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
@@ -107,8 +107,8 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Registry->emplace<CityStockComponent>(
       Entity, StartingStock(Command.Resources, Command.Storage,
                             Command.StartingStock));
-  StaggerWork(&Registry->emplace<CityJobsComponent>(
-                  Entity, StartingJobs(Command.Jobs, Land)),
+  StaggerWork(&Registry->emplace<CityBuildingsComponent>(
+                  Entity, StartingBuildings(Command.Buildings, Land)),
               Entity);
   Registry->emplace<CityProjectsComponent>(Entity).Available =
       Command.Projects;

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Henry Frodsham
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 
 #include <algorithm>
 #include <array>
@@ -15,119 +15,103 @@
 #include "sim/SimClock.h"
 #include "sim/Treasury.h"
 
-std::vector<int32_t> JobSlots(const JobsSpec& Spec, const BiomeCounts& Land) {
-  const std::size_t Count = Spec.Jobs.size();
-  std::vector<int32_t> Slots(Count, 0);
-  int64_t Left = std::max(Spec.Slots, int32_t{0});
-  for (std::size_t i = 0; i < Count; ++i) {
-    Slots[i] = static_cast<int32_t>(
-        std::min<int64_t>(std::max(Spec.Jobs[i].Fixed, int32_t{0}), Left));
-    Left -= Slots[i];
-  }
-
-  // each job's weight over the land, in whole numbers so every simulation
-  // shares the same slots out
-  std::vector<int64_t> Weight(Count, 0);
-  int64_t Total = 0;
-  for (std::size_t i = 0; i < Count; ++i) {
-    if (Spec.Jobs[i].Fixed > 0) continue;
-    for (std::size_t b = 0; b < kBiomeCount; ++b) {
-      Weight[i] += int64_t{std::max(Land[b], int32_t{0})} *
-                   std::max(Spec.Jobs[i].Weights[b], int32_t{0});
-    }
-    Total += Weight[i];
-  }
-  if (Total == 0 || Left == 0) {
-    return Slots;
-  }
-  std::vector<int64_t> Remainder(Count, 0);
-  int64_t Given = 0;
-  for (std::size_t i = 0; i < Count; ++i) {
-    Slots[i] += static_cast<int32_t>(Left * Weight[i] / Total);
-    Given += Left * Weight[i] / Total;
-    Remainder[i] = Left * Weight[i] % Total;
-  }
-  for (; Given < Left; ++Given) {
-    // the largest remainder still waiting, the earliest job on a tie
-    std::size_t Best = 0;
-    for (std::size_t i = 1; i < Count; ++i) {
-      if (Remainder[i] > Remainder[Best]) Best = i;
-    }
-    ++Slots[Best];
-    Remainder[Best] = -1;
-  }
-  return Slots;
+int32_t BuildingSpec::StaffPerLevel() const {
+  int32_t Total = 0;
+  for (const int32_t Heads : Staff) Total += std::max(Heads, int32_t{0});
+  return Total;
 }
 
-namespace {
-// Value within none and the most an int32_t holds
-int32_t Saturated(int64_t Value) {
+bool BuildingSpec::IsLand() const {
+  return std::any_of(Land.begin(), Land.end(),
+                     [](int32_t Weight) { return Weight > 0; });
+}
+
+int32_t CityBuildingsComponent::Places(std::size_t i) const {
+  return static_cast<int32_t>(std::min<int64_t>(
+      int64_t{Levels[i]} * Buildings[i].StaffPerLevel(),
+      std::numeric_limits<int32_t>::max()));
+}
+
+int32_t CityBuildingsComponent::Places(std::size_t i,
+                                       std::size_t Class) const {
+  return static_cast<int32_t>(std::min<int64_t>(
+      int64_t{Levels[i]} * std::max(Buildings[i].Staff[Class], int32_t{0}),
+      std::numeric_limits<int32_t>::max()));
+}
+
+int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land) {
+  if (!Building.IsLand()) return kNoLevelCap;
+  int64_t Hundredths = 0;
+  for (std::size_t b = 0; b < kBiomeCount; ++b) {
+    Hundredths += int64_t{std::max(Land[b], int32_t{0})} *
+                  std::max(Building.Land[b], int32_t{0});
+  }
   return static_cast<int32_t>(
-      std::clamp<int64_t>(Value, 0, std::numeric_limits<int32_t>::max()));
+      std::min<int64_t>(Hundredths / 100, kNoLevelCap - 1));
 }
-}  // namespace
 
-CityJobsComponent StartingJobs(const JobsSpec& Spec, const BiomeCounts& Land) {
-  CityJobsComponent City;
-  City.Jobs = Spec.Jobs;
-  City.Slots = JobSlots(Spec, Land);
-  City.Filled.assign(City.Jobs.size(), 0);
-  for (std::size_t i = 0; i < City.Jobs.size(); ++i) {
-    City.Modes.push_back(City.Jobs[i].Mode);
+CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
+                                         const BiomeCounts& Land) {
+  CityBuildingsComponent City;
+  City.Buildings = Spec.Buildings;
+  const int64_t Start = std::clamp(Spec.LandStart, int32_t{0}, int32_t{100});
+  for (std::size_t i = 0; i < City.Buildings.size(); ++i) {
+    const BuildingSpec& Building = City.Buildings[i];
+    const int32_t Cap = MaxLevels(Building, Land);
+    const int64_t Levels = Building.HasLevels || !Building.IsLand()
+                               ? std::max(Building.Levels, int32_t{0})
+                               : (Cap * Start + 99) / 100;
+    City.Levels.push_back(
+        static_cast<int32_t>(std::min<int64_t>(Levels, Cap)));
+    City.MaxLevels.push_back(Cap);
     City.Order.push_back(static_cast<int32_t>(i));
   }
+  City.Filled.assign(City.Buildings.size(), 0);
   City.WithoutUpkeep = std::clamp(Spec.WithoutUpkeep, int32_t{0}, int32_t{100});
-  City.Land = Land;
-  City.BaseSlots = std::max(Spec.Slots, int32_t{0});
-  City.PerHundred = std::max(Spec.PerHundred, int32_t{0});
-  City.SlotTotal = City.BaseSlots;
   return City;
 }
 
-void GrowJobs(CityJobsComponent* City, int32_t Heads) {
-  const int32_t Total = Saturated(
-      int64_t{City->BaseSlots} +
-      int64_t{std::max(Heads, int32_t{0})} * City->PerHundred / 100);
-  if (Total == City->SlotTotal) return;
-  JobsSpec Spec;
-  Spec.Slots = Total;
-  Spec.Jobs = City->Jobs;
-  City->Slots = JobSlots(Spec, City->Land);
-  City->SlotTotal = Total;
+int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
+                  int32_t Levels) {
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    if (City->Buildings[i].Name != Name) continue;
+    const int32_t Added = static_cast<int32_t>(std::clamp<int64_t>(
+        int64_t{City->MaxLevels[i]} - City->Levels[i], 0,
+        std::max(Levels, int32_t{0})));
+    City->Levels[i] += Added;
+    return Added;
+  }
+  return 0;
 }
 
-void FillJobs(CityJobsComponent* City, const ClassCounts& Heads) {
+void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads) {
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     City->Idle[c] = std::max(Heads[c], int32_t{0});
   }
   City->Security = 0;
   std::fill(City->Filled.begin(), City->Filled.end(), 0);
-  const auto Fill = [City](std::size_t i) {
-    const JobSpec& Job = City->Jobs[i];
-    int32_t& Workers = City->Idle[static_cast<std::size_t>(Job.Class)];
-    City->Filled[i] = std::min(Workers, std::max(City->Slots[i], 0));
-    Workers -= City->Filled[i];
-    City->Security += City->Filled[i] * Job.Security;
-  };
-  for (std::size_t i = 0; i < City->Jobs.size(); ++i) {
-    if (City->Modes[i] == JobMode::First) Fill(i);
-  }
   for (const int32_t i : City->Order) {
-    if (City->Modes[i] == JobMode::Auto) Fill(i);
+    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+      const int32_t Hired = std::min(City->Idle[c], City->Places(i, c));
+      City->Idle[c] -= Hired;
+      City->Filled[i] += Hired;
+    }
+    City->Security += City->Filled[i] * City->Buildings[i].Security;
   }
 }
 
-void RankJobs(CityJobsComponent* City, const ResourceCounts& Prices) {
-  std::vector<int64_t> Worth(City->Jobs.size(), 0);
-  for (std::size_t i = 0; i < City->Jobs.size(); ++i) {
-    const JobSpec& Job = City->Jobs[i];
+void RankBuildings(CityBuildingsComponent* City, const ResourceCounts& Prices) {
+  std::vector<int64_t> Worth(City->Buildings.size(), 0);
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    const BuildingSpec& Building = City->Buildings[i];
     for (std::size_t r = 0; r < Prices.size(); ++r) {
-      const int64_t Made = r < Job.PerMinute.size() ? Job.PerMinute[r] : 0;
-      const int64_t Used = r < Job.Inputs.size() ? Job.Inputs[r] : 0;
+      const int64_t Made =
+          r < Building.PerMinute.size() ? Building.PerMinute[r] : 0;
+      const int64_t Used = r < Building.Inputs.size() ? Building.Inputs[r] : 0;
       Worth[i] += (Made - Used) * Prices[r];
     }
   }
-  City->Order.resize(City->Jobs.size());
+  City->Order.resize(City->Buildings.size());
   for (std::size_t i = 0; i < City->Order.size(); ++i) {
     City->Order[i] = static_cast<int32_t>(i);
   }
@@ -137,18 +121,13 @@ void RankJobs(CityJobsComponent* City, const ResourceCounts& Prices) {
                    });
 }
 
-bool SetJobMode(CityJobsComponent* City, const std::string& Job,
-                JobMode Mode) {
-  if (Mode >= JobMode::Count) return false;
-  for (std::size_t i = 0; i < City->Jobs.size(); ++i) {
-    if (City->Jobs[i].Name != Job) continue;
-    City->Modes[i] = Mode;
-    return true;
-  }
-  return false;
+namespace {
+// Value within none and the most an int32_t holds
+int32_t Saturated(int64_t Value) {
+  return static_cast<int32_t>(
+      std::clamp<int64_t>(Value, 0, std::numeric_limits<int32_t>::max()));
 }
 
-namespace {
 using Amounts = std::vector<int64_t>;
 
 // Rate a minute from Workers for each of Count goods, never below none
@@ -170,33 +149,32 @@ Amounts Scaled(Amounts Amount, int64_t Share) {
 
 }  // namespace
 
-void WorkJobs(entt::registry* Registry) {
+void WorkBuildings(entt::registry* Registry) {
   // a unit is 100 hundredths a minute's worth of ticks
   static const int64_t kWorkPerUnit =
       int64_t{100} * std::lround(60.f / kSimTickSeconds);
   static const int32_t kTicksBetweenRanks =
       static_cast<int32_t>(std::lround(kSecondsBetweenRanks / kSimTickSeconds));
   std::vector<entt::entity> Worked;
-  for (auto [Entity, Jobs, People, Stock] :
+  for (auto [Entity, Buildings, People, Stock] :
        Registry
-           ->view<CityJobsComponent, CityPopulationComponent,
+           ->view<CityBuildingsComponent, CityPopulationComponent,
                   CityStockComponent>()
            .each()) {
-    if (--Jobs.TicksToWork > 0) continue;
+    if (--Buildings.TicksToWork > 0) continue;
     // a turn covers every tick since the last
-    const int32_t Ticks = std::max(Jobs.WorkEvery, 1);
-    Jobs.TicksToWork = Ticks;
+    const int32_t Ticks = std::max(Buildings.WorkEvery, 1);
+    Buildings.TicksToWork = Ticks;
     Worked.push_back(Entity);
-    GrowJobs(&Jobs, People.Total());
-    Jobs.TicksToRank -= Ticks;
-    if (Jobs.TicksToRank <= 0) {
-      RankJobs(&Jobs, Stock.Prices);
-      Jobs.TicksToRank = kTicksBetweenRanks;
+    Buildings.TicksToRank -= Ticks;
+    if (Buildings.TicksToRank <= 0) {
+      RankBuildings(&Buildings, Stock.Prices);
+      Buildings.TicksToRank = kTicksBetweenRanks;
     }
-    FillJobs(&Jobs, People.Heads);
+    FillBuildings(&Buildings, People.Heads);
     // a trading class all works, as traders
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      if (People.Trade[c] > 0) Jobs.Idle[c] = 0;
+      if (People.Trade[c] > 0) Buildings.Idle[c] = 0;
     }
     const std::size_t Count = Stock.Goods.size();
     // the share of Wanted, out of kWhole, that the stock holds on top of
@@ -226,31 +204,31 @@ void WorkJobs(entt::registry* Registry) {
     };
     Amounts Supply(Count, 0);
     Amounts Demand(Count, 0);
-    Jobs.Output.assign(Jobs.Jobs.size(), kWholeShare);
-    Jobs.ShortOf.assign(Jobs.Jobs.size(), kNoGood);
-    for (std::size_t i = 0; i < Jobs.Jobs.size(); ++i) {
-      if (Jobs.Filled[i] <= 0) continue;
-      const JobSpec& Job = Jobs.Jobs[i];
+    Buildings.Output.assign(Buildings.Buildings.size(), kWholeShare);
+    Buildings.ShortOf.assign(Buildings.Buildings.size(), kNoGood);
+    for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+      if (Buildings.Filled[i] <= 0) continue;
+      const BuildingSpec& Building = Buildings.Buildings[i];
       // what the turn's ticks use up, as if each worker worked them all
-      const int32_t Turns = Jobs.Filled[i] * Ticks;
-      const Amounts Inputs = Times(Job.Inputs, Turns, Count);
-      const Amounts Upkeep = Times(Job.Upkeep, Turns, Count);
+      const int32_t Turns = Buildings.Filled[i] * Ticks;
+      const Amounts Inputs = Times(Building.Inputs, Turns, Count);
+      const Amounts Upkeep = Times(Building.Upkeep, Turns, Count);
       for (std::size_t r = 0; r < Count; ++r) {
         Demand[r] += (Inputs[r] + Upkeep[r]) / Ticks;
       }
       const auto [Kept, Worn] = Scarcest(Upkeep);
-      const int64_t Pace =
-          (Jobs.WithoutUpkeep * kWhole + (100 - Jobs.WithoutUpkeep) * Kept) /
-          100;
+      const int64_t Pace = (Buildings.WithoutUpkeep * kWhole +
+                            (100 - Buildings.WithoutUpkeep) * Kept) /
+                           100;
       const Amounts Using = Scaled(Inputs, Pace);
       const auto [Working, Used] = Scarcest(Using);
       // what holds it back most: a missing input stops more than worn
       // upkeep slows
-      Jobs.Output[i] = static_cast<int32_t>(Pace * Working / kWhole);
-      Jobs.ShortOf[i] = Used != kNoGood ? Used : Worn;
+      Buildings.Output[i] = static_cast<int32_t>(Pace * Working / kWhole);
+      Buildings.ShortOf[i] = Used != kNoGood ? Used : Worn;
       Take(Scaled(Using, Working));
       const Amounts Made = Scaled(
-          Scaled(Times(Job.PerMinute, Turns, Count), Pace), Working);
+          Scaled(Times(Building.PerMinute, Turns, Count), Pace), Working);
       for (std::size_t r = 0; r < Count; ++r) {
         Supply[r] += Made[r] / Ticks;
         Stock.Progress[r] += Made[r];
@@ -304,8 +282,8 @@ void WorkJobs(entt::registry* Registry) {
 
     // its employed heads' taxes, as well off as their needs leave them
     ClassCounts Employed{};
-    for (std::size_t i = 0; i < Jobs.Jobs.size(); ++i) {
-      Employed[static_cast<std::size_t>(Jobs.Jobs[i].Class)] += Jobs.Filled[i];
+    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+      Employed[c] = std::max(People.Heads[c], 0) - Buildings.Idle[c];
     }
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
       if (People.Trade[c] > 0) Employed[c] = std::max(People.Heads[c], 0);
@@ -337,7 +315,7 @@ void WorkJobs(entt::registry* Registry) {
   TradeMarkets(Registry, &Worked);
 }
 
-void StaggerWork(CityJobsComponent* City, entt::entity Entity) {
+void StaggerWork(CityBuildingsComponent* City, entt::entity Entity) {
   City->WorkEvery = kTicksPerWork;
   City->TicksToWork =
       static_cast<int32_t>(entt::to_integral(Entity) % kTicksPerWork) + 1;
@@ -465,7 +443,7 @@ void TradeMarkets(entt::registry* Registry,
   }
 }
 
-std::vector<CityProblem> FindProblems(const CityJobsComponent& Jobs,
+std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
                                       const CityPopulationComponent& People,
                                       const CityStockComponent& Stock) {
   std::vector<CityProblem> Found;
@@ -475,11 +453,12 @@ std::vector<CityProblem> FindProblems(const CityJobsComponent& Jobs,
                        People.Lacking[c], People.Met[c] * 100 / kWholeShare});
     }
   }
-  for (std::size_t i = 0; i < Jobs.Output.size() && i < Jobs.Filled.size();
-       ++i) {
-    if (Jobs.Filled[i] > 0 && Jobs.Output[i] < kWholeShare) {
+  for (std::size_t i = 0;
+       i < Buildings.Output.size() && i < Buildings.Filled.size(); ++i) {
+    if (Buildings.Filled[i] > 0 && Buildings.Output[i] < kWholeShare) {
       Found.push_back({ProblemKind::Slowed, static_cast<int32_t>(i),
-                       Jobs.ShortOf[i], Jobs.Output[i] * 100 / kWholeShare});
+                       Buildings.ShortOf[i],
+                       Buildings.Output[i] * 100 / kWholeShare});
     }
   }
   if (Stock.Storage != kNoStorageLimit) {
@@ -495,12 +474,11 @@ std::vector<CityProblem> FindProblems(const CityJobsComponent& Jobs,
   }
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     const bool HasJobs = std::any_of(
-        Jobs.Jobs.begin(), Jobs.Jobs.end(), [c](const JobSpec& Job) {
-          return static_cast<std::size_t>(Job.Class) == c;
-        });
-    if (HasJobs && Jobs.Idle[c] > 0) {
+        Buildings.Buildings.begin(), Buildings.Buildings.end(),
+        [c](const BuildingSpec& Building) { return Building.Staff[c] > 0; });
+    if (HasJobs && Buildings.Idle[c] > 0) {
       Found.push_back({ProblemKind::Idle, static_cast<int32_t>(c), kNoGood,
-                       Jobs.Idle[c]});
+                       Buildings.Idle[c]});
     }
   }
   // the worst first: the least met or done, the most out of work

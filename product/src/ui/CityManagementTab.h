@@ -12,7 +12,7 @@
 #include "input/InputDevice.h"
 #include "sim/CityPopulation.h"
 #include "sim/InstanceInboxEvent.h"
-#include "ui/CityJobsWindow.h"
+#include "ui/CityBuildingsWindow.h"
 #include "ui/CityMarketWindow.h"
 #include "ui/CityProjectsWindow.h"
 #include "ui/GenericButton.h"
@@ -25,22 +25,21 @@
 // its housing holds, then each class's heads. below that a box of actions:
 // PROJECTS at its left opens the city's projects window
 // (CityProjectsWindow), MARKET at its right its market window
-// (CityMarketWindow), and JOBS below PROJECTS its jobs window
-// (CityJobsWindow). one window is open at a time, and it closes with the tab.
+// (CityMarketWindow), and BUILDINGS below PROJECTS its buildings window
+// (CityBuildingsWindow). one window is open at a time, and it closes with
+// the tab.
 // at the bottom, a box of the city's worst problems, a line each
 // (FindProblems), or "No problems"
 class CityManagementTab {
  public:
   explicit CityManagementTab(int ThreadId);
 
-  // builds the PROJECTS, MARKET and JOBS buttons and the windows they open,
-  // which press into Inbox and are answered on InstanceBus. the tab has no
-  // button until then. a project's button calls Start with the project's name
-  // and a job's mode button calls SetMode with the job's name and the mode
-  // after the one it shows, round from the last to the first
+  // builds the PROJECTS, MARKET and BUILDINGS buttons and the windows they
+  // open, which press into Inbox and are answered on InstanceBus. the tab
+  // has no button until then. a project's button calls Start with the
+  // project's name
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-              std::function<void(const std::string&)> Start = {},
-              std::function<void(const std::string&, JobMode)> SetMode = {});
+              std::function<void(const std::string&)> Start = {});
 
   // the tab for the city called City, or hidden for none. as the selection
   // result names it (SelectionResult::City)
@@ -53,15 +52,15 @@ class CityManagementTab {
                       const ClassCounts& Met = AllMet());
   // what it can build, for its projects window
   void ShowProjects(const CityProjectsEvent& Projects);
-  // its security and problems, and its jobs for its jobs window
-  void ShowJobs(const CityJobsEvent& Jobs);
+  // its security and problems, and its buildings for its buildings window
+  void ShowBuildings(const CityBuildingsEvent& Buildings);
   // and its market (CityResourcesEvent), for its market window
   void ShowResources(const MarketReport& Report);
 
   bool IsOpen() const { return Open; }
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }
   bool MarketOpen() const { return Market && Market->IsOpen(); }
-  bool JobsOpen() const { return Jobs && Jobs->IsOpen(); }
+  bool BuildingsOpen() const { return Buildings && Buildings->IsOpen(); }
   // the name in its header
   const std::string& Title() const { return ShownTitle; }
 
@@ -92,8 +91,8 @@ class CityManagementTab {
   std::unique_ptr<CityProjectsWindow> Projects;
   std::unique_ptr<GenericButton> MarketButton;
   std::unique_ptr<CityMarketWindow> Market;
-  std::unique_ptr<GenericButton> JobsButton;
-  std::unique_ptr<CityJobsWindow> Jobs;
+  std::unique_ptr<GenericButton> BuildingsButton;
+  std::unique_ptr<CityBuildingsWindow> Buildings;
   std::string TotalName;
   std::string SecurityName;
   std::array<std::string, kSocialClassCount> CountNames;

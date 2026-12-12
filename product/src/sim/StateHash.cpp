@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/Treasury.h"
@@ -84,16 +84,12 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
       Hash.Add(City->Radius);
     }
-    if (const auto* City = Registry.try_get<CityJobsComponent>(Entity)) {
-      for (std::size_t i = 0; i < City->Slots.size(); ++i) {
-        Hash.Add(City->Slots[i]);
-        Hash.Add(City->Modes[i]);
-        Hash.Add(City->Filled[i]);
-      }
+    if (const auto* City = Registry.try_get<CityBuildingsComponent>(Entity)) {
+      Hash.Add(City->Levels);
+      Hash.Add(City->MaxLevels);
+      Hash.Add(City->Filled);
       Hash.Add(City->Order);
       Hash.Add(City->TicksToRank);
-      Hash.Add(City->BaseSlots);
-      Hash.Add(City->SlotTotal);
       Hash.Add(City->Security);
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);

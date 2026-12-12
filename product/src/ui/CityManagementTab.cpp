@@ -103,8 +103,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
 
 void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-    std::function<void(const std::string&)> Start,
-    std::function<void(const std::string&, JobMode)> SetMode) {
+    std::function<void(const std::string&)> Start) {
   // at the box's left, clear of its edge as a population label is
   const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
   ProjectsButton = std::make_unique<GenericButton>(
@@ -127,17 +126,17 @@ void CityManagementTab::Listen(
       Inbox, Thread, 1.f);
   MarketButton->ChangeVisibility(Open);
   // the second row, at the left under PROJECTS
-  JobsButton = std::make_unique<GenericButton>(
-      "city_tab_jobs", "JOBS", std::vector<float>{Left, ActionRowMiddle(1)},
-      Device,
+  BuildingsButton = std::make_unique<GenericButton>(
+      "city_tab_buildings", "BUILDINGS",
+      std::vector<float>{Left, ActionRowMiddle(1)}, Device,
       [](EventQueue& Queue, float, float) {
-        Queue.Enqueue(OpenCityJobsCommand{});
+        Queue.Enqueue(OpenCityBuildingsCommand{});
       },
       Inbox, Thread, 0.f);
-  JobsButton->ChangeVisibility(Open);
+  BuildingsButton->ChangeVisibility(Open);
   Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
   Market = std::make_unique<CityMarketWindow>(Device, Inbox, Thread);
-  Jobs = std::make_unique<CityJobsWindow>(Device, Inbox, Thread);
+  Buildings = std::make_unique<CityBuildingsWindow>(Device, Inbox, Thread);
   // the windows share the middle of the screen, so opening one closes the
   // others
   InstanceBus.Subscribe<OpenCityProjectsCommand>(
@@ -154,14 +153,14 @@ void CityManagementTab::Listen(
         CloseWindows();
         Market->Open();
       });
-  InstanceBus.Subscribe<OpenCityJobsCommand>(
-      [this](const OpenCityJobsCommand&) {
+  InstanceBus.Subscribe<OpenCityBuildingsCommand>(
+      [this](const OpenCityBuildingsCommand&) {
         if (!Open) return;
         CloseWindows();
-        Jobs->Open();
+        Buildings->Open();
       });
-  InstanceBus.Subscribe<CloseCityJobsCommand>(
-      [this](const CloseCityJobsCommand&) { Jobs->Close(); });
+  InstanceBus.Subscribe<CloseCityBuildingsCommand>(
+      [this](const CloseCityBuildingsCommand&) { Buildings->Close(); });
   InstanceBus.Subscribe<CityProjectPressedCommand>(
       [this, Start = std::move(Start)](const CityProjectPressedCommand& Press) {
         const std::optional<std::string> Project =
@@ -170,16 +169,6 @@ void CityManagementTab::Listen(
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });
-  InstanceBus.Subscribe<JobModePressedCommand>(
-      [this, SetMode = std::move(SetMode)](const JobModePressedCommand& Press) {
-        const std::optional<std::string> Job = Jobs->JobOn(Press.Line);
-        const std::optional<JobMode> Mode = Jobs->ModeOn(Press.Line);
-        if (Open && Jobs->IsOpen() && Job && Mode && SetMode) {
-          const auto Next = (static_cast<int>(*Mode) + 1) %
-                            static_cast<int>(JobMode::Count);
-          SetMode(*Job, static_cast<JobMode>(Next));
-        }
-      });
 }
 
 float CityManagementTab::ActionsTop() {
@@ -208,7 +197,7 @@ float CityManagementTab::ActionRowMiddle(int Row) {
 void CityManagementTab::CloseWindows() {
   Projects->Close();
   Market->Close();
-  Jobs->Close();
+  Buildings->Close();
 }
 
 std::string CityManagementTab::AddPopulationRow(int Row,
@@ -295,7 +284,7 @@ std::string Describe(const ProblemReport& Problem) {
 }
 }  // namespace
 
-void CityManagementTab::ShowJobs(const CityJobsEvent& City) {
+void CityManagementTab::ShowBuildings(const CityBuildingsEvent& City) {
   SetText(SecurityName, std::to_string(City.Security));
   for (std::size_t i = 0; i < kMaxProblems; ++i) {
     SetText(ProblemLines[i],
@@ -303,7 +292,7 @@ void CityManagementTab::ShowJobs(const CityJobsEvent& City) {
             : i == 0                 ? "No problems"
                                      : "");
   }
-  if (Jobs) Jobs->ShowJobs(City);
+  if (Buildings) Buildings->ShowBuildings(City);
 }
 
 void CityManagementTab::ShowResources(const MarketReport& Report) {
@@ -326,7 +315,7 @@ void CityManagementTab::Show(bool Visible) {
   if (ProjectsButton) {
     ProjectsButton->ChangeVisibility(Visible);
     MarketButton->ChangeVisibility(Visible);
-    JobsButton->ChangeVisibility(Visible);
+    BuildingsButton->ChangeVisibility(Visible);
     // a city's windows close with its tab
     if (!Visible) CloseWindows();
   }

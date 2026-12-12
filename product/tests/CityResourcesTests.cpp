@@ -31,7 +31,7 @@
 
 namespace {
 // a catalogue with one city, its stock filled by the jobs that the jobs
-// tests (CityJobsTests.cpp) cover
+// tests (CityBuildingsTests.cpp) cover
 std::optional<EntityCatalogue> TownCatalogue(std::string* Why) {
   return EntityCatalogue::Parse(R"({ "destroy_label": "DES", )" +
                                     TestGoodsJson() + R"(
@@ -179,10 +179,10 @@ TEST_CASE("Resources - the game lists its goods in its blueprints, each "
     CHECK_MESSAGE(FindResource(Game->Resources(), Key).has_value(), Key);
   }
   // every job's rates are kept for every good, whether it names it or not
-  for (const JobSpec& Job : Game->Find("city")->Jobs.Jobs) {
-    CHECK_EQ(Job.PerMinute.size(), Game->Resources().size());
-    CHECK_EQ(Job.Inputs.size(), Game->Resources().size());
-    CHECK_EQ(Job.Upkeep.size(), Game->Resources().size());
+  for (const BuildingSpec& Building : Game->Find("city")->Buildings.Buildings) {
+    CHECK_EQ(Building.PerMinute.size(), Game->Resources().size());
+    CHECK_EQ(Building.Inputs.size(), Game->Resources().size());
+    CHECK_EQ(Building.Upkeep.size(), Game->Resources().size());
   }
 }
 

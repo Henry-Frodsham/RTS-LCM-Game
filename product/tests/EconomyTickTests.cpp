@@ -4,7 +4,7 @@
 #include <entt/entt.hpp>
 
 #include "TestResources.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/TransformComponent.h"
 
 // the economy's turns: a city works once every WorkEvery ticks, covering
@@ -22,17 +22,17 @@ entt::entity Camp(entt::registry* Registry, int32_t Every) {
   People.Heads[kUnskilled] = 10;
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
-  JobsSpec Spec;
-  Spec.Slots = 10;
-  JobSpec Lumberjack;
+  BuildingsSpec Spec;
+  BuildingSpec Lumberjack;
   Lumberjack.Name = Lumberjack.Label = "lumberjack";
-  Lumberjack.Fixed = 10;
+  Lumberjack.Levels = 10;
+  Lumberjack.Staff[kUnskilled] = 1;
   Lumberjack.PerMinute = Rates({{kWood, 100}});
   Lumberjack.Inputs = Lumberjack.Upkeep = Rates();
-  Spec.Jobs = {Lumberjack};
-  CityJobsComponent& Jobs =
-      Registry->emplace<CityJobsComponent>(Entity, StartingJobs(Spec, {}));
-  Jobs.WorkEvery = Every;
+  Spec.Buildings = {Lumberjack};
+  CityBuildingsComponent& Buildings = Registry->emplace<CityBuildingsComponent>(
+      Entity, StartingBuildings(Spec, {}));
+  Buildings.WorkEvery = Every;
   return Entity;
 }
 
@@ -41,7 +41,7 @@ int32_t Wood(const entt::registry& Registry, entt::entity City) {
 }
 
 void Work(entt::registry* Registry, int Ticks) {
-  for (int i = 0; i < Ticks; ++i) WorkJobs(Registry);
+  for (int i = 0; i < Ticks; ++i) WorkBuildings(Registry);
 }
 }  // namespace
 
@@ -60,10 +60,10 @@ TEST_CASE("a second's turns make what every tick would") {
 TEST_CASE("a city works only on its turn, and then for the whole turn") {
   entt::registry Registry;
   const entt::entity City = Camp(&Registry, kTicksPerWork);
-  auto& Jobs = Registry.get<CityJobsComponent>(City);
+  auto& Buildings = Registry.get<CityBuildingsComponent>(City);
   // its first turn is the first tick, then every kTicksPerWork after
   Work(&Registry, 1);
-  CHECK_EQ(Jobs.TicksToWork, kTicksPerWork);
+  CHECK_EQ(Buildings.TicksToWork, kTicksPerWork);
   Work(&Registry, kTicksPerWork - 1);
   const auto& Stock = Registry.get<CityStockComponent>(City);
   const int64_t Before = Stock.Progress[kWood];
@@ -74,9 +74,9 @@ TEST_CASE("a city works only on its turn, and then for the whole turn") {
 
 TEST_CASE("cities' first turns are spread across the second by entity") {
   entt::registry Registry;
-  CityJobsComponent First;
-  CityJobsComponent Second;
-  CityJobsComponent Wrapped;
+  CityBuildingsComponent First;
+  CityBuildingsComponent Second;
+  CityBuildingsComponent Wrapped;
   StaggerWork(&First, Registry.create());
   StaggerWork(&Second, Registry.create());
   for (int i = 2; i < kTicksPerWork; ++i) Registry.create();

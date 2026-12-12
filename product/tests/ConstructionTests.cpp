@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include <numeric>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,15 +13,15 @@
 #include "core/ErrorReporter.h"
 #include "net/CommandCodec.h"
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
 
-// construction and growing slots: projects that take materials from a
-// city's stock and add job slots, slots that grow with a city's people, the
+// construction and building levels: projects that take materials from a
+// city's stock and add levels to its buildings, land that caps them, the
 // market keeping enough to build with, and every good of the game made and
 // used by something
 
@@ -30,39 +29,34 @@ namespace {
 constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
 constexpr auto kForest = static_cast<std::size_t>(BiomeType::Forest);
 
-// 10 slots to begin with and 20 more for every 100 people: 2 guards, then
-// lumberjacks on forest
-JobsSpec Growing() {
-  JobsSpec Spec;
-  Spec.Slots = 10;
-  Spec.PerHundred = 20;
-  JobSpec Guard;
+// 2 levels of guard post, then a lumber camp allowing 3 levels a forest
+// tile, each level employing one head
+BuildingsSpec Camps() {
+  BuildingsSpec Spec;
+  BuildingSpec Guard;
   Guard.Name = Guard.Label = "guard";
-  Guard.Class = SocialClass::Garrison;
-  Guard.Fixed = 2;
-  JobSpec Lumberjack;
+  Guard.Staff[static_cast<std::size_t>(SocialClass::Garrison)] = 1;
+  Guard.Levels = 2;
+  BuildingSpec Lumberjack;
   Lumberjack.Name = Lumberjack.Label = "lumberjack";
-  Lumberjack.Class = SocialClass::Unskilled;
-  Lumberjack.Weights[kForest] = 1;
-  Spec.Jobs = {Guard, Lumberjack};
+  Lumberjack.Staff[static_cast<std::size_t>(SocialClass::Unskilled)] = 1;
+  Lumberjack.Land[kForest] = 300;
+  Spec.Buildings = {Guard, Lumberjack};
   return Spec;
 }
 
-BiomeCounts Forest() {
+BiomeCounts Forest(int32_t Tiles = 1) {
   BiomeCounts Land{};
-  Land[kForest] = 1;
+  Land[kForest] = Tiles;
   return Land;
 }
 
-int32_t Sum(const std::vector<int32_t>& Counts) {
-  return std::accumulate(Counts.begin(), Counts.end(), int32_t{0});
-}
-
-// a project taking 4 stone and 2 bones, adding 5 slots in a second
+// a project taking 4 stone and 2 bones, adding 5 lumber camp levels in a
+// second
 CityProjectSpec Workshop() {
   CityProjectSpec Spec{"workshop", "WORKSHOP", 1.f, 0, 10};
   Spec.Materials = Rates({{kStone, 4}, {kBones, 2}});
-  Spec.Slots = 5;
+  Spec.Levels = {{"lumberjack", 5}};
   return Spec;
 }
 
@@ -82,11 +76,19 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
       Why);
 }
 
-// Workshop() as a blueprint's projects
+// a blueprint's buildings, with Extra (JSON) after its list
+std::string TestBuildings(const std::string& Extra = "") {
+  return R"(, "buildings": { "rings": 0, )" + Extra + R"("list": [
+      { "name": "lumberjack", "label": "lumberjack",
+        "staff": { "unskilled": 1 }, "land": { "Forest": 3 } } ] })";
+}
+
+// Workshop() as a blueprint's projects, with the buildings it adds to
 std::string TestWorkshop() {
-  return R"(, "projects": [ { "name": "workshop", "label": "WORKSHOP",
-      "seconds": 1, "capacity": 0, "cost": 10,
-      "materials": { "stone": 4, "bones": 2 }, "slots": 5 } ])";
+  return TestBuildings() + R"(, "projects": [ { "name": "workshop",
+      "label": "WORKSHOP", "seconds": 1, "capacity": 0, "cost": 10,
+      "materials": { "stone": 4, "bones": 2 },
+      "levels": { "lumberjack": 5 } } ])";
 }
 
 bool RefusedSaying(const std::string& Extra, const char* Part) {
@@ -134,31 +136,56 @@ struct TownWorld {
 };
 }  // namespace
 
-// ------------------------------------------------------------ the slots
+// ----------------------------------------------------------- the levels
 
-TEST_CASE("Construction - a city's slots grow and shrink with its people, "
-          "fixed jobs first and the rest by its land") {
-  CityJobsComponent City = StartingJobs(Growing(), Forest());
-  CHECK_EQ(City.Slots, std::vector<int32_t>{2, 8});
-  GrowJobs(&City, 100);
-  CHECK_EQ(City.SlotTotal, 30);
-  CHECK_EQ(City.Slots, std::vector<int32_t>{2, 28});
-  // 20 for every 100, rounded down
-  GrowJobs(&City, 149);
-  CHECK_EQ(City.Slots, std::vector<int32_t>{2, 37});
-  GrowJobs(&City, 0);
-  CHECK_EQ(City.Slots, std::vector<int32_t>{2, 8});
-  GrowJobs(&City, -50);
-  CHECK_EQ(City.Slots, std::vector<int32_t>{2, 8});
-  // without a PerHundred they never grow
-  CityJobsComponent Fixed = StartingJobs({}, Forest());
-  GrowJobs(&Fixed, 1000);
-  CHECK(Fixed.Slots.empty());
-  CHECK_EQ(Fixed.SlotTotal, 0);
+TEST_CASE("Construction - a land building's levels are capped by its land, "
+          "and it starts at its share of the cap") {
+  const BuildingsSpec Spec = Camps();
+  CHECK_EQ(MaxLevels(Spec.Buildings[0], Forest()), kNoLevelCap);
+  CHECK_EQ(MaxLevels(Spec.Buildings[1], Forest()), 3);
+  CHECK_EQ(MaxLevels(Spec.Buildings[1], Forest(5)), 15);
+  CHECK_EQ(MaxLevels(Spec.Buildings[1], {}), 0);
+  // a half of 15, rounded up
+  const CityBuildingsComponent City = StartingBuildings(Spec, Forest(5));
+  CHECK_EQ(City.Levels, std::vector<int32_t>{2, 8});
+  CHECK_EQ(City.MaxLevels, std::vector<int32_t>{kNoLevelCap, 15});
+  CHECK_EQ(City.Places(1), 8);
+  CHECK_EQ(City.Places(1, kUnskilled), 8);
+  CHECK_EQ(City.Places(1, static_cast<std::size_t>(SocialClass::Skilled)), 0);
+  // with no land at all it has none, and starts at none
+  CHECK_EQ(StartingBuildings(Spec, {}).Levels, std::vector<int32_t>{2, 0});
 }
 
-TEST_CASE("Construction - a city's work grows its slots with its people, "
-          "and the state hash sees them") {
+TEST_CASE("Construction - a land building with levels starts at them, up to "
+          "its cap, and every land building can start at all or none") {
+  BuildingsSpec Spec = Camps();
+  Spec.Buildings[1].Levels = 2;
+  Spec.Buildings[1].HasLevels = true;
+  CHECK_EQ(StartingBuildings(Spec, Forest(5)).Levels[1], 2);
+  Spec.Buildings[1].Levels = 40;
+  CHECK_EQ(StartingBuildings(Spec, Forest(5)).Levels[1], 15);
+  Spec.Buildings[1].HasLevels = false;
+  Spec.LandStart = 100;
+  CHECK_EQ(StartingBuildings(Spec, Forest(5)).Levels[1], 15);
+  Spec.LandStart = 0;
+  CHECK_EQ(StartingBuildings(Spec, Forest(5)).Levels[1], 0);
+}
+
+TEST_CASE("Construction - levels are added up to a building's cap, and to "
+          "no building a city hasn't") {
+  CityBuildingsComponent City = StartingBuildings(Camps(), Forest(2));
+  CHECK_EQ(City.Levels[1], 3);
+  CHECK_EQ(AddLevels(&City, "lumberjack", 2), 2);
+  CHECK_EQ(AddLevels(&City, "lumberjack", 2), 1);
+  CHECK_EQ(City.Levels[1], 6);
+  CHECK_EQ(AddLevels(&City, "guard", 1000), 1000);
+  CHECK_EQ(AddLevels(&City, "guard", -3), 0);
+  CHECK_EQ(AddLevels(&City, "baker", 1), 0);
+  CHECK_EQ(City.Levels, std::vector<int32_t>{1002, 6});
+}
+
+TEST_CASE("Construction - a city's work fills its buildings' places, and "
+          "the state hash sees them") {
   entt::registry A;
   entt::registry B;
   for (entt::registry* World : {&A, &B}) {
@@ -168,38 +195,42 @@ TEST_CASE("Construction - a city's work grows its slots with its people, "
     People.Heads[kUnskilled] = 50;
     World->emplace<CityPopulationComponent>(Town, People);
     World->emplace<CityStockComponent>(Town, StartingStock(TestGoods()));
-    World->emplace<CityJobsComponent>(Town, StartingJobs(Growing(), Forest()));
+    World->emplace<CityBuildingsComponent>(
+        Town, StartingBuildings(Camps(), Forest(12)));
   }
-  WorkJobs(&A);
-  const entt::entity Town = A.view<CityJobsComponent>().front();
-  CHECK_EQ(Sum(A.get<CityJobsComponent>(Town).Slots), 20);
-  CHECK_EQ(A.get<CityJobsComponent>(Town).Filled[1], 18);
+  WorkBuildings(&A);
+  const entt::entity Town = A.view<CityBuildingsComponent>().front();
+  // 18 of 36 levels, a head each
+  CHECK_EQ(A.get<CityBuildingsComponent>(Town).Filled[1], 18);
+  CHECK_EQ(A.get<CityBuildingsComponent>(Town).Idle[kUnskilled], 32);
   CHECK_NE(HashSimulation(A), HashSimulation(B));
-  WorkJobs(&B);
+  WorkBuildings(&B);
   CHECK_EQ(HashSimulation(A), HashSimulation(B));
 }
 
-TEST_CASE("Construction - a finished project adds its slots, and a project "
+TEST_CASE("Construction - a finished project adds its levels, and a project "
           "with none adds none") {
   entt::registry Registry;
   const entt::entity Town = Registry.create();
   Registry.emplace<CityPopulationComponent>(Town);
-  auto& Jobs = Registry.emplace<CityJobsComponent>(
-      Town, StartingJobs(Growing(), Forest()));
+  auto& Buildings = Registry.emplace<CityBuildingsComponent>(
+      Town, StartingBuildings(Camps(), Forest(4)));
   auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
   CityProjectSpec Plain = Workshop();
   Plain.Name = "plain";
-  Plain.Slots = 0;
+  Plain.Levels.clear();
   Projects.Available = {Workshop(), Plain};
   REQUIRE(Projects.Start("workshop"));
   for (int i = 0; i < 20; ++i) AdvanceCityProjects(&Registry);
-  CHECK_EQ(Jobs.BaseSlots, 15);
-  GrowJobs(&Jobs, 0);
-  CHECK_EQ(Jobs.Slots, std::vector<int32_t>{2, 13});
+  CHECK_EQ(Buildings.Levels[1], 11);
 
   REQUIRE(Projects.Start("plain"));
   for (int i = 0; i < 20; ++i) AdvanceCityProjects(&Registry);
-  CHECK_EQ(Jobs.BaseSlots, 15);
+  CHECK_EQ(Buildings.Levels[1], 11);
+  // and no more than the land allows
+  REQUIRE(Projects.Start("workshop"));
+  for (int i = 0; i < 20; ++i) AdvanceCityProjects(&Registry);
+  CHECK_EQ(Buildings.Levels[1], 12);
 }
 
 // -------------------------------------------------------- the materials
@@ -234,7 +265,7 @@ TEST_CASE("Construction - a city's market wants a tenth of each project's "
   TownWorld World;
   const entt::entity Town = World.Found();
   World.Stock(Town)[kStone] = 50;
-  WorkJobs(&World.Registry);
+  WorkBuildings(&World.Registry);
   const CityStockComponent& Stock =
       World.Registry.get<CityStockComponent>(Town);
   // 4 stone is 0.4 a minute: 4 kept, the rest sold
@@ -245,52 +276,69 @@ TEST_CASE("Construction - a city's market wants a tenth of each project's "
 
 // --------------------------------------------------------- the blueprint
 
-TEST_CASE("Construction - a blueprint's materials, project slots and slots "
-          "per hundred are read, and none without them") {
+TEST_CASE("Construction - a blueprint's buildings, materials and project "
+          "levels are read, and none without them") {
   std::string Why;
   const std::optional<EntityCatalogue> Read = CatalogueWith(
-      TestWorkshop() + R"(, "jobs": { "slots": 10, "per_hundred": 20,
-      "rings": 1, "list": [] })",
-      &Why);
+      TestWorkshop(), &Why);
   REQUIRE_MESSAGE(Read.has_value(), Why);
   const EntityBlueprint* Town = Read->Find("town");
   CHECK(Town->Projects[0] == Workshop());
-  CHECK_EQ(Town->Jobs.PerHundred, 20);
+  const BuildingSpec& Lumberjack = Town->Buildings.Buildings[0];
+  CHECK_EQ(Lumberjack.Land[kForest], 300);
+  CHECK_EQ(Lumberjack.Staff[kUnskilled], 1);
+  CHECK_FALSE(Lumberjack.HasLevels);
+  CHECK_EQ(Town->Buildings.LandStart, 50);
 
   const std::optional<EntityCatalogue> Bare = CatalogueWith(
       R"(, "projects": [ { "name": "h", "label": "H", "seconds": 1,
-      "capacity": 1 } ], "jobs": { "slots": 1, "rings": 0, "list": [] })",
+      "capacity": 1 } ])" + TestBuildings(R"("land_start": 20, )"),
       &Why);
   REQUIRE_MESSAGE(Bare.has_value(), Why);
   CHECK(Bare->Find("town")->Projects[0].Materials.empty());
-  CHECK_EQ(Bare->Find("town")->Projects[0].Slots, 0);
-  CHECK_EQ(Bare->Find("town")->Jobs.PerHundred, 0);
+  CHECK(Bare->Find("town")->Projects[0].Levels.empty());
+  CHECK_EQ(Bare->Find("town")->Buildings.LandStart, 20);
 }
 
-TEST_CASE("Construction - a blueprint's materials, slots and slots per "
-          "hundred are refused when they can't be used") {
+TEST_CASE("Construction - a blueprint's buildings, materials and levels are "
+          "refused when they can't be used") {
   const std::string Project =
-      R"(, "projects": [ { "name": "h", "label": "H", "seconds": 1,
-      "capacity": 1, )";
+      TestBuildings() + R"(, "projects": [ { "name": "h", "label": "H",
+      "seconds": 1, "capacity": 1, )";
   CHECK(RefusedSaying(Project + R"("materials": 3 } ])", "not an object"));
   CHECK(RefusedSaying(Project + R"("materials": { "gold": 1 } } ])",
                       "gold"));
   CHECK(RefusedSaying(Project + R"("materials": { "stone": -1 } } ])",
                       "out of range"));
-  CHECK(RefusedSaying(Project + R"("slots": -1 } ])", "slots"));
-  CHECK(RefusedSaying(Project + R"("slots": "many" } ])", "wrong type"));
-  const std::string Jobs = R"(, "jobs": { "slots": 1, "rings": 0, )";
-  CHECK(RefusedSaying(Jobs + R"("per_hundred": 101, "list": [] })",
-                      "per_hundred"));
-  CHECK(RefusedSaying(Jobs + R"("per_hundred": -1, "list": [] })",
-                      "per_hundred"));
+  CHECK(RefusedSaying(Project + R"("levels": 3 } ])", "not an object"));
+  CHECK(RefusedSaying(Project + R"("levels": { "baker": 1 } } ])", "baker"));
+  CHECK(RefusedSaying(Project + R"("levels": { "lumberjack": 0 } } ])",
+                      "out of range"));
+  CHECK(RefusedSaying(Project + R"("levels": { "lumberjack": "a" } } ])",
+                      "out of range"));
+  CHECK(RefusedSaying(TestBuildings(R"("land_start": 101, )"),
+                      "land_start"));
+  const std::string Building =
+      R"(, "buildings": { "rings": 0, "list": [ { "name": "b", "label": "B", )";
+  CHECK(RefusedSaying(Building + R"("levels": 1 } ] })", "staff"));
+  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 0 }, "levels": 1 } ] })",
+                      "employ no one"));
+  CHECK(RefusedSaying(Building + R"("staff": { "serfs": 1 }, "levels": 1 } ] })",
+                      "serfs"));
+  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 } } ] })",
+                      "\"levels\", \"land\" or both"));
+  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+      "land": { "Lava": 1 } } ] })", "Lava"));
+  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+      "levels": -1 } ] })", "out of range"));
 }
 
-TEST_CASE("Construction - a city's slots per hundred, and its projects' "
-          "materials and slots, go over the wire with its command") {
+TEST_CASE("Construction - a city's buildings, and its projects' materials "
+          "and levels, go over the wire with its command") {
   SpawnCityCommand Town("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
                         {BiomeType::Plains}, 30, 2);
-  Town.Jobs = Growing();
+  Town.Buildings = Camps();
+  Town.Buildings.LandStart = 70;
   Town.Projects = {Workshop()};
   std::vector<uint8_t> Wire;
   CommandCodec::Encode(QueuedCommand{1, 2, 0, Town}, &Wire);
@@ -298,7 +346,8 @@ TEST_CASE("Construction - a city's slots per hundred, and its projects' "
   const std::optional<QueuedCommand> Got = CommandCodec::Decode(Wire, &Offset);
   REQUIRE(Got.has_value());
   const auto& City = std::get<SpawnCityCommand>(Got->Command);
-  CHECK_EQ(City.Jobs.PerHundred, 20);
+  CHECK_EQ(City.Buildings.LandStart, 70);
+  CHECK(City.Buildings.Buildings == Camps().Buildings);
   REQUIRE_EQ(City.Projects.size(), 1u);
   CHECK(City.Projects[0] == Workshop());
 }
@@ -306,15 +355,15 @@ TEST_CASE("Construction - a city's slots per hundred, and its projects' "
 // ------------------------------------------------------- source and use
 
 TEST_CASE("Construction - a catalogue is held to every good being made by a "
-          "job and used by something, naming the first that isn't") {
+          "building and used by something, naming the first that isn't") {
   std::string Why;
   // nothing makes or uses anything
   const std::optional<EntityCatalogue> Idle = CatalogueWith("", &Why);
   REQUIRE_MESSAGE(Idle.has_value(), Why);
   CHECK_FALSE(EveryGoodMadeAndUsed(*Idle, &Why));
-  CHECK_EQ(Why, "wood is made by no job");
+  CHECK_EQ(Why, "wood is made by no building");
 
-  // a job makes every good, but nothing uses armour
+  // a building makes every good, but nothing uses armour
   std::string Makes;
   std::string Uses;
   const std::vector<ResourceSpec> Goods = TestGoods();
@@ -324,18 +373,19 @@ TEST_CASE("Construction - a catalogue is held to every good being made by a "
       Uses += (Uses.empty() ? "\"" : ", \"") + Goods[r].Key + "\": 1";
     }
   }
-  const std::string Jobs =
-      R"(, "jobs": { "slots": 1, "rings": 0, "list": [ { "name": "all",
-      "label": "ALL", "class": "unskilled", "fixed": 1, "per_minute": { )" +
+  const std::string Buildings =
+      R"(, "buildings": { "rings": 0, "list": [ { "name": "all",
+      "label": "ALL", "staff": { "unskilled": 1 }, "levels": 1,
+      "per_minute": { )" +
       Makes + " }, \"inputs\": { " + Uses + " } } ] }";
-  const std::optional<EntityCatalogue> Unused = CatalogueWith(Jobs, &Why);
+  const std::optional<EntityCatalogue> Unused = CatalogueWith(Buildings, &Why);
   REQUIRE_MESSAGE(Unused.has_value(), Why);
   CHECK_FALSE(EveryGoodMadeAndUsed(*Unused, &Why));
   CHECK_EQ(Why, "armour is used by nothing");
 
   // and a project's materials count as a use
   const std::optional<EntityCatalogue> Used = CatalogueWith(
-      Jobs + R"(, "projects": [ { "name": "h", "label": "H", "seconds": 1,
+      Buildings + R"(, "projects": [ { "name": "h", "label": "H", "seconds": 1,
       "capacity": 1, "materials": { "armour": 1 } } ])",
       &Why);
   REQUIRE_MESSAGE(Used.has_value(), Why);
@@ -343,7 +393,7 @@ TEST_CASE("Construction - a catalogue is held to every good being made by a "
 }
 
 TEST_CASE("Construction - the game's goods are all made and used, its city "
-          "grows slots with its people and builds with stone and bones") {
+          "builds with stone and bones and its projects add levels") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
@@ -351,7 +401,6 @@ TEST_CASE("Construction - the game's goods are all made and used, its city "
   CHECK(EveryGoodMadeAndUsed(*Game, &Why));
   const EntityBlueprint* City = Game->Find("city");
   REQUIRE(City != nullptr);
-  CHECK_GT(City->Jobs.PerHundred, 0);
   const std::optional<std::size_t> Stone = FindResource(Game->Resources(),
                                                         "stone");
   const std::optional<std::size_t> Bones = FindResource(Game->Resources(),
@@ -361,9 +410,9 @@ TEST_CASE("Construction - the game's goods are all made and used, its city "
   REQUIRE_FALSE(City->Projects.empty());
   CHECK_GT(City->Projects[0].Materials[*Stone], 0);
   CHECK_GT(City->Projects[0].Materials[*Bones], 0);
-  bool AddsSlots = false;
+  bool AddsLevels = false;
   for (const CityProjectSpec& Project : City->Projects) {
-    AddsSlots = AddsSlots || Project.Slots > 0;
+    AddsLevels = AddsLevels || !Project.Levels.empty();
   }
-  CHECK(AddsSlots);
+  CHECK(AddsLevels);
 }

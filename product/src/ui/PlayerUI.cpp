@@ -24,12 +24,6 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                      Commands->Enqueue(
                          StartCityProjectCommand(SimPlayerId, Project));
                    }
-                 },
-                 [this](const std::string& Job, JobMode Mode) {
-                   if (Commands) {
-                     Commands->Enqueue(
-                         SetJobModeCommand(SimPlayerId, Job, Mode));
-                   }
                  });
 }
 
@@ -42,8 +36,8 @@ void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads,
   CityTab.ShowPopulation(Heads, Capacity, Met);
 }
 
-void PlayerUI::ApplyCityJobs(const CityJobsEvent& Jobs) {
-  CityTab.ShowJobs(Jobs);
+void PlayerUI::ApplyCityBuildings(const CityBuildingsEvent& Buildings) {
+  CityTab.ShowBuildings(Buildings);
 }
 
 void PlayerUI::ApplyCityProjects(const CityProjectsEvent& Projects) {

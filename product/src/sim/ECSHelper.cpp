@@ -84,7 +84,6 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
-          [this](const SetJobModeCommand& C) { SetJobMode(C); },
       },
       Command);
 }
@@ -96,7 +95,7 @@ entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
     Land = LandAround(*WorldGlobe,
                       WorldGlobe->FindTileAt(Command.InitialPosition -
                                              WorldGlobe->GetCenter()),
-                      Command.Jobs.Rings);
+                      Command.Buildings.Rings);
   }
   const entt::entity City = EntityTemplates::BuildCity(
       RegistryToUse, Links.RenderQueue, Command, Land);
@@ -163,21 +162,6 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
   }
 }
 
-void ECSHelper::SetJobMode(const SetJobModeCommand& Command) {
-  const auto Tabs = TabCities();
-  const auto Tab = Tabs.find(Command.PlayerId);
-  if (Tab == Tabs.end()) {
-    return;
-  }
-  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
-  auto* Jobs = RegistryToUse->try_get<CityJobsComponent>(Tab->second);
-  if (Owner == nullptr || Owner->PlayerID != Command.PlayerId ||
-      Jobs == nullptr) {
-    return;
-  }
-  ::SetJobMode(Jobs, Command.Job, Command.Mode);
-}
-
 entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
   // its range cache starts empty and is filled by the next
   // WorldManager::RefreshUnitRanges, which runs before that tick's combat
@@ -229,7 +213,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.Name = CleanCityName(Command.Name);
       City.Population = Blueprint->Population;
       City.Resources = Catalogue.Resources();
-      City.Jobs = Blueprint->Jobs;
+      City.Buildings = Blueprint->Buildings;
       City.Storage = Blueprint->Storage;
       City.StartingStock = Blueprint->StartingStock;
       City.Zone = Blueprint->Zone;
@@ -578,16 +562,18 @@ void ECSHelper::SendMoney() {
   }
 }
 
-void ECSHelper::SendCityJobs() {
+void ECSHelper::SendCityBuildings() {
   for (const auto& [PlayerId, City] : TabCities()) {
-    const auto* Jobs = RegistryToUse->try_get<CityJobsComponent>(City);
-    if (Jobs == nullptr) continue;
-    std::vector<JobReport> Reports;
-    for (std::size_t i = 0; i < Jobs->Jobs.size(); ++i) {
-      Reports.push_back({Jobs->Jobs[i].Name, Jobs->Jobs[i].Label,
-                         Jobs->Slots[i], Jobs->Modes[i], Jobs->Filled[i]});
+    const auto* Buildings =
+        RegistryToUse->try_get<CityBuildingsComponent>(City);
+    if (Buildings == nullptr) continue;
+    std::vector<BuildingReport> Reports;
+    for (std::size_t i = 0; i < Buildings->Buildings.size(); ++i) {
+      Reports.push_back({Buildings->Buildings[i].Label, Buildings->Levels[i],
+                         Buildings->Places(i), Buildings->Filled[i]});
     }
-    CityJobsEvent Event(std::move(Reports), Jobs->Idle, Jobs->Security);
+    CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,
+                             Buildings->Security);
     const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);
     const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City);
     if (People != nullptr && Stock != nullptr) {
@@ -597,10 +583,11 @@ void ECSHelper::SendCityJobs() {
                    ? Stock->Goods[Good].Label
                    : std::string();
       };
-      for (const CityProblem& Problem : FindProblems(*Jobs, *People, *Stock)) {
+      for (const CityProblem& Problem :
+           FindProblems(*Buildings, *People, *Stock)) {
         std::string Subject;
         if (Problem.Kind == ProblemKind::Slowed) {
-          Subject = Jobs->Jobs[Problem.Subject].Label;
+          Subject = Buildings->Buildings[Problem.Subject].Label;
         } else if (Problem.Subject >= 0) {
           Subject = kSocialClassNames[Problem.Subject].Label;
         }
@@ -608,7 +595,7 @@ void ECSHelper::SendCityJobs() {
                                   GoodLabel(Problem.Good), Problem.Amount});
       }
     }
-    SendIfChanged(PlayerId, Event, &SentJobs);
+    SendIfChanged(PlayerId, Event, &SentBuildings);
   }
 }
 

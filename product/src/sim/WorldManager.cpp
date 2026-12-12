@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
@@ -211,7 +211,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   RefreshUnitRanges();
   EvaluateTickerComponents(DT);
   GrowCities(&Registry);
-  WorkJobs(&Registry);
+  WorkBuildings(&Registry);
   for (const entt::entity Built : AdvanceCityProjects(&Registry)) {
     CompFactory->RefreshCityZone(Built);
   }
@@ -225,7 +225,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   CompFactory->SendCityPopulations();
   CompFactory->SendCityResources();
   CompFactory->SendCityProjects();
-  CompFactory->SendCityJobs();
+  CompFactory->SendCityBuildings();
   CompFactory->SendMoney();
 }
 

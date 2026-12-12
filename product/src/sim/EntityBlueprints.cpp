@@ -34,7 +34,7 @@ constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
 
 // a day of game time
 constexpr float kMaxSecondsPerPerson = 86400.f;
-// bounds on a city's "jobs", so the work towards a unit fits in 64 bits
+// bounds on a city's "buildings", so the work towards a unit fits in 64 bits
 // (CityStockComponent) however many people the city has
 constexpr int32_t kMaxRings = 8;
 constexpr int32_t kMaxYield = 10000;
@@ -281,50 +281,42 @@ bool ReadResources(const Json& Root, std::vector<ResourceSpec>* Out,
   return true;
 }
 
-// a city's "jobs": its "slots" in all to begin with, an optional
-// "per_hundred" more for every 100 people (0 to 100, none without it), the
-// "rings" of tiles round it that
-// are its land, an optional "without_upkeep" percent of its pace a worker
-// keeps with no upkeep (100 without it), and a "list" of kinds of job in
-// priority order. each has a
-// "name", a "label", the "class" that works it, and either "fixed" slots or
-// "weights" by biome to share the rest by. "per_minute" is what one worker
-// brings in of each resource, to the hundredth, "inputs" what one uses up
-// doing so and "upkeep" what one wears out, each naming Goods by key;
-// "security" what one adds, and "mode" how it is worked to begin with
-// (kJobModeNames, "auto" without it)
-bool ReadJobs(const Json& Entry, const std::string& Where,
-              const std::vector<ResourceSpec>& Goods, JobsSpec* Out,
-              std::string* Error) {
-  const auto Found = Entry.find("jobs");
+// a city's "buildings": the "rings" of tiles round it that are its land,
+// an optional "without_upkeep" percent of its pace a worker keeps with no
+// upkeep (100 without it), an optional "land_start" percent of its cap a
+// land building starts at (50 without it), and a "list" of kinds of
+// building, earlier ones first among equals. each has a "name", a "label",
+// the "staff" one level employs by class, and "levels" to start with, or
+// "land": the levels each tile of a biome allows, to the hundredth, or
+// both. "per_minute" is what one worker brings in of each resource, to the
+// hundredth, "inputs" what one uses up doing so and "upkeep" what one wears
+// out, each naming Goods by key; "security" what one adds
+bool ReadBuildings(const Json& Entry, const std::string& Where,
+                   const std::vector<ResourceSpec>& Goods, BuildingsSpec* Out,
+                   std::string* Error) {
+  const auto Found = Entry.find("buildings");
   if (!Found->is_object()) {
-    return Fail(Error, Where + "'s \"jobs\" is not an object");
+    return Fail(Error, Where + "'s \"buildings\" is not an object");
   }
-  const std::string Inner = Where + "'s jobs";
-  if (!Read(*Found, "slots", Inner, &Out->Slots, Error) ||
-      !Read(*Found, "rings", Inner, &Out->Rings, Error)) {
+  const std::string Inner = Where + "'s buildings";
+  if (!Read(*Found, "rings", Inner, &Out->Rings, Error)) {
     return false;
-  }
-  if (Out->Slots < 0) {
-    return Fail(Error, Inner + " have fewer than no \"slots\"");
-  }
-  if (Found->contains("per_hundred") &&
-      !Read(*Found, "per_hundred", Inner, &Out->PerHundred, Error)) {
-    return false;
-  }
-  if (Out->PerHundred < 0 || Out->PerHundred > 100) {
-    return Fail(Error, Inner + "' \"per_hundred\" is not 0 to 100");
   }
   if (Out->Rings < 0 || Out->Rings > kMaxRings) {
     return Fail(Error, Inner + "' \"rings\" is not 0 to " +
                            std::to_string(kMaxRings));
   }
-  if (Found->contains("without_upkeep") &&
-      !Read(*Found, "without_upkeep", Inner, &Out->WithoutUpkeep, Error)) {
-    return false;
-  }
-  if (Out->WithoutUpkeep < 0 || Out->WithoutUpkeep > 100) {
-    return Fail(Error, Inner + "' \"without_upkeep\" is not 0 to 100");
+  const std::array<std::pair<const char*, int32_t*>, 2> Percents = {{
+      {"without_upkeep", &Out->WithoutUpkeep},
+      {"land_start", &Out->LandStart},
+  }};
+  for (const auto& [Key, Percent] : Percents) {
+    if (Found->contains(Key) && !Read(*Found, Key, Inner, Percent, Error)) {
+      return false;
+    }
+    if (*Percent < 0 || *Percent > 100) {
+      return Fail(Error, Inner + "' \"" + Key + "\" is not 0 to 100");
+    }
   }
   const auto List = Found->find("list");
   if (List == Found->end() || !List->is_array()) {
@@ -334,45 +326,50 @@ bool ReadJobs(const Json& Entry, const std::string& Where,
   for (const auto& [Name, Biome] : kBiomeNames) {
     Biomes[static_cast<std::size_t>(Biome)] = Name;
   }
+  std::array<const char*, kSocialClassCount> Classes{};
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    Classes[c] = kSocialClassNames[c].Key;
+  }
   std::vector<std::string> Resources;
   for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
-  int64_t FixedSlots = 0;
   for (const Json& Item : *List) {
-    const std::string Job = Inner + "' job " + std::to_string(Out->Jobs.size());
+    const std::string Building =
+        Inner + "' building " + std::to_string(Out->Buildings.size());
     if (!Item.is_object()) {
-      return Fail(Error, Job + " is not an object");
+      return Fail(Error, Building + " is not an object");
     }
-    JobSpec Spec;
-    std::string Class;
-    if (!Read(Item, "name", Job, &Spec.Name, Error) ||
-        !Read(Item, "label", Job, &Spec.Label, Error) ||
-        !Read(Item, "class", Job, &Class, Error)) {
+    BuildingSpec Spec;
+    if (!Read(Item, "name", Building, &Spec.Name, Error) ||
+        !Read(Item, "label", Building, &Spec.Label, Error)) {
       return false;
     }
     if (Spec.Name.empty() || Spec.Label.empty()) {
-      return Fail(Error, Job + " has an empty name or label");
+      return Fail(Error, Building + " has an empty name or label");
     }
-    const auto Known = std::find_if(
-        kSocialClassNames.begin(), kSocialClassNames.end(),
-        [&Class](const SocialClassName& Name) { return Class == Name.Key; });
-    if (Known == kSocialClassNames.end()) {
-      return Fail(Error, Job + " names a class there is none of: " + Class);
+    if (!Item.contains("staff")) {
+      return Fail(Error, Building + " needs \"staff\" by class");
     }
-    Spec.Class = static_cast<SocialClass>(Known - kSocialClassNames.begin());
-    const bool Fixed = Item.contains("fixed");
-    if (Fixed == Item.contains("weights")) {
-      return Fail(Error, Job + " needs either \"fixed\" slots or "
-                               "\"weights\", and not both");
-    }
-    if (Fixed && !Read(Item, "fixed", Job, &Spec.Fixed, Error)) {
+    if (!ReadTable(Item["staff"], Building + "'s staff", Classes, 1.f,
+                   &Spec.Staff, Error)) {
       return false;
     }
-    if (Fixed && Spec.Fixed <= 0) {
-      return Fail(Error, Job + "'s \"fixed\" must be above zero");
+    if (Spec.StaffPerLevel() <= 0) {
+      return Fail(Error, Building + "'s \"staff\" employ no one");
     }
-    FixedSlots += Spec.Fixed;
-    if (!Fixed && !ReadTable(Item["weights"], Job + "'s weights", Biomes, 1.f,
-                             &Spec.Weights, Error)) {
+    if (!Item.contains("levels") && !Item.contains("land")) {
+      return Fail(Error, Building + " needs \"levels\", \"land\" or both");
+    }
+    Spec.HasLevels = Item.contains("levels");
+    if (Spec.HasLevels &&
+        !Read(Item, "levels", Building, &Spec.Levels, Error)) {
+      return false;
+    }
+    if (Spec.Levels < 0 || Spec.Levels > kMaxYield) {
+      return Fail(Error, Building + "'s \"levels\" is out of range");
+    }
+    if (Item.contains("land") &&
+        !ReadTable(Item["land"], Building + "'s land", Biomes, 100.f,
+                   &Spec.Land, Error)) {
       return false;
     }
     const std::array<std::pair<const char*, ResourceCounts*>, 3> Rates = {{
@@ -383,40 +380,24 @@ bool ReadJobs(const Json& Entry, const std::string& Where,
     for (const auto& [Key, Rate] : Rates) {
       Rate->assign(Resources.size(), 0);
       if (Item.contains(Key) &&
-          !ReadTable(Item[Key], Job + "'s " + Key, Resources, 100.f, Rate,
+          !ReadTable(Item[Key], Building + "'s " + Key, Resources, 100.f, Rate,
                      Error)) {
         return false;
       }
     }
     if (Item.contains("security") &&
-        !Read(Item, "security", Job, &Spec.Security, Error)) {
+        !Read(Item, "security", Building, &Spec.Security, Error)) {
       return false;
     }
     if (Spec.Security < 0 || Spec.Security > kMaxYield) {
-      return Fail(Error, Job + "'s \"security\" is out of range");
+      return Fail(Error, Building + "'s \"security\" is out of range");
     }
-    if (Item.contains("mode")) {
-      std::string Mode;
-      if (!Read(Item, "mode", Job, &Mode, Error)) {
-        return false;
-      }
-      const auto Named = std::find_if(
-          kJobModeNames.begin(), kJobModeNames.end(),
-          [&Mode](const JobModeName& Name) { return Mode == Name.Key; });
-      if (Named == kJobModeNames.end()) {
-        return Fail(Error, Job + " names a mode there is none of: " + Mode);
-      }
-      Spec.Mode = static_cast<JobMode>(Named - kJobModeNames.begin());
-    }
-    for (const JobSpec& Earlier : Out->Jobs) {
+    for (const BuildingSpec& Earlier : Out->Buildings) {
       if (Earlier.Name == Spec.Name) {
         return Fail(Error, Inner + " have two called \"" + Spec.Name + "\"");
       }
     }
-    Out->Jobs.push_back(std::move(Spec));
-  }
-  if (FixedSlots > Out->Slots) {
-    return Fail(Error, Inner + "' fixed slots are more than its \"slots\"");
+    Out->Buildings.push_back(std::move(Spec));
   }
   return true;
 }
@@ -448,10 +429,11 @@ bool ReadZone(const Json& Entry, const std::string& Where, ZoneSpec* Out,
 // a city's "projects": each a "name", a "label" for its button, the
 // "seconds" it takes and the "capacity" it adds when done, and optionally
 // the "materials" it takes from the stock to start, whole units of Goods by
-// key, and the job "slots" and "storage" (of each good) it adds when done.
-// no two alike
+// key, the "levels" it adds to Buildings by name when done (up to their
+// caps), and the "storage" (of each good) it adds when done. no two alike
 bool ReadProjects(const Json& Entry, const std::string& Where,
                   const std::vector<ResourceSpec>& Goods,
+                  const BuildingsSpec& Buildings,
                   std::vector<CityProjectSpec>* Out, std::string* Error) {
   std::vector<std::string> Resources;
   for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
@@ -491,12 +473,26 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
         return false;
       }
     }
-    if (Project.contains("slots") &&
-        !Read(Project, "slots", Inner, &Spec.Slots, Error)) {
-      return false;
-    }
-    if (Spec.Slots < 0 || Spec.Slots > kMaxYield) {
-      return Fail(Error, Inner + "'s \"slots\" is out of range");
+    if (Project.contains("levels")) {
+      const Json& Levels = Project["levels"];
+      if (!Levels.is_object()) {
+        return Fail(Error, Inner + "'s \"levels\" is not an object");
+      }
+      for (const auto& [Name, Count] : Levels.items()) {
+        const bool Known = std::any_of(
+            Buildings.Buildings.begin(), Buildings.Buildings.end(),
+            [&Name](const BuildingSpec& B) { return B.Name == Name; });
+        if (!Known) {
+          return Fail(Error, Inner + " adds levels to a building there is "
+                                     "none of: " + Name);
+        }
+        if (!Count.is_number_integer() || Count.get<int64_t>() <= 0 ||
+            Count.get<int64_t>() > kMaxYield) {
+          return Fail(Error, Inner + "'s levels of " + Name +
+                                 " are out of range");
+        }
+        Spec.Levels.emplace_back(Name, Count.get<int32_t>());
+      }
     }
     if (Project.contains("storage") &&
         !Read(Project, "storage", Inner, &Spec.Storage, Error)) {
@@ -632,8 +628,8 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadPopulation(Entry, Where, Goods, &Out->Population, Error)) {
       return false;
     }
-    if (Entry.contains("jobs") &&
-        !ReadJobs(Entry, Where, Goods, &Out->Jobs, Error)) {
+    if (Entry.contains("buildings") &&
+        !ReadBuildings(Entry, Where, Goods, &Out->Buildings, Error)) {
       return false;
     }
     if (Entry.contains("zone") &&
@@ -641,7 +637,8 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return false;
     }
     if (Entry.contains("projects") &&
-        !ReadProjects(Entry, Where, Goods, &Out->Projects, Error)) {
+        !ReadProjects(Entry, Where, Goods, Out->Buildings, &Out->Projects,
+                      Error)) {
       return false;
     }
     return true;
@@ -663,8 +660,8 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
     if (Entry.contains("population")) {
       return Fail(Error, Where + " is a unit, and only a city has people");
     }
-    if (Entry.contains("jobs")) {
-      return Fail(Error, Where + " is a unit, and only a city has jobs");
+    if (Entry.contains("buildings")) {
+      return Fail(Error, Where + " is a unit, and only a city has buildings");
     }
     if (Entry.contains("zone") || Entry.contains("projects")) {
       return Fail(Error, Where + " is a unit, and only a city has a zone and "
@@ -775,9 +772,9 @@ bool EveryGoodMadeAndUsed(const EntityCatalogue& Catalogue,
     bool Made = false;
     bool Used = false;
     for (const EntityBlueprint& Blueprint : Catalogue.All()) {
-      for (const JobSpec& Job : Blueprint.Jobs.Jobs) {
-        Made = Made || Has(Job.PerMinute, r);
-        Used = Used || Has(Job.Inputs, r) || Has(Job.Upkeep, r);
+      for (const BuildingSpec& Building : Blueprint.Buildings.Buildings) {
+        Made = Made || Has(Building.PerMinute, r);
+        Used = Used || Has(Building.Inputs, r) || Has(Building.Upkeep, r);
       }
       for (const ResourceCounts& Needs : Blueprint.Population.Needs) {
         Used = Used || Has(Needs, r);
@@ -787,7 +784,7 @@ bool EveryGoodMadeAndUsed(const EntityCatalogue& Catalogue,
       }
     }
     const std::string& Key = Catalogue.Resources()[r].Key;
-    if (!Made) return Fail(Error, Key + " is made by no job");
+    if (!Made) return Fail(Error, Key + " is made by no building");
     if (!Used) return Fail(Error, Key + " is used by nothing");
   }
   return true;

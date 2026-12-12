@@ -123,7 +123,7 @@
     <ClCompile Include="src\sim\CityResources.cpp">
       <Filter>sim</Filter>
     </ClCompile>
-    <ClCompile Include="src\sim\CityJobs.cpp">
+    <ClCompile Include="src\sim\CityBuildings.cpp">
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\CityHousing.cpp">
@@ -162,7 +162,7 @@
     <ClCompile Include="src\ui\CityMarketWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
-    <ClCompile Include="src\ui\CityJobsWindow.cpp">
+    <ClCompile Include="src\ui\CityBuildingsWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\GenericLoadingProgress.cpp">
@@ -359,7 +359,7 @@
     <ClInclude Include="src\sim\CityResources.h">
       <Filter>sim</Filter>
     </ClInclude>
-    <ClInclude Include="src\sim\CityJobs.h">
+    <ClInclude Include="src\sim\CityBuildings.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\CityHousing.h">
@@ -449,7 +449,7 @@
     <ClInclude Include="src\ui\CityMarketWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
-    <ClInclude Include="src\ui\CityJobsWindow.h">
+    <ClInclude Include="src\ui\CityBuildingsWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\GenericLoadingProgress.h">

@@ -14,7 +14,7 @@
 #include "core/ErrorReporter.h"
 #include "input/ActionCommand.h"
 #include "render/RenderSystem.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
@@ -36,10 +36,10 @@ constexpr int kTicksPerMinute = 1200;
 constexpr int32_t kHalf = kWholeShare / 2;
 
 // a placed city of Heads, each class needing Needs a head a minute, working
-// Jobs, with nothing in stock
+// Buildings, with nothing in stock
 entt::entity City(entt::registry* Registry, const ClassCounts& Heads,
                   const ClassGoods& Needs,
-                  const std::vector<JobSpec>& Jobs = {}) {
+                  const std::vector<BuildingSpec>& Buildings = {}) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
@@ -47,10 +47,10 @@ entt::entity City(entt::registry* Registry, const ClassCounts& Heads,
   People.Needs = Needs;
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
-  JobsSpec Spec;
-  Spec.Jobs = Jobs;
-  for (const JobSpec& Each : Jobs) Spec.Slots += Each.Fixed;
-  Registry->emplace<CityJobsComponent>(Entity, StartingJobs(Spec, {}));
+  BuildingsSpec Spec;
+  Spec.Buildings = Buildings;
+  Registry->emplace<CityBuildingsComponent>(Entity,
+                                            StartingBuildings(Spec, {}));
   return Entity;
 }
 
@@ -69,7 +69,7 @@ ClassGoods Eating(int32_t Meat) {
 }
 
 void Work(entt::registry* Registry, int Ticks) {
-  for (int i = 0; i < Ticks; ++i) WorkJobs(Registry);
+  for (int i = 0; i < Ticks; ++i) WorkBuildings(Registry);
 }
 
 // a catalogue with TestGoods and one city whose population has Needs
@@ -236,10 +236,10 @@ TEST_CASE("Needs - jobs take from the stock before the people do") {
   entt::registry Registry;
   // 2 skilled makers using half a meat a minute each, and 2 unskilled
   // eating a meat a minute each
-  JobSpec Cook;
+  BuildingSpec Cook;
   Cook.Name = Cook.Label = "cook";
-  Cook.Class = SocialClass::Skilled;
-  Cook.Fixed = 2;
+  Cook.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 1;
+  Cook.Levels = 2;
   Cook.Inputs = Rates({{kMeat, 50}});
   Cook.PerMinute = Rates({{kBones, 50}});
   Cook.Upkeep = Rates();

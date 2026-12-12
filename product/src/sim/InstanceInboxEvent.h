@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "sim/CityHousing.h"
-#include "sim/CityJobs.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
@@ -63,17 +63,15 @@ struct CityResourcesEvent {
   bool operator==(const CityResourcesEvent&) const = default;
 };
 
-// the same city's jobs, each by its name (what SetJobModeCommand names)
-// and label, with its slots, how it is worked and how many are filled, each
-// class's heads with no job, and the security its workers keep. sent as its
-// people are
-struct JobReport {
-  std::string Name;
+// the same city's buildings, each by its label, with its level, the heads
+// it employs at that level and how many work it, each class's heads with no
+// job, and the security its workers keep. sent as its people are
+struct BuildingReport {
   std::string Label;
-  int32_t Slots;
-  JobMode Mode;
+  int32_t Level;
+  int32_t Places;
   int32_t Filled;
-  bool operator==(const JobReport&) const = default;
+  bool operator==(const BuildingReport&) const = default;
 };
 // one of a city's problems (FindProblems), its job or class and its good
 // by label: either empty where the problem has none
@@ -84,16 +82,16 @@ struct ProblemReport {
   int32_t Amount;
   bool operator==(const ProblemReport&) const = default;
 };
-struct CityJobsEvent {
-  std::vector<JobReport> Jobs;
+struct CityBuildingsEvent {
+  std::vector<BuildingReport> Buildings;
   ClassCounts Idle;
   int32_t Security;
   // its worst problems, worst first
   std::vector<ProblemReport> Problems;
-  CityJobsEvent(std::vector<JobReport> Reports, const ClassCounts& Jobless,
-                int32_t Kept)
-      : Jobs(std::move(Reports)), Idle(Jobless), Security(Kept) {}
-  bool operator==(const CityJobsEvent&) const = default;
+  CityBuildingsEvent(std::vector<BuildingReport> Reports,
+                     const ClassCounts& Jobless, int32_t Kept)
+      : Buildings(std::move(Reports)), Idle(Jobless), Security(Kept) {}
+  bool operator==(const CityBuildingsEvent&) const = default;
 };
 
 // what the same city can build, and how far it is with the project under
