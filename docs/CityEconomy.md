@@ -15,19 +15,30 @@ Where the economy is heading, settled a few questions at a time. It replaces par
 - **Construction sector**: construction buildings employ workers and use up materials to produce construction points, which the player's queue and the investors' queue share.
 - **Needs in strata**: everyone needs basics (food, clothing); comfort goods (furniture, tools) and luxuries (fur, wine) are bought as wealth allows. The more strata a pop meets, the higher its standard of living.
 - **Buildings are levels in a list**: a settlement has "Smithy level 3", and nothing is placed by hand. Its zone draws houses and buildings by itself.
-- **Ownership by class**: nobles own land buildings (farms, mines, lumber camps), the wealthy own workshops and trade, and the state owns what the player builds.
-- **Private investment**: wealthy and noble pops pay into a settlement's investment pool, which builds whatever looks most profitable on its own. Owners keep a building's profit.
+- **Open ownership**: nobles and wealthy may own any kind of building; neither is restricted to land or industry.
+- **State investment**: the player can invest treasury money in any building, alongside private owners, and the state takes its share of the profit as income, as a government investing in an industry for cash flow.
+- **Percentage shares**: owners hold percentages of a whole building and can buy and sell them, and profit is paid out by share. The state can fund new levels or buy existing shares from private owners at a price based on profit.
+- **Private investment**: wealthy and noble pops pay into one investment pool per player, which builds in whichever city gives the best return. It ranks options by expected profit per level over cost, adjusted by subsidies, plus a bonus for goods the city is short of, so needs are met faster. Owners keep a building's profit by share.
 - **Pops have money**: workers earn wages and owners earn profits, and pops buy their needs on their market with that money. Richer pops buy luxuries.
 - **Standard of living** drives growth (well-off pops grow, poor ones shrink), unrest (a falling standard breeds unrest, then riots, tied to security) and productivity (well-fed workers work faster).
 - **Migration by cost of living**: as a settlement's prices rise and it fills with nobles and wealthy, the poor who can no longer afford it are pushed out to cheaper settlements on the network, so cities stratify into high-class and working ones.
 - **Absentee owners**: nobles and wealthy needn't live where they own buildings; profits flow to wherever the owner lives.
+- **Prices and wages drift**: each tick they move a small step towards balance, with no solver. Smooth, and deterministic for lockstep.
+- **Spending when short**: a pop first switches to cheaper goods within a stratum (fish instead of meat), then gives up strata from the top: luxury, then comfort, then basics.
+- **Savings**: every pop group keeps savings that cushion bad times; nobles' and wealthy savings feed the investment pool.
+- **Taxes**: income tax on wages and profits at a rate per class the player sets, plus a tax on market sales and tariffs on caravans.
 - **Labour market**: each settlement has a wage per class, set by open jobs against unemployment. A building that can't pay the going wage shrinks.
 - **Treasury spending each minute**: army upkeep, the wages and losses of state buildings, subsidies, and administration (each settlement costs upkeep, growing with the size of the empire).
 - **Finance**: plain money for now, one number per player and per pop group. Loans and debt maybe later, so leave room for them.
-- **Class mobility**: pops promote or demote towards open jobs over time; promotion is slower where it needs education or buildings.
-- **Villages**: founded by the player near a city and bound to it. A village is a small settlement with its own mostly unskilled population, which grows, eats and works its specialist resource (the one on its tile). It has its own small market and prices like any settlement, and caravans may trade with it from anywhere; it leans on its city but isn't tied to selling there.
+- **Mixed staffing**: a building level employs several classes (say a smithy level needs 3 skilled, 6 unskilled and part of a wealthy manager), each paid its class's wage.
+- **Class mobility**: pops promote or demote towards open jobs over time. Unskilled to skilled needs savings, schools speed it up, and open skilled jobs pull the rate up. Skilled pops with large savings become wealthy; nobles come only from birth or titles the player grants.
+- **Nobles' roles**: besides owning, nobles staff administration buildings (lowering settlement upkeep), officer units, and carry political weight: their satisfaction matters for stability.
+- **Villages**: founded by the player near a city and bound to it. A village is a small settlement with its own mostly unskilled population, which grows, eats and works its specialist resource (the one on its tile). It has its own small market and prices like any settlement, and caravans may trade with it from anywhere; it leans on its city but isn't tied to selling there. A city has at most 3 villages. A village's population cap scales with its city's size. Being bound gives it the city's protection (its security keeps bandits away), cheaper trade with its city (lower costs and tariffs) and much less administration upkeep.
 - **Caravans**: goods physically travel on caravans that can be seen on the map and raided. A trading building (trading post, merchant guild) employs pops and sends caravans on its own, buying where a good is cheap and selling where it is dear; its owner keeps the trade profit. Roads will make caravans faster or larger later.
 - **Caravans are units**: a caravan is a real entity on the map, with cargo, speed and capacity, following paths. It can be attacked, escorted and seen in transit.
+- **A caravan per level**: each trading building level supports one caravan, which buys its cargo with the building's money; the profit goes to its shareholders.
+- **Escorts**: caravans hire guards by themselves on dangerous routes, which raises their cost, and the player can also order units to escort or patrol a route.
+- **Roads**: the state builds roads tile by tile, with treasury money and materials. They speed caravans and units and raise security.
 - **Trade by profit after costs**: a caravan sets out only if the price gap beats its travel cost and risk, so distance, roads and danger shape the network.
 - **Pops grouped by class and workplace**, after Victoria 3: lumber camp workers and smithy workers are separate groups, each with its own wealth and needs.
 - **Soldiers replace garrison**: soldiers are a class employed by barracks (a state building) and paid from the treasury.
@@ -37,6 +48,14 @@ Where the economy is heading, settled a few questions at a time. It replaces par
 - **Visibility, layered**: each city shows its top problems first, and there is a player-wide ledger with map overlays for prices and trade flow; full tables for buildings, pops and goods are one click deeper.
 - **Foreign trade**: caravans trade with other players' or neutral settlements only under a treaty.
 - **Getting there**: evolve today's code in steps, with every step playable and tested. Milestone 1 is buildings and wages inside one city: job slots become building levels with owners, a labour market sets wages, and pops buy their needs with their own money. Split markets, caravans and villages come after.
+  - **Founding**: a new city's land picks its starting buildings (forest gives a lumber camp, mountain a mine), at first owned by the state; investors take over later.
+  - **Land caps**: land buildings are capped by the matching tiles nearby (mines by mountains, lumber camps by forest). Workshops have no cap.
+  - **First goods** (data, not code):
+    - *Food (basic, substitutable)*: farms make grain, a mill makes flour, and a bakery makes bread; hunters and ranches make meat; fishing makes fish.
+    - *Clothing and comfort*: wool or flax, then a weaver (cloth), then a tailor (clothes); wood, then a carpenter (furniture); clay, then a potter (pottery); iron and wood, then a toolmaker (tools, also building inputs).
+    - *Luxuries*: fur from hunters; wine and ale from a winery or brewery; jewellery from gold or silver ore; spices only from certain biomes, so they need trade.
+    - *Military*: weapons and armour stay goods, which barracks and units use up as upkeep, so the army weighs on the economy.
+  - **Losses**: a building losing money cuts wages first, then lays off workers, and its owners can let levels fall into disrepair.
 - **The player's levers**: taxes and laws (tax rates per class, tariffs, bans), state buildings from the treasury (roads, warehouses, barracks, markets), founding settlements, and subsidies that make an industry attractive to investors without commanding them.
 
 ## What exists
