@@ -29,7 +29,11 @@ Where the economy is heading, settled a few questions at a time. It replaces par
 - **Taxes**: income tax on wages and profits at a rate per class the player sets, plus a tax on market sales and tariffs on caravans.
 - **Labour market**: each settlement has a wage per class, set by open jobs against unemployment. A building that can't pay the going wage shrinks.
 - **Treasury spending each minute**: army upkeep, the wages and losses of state buildings, subsidies, and administration (each settlement costs upkeep, growing with the size of the empire).
-- **Finance**: plain money for now, one number per player and per pop group. Loans and debt maybe later, so leave room for them.
+- **Finance, after real banking**: each player has a central bank (like the Bank of England) that sets the base interest rate the player chooses. Commercial banks borrow from it at that rate and lend on to investors, and pops' savings earn interest. The treasury can borrow too, at the rate plus a risk premium. Lending creates money, so the rate works indirectly: a low rate encourages borrowing, building and growth but feeds inflation, and a high rate cools both. Plain money comes first; banking is a later stage, but the design keeps room for it.
+  - The central bank is controlled only by the state. Commercial banks are buildings in cities, owned by shareholders like any other; their lending grows with level and deposits, and they keep the spread as profit.
+  - **Defaults cascade**: a failed building's loan hits its bank, and enough losses make the bank fail and freeze credit, so real crises can happen.
+  - **State debt**: a state that can't pay chooses to default (its credit rating falls, the risk premium soars and the elites grow unhappy) or to have the central bank print money to cover it (inflation).
+  - **Own currencies**: each player has its own currency, with exchange rates set by trade and interest rates.
 - **Mixed staffing**: a building level employs several classes (say a smithy level needs 3 skilled, 6 unskilled and part of a wealthy manager), each paid its class's wage.
 - **Class mobility**: pops promote or demote towards open jobs over time. Unskilled to skilled needs savings, schools speed it up, and open skilled jobs pull the rate up. Skilled pops with large savings become wealthy; nobles come only from birth or titles the player grants.
 - **Nobles' roles**: besides owning, nobles staff administration buildings (lowering settlement upkeep), officer units, and carry political weight: their satisfaction matters for stability.
@@ -47,6 +51,9 @@ Where the economy is heading, settled a few questions at a time. It replaces par
 - **Raiders**: bandit camps spawn where security is low and routes are long; enemy units intercept caravans in war; pirates raid at sea.
 - **Visibility, layered**: each city shows its top problems first, and there is a player-wide ledger with map overlays for prices and trade flow; full tables for buildings, pops and goods are one click deeper.
 - **Foreign trade**: caravans trade with other players' or neutral settlements only under a treaty.
+- **Tech tree**: research points come from skilled pops or universities. Techs unlock buildings, upgrade recipes and unlock banking.
+- **Land never runs out**: deposits and soil are infinite; only tile counts cap land buildings. No seasons or disasters for now.
+- **Scale and pacing**: the game is an ultra high performance RTS, so the economy must cope with any number of settlements. It ticks about once a second, apart from movement, with settlements updated in a staggered round-robin, so its cost grows smoothly with the empire. A save should hold attention for at least 24 hours, so the economy needs a long arc (village to banking crises) and slow systems (migration, promotion, inflation) that keep changing late on.
 - **Getting there**: evolve today's code in steps, with every step playable and tested. Milestone 1 is buildings and wages inside one city: job slots become building levels with owners, a labour market sets wages, and pops buy their needs with their own money. Split markets, caravans and villages come after.
   - **Founding**: a new city's land picks its starting buildings (forest gives a lumber camp, mountain a mine), at first owned by the state; investors take over later.
   - **Land caps**: land buildings are capped by the matching tiles nearby (mines by mountains, lumber camps by forest). Workshops have no cap.
@@ -56,6 +63,9 @@ Where the economy is heading, settled a few questions at a time. It replaces par
     - *Luxuries*: fur from hunters; wine and ale from a winery or brewery; jewellery from gold or silver ore; spices only from certain biomes, so they need trade.
     - *Military*: weapons and armour stay goods, which barracks and units use up as upkeep, so the army weighs on the economy.
   - **Losses**: a building losing money cuts wages first, then lays off workers, and its owners can let levels fall into disrepair.
+- **Laws**: trade policy (free trade, protectionism or bans, which set tariffs and what caravans may carry) and labour laws (minimum wage or serfdom, which change wages, mobility and noble satisfaction). The player also sets a base interest rate.
+- **Subsidies**: the treasury either subsidises a building type empire-wide (covering part of its wages, which raises its return for investors) or guarantees a good's price (buying any surplus at that price).
+- **Unrest escalates**: first lower productivity, then strikes (buildings stop), then riots (damage), then revolt (rebel units).
 - **The player's levers**: taxes and laws (tax rates per class, tariffs, bans), state buildings from the treasury (roads, warehouses, barracks, markets), founding settlements, and subsidies that make an industry attractive to investors without commanding them.
 
 ## What exists
