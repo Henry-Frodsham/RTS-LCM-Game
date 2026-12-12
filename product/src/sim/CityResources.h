@@ -65,14 +65,16 @@ struct CityStockComponent {
   ResourceCounts Supply;
   ResourceCounts Demand;
   ResourceCounts Prices;
-  // towards the next whole coin of tax for its owner (CityBuildings.h), and as
-  // of the last tick, the taxes a minute in hundredths
+  // towards the next whole coin for its owner, of its taxes and its
+  // buildings' profits, in kMoneyPerCoin a coin (CityBuildings.h), and as of
+  // its last turn, the taxes a minute in hundredths
   int64_t Earning = 0;
   int32_t Taxes = 0;
 };
 
 // a city's stock of Goods, Starting of each (no more than Storage), holding
-// up to Storage of each and keeping Starting of each back from its market
+// up to Storage of each and keeping Starting of each back from its market,
+// each good priced at its base until its market trades
 CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
                                  int32_t Storage = kNoStorageLimit,
                                  int32_t Starting = 0);

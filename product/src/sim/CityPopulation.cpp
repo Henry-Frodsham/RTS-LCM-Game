@@ -43,7 +43,7 @@ CityPopulationComponent StartingPopulation(const PopulationSpec& Spec) {
   Population.Capacity = std::max(Spec.Capacity, int32_t{0});
   Population.Needs = Spec.Needs;
   Population.Taxes = Spec.Taxes;
-  Population.Trade = Spec.Trade;
+  Population.Wages = Spec.Wages;
   const int32_t Start =
       std::min(std::max(Spec.Start, int32_t{0}), Population.Capacity);
   for (std::size_t i = 0; i < kSocialClassCount; ++i) {

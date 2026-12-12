@@ -76,6 +76,9 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Met);
       Hash.Add(City->GrowthCredit);
       Hash.Add(City->Capacity);
+      Hash.Add(City->Wages);
+      Hash.Add(City->Savings);
+      Hash.Add(City->TicksToDrift);
     }
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);
@@ -88,6 +91,8 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Levels);
       Hash.Add(City->MaxLevels);
       Hash.Add(City->Filled);
+      Hash.Add(City->Staffed);
+      Hash.Add(City->Losing);
       Hash.Add(City->Order);
       Hash.Add(City->TicksToRank);
       Hash.Add(City->Security);

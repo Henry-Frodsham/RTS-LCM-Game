@@ -328,7 +328,8 @@ TEST_CASE("City management tab - the market shows each good's net a "
 // --------------------------------------------------------------- storage
 
 TEST_CASE("Storage - a player's market keeps no more than its cities can "
-          "store between them, sells the rest, and fills each to its limit") {
+          "store between them, lets the rest go, and fills each to its "
+          "limit") {
   entt::registry Registry;
   // 3 stone a minute wanted keeps 30, but the two can store only 20
   const entt::entity Quarry = StoreCity(&Registry, 10, 30, 0);
@@ -336,8 +337,6 @@ TEST_CASE("Storage - a player's market keeps no more than its cities can "
   WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Town), 10);
   CHECK_EQ(StoneIn(Registry, Quarry), 10);
-  // 10 sold, at stone's base: 300 offered against 300 wanted
-  CHECK_EQ(MoneyOf(Registry, kOwner), 100);
 }
 
 TEST_CASE("Storage - a city with no owner loses what it can't store") {

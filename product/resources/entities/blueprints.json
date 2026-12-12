@@ -38,8 +38,8 @@
         "seconds_per_person": 10,
         "capacity": 500,
         "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 },
-        "taxes": { "unskilled": 0.5, "skilled": 1, "noble": 1.5, "wealthy": 1, "garrison": 0.25 },
-        "trade": { "noble": 0.4, "wealthy": 0.2 },
+        "wages": { "unskilled": 1, "skilled": 2, "noble": 4, "wealthy": 4, "garrison": 1 },
+        "taxes": { "unskilled": 10, "skilled": 15, "noble": 20, "wealthy": 20, "garrison": 10 },
         "needs": {
           "unskilled": { "meat": 0.06 },
           "skilled": { "meat": 0.06, "tools": 0.01 },

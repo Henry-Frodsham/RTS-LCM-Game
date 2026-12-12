@@ -28,7 +28,7 @@ SpawnCityCommand GoodsCity() {
   City.Population.Needs[static_cast<std::size_t>(SocialClass::Noble)] = {
       0, 12};
   City.Population.Taxes[static_cast<std::size_t>(SocialClass::Skilled)] = 75;
-  City.Population.Trade[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
+  City.Population.Wages[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
   City.Projects = {{"house", "HOUSE", 2.5f, 10, 1234567890123}};
   City.Projects[0].Levels = {{"smelter", 2}, {"mine", 1}};
   BuildingSpec Smelter;
@@ -148,7 +148,7 @@ TEST_CASE("CommandCodec - a city's goods, its people's needs and its jobs' "
   CHECK_EQ(City.Resources, Sent.Resources);
   CHECK(City.Population.Needs == Sent.Population.Needs);
   CHECK(City.Population.Taxes == Sent.Population.Taxes);
-  CHECK(City.Population.Trade == Sent.Population.Trade);
+  CHECK(City.Population.Wages == Sent.Population.Wages);
   CHECK(City.Projects == Sent.Projects);
   CHECK_EQ(City.Buildings.WithoutUpkeep, 40);
   REQUIRE_EQ(City.Buildings.Buildings.size(), 1u);

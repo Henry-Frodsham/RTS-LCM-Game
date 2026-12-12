@@ -28,7 +28,8 @@ CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
   Stock.Used.assign(Count, 0);
   Stock.Supply.assign(Count, 0);
   Stock.Demand.assign(Count, 0);
-  Stock.Prices.assign(Count, 0);
+  Stock.Prices.resize(Count);
+  for (std::size_t r = 0; r < Count; ++r) Stock.Prices[r] = Goods[r].BasePrice;
   return Stock;
 }
 

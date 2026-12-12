@@ -18,13 +18,11 @@
 #include "sim/Treasury.h"
 
 // one market per player: their cities' prices set together, their stock
-// shared by what each city wants, their surplus sold once, and nobles and
-// wealthy working as traders who raise what it sells for
+// shared by what each city wants, and their surplus let go, its makers paid
+// already
 
 namespace {
 constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
-constexpr auto kNoble = static_cast<std::size_t>(SocialClass::Noble);
-constexpr auto kWealthy = static_cast<std::size_t>(SocialClass::Wealthy);
 constexpr int32_t kOwner = 7;
 constexpr int32_t kNoOwner = -1;
 
@@ -95,15 +93,16 @@ TEST_CASE("Player market - a player's cities share one price for each good, "
 }
 
 TEST_CASE("Player market - stock goes to the cities that want it, the "
-          "surplus is sold once, and a city that wants none keeps none") {
+          "surplus goes, paying no one, and a city that wants none keeps "
+          "none") {
   entt::registry Registry;
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
   const entt::entity Town = City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
   WorkBuildings(&Registry);
-  // ten minutes of the town's stone kept, there; 20 sold at 3
+  // ten minutes of the town's stone kept, there; the other 20 gone
   CHECK_EQ(StoneIn(Registry, Town), 10);
   CHECK_EQ(StoneIn(Registry, Quarry), 0);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 60);
+  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
 }
 
 TEST_CASE("Player market - a shortage is shared by what each city wants, "
@@ -131,7 +130,7 @@ TEST_CASE("Player market - a shortage is shared by what each city wants, "
 }
 
 TEST_CASE("Player market - different players' cities, and cities with no "
-          "owner, trade apart, and a city with no owner sells nothing") {
+          "owner, trade apart, and a city with no owner lets nothing go") {
   entt::registry Registry;
   const entt::entity Mine = City(&Registry, kOwner, 0, Rates(), 30);
   const entt::entity Theirs =
@@ -140,11 +139,10 @@ TEST_CASE("Player market - different players' cities, and cities with no "
   const entt::entity Wanting =
       City(&Registry, kNoOwner, 2, Rates({{kStone, 50}}));
   WorkBuildings(&Registry);
-  // nobody of mine wants stone: all of it sold, at a quarter of its base
+  // nobody of mine wants stone: all of it goes, at a quarter of its base
   CHECK_EQ(StoneIn(Registry, Mine), 0);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 30 * 2);
+  CHECK_EQ(Registry.get<CityStockComponent>(Mine).Prices[kStone], 2);
   CHECK_EQ(StoneIn(Registry, Theirs), 0);
-  CHECK_EQ(MoneyOf(Registry, kOwner + 1), 0);
   // nor shared between ownerless cities
   CHECK_EQ(StoneIn(Registry, Nobodys), 30);
   CHECK_EQ(StoneIn(Registry, Wanting), 0);
@@ -159,9 +157,9 @@ TEST_CASE("Player market - a city whose goods differ from its player's "
   Stock.Goods[kStone].BasePrice = 20;
   WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Town), 0);
-  // its 30 stone sold at a quarter of its own base
+  // its 30 stone priced at a quarter of its own base
   CHECK_EQ(StoneIn(Registry, Odd), 0);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 30 * 5);
+  CHECK_EQ(Registry.get<CityStockComponent>(Odd).Prices[kStone], 5);
 }
 
 TEST_CASE("Player market - two simulations trade alike") {
@@ -195,25 +193,23 @@ TEST_CASE("Starting stock - a city starts with some of every good, no more "
   CHECK_EQ(StartingStock(TestGoods()).Reserve, 0);
 }
 
-TEST_CASE("Starting stock - a market sells nothing it keeps back, however "
-          "little is wanted, and only what is beyond it") {
+TEST_CASE("Starting stock - a market lets go of nothing it keeps back, "
+          "however little is wanted, and only what is beyond it") {
   entt::registry Registry;
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 50);
   Registry.get<CityStockComponent>(Quarry).Reserve = 50;
   WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Quarry), 50);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
 
-  // 30 beyond it, at a quarter of stone's base
+  // 30 beyond it
   Registry.get<CityStockComponent>(Quarry).Stock[kStone] = 80;
   WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Quarry), 50);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 30 * 2);
 }
 
 TEST_CASE("Starting stock - a market keeps whichever is more, ten minutes "
           "of what it wants or what it keeps back") {
-  // 5 stone a minute wanted keeps 50; 80 held is 8 offered: 6 a stone
+  // 5 stone a minute wanted keeps 50
   for (const auto [Reserve, Sold] : {std::pair{20, 30}, std::pair{70, 10}}) {
     entt::registry Registry;
     const entt::entity Town =
@@ -221,7 +217,6 @@ TEST_CASE("Starting stock - a market keeps whichever is more, ten minutes "
     Registry.get<CityStockComponent>(Town).Reserve = Reserve;
     WorkBuildings(&Registry);
     CHECK_EQ(StoneIn(Registry, Town), 80 - Sold);
-    CHECK_EQ(MoneyOf(Registry, kOwner), Sold * 6);
   }
 }
 
@@ -272,103 +267,4 @@ TEST_CASE("Starting stock - a city's starting stock goes over the wire, and "
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Game.has_value(), Why);
   CHECK_EQ(Game->Find("city")->StartingStock, 50);
-}
-
-// ------------------------------------------------------------ traders
-
-TEST_CASE("Traders - each head of a trading class raises what its player's "
-          "surplus sells for, across all their cities") {
-  entt::registry Registry;
-  const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
-  City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
-  // 10 nobles at 1% each: 20 stone at 3 sells for 66
-  auto& People = Registry.get<CityPopulationComponent>(Quarry);
-  People.Heads[kNoble] = 10;
-  People.Trade[kNoble] = 100;
-  WorkBuildings(&Registry);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 66);
-}
-
-TEST_CASE("Traders - their raise stops at half as much again, and a class "
-          "without a trade raises nothing") {
-  entt::registry Registry;
-  const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
-  City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
-  auto& People = Registry.get<CityPopulationComponent>(Quarry);
-  People.Heads[kNoble] = 1000;
-  People.Trade[kNoble] = 100;
-  People.Heads[kWealthy] = 1000;
-  WorkBuildings(&Registry);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 90);
-}
-
-TEST_CASE("Traders - every head of a trading class is employed, and pays "
-          "its class's taxes") {
-  entt::registry Registry;
-  const entt::entity Town = City(&Registry, kOwner, 0, Rates());
-  auto& People = Registry.get<CityPopulationComponent>(Town);
-  People.Heads[kNoble] = 3;
-  People.Heads[kWealthy] = 2;
-  People.Trade[kNoble] = 10;
-  People.Taxes[kNoble] = 100;
-  People.Taxes[kWealthy] = 100;
-  WorkBuildings(&Registry);
-  const CityBuildingsComponent& Buildings =
-      Registry.get<CityBuildingsComponent>(Town);
-  CHECK_EQ(Buildings.Idle[kNoble], 0);
-  CHECK_EQ(Buildings.Idle[kWealthy], 2);
-  CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 300);
-}
-
-// --------------------------------------------------------- the blueprint
-
-TEST_CASE("Traders - a blueprint's trade is read by class to the hundredth "
-          "of a percent, and none without it") {
-  std::string Why;
-  const std::optional<EntityCatalogue> Read =
-      CatalogueWith(R"(, "trade": { "noble": 0.4, "wealthy": 0.25 })", &Why);
-  REQUIRE_MESSAGE(Read.has_value(), Why);
-  const ClassCounts& Trade = Read->Find("town")->Population.Trade;
-  CHECK_EQ(Trade[kNoble], 40);
-  CHECK_EQ(Trade[kWealthy], 25);
-  CHECK_EQ(Trade[kUnskilled], 0);
-
-  const std::optional<EntityCatalogue> Bare = CatalogueWith("", &Why);
-  REQUIRE_MESSAGE(Bare.has_value(), Why);
-  CHECK_EQ(Bare->Find("town")->Population.Trade, ClassCounts{});
-}
-
-TEST_CASE("Traders - a blueprint's trade is refused when it can't be used") {
-  CHECK(RefusedSaying(R"(, "trade": 3)", "not an object"));
-  CHECK(RefusedSaying(R"(, "trade": { "serf": 1 })", "serf"));
-  CHECK(RefusedSaying(R"(, "trade": { "noble": -1 })", "out of range"));
-  CHECK(RefusedSaying(R"(, "trade": { "noble": "lots" })", "wrong type"));
-}
-
-TEST_CASE("Traders - the game's nobles and wealthy trade and pay taxes, and "
-          "no working class trades") {
-  std::string Why;
-  const std::optional<EntityCatalogue> Game =
-      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
-  REQUIRE_MESSAGE(Game.has_value(), Why);
-  const PopulationSpec& People = Game->Find("city")->Population;
-  for (const std::size_t Class : {kNoble, kWealthy}) {
-    CHECK_GT(People.Trade[Class], 0);
-    CHECK_GT(People.Taxes[Class], 0);
-  }
-  CHECK_EQ(People.Trade[kUnskilled], 0);
-}
-
-TEST_CASE("Traders - a city's trade goes over the wire with its command") {
-  SpawnCityCommand Town("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
-                        {BiomeType::Plains}, 30, 2);
-  Town.Population.Trade[kNoble] = 40;
-  Town.Population.Trade[kWealthy] = 7;
-  std::vector<uint8_t> Wire;
-  CommandCodec::Encode(QueuedCommand{1, 2, 0, Town}, &Wire);
-  size_t Offset = 0;
-  const std::optional<QueuedCommand> Got = CommandCodec::Decode(Wire, &Offset);
-  REQUIRE(Got.has_value());
-  CHECK_EQ(std::get<SpawnCityCommand>(Got->Command).Population.Trade,
-           Town.Population.Trade);
 }

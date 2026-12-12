@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "sim/CityResources.h"
+#include "sim/SimClock.h"
 
 // who lives in a city, by social class. counted in whole heads, never as
 // fractions, so every lockstep simulation agrees on them (StateHash.cpp)
@@ -65,19 +66,24 @@ inline constexpr int32_t kNoCapacity = std::numeric_limits<int32_t>::max();
 // head every SecondsPerPerson until there are Capacity. a city with Start 0
 // has no one, and never grows. Needs is what one head of each class uses up
 // a minute, in hundredths of each good, indexed as its city's goods are
-// (CityResources.h). Taxes is the hundredths of money each employed head of
-// a class pays a minute, with its needs met. a class with a Trade works as
-// traders: every head of it is employed, and each one raises what its
-// player's surplus sells for by Trade hundredths of a percent
+// (CityResources.h). Wages is what an employed head of each class is paid
+// a minute to begin with, in hundredths of money, and Taxes the percent of
+// its pay its city's owner takes
 struct PopulationSpec {
   int32_t Start = 0;
   ClassCounts Mix{};
   float SecondsPerPerson = 0.f;
   int32_t Capacity = kNoCapacity;
   ClassGoods Needs{};
+  ClassCounts Wages{};
   ClassCounts Taxes{};
-  ClassCounts Trade{};
 };
+
+// money worked towards in a minute's ticks: a whole coin is
+// kMoneyPerCoin of it, so a rate in hundredths of money a minute adds up
+// to whole coins over a minute's ticks without rounding
+inline constexpr int64_t kMoneyPerCoin =
+    int64_t{100} * static_cast<int64_t>(60.f / kSimTickSeconds + 0.5f);
 
 struct CityPopulationComponent {
   ClassCounts Heads{};
@@ -97,7 +103,13 @@ struct CityPopulationComponent {
   // the good each class is shortest of, as of the same tick, or kNoGood
   ClassCounts Lacking = NoneLacking();
   ClassCounts Taxes{};
-  ClassCounts Trade{};
+  // what an employed head of each class is paid a minute, in hundredths of
+  // money (CityBuildings.h), and what each class has saved, in
+  // kMoneyPerCoin a coin
+  ClassCounts Wages{};
+  std::array<int64_t, kSocialClassCount> Savings{};
+  // ticks until wages next drift (DriftWages)
+  int32_t TicksToDrift = 0;
   // growth earned towards the next tick of countdown to a new head: a
   // city grows at the share of its needs met (MetOverall)
   int32_t GrowthCredit = 0;

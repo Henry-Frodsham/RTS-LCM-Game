@@ -178,7 +178,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   W.Bits<int32_t>(C.Population.Capacity);
   for (const ResourceCounts& Needs : C.Population.Needs) W.Counts(Needs);
   for (const int32_t Tax : C.Population.Taxes) W.Bits<int32_t>(Tax);
-  for (const int32_t Trade : C.Population.Trade) W.Bits<int32_t>(Trade);
+  for (const int32_t Wage : C.Population.Wages) W.Bits<int32_t>(Wage);
   W.Bits(static_cast<uint32_t>(C.Resources.size()));
   for (const ResourceSpec& Good : C.Resources) {
     W.Text(Good.Key);
@@ -321,7 +321,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       City.Population.Capacity = R.Bits<int32_t>();
       for (ResourceCounts& Needs : City.Population.Needs) Needs = R.Counts();
       for (int32_t& Tax : City.Population.Taxes) Tax = R.Bits<int32_t>();
-      for (int32_t& Trade : City.Population.Trade) Trade = R.Bits<int32_t>();
+      for (int32_t& Wage : City.Population.Wages) Wage = R.Bits<int32_t>();
       const uint32_t Goods = R.Bits<uint32_t>();
       for (uint32_t i = 0; i < Goods && R.Ok(); ++i) {
         ResourceSpec Good;

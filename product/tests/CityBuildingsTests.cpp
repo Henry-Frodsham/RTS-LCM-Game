@@ -405,7 +405,8 @@ TEST_CASE("Buildings - a city ranks its buildings by its market's prices "
   const entt::entity Town = City(&Registry, 10, 0, Land(1, 1));
   CityBuildingsComponent& Buildings =
       Registry.get<CityBuildingsComponent>(Town);
-  // ranked on the first tick, before anything is priced
+  // ranked on the first tick, at prices that favour wood
+  Registry.get<CityStockComponent>(Town).Prices[kWood] = 30;
   Work(&Registry, 1);
   CHECK_EQ(Buildings.Filled, std::vector<int32_t>{0, 8, 2});
   CHECK_EQ(Buildings.TicksToRank, 600);

@@ -146,9 +146,9 @@ bool ReadTable(const Json& Table, const std::string& Where,
 // "capacity" is the most heads it holds; without one it has no limit. its
 // optional "needs" are by class, each the hundredths of Goods one head uses
 // up a minute; a class or good they leave out needs none. its optional
-// "taxes" are by class too: what one employed head pays a minute, to the
-// hundredth. and its optional "trade", by class: the percent, to the
-// hundredth, each head of a trading class adds to its player's sale prices
+// "wages" are by class too: what an employed head is paid a minute to begin
+// with, to the hundredth. and its optional "taxes", by class: the whole
+// percent of its pay its city's owner takes, 0 to 100
 bool ReadPopulation(const Json& Entry, const std::string& Where,
                     const std::vector<ResourceSpec>& Goods,
                     PopulationSpec* Out, std::string* Error) {
@@ -207,15 +207,18 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     Classes[c] = kSocialClassNames[c].Key;
   }
+  if (Found->contains("wages") &&
+      !ReadTable((*Found)["wages"], Inner + "'s wages", Classes, 100.f,
+                 &Out->Wages, Error)) {
+    return false;
+  }
   if (Found->contains("taxes") &&
-      !ReadTable((*Found)["taxes"], Inner + "'s taxes", Classes, 100.f,
+      !ReadTable((*Found)["taxes"], Inner + "'s taxes", Classes, 1.f,
                  &Out->Taxes, Error)) {
     return false;
   }
-  if (Found->contains("trade") &&
-      !ReadTable((*Found)["trade"], Inner + "'s trade", Classes, 100.f,
-                 &Out->Trade, Error)) {
-    return false;
+  for (const int32_t Tax : Out->Taxes) {
+    if (Tax > 100) return Fail(Error, Inner + "'s taxes are over 100%");
   }
   std::vector<std::string> Resources;
   for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);

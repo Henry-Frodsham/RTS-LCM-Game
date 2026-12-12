@@ -47,6 +47,9 @@ struct BuildingSpec {
   // the heads one level employs
   int32_t StaffPerLevel() const;
   bool IsLand() const;
+  // a building that makes nothing, as a guard post, is a service: its owner
+  // pays its workers whatever it earns
+  bool IsService() const;
 };
 
 // a city's: its land Rings tiles out from its own, the percent of its cap a
@@ -63,10 +66,18 @@ struct BuildingsSpec {
 struct CityBuildingsComponent {
   std::vector<BuildingSpec> Buildings;
   // per building, in Buildings' order: its levels, the most it can have,
-  // and how many heads work it
+  // how many heads work it, and of each class
   std::vector<int32_t> Levels;
   std::vector<int32_t> MaxLevels;
   std::vector<int32_t> Filled;
+  std::vector<ClassCounts> Staffed;
+  // per building: what a worker's work in it is worth a minute
+  // (RankBuildings), and what it made for its owners a minute on its last
+  // turn, both in hundredths of money, and the ticks it has gone unable to
+  // pay its workers (kSecondsToDecay)
+  std::vector<int64_t> Worth;
+  std::vector<int64_t> Profit;
+  std::vector<int32_t> Losing;
   // every building's index, those whose work is worth most a worker first
   // (RankBuildings), and the ticks until they are ranked again
   std::vector<int32_t> Order;
@@ -122,46 +133,70 @@ int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
 // settle between
 inline constexpr float kSecondsBetweenRanks = 30.f;
 
+// whether building i of City can pay its workers Wages (hundredths of money
+// a minute, by class): a service always can, as its owner pays, any can
+// when its staff are paid nothing, and any other while a worker's work in
+// it is worth at least its staff's average wage
+bool Pays(const CityBuildingsComponent& City, std::size_t i,
+          const ClassCounts& Wages);
+
 // fills City's buildings from Heads: each class into the buildings that
-// employ it in City's Order, each up to its places for that class. recounts
-// who is idle and its security
-void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads);
+// employ it and can pay Wages (Pays) in City's Order, each up to its places
+// for that class. recounts who is idle and its security
+void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads,
+                   const ClassCounts& Wages = {});
+
+// how fast wages move: a percent a second
+inline constexpr int32_t kWageDriftPercent = 1;
+
+// once a second, counting Ticks towards it, moves each class's wage in
+// People a step towards balance with City's places for it, as last filled:
+// down while some of the class are idle, up while none are and a building
+// that pays has places for more of them. a step is kWageDriftPercent of the
+// wage, and at least a hundredth; no wage falls below a hundredth
+void DriftWages(CityPopulationComponent* People,
+                const CityBuildingsComponent& City, int32_t Ticks);
+
+// how long a building with levels can go unable to pay its workers before
+// a level falls into disrepair
+inline constexpr float kSecondsToDecay = 300.f;
 
 // what a worker's work in each of City's buildings is worth a minute at
-// Prices, what it makes less what it uses up, into City's Order, worth most
-// first and in list order on a tie
+// Prices, what it makes less what it uses up and wears out, into City's
+// Worth, and its buildings into its Order, worth most first and in list
+// order on a tie
 void RankBuildings(CityBuildingsComponent* City, const ResourceCounts& Prices);
 
 // one tick of work: every city whose turn it is works all the ticks since
 // its last (CityBuildingsComponent::WorkEvery). each turn has its buildings
 // ranked every kSecondsBetweenRanks by the prices on its market and filled
-// from its people, each in that order using up what it needs from the stock
-// and adding what it brings in, and the market's supply, demand and prices
-// taken from that. a building's pace is set by how much of its upkeep the
-// stock covers, and the share of the turn it works by how much of its
-// inputs at that pace it covers. it makes, uses up its inputs and wears out
-// its upkeep in step with both, so a building short of something slows down
-// rather than stops. a city's demand also counts a kStockMinutes share of
-// the materials of every project it can build, so its market keeps enough
-// to start each. then its people's needs are met from what is left
-// (CityPopulation.h), and an owned city pays its owner (Treasury.h) the
-// taxes of its employed. last, each player's cities trade as one market
-// (TradeMarkets)
+// from its people at their wages, each in that order using up what it needs
+// from the stock and adding what it brings in, and the market's supply,
+// demand and prices taken from that. a building's pace is set by how much
+// of its upkeep the stock covers, and the share of the turn it works by how
+// much of its inputs at that pace it covers. it makes, uses up its inputs
+// and wears out its upkeep in step with both, so a building short of
+// something slows down rather than stops. a city's demand also counts a
+// kStockMinutes share of the materials of every project it can build, so
+// its market keeps enough to start each. then its people's needs are met
+// from what is left (CityPopulation.h).
+// each building sells what it makes and buys what it uses up and wears out
+// at its market's prices, and pays its workers their class's wage: what is
+// left is its profit, or loss, its owner's. each class saves its pay, less
+// the taxes its owner takes (PopulationSpec::Taxes). a building with levels
+// that can't pay for kSecondsToDecay loses a level. last, its wages drift
+// (DriftWages), and each player's cities trade as one market (TradeMarkets).
+// a city with no owner pays no one its profits or taxes
 void WorkBuildings(entt::registry* Registry);
-
-// the most a player's traders raise their sale prices by, out of
-// kWholeShare: half as much again
-inline constexpr int32_t kMaxTradeBonus = 5000;
 
 // each player's cities as one market: a price for each good from all their
 // supply, demand and stock together, and their stock shared out by what
 // each city wants of it, so one city's surplus meets another's shortage.
-// whatever the market keeps beyond kStockMinutes of what it wants is sold,
-// at its price raised by its traders (PopulationSpec::Trade, at most
-// kMaxTradeBonus), for its player. a city with no owner is a market of its
-// own, and sells nothing. a city whose goods differ from its player's first
-// city's trades alone
-// with Due, only the markets whose first city is among them trade
+// whatever the market keeps beyond kStockMinutes of what it wants goes out
+// of it, its makers paid already (WorkBuildings). a city with no owner is a
+// market of its own, and lets nothing go. a city whose goods differ from its
+// player's first city's trades alone. with Due, only the markets whose first
+// city is among them trade
 void TradeMarkets(entt::registry* Registry,
                   const std::vector<entt::entity>* Due = nullptr);
 

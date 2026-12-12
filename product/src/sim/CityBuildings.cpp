@@ -26,6 +26,19 @@ bool BuildingSpec::IsLand() const {
                      [](int32_t Weight) { return Weight > 0; });
 }
 
+namespace {
+// Value within none and the most an int32_t holds
+int32_t Saturated(int64_t Value) {
+  return static_cast<int32_t>(
+      std::clamp<int64_t>(Value, 0, std::numeric_limits<int32_t>::max()));
+}
+}  // namespace
+
+bool BuildingSpec::IsService() const {
+  return std::none_of(PerMinute.begin(), PerMinute.end(),
+                      [](int32_t Rate) { return Rate > 0; });
+}
+
 int32_t CityBuildingsComponent::Places(std::size_t i) const {
   return static_cast<int32_t>(std::min<int64_t>(
       int64_t{Levels[i]} * Buildings[i].StaffPerLevel(),
@@ -66,7 +79,12 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
     City.MaxLevels.push_back(Cap);
     City.Order.push_back(static_cast<int32_t>(i));
   }
-  City.Filled.assign(City.Buildings.size(), 0);
+  const std::size_t Count = City.Buildings.size();
+  City.Filled.assign(Count, 0);
+  City.Staffed.assign(Count, ClassCounts{});
+  City.Worth.assign(Count, 0);
+  City.Profit.assign(Count, 0);
+  City.Losing.assign(Count, 0);
   City.WithoutUpkeep = std::clamp(Spec.WithoutUpkeep, int32_t{0}, int32_t{100});
   return City;
 }
@@ -84,19 +102,57 @@ int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
   return 0;
 }
 
-void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads) {
+bool Pays(const CityBuildingsComponent& City, std::size_t i,
+          const ClassCounts& Wages) {
+  const BuildingSpec& Building = City.Buildings[i];
+  if (Building.IsService()) return true;
+  int64_t Bill = 0;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    Bill += int64_t{std::max(Building.Staff[c], 0)} * std::max(Wages[c], 0);
+  }
+  return Bill == 0 || City.Worth[i] * Building.StaffPerLevel() >= Bill;
+}
+
+void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads,
+                   const ClassCounts& Wages) {
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     City->Idle[c] = std::max(Heads[c], int32_t{0});
   }
   City->Security = 0;
   std::fill(City->Filled.begin(), City->Filled.end(), 0);
+  std::fill(City->Staffed.begin(), City->Staffed.end(), ClassCounts{});
   for (const int32_t i : City->Order) {
+    if (!Pays(*City, i, Wages)) continue;
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
       const int32_t Hired = std::min(City->Idle[c], City->Places(i, c));
       City->Idle[c] -= Hired;
+      City->Staffed[i][c] = Hired;
       City->Filled[i] += Hired;
     }
     City->Security += City->Filled[i] * City->Buildings[i].Security;
+  }
+}
+
+void DriftWages(CityPopulationComponent* People,
+                const CityBuildingsComponent& City, int32_t Ticks) {
+  People->TicksToDrift -= Ticks;
+  if (People->TicksToDrift > 0) return;
+  People->TicksToDrift = kTicksPerWork;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    int64_t Open = 0;
+    for (std::size_t i = 0; i < City.Buildings.size(); ++i) {
+      if (Pays(City, i, People->Wages)) {
+        Open += City.Places(i, c) - City.Staffed[i][c];
+      }
+    }
+    int32_t& Wage = People->Wages[c];
+    const int64_t Step =
+        std::max<int64_t>(int64_t{Wage} * kWageDriftPercent / 100, 1);
+    if (City.Idle[c] > 0) {
+      Wage = static_cast<int32_t>(std::max<int64_t>(Wage - Step, 1));
+    } else if (Open > 0) {
+      Wage = Saturated(Wage + Step);
+    }
   }
 }
 
@@ -107,7 +163,9 @@ void RankBuildings(CityBuildingsComponent* City, const ResourceCounts& Prices) {
     for (std::size_t r = 0; r < Prices.size(); ++r) {
       const int64_t Made =
           r < Building.PerMinute.size() ? Building.PerMinute[r] : 0;
-      const int64_t Used = r < Building.Inputs.size() ? Building.Inputs[r] : 0;
+      const int64_t Used =
+          (r < Building.Inputs.size() ? Building.Inputs[r] : 0) +
+          (r < Building.Upkeep.size() ? Building.Upkeep[r] : 0);
       Worth[i] += (Made - Used) * Prices[r];
     }
   }
@@ -119,15 +177,10 @@ void RankBuildings(CityBuildingsComponent* City, const ResourceCounts& Prices) {
                    [&Worth](int32_t A, int32_t B) {
                      return Worth[A] > Worth[B];
                    });
+  City->Worth = std::move(Worth);
 }
 
 namespace {
-// Value within none and the most an int32_t holds
-int32_t Saturated(int64_t Value) {
-  return static_cast<int32_t>(
-      std::clamp<int64_t>(Value, 0, std::numeric_limits<int32_t>::max()));
-}
-
 using Amounts = std::vector<int64_t>;
 
 // Rate a minute from Workers for each of Count goods, never below none
@@ -155,6 +208,8 @@ void WorkBuildings(entt::registry* Registry) {
       int64_t{100} * std::lround(60.f / kSimTickSeconds);
   static const int32_t kTicksBetweenRanks =
       static_cast<int32_t>(std::lround(kSecondsBetweenRanks / kSimTickSeconds));
+  static const int32_t kTicksToDecay =
+      static_cast<int32_t>(std::lround(kSecondsToDecay / kSimTickSeconds));
   std::vector<entt::entity> Worked;
   for (auto [Entity, Buildings, People, Stock] :
        Registry
@@ -171,11 +226,7 @@ void WorkBuildings(entt::registry* Registry) {
       RankBuildings(&Buildings, Stock.Prices);
       Buildings.TicksToRank = kTicksBetweenRanks;
     }
-    FillBuildings(&Buildings, People.Heads);
-    // a trading class all works, as traders
-    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      if (People.Trade[c] > 0) Buildings.Idle[c] = 0;
-    }
+    FillBuildings(&Buildings, People.Heads, People.Wages);
     const std::size_t Count = Stock.Goods.size();
     // the share of Wanted, out of kWhole, that the stock holds on top of
     // what is used up already, and the good it holds least of: all of it,
@@ -197,15 +248,24 @@ void WorkBuildings(entt::registry* Registry) {
     const auto Covers = [&Scarcest](const Amounts& Wanted) {
       return Scarcest(Wanted).first;
     };
+    // takes Wanted from the stock, and returns what it was worth at the
+    // market's prices, in kMoneyPerCoin a coin
     const auto Take = [&Stock](const Amounts& Wanted) {
+      int64_t Worth = 0;
       for (std::size_t r = 0; r < Wanted.size(); ++r) {
         Stock.Used[r] += Wanted[r];
+        if (r < Stock.Prices.size()) Worth += Wanted[r] * Stock.Prices[r];
       }
+      return Worth;
     };
+    // what the turn's work paid each class, and made its owner
+    std::array<int64_t, kSocialClassCount> Pay{};
+    int64_t Profits = 0;
     Amounts Supply(Count, 0);
     Amounts Demand(Count, 0);
     Buildings.Output.assign(Buildings.Buildings.size(), kWholeShare);
     Buildings.ShortOf.assign(Buildings.Buildings.size(), kNoGood);
+    std::fill(Buildings.Profit.begin(), Buildings.Profit.end(), 0);
     for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
       if (Buildings.Filled[i] <= 0) continue;
       const BuildingSpec& Building = Buildings.Buildings[i];
@@ -226,16 +286,36 @@ void WorkBuildings(entt::registry* Registry) {
       // upkeep slows
       Buildings.Output[i] = static_cast<int32_t>(Pace * Working / kWhole);
       Buildings.ShortOf[i] = Used != kNoGood ? Used : Worn;
-      Take(Scaled(Using, Working));
+      int64_t Profit = -Take(Scaled(Using, Working));
       const Amounts Made = Scaled(
           Scaled(Times(Building.PerMinute, Turns, Count), Pace), Working);
       for (std::size_t r = 0; r < Count; ++r) {
         Supply[r] += Made[r] / Ticks;
         Stock.Progress[r] += Made[r];
+        if (r < Stock.Prices.size()) Profit += Made[r] * Stock.Prices[r];
       }
       // worn while working, as far as what is left covers it
       const Amounts Wearing = Scaled(Upkeep, Working);
-      Take(Scaled(Wearing, Covers(Wearing)));
+      Profit -= Take(Scaled(Wearing, Covers(Wearing)));
+      for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+        const int64_t Paid = int64_t{Buildings.Staffed[i][c]} *
+                             std::max(People.Wages[c], 0) * Ticks;
+        Pay[c] += Paid;
+        Profit -= Paid;
+      }
+      Buildings.Profit[i] = Profit / Ticks;
+      Profits += Profit;
+    }
+    // a building with levels that can't pay its workers falls into
+    // disrepair, a level at a time
+    for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+      int32_t& Losing = Buildings.Losing[i];
+      if (Buildings.Levels[i] <= 0 || Pays(Buildings, i, People.Wages)) {
+        Losing = 0;
+      } else if ((Losing += Ticks) >= kTicksToDecay) {
+        --Buildings.Levels[i];
+        Losing = 0;
+      }
     }
 
     // then the people's needs, from what the jobs leave: each good shared
@@ -280,20 +360,16 @@ void WorkBuildings(entt::registry* Registry) {
       People.Met[c] = static_cast<int32_t>(Met);
     }
 
-    // its employed heads' taxes, as well off as their needs leave them
-    ClassCounts Employed{};
-    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      Employed[c] = std::max(People.Heads[c], 0) - Buildings.Idle[c];
-    }
-    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      if (People.Trade[c] > 0) Employed[c] = std::max(People.Heads[c], 0);
-    }
+    // each class saves its pay, less its owner's taxes
     int64_t Taxes = 0;
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-      Taxes += int64_t{Employed[c]} * std::max(People.Taxes[c], int32_t{0}) *
-               People.Met[c] / kWhole;
+      const int64_t Tax =
+          Pay[c] * std::clamp(People.Taxes[c], int32_t{0}, int32_t{100}) / 100;
+      People.Savings[c] += Pay[c] - Tax;
+      Taxes += Tax;
     }
-    Stock.Taxes = Saturated(Taxes);
+    Stock.Taxes = Saturated(Taxes / Ticks);
+    DriftWages(&People, Buildings, Ticks);
     const auto* Owner = Registry->try_get<OwnershipComponent>(Entity);
     for (std::size_t r = 0; r < Count; ++r) {
       const int64_t Gone = Stock.Used[r] / kWorkPerUnit;
@@ -305,12 +381,13 @@ void WorkBuildings(entt::registry* Registry) {
       Stock.Demand[r] = Saturated(Demand[r]);
     }
 
-    // an owned city pays its owner its taxes, a coin at a time
+    // an owned city pays its owner its taxes and its buildings' profits, or
+    // takes their losses, a coin at a time
     if (Owner == nullptr) continue;
-    Stock.Earning += Taxes * Ticks;
-    const int64_t Paid = Stock.Earning / kWorkPerUnit;
-    Stock.Earning %= kWorkPerUnit;
-    if (Paid > 0) AddMoney(Registry, Owner->PlayerID, Paid);
+    Stock.Earning += Taxes + Profits;
+    const int64_t Paid = Stock.Earning / kMoneyPerCoin;
+    Stock.Earning %= kMoneyPerCoin;
+    if (Paid != 0) AddMoney(Registry, Owner->PlayerID, Paid);
   }
   TradeMarkets(Registry, &Worked);
 }
@@ -355,19 +432,8 @@ void TradeMarkets(entt::registry* Registry,
 
   for (const std::vector<entt::entity>& Market : Markets) {
     const auto* Owner = Registry->try_get<OwnershipComponent>(Market.front());
-    // its traders' raise on what it sells, out of kWholeShare
-    int64_t Raise = 0;
-    for (const entt::entity City : Market) {
-      const auto& People = Cities.get<CityPopulationComponent>(City);
-      for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-        Raise += int64_t{std::max(People.Heads[c], 0)} *
-                 std::max(People.Trade[c], 0);
-      }
-    }
-    Raise = std::min<int64_t>(Raise, kMaxTradeBonus);
     const std::vector<ResourceSpec>& Goods =
         Cities.get<CityStockComponent>(Market.front()).Goods;
-    int64_t Sales = 0;
     for (std::size_t r = 0; r < Goods.size(); ++r) {
       int64_t Supply = 0;
       int64_t Demand = 0;
@@ -394,12 +460,7 @@ void TradeMarkets(entt::registry* Registry,
       const int64_t Kept = std::min(
           std::max(int64_t{Wanted} * kStockMinutes / 100, Reserve), Room);
       const bool Sold = Owner != nullptr && Left > Kept;
-      if (Sold) {
-        const int64_t Value = (Left - Kept) * Price;
-        Sales += Value + Value / kWhole * Raise +
-                 Value % kWhole * Raise / kWhole;
-        Left = Kept;
-      }
+      if (Sold) Left = Kept;
       // what is left goes where it is wanted, or where it is kept back
       // when nothing wants it, each city's share of it up to what it can
       // store, and stays put where neither is. what that leaves over fills
@@ -436,9 +497,6 @@ void TradeMarkets(entt::registry* Registry,
           Given += More;
         }
       }
-    }
-    if (Owner != nullptr && Sales > 0) {
-      AddMoney(Registry, Owner->PlayerID, Sales);
     }
   }
 }

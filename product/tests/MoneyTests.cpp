@@ -21,8 +21,8 @@
 #include "sim/TransformComponent.h"
 #include "sim/Treasury.h"
 
-// each player's money: how the simulation keeps it, what a city pays its
-// owner in taxes and for the surplus it sells, what placing things and
+// each player's money: how the simulation keeps it, what a city's buildings
+// earn and pay its owner, what its workers save, what placing things and
 // starting projects costs, and how a blueprint sets all of it
 
 namespace {
@@ -32,9 +32,9 @@ constexpr auto kNoble = static_cast<std::size_t>(SocialClass::Noble);
 constexpr int kTicksPerMinute = 1200;
 constexpr int32_t kOwner = 7;
 
-// a placed city of Unskilled heads, each paying Tax hundredths a minute
-// with a job and needing Needs a minute, owned by kOwner unless Owned is
-// false. Buildings unskilled jobs, if any
+// a placed city of Unskilled heads, each paying Tax percent of its pay and
+// needing Needs a minute, owned by kOwner unless Owned is false. Buildings
+// places for the unskilled in a building that makes nothing, if any
 entt::entity City(entt::registry* Registry, int32_t Unskilled, int32_t Tax,
                   int32_t Buildings = 0, const ResourceCounts& Needs = Rates(),
                   bool Owned = true) {
@@ -169,58 +169,65 @@ TEST_CASE("Money - the state hash sees every player's money, but not a "
 
 // ----------------------------------------------------------------- income
 
-TEST_CASE("Money - a city pays its owner its employed heads' taxes, a coin "
-          "at a time") {
+TEST_CASE("Money - an owner pays a service's workers their wages and takes "
+          "back their taxes, a coin at a time, and they save the rest") {
   entt::registry Registry;
-  // 3 heads paying a coin a minute each, 2 of them with jobs
-  const entt::entity Town = City(&Registry, 3, 100, 2);
-  Work(&Registry, kTicksPerMinute - 1);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 1);
-  Work(&Registry, 1);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 2);
-  CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 200);
-}
-
-TEST_CASE("Money - heads short of their needs pay as much of their taxes as "
-          "their needs are met") {
-  entt::registry Registry;
-  // 2 employed heads eating a meat a minute each, with a meat for half a
-  // minute: their first half minute's taxes only
-  const entt::entity Town =
-      City(&Registry, 2, 100, 2, Rates({{kMeat, 100}}));
-  Registry.get<CityStockComponent>(Town).Stock[kMeat] = 1;
+  // 2 guards at a coin a minute each, taxed 10%: 1.8 coins a minute out
+  const entt::entity Town = City(&Registry, 2, 10, 2);
+  Registry.get<CityPopulationComponent>(Town).Wages[kUnskilled] = 100;
   Work(&Registry, kTicksPerMinute);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 1);
-  CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 0);
+  CHECK_EQ(MoneyOf(Registry, kOwner), -1);
+  const CityPopulationComponent& People =
+      Registry.get<CityPopulationComponent>(Town);
+  CHECK_EQ(People.Savings[kUnskilled], kMoneyPerCoin * 18 / 10);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 20);
+  CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Profit[0], -200);
 }
 
-TEST_CASE("Money - a city sells what it keeps beyond ten minutes of what it "
-          "wants, at its own price") {
+TEST_CASE("Money - a building that makes something earns what it makes at "
+          "its market's price, less its wages, for its owner") {
+  entt::registry Registry;
+  // 2 quarrymen making a stone a minute each at 10, paid 3 coins a minute
+  const entt::entity Town = City(&Registry, 2, 0, 2);
+  auto& Buildings = Registry.get<CityBuildingsComponent>(Town);
+  Buildings.Buildings[0].PerMinute[kStone] = 100;
+  Registry.get<CityPopulationComponent>(Town).Wages[kUnskilled] = 300;
+  WorkBuildings(&Registry);
+  CHECK_EQ(Buildings.Filled[0], 2);
+  CHECK_EQ(Buildings.Profit[0], 2 * 1000 - 2 * 300);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Earning, 1400);
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Savings[kUnskilled],
+           600);
+}
+
+TEST_CASE("Money - heads out of work are paid nothing, and a city with no "
+          "owner pays no one its profits or taxes") {
+  entt::registry Registry;
+  const entt::entity Idle = City(&Registry, 3, 50, 0);
+  Registry.get<CityPopulationComponent>(Idle).Wages[kUnskilled] = 100;
+  const entt::entity Wild = City(&Registry, 2, 50, 2, Rates(), false);
+  Registry.get<CityPopulationComponent>(Wild).Wages[kUnskilled] = 100;
+  Work(&Registry, kTicksPerMinute);
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Idle).Savings[kUnskilled],
+           0);
+  // the wild city's workers are still paid, by no one
+  CHECK_GT(Registry.get<CityPopulationComponent>(Wild).Savings[kUnskilled],
+           0);
+  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
+  CHECK_EQ(Registry.get<CityStockComponent>(Idle).Taxes, 0);
+}
+
+TEST_CASE("Money - a city's surplus earns its owner nothing more") {
   entt::registry Registry;
   const entt::entity Town = City(&Registry, 2, 0, 0, Rates({{kStone, 50}}));
   CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
-  // a stone a minute wanted keeps 10, and 30 kept is 3 a minute offered
-  // against 1 wanted: a third of stone's base of 10, rounded down
+  // a stone a minute wanted keeps 10; nothing wants fur, so all of it goes
   Stock.Stock[kStone] = 30;
-  // nothing wants fur: all of it goes, at a quarter of its base
   Stock.Stock[kFur] = 4;
   Work(&Registry, 1);
   CHECK_EQ(Stock.Stock[kStone], 10);
   CHECK_EQ(Stock.Stock[kFur], 0);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 20 * 3 + 4 * 5);
-
-  // nothing more to sell
-  Work(&Registry, 1);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 80);
-}
-
-TEST_CASE("Money - a city with no owner pays and sells nothing") {
-  entt::registry Registry;
-  const entt::entity Town = City(&Registry, 2, 100, 2, Rates(), false);
-  Registry.get<CityStockComponent>(Town).Stock[kStone] = 30;
-  Work(&Registry, kTicksPerMinute);
-  CHECK_EQ(Registry.get<CityStockComponent>(Town).Stock[kStone], 30);
-  CHECK_FALSE(Registry.ctx().contains<Treasury>());
+  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
 }
 
 // --------------------------------------------------------------- spending
@@ -290,14 +297,18 @@ TEST_CASE("Money - a blueprint's money is read, and none without it") {
       &Why, R"("starting_money": 50, )",
       R"("population": { "start": 1, "seconds_per_person": 1,
         "mix": { "unskilled": 100 },
-        "taxes": { "unskilled": 0.5, "noble": 2 } }, )");
+        "wages": { "unskilled": 0.5, "noble": 2 },
+        "taxes": { "unskilled": 10, "noble": 25 } }, )");
   REQUIRE_MESSAGE(Read.has_value(), Why);
   CHECK_EQ(Read->StartingMoney(), 50);
   const EntityBlueprint* Town = Read->Find("town");
   CHECK_EQ(Town->Cost, 30);
   CHECK_EQ(Town->Projects[0].Cost, 15);
-  CHECK_EQ(Town->Population.Taxes[kUnskilled], 50);
-  CHECK_EQ(Town->Population.Taxes[kNoble], 200);
+  CHECK_EQ(Town->Population.Wages[kUnskilled], 50);
+  CHECK_EQ(Town->Population.Wages[kNoble], 200);
+  CHECK_EQ(Town->Population.Taxes[kUnskilled], 10);
+  CHECK_EQ(Town->Population.Taxes[kNoble], 25);
+  CHECK_EQ(Town->Population.Taxes[kSkilled], 0);
 
   const std::optional<EntityCatalogue> Free = EntityCatalogue::Parse(
       R"({ "destroy_label": "DES", "blueprints": [] })", &Why);
@@ -323,6 +334,14 @@ TEST_CASE("Money - a blueprint's money is refused when it can't be counted") {
       "seconds_per_person": 1, "mix": { "unskilled": 100 },
       "taxes": { "noble": -1 } }, )"),
              "out of range"));
+  CHECK(Says(Refusal("", R"("population": { "start": 1,
+      "seconds_per_person": 1, "mix": { "unskilled": 100 },
+      "taxes": { "noble": 101 } }, )"),
+             "over 100%"));
+  CHECK(Says(Refusal("", R"("population": { "start": 1,
+      "seconds_per_person": 1, "mix": { "unskilled": 100 },
+      "wages": { "noble": -1 } }, )"),
+             "wages"));
   // the town's own cost, made negative
   std::string Why;
   std::string Json = R"({ "destroy_label": "DES", "blueprints": [
@@ -341,7 +360,7 @@ TEST_CASE("Money - a blueprint's money is refused when it can't be counted") {
 }
 
 TEST_CASE("Money - the game's players start able to afford a unit, its "
-          "working classes pay taxes, and housing costs something") {
+          "working classes are paid and taxed, and housing costs something") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
@@ -353,8 +372,11 @@ TEST_CASE("Money - the game's players start able to afford a unit, its "
   CHECK_GT(Unit->Cost, 0);
   CHECK_LE(Unit->Cost, Game->StartingMoney());
   CHECK_EQ(City->Cost, 0);
-  CHECK_GT(City->Population.Taxes[kUnskilled], 0);
-  CHECK_GT(City->Population.Taxes[kSkilled], 0);
+  for (const std::size_t Class : {kUnskilled, kSkilled}) {
+    CHECK_GT(City->Population.Wages[Class], 0);
+    CHECK_GT(City->Population.Taxes[Class], 0);
+    CHECK_LT(City->Population.Taxes[Class], 100);
+  }
   REQUIRE_FALSE(City->Projects.empty());
   CHECK_GT(City->Projects[0].Cost, 0);
 }

@@ -240,12 +240,16 @@ TEST_CASE("Resources - goods are refused when they can't be used") {
                 Why);
 }
 
-TEST_CASE("Resources - a stock starts with none of each of its goods") {
+TEST_CASE("Resources - a stock starts with none of each of its goods, "
+          "each priced at its base") {
   const CityStockComponent Stock = StartingStock(TestGoods());
   CHECK_EQ(Stock.Goods, TestGoods());
   for (const ResourceCounts* Counts :
-       {&Stock.Stock, &Stock.Supply, &Stock.Demand, &Stock.Prices}) {
+       {&Stock.Stock, &Stock.Supply, &Stock.Demand}) {
     CHECK_EQ(*Counts, Rates());
+  }
+  for (std::size_t r = 0; r < TestGoods().size(); ++r) {
+    CHECK_EQ(Stock.Prices[r], TestGoods()[r].BasePrice);
   }
   CHECK_EQ(Stock.Progress, std::vector<int64_t>(TestGoods().size(), 0));
   CHECK_EQ(Stock.Used, std::vector<int64_t>(TestGoods().size(), 0));
@@ -300,7 +304,12 @@ TEST_CASE("Resources - the player is sent their selected city's stock, "
   Towns.Factory.SendCityResources();
   std::vector<MarketReport> Sent = Towns.Inbox.TakeMarkets();
   REQUIRE_EQ(Sent.size(), 1);
-  CHECK_EQ(Sent[0], Report(Rates()));
+  // a new city's goods are at their base prices
+  MarketReport New = Report(Rates());
+  for (std::size_t r = 0; r < TestGoods().size(); ++r) {
+    New.Prices[r] = TestGoods()[r].BasePrice;
+  }
+  CHECK_EQ(Sent[0], New);
 
   Towns.Factory.SendCityResources();
   CHECK(Towns.Inbox.TakeMarkets().empty());
