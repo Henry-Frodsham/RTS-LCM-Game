@@ -144,7 +144,7 @@ Worked through for a plains city at founding (100 people, 75 slots):
 - **Growth is meaningless**: slots are fixed at founding, so a city of 500 has some 425 unemployed. Nobles and wealthy are always idle. *(Step 6: they trade. Step 7: slots grow with people and buildings.)*
 - **Management grows with the empire**: a cap per job per city, moved one step at a time. *(Step 5: jobs now follow prices; the player only marks exceptions.)*
 
-## Plan
+## Plan (first economy, mostly done)
 
 The rule: **deep simulation, shallow controls**. The player states intent; the simulation, through prices, works out the detail.
 
