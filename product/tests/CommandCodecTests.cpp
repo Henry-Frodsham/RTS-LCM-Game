@@ -30,7 +30,7 @@ SpawnCityCommand GoodsCity() {
   City.Population.Savings[static_cast<std::size_t>(SocialClass::Noble)] = 40;
   City.Population.Taxes[static_cast<std::size_t>(SocialClass::Skilled)] = 75;
   City.Population.Wages[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
-  City.Projects = {{"house", "HOUSE", 2.5f, 10, 1234567890123}};
+  City.Projects = {{"house", "HOUSE", 25, 10, 1234567890123}};
   City.Projects[0].Levels = {{"smelter", 2}, {"mine", 1}};
   BuildingSpec Smelter;
   Smelter.Name = "smelter";

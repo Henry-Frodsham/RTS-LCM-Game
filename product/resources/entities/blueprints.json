@@ -85,6 +85,9 @@
         "list": [
           { "name": "guard_post", "label": "Guard post", "staff": { "garrison": 5 }, "levels": 2, "security": 2,
             "upkeep": { "weapons": 0.05, "armour": 0.05 } },
+          { "name": "builders_yard", "label": "Builders' yard", "staff": { "unskilled": 4, "skilled": 1 }, "levels": 2,
+            "construction": 2, "inputs": { "stone": 1.0, "wood": 0.5, "bones": 0.2 },
+            "upkeep": { "tools": 0.01 } },
           { "name": "toolmaker", "label": "Toolmaker", "staff": { "skilled": 3 }, "levels": 2,
             "inputs": { "wood": 0.4, "iron": 0.4 }, "per_minute": { "tools": 0.4 },
             "upkeep": { "tools": 0.05 } },
@@ -153,16 +156,13 @@
       },
       "zone": { "radius": 0.03, "people_per_house": 25, "house_mesh": "house.gltf" },
       "projects": [
-        { "name": "housing", "label": "BUILD HOUSING", "seconds": 30, "capacity": 250, "cost": 150,
-          "materials": { "stone": 40, "bones": 10 } },
-        { "name": "workshops", "label": "BUILD WORKSHOPS", "seconds": 45, "capacity": 0, "cost": 100,
-          "materials": { "stone": 30, "wood": 20 },
+        { "name": "housing", "label": "BUILD HOUSING", "points": 20, "capacity": 250, "cost": 150 },
+        { "name": "workshops", "label": "BUILD WORKSHOPS", "points": 30, "capacity": 0, "cost": 100,
           "levels": { "toolmaker": 2, "weaponsmith": 1, "armourer": 1, "weaver": 1, "tailor": 1, "potter": 1, "carpenter": 1 } },
-        { "name": "camps", "label": "BUILD CAMPS", "seconds": 45, "capacity": 0, "cost": 100,
-          "materials": { "wood": 30 },
+        { "name": "camps", "label": "BUILD CAMPS", "points": 30, "capacity": 0, "cost": 100,
           "levels": { "hunting_lodge": 1, "lumber_camp": 1, "mine": 1, "quarry": 1, "farm": 1, "ranch": 1, "fishing_hut": 1, "clay_pit": 1 } },
-        { "name": "warehouse", "label": "BUILD WAREHOUSE", "seconds": 30, "capacity": 0, "cost": 80,
-          "materials": { "stone": 20, "wood": 20 }, "storage": 200 }
+        { "name": "warehouse", "label": "BUILD WAREHOUSE", "points": 20, "capacity": 0, "cost": 80,
+          "storage": 200 }
       ]
     },
     {

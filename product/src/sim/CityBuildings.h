@@ -25,7 +25,9 @@ inline constexpr int32_t kNoLevelCap = 2147483647;
 // city allows, which caps its levels (MaxLevels), and starts at
 // BuildingsSpec::LandStart percent of its cap unless it has Levels.
 // each of its workers, of whatever class, brings in PerMinute hundredths of
-// each resource a minute, and adds Security to the city's. its rates are
+// each resource a minute, Construction hundredths of a construction point a
+// minute towards its city's project (CityHousing.h), and adds Security to
+// the city's. its rates are
 // indexed as its city's goods are (CityResources.h), and a good past the end
 // of one is none of it.
 // it uses up Inputs a minute to do so, and works only as much of the time
@@ -43,6 +45,7 @@ struct BuildingSpec {
   ResourceCounts Inputs{};
   ResourceCounts Upkeep{};
   int32_t Security = 0;
+  int32_t Construction = 0;
   bool operator==(const BuildingSpec&) const = default;
   // the heads one level employs
   int32_t StaffPerLevel() const;
@@ -91,6 +94,11 @@ struct CityBuildingsComponent {
   ClassCounts Idle{};
   // what the filled guard posts, and any other, keep
   int32_t Security = 0;
+  // whether its city has a project under way, which its construction
+  // buildings work only while it does, and the construction they have done
+  // towards it since it last took it, kWorkPerUnit a point
+  bool Constructing = false;
+  int64_t Built = 0;
   // as BuildingsSpec has it
   int32_t WithoutUpkeep = 100;
   // it works once every WorkEvery ticks, each time for all of them, and
@@ -102,6 +110,10 @@ struct CityBuildingsComponent {
   int32_t Places(std::size_t i) const;
   int32_t Places(std::size_t i, std::size_t Class) const;
 };
+
+// work towards a unit a minute's ticks: a unit, or a construction point, is
+// kWorkPerUnit of it, so rates in hundredths a minute add up without rounding
+inline constexpr int64_t kWorkPerUnit = kMoneyPerCoin;
 
 // the ticks between a game city's turns of work: a second's. cities take
 // their turns spread across the second (StaggerWork), so the economy costs
@@ -142,7 +154,8 @@ bool Pays(const CityBuildingsComponent& City, std::size_t i,
 
 // fills City's buildings from Heads: each class into the buildings that
 // employ it and can pay Wages (Pays) in City's Order, each up to its places
-// for that class. recounts who is idle and its security
+// for that class, but a construction building only while City is
+// Constructing. recounts who is idle and its security
 void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads,
                    const ClassCounts& Wages = {});
 

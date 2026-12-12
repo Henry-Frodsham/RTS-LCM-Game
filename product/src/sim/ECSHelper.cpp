@@ -135,8 +135,7 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
       Projects == nullptr) {
     return;
   }
-  // a project the player can't afford, or the city hasn't the materials
-  // for, isn't started
+  // a project the player can't afford isn't started
   const auto Spec = std::find_if(
       Projects->Available.begin(), Projects->Available.end(),
       [&Command](const CityProjectSpec& P) {
@@ -146,19 +145,9 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
       MoneyOf(*RegistryToUse, Command.PlayerId) < Spec->Cost) {
     return;
   }
-  auto* Stock = RegistryToUse->try_get<CityStockComponent>(Tab->second);
-  const std::vector<int32_t> Materials = Spec->Materials;
-  for (std::size_t r = 0; r < Materials.size(); ++r) {
-    const int32_t Held =
-        Stock != nullptr && r < Stock->Stock.size() ? Stock->Stock[r] : 0;
-    if (Held < Materials[r]) return;
-  }
   const int64_t Cost = Spec->Cost;
   if (Projects->Start(Command.Project)) {
     Spend(RegistryToUse, Command.PlayerId, Cost);
-    for (std::size_t r = 0; r < Materials.size(); ++r) {
-      if (Materials[r] > 0) Stock->Stock[r] -= Materials[r];
-    }
   }
 }
 

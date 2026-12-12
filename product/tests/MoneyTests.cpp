@@ -81,9 +81,9 @@ std::optional<EntityCatalogue> Catalogue(std::string* Why,
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "cost": 30, )" +
           Town + R"("projects": [
-        { "name": "housing", "label": "HOUSE", "seconds": 1, "capacity": 10,
+        { "name": "housing", "label": "HOUSE", "points": 1, "capacity": 10,
           "cost": 15 },
-        { "name": "palace", "label": "PALACE", "seconds": 1, "capacity": 1,
+        { "name": "palace", "label": "PALACE", "points": 1, "capacity": 1,
           "cost": 100 } ] } ] })",
       Why);
 }
@@ -355,7 +355,7 @@ TEST_CASE("Money - a blueprint's money is refused when it can't be counted") {
     { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "projects": [ { "name": "h", "label": "H",
-        "seconds": 1, "capacity": 1, "cost": -1 } ] } ] })";
+        "points": 1, "capacity": 1, "cost": -1 } ] } ] })";
   CHECK_FALSE(EntityCatalogue::Parse(Json, &Why).has_value());
   CHECK(Says(Why, "cost"));
 }

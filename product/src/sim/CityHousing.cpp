@@ -104,47 +104,51 @@ bool CityProjectsComponent::Start(const std::string& Name) {
     return false;
   }
   Active = static_cast<int32_t>(Found - Available.begin());
-  TicksDone = 0;
-  TicksNeeded = std::max(
-      1, static_cast<int32_t>(std::lround(Found->Seconds / kSimTickSeconds)));
+  Done = 0;
+  Needed = std::max<int64_t>(int64_t{Found->Points} * kWorkPerUnit, 1);
   return true;
 }
 
 int32_t CityProjectsComponent::Percent() const {
-  if (Active < 0 || TicksNeeded <= 0) {
+  if (Active < 0 || Needed <= 0) {
     return 0;
   }
-  return static_cast<int32_t>(int64_t{TicksDone} * 100 / TicksNeeded);
+  return static_cast<int32_t>(std::min<int64_t>(Done * 100 / Needed, 100));
 }
 
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
   std::vector<entt::entity> Finished;
   for (auto [Entity, Projects] :
        Registry->view<CityProjectsComponent>().each()) {
-    if (Projects.Active < 0 || ++Projects.TicksDone < Projects.TicksNeeded) {
+    auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
+    if (Buildings != nullptr) {
+      if (Projects.Active >= 0) Projects.Done += Buildings->Built;
+      Buildings->Built = 0;
+    }
+    if (Projects.Active < 0 || Projects.Done < Projects.Needed) {
       continue;
     }
-    const CityProjectSpec& Done = Projects.Available[Projects.Active];
+    const CityProjectSpec& Built = Projects.Available[Projects.Active];
     if (auto* People = Registry->try_get<CityPopulationComponent>(Entity)) {
       if (People->Capacity != kNoCapacity) {
         People->Capacity = static_cast<int32_t>(std::min<int64_t>(
-            int64_t{People->Capacity} + Done.Capacity, kNoCapacity - 1));
+            int64_t{People->Capacity} + Built.Capacity, kNoCapacity - 1));
       }
     }
     if (auto* Stock = Registry->try_get<CityStockComponent>(Entity);
         Stock != nullptr && Stock->Storage != kNoStorageLimit) {
       Stock->Storage = static_cast<int32_t>(std::min<int64_t>(
-          int64_t{Stock->Storage} + std::max(Done.Storage, 0),
+          int64_t{Stock->Storage} + std::max(Built.Storage, 0),
           kNoStorageLimit - 1));
     }
-    if (auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity)) {
-      for (const auto& [Name, Levels] : Done.Levels) {
+    if (Buildings != nullptr) {
+      for (const auto& [Name, Levels] : Built.Levels) {
         AddLevels(Buildings, Name, Levels);
       }
     }
     Projects.Active = -1;
-    Projects.TicksDone = 0;
-    Projects.TicksNeeded = 0;
+    Projects.Done = 0;
+    Projects.Needed = 0;
     Finished.push_back(Entity);
   }
   std::sort(Finished.begin(), Finished.end());

@@ -58,18 +58,17 @@ int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity);
 
 // something a city can build, as its blueprint lists it: Name is what a
 // StartCityProjectCommand asks for, Label what its button says. it costs
-// its owner Cost to start (Treasury.h), and the city Materials from its
-// stock, whole units indexed as its goods are (CityResources.h). it takes
-// Seconds, then houses Capacity more people, adds Levels to its buildings
-// by name (up to their caps, CityBuildings.h) and Storage to what it can
-// store of each good
+// its owner Cost to start (Treasury.h), and takes Points of construction
+// from the city's construction buildings, whose inputs are its materials
+// (CityBuildings.h). then it houses Capacity more people, adds Levels to its
+// buildings by name (up to their caps) and Storage to what it can store of
+// each good
 struct CityProjectSpec {
   std::string Name;
   std::string Label;
-  float Seconds = 0.f;
+  int32_t Points = 0;
   int32_t Capacity = 0;
   int64_t Cost = 0;
-  std::vector<int32_t> Materials;
   std::vector<std::pair<std::string, int32_t>> Levels;
   int32_t Storage = 0;
   bool operator==(const CityProjectSpec&) const = default;
@@ -80,8 +79,9 @@ struct CityProjectsComponent {
   std::vector<CityProjectSpec> Available;
   // an index into Available, or -1 for none
   int32_t Active = -1;
-  int32_t TicksDone = 0;
-  int32_t TicksNeeded = 0;
+  // the construction done towards it, and needed, kWorkPerUnit a point
+  int64_t Done = 0;
+  int64_t Needed = 0;
 
   // starts the project called Name. false, changing nothing, while another
   // is under way or for a project the city can't build
@@ -90,7 +90,9 @@ struct CityProjectsComponent {
   int32_t Percent() const;
 };
 
-// one tick on every city's project. a project that finishes adds its
+// one tick on every city's project: the construction its buildings did
+// since the last goes to it, and is lost with none under way. a project
+// that finishes adds its
 // capacity to the city's people (CityPopulationComponent), and its levels
 // to its buildings (AddLevels). returns the cities whose project finished,
 // in entity order

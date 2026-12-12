@@ -83,7 +83,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     }
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);
-      Hash.Add(City->TicksDone);
+      Hash.Add(City->Done);
     }
     if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
       Hash.Add(City->Radius);
@@ -97,6 +97,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Order);
       Hash.Add(City->TicksToRank);
       Hash.Add(City->Security);
+      Hash.Add(City->Built);
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);
     }

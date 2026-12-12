@@ -211,6 +211,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Counts(Building.Inputs);
     W.Counts(Building.Upkeep);
     W.Bits<int32_t>(Building.Security);
+    W.Bits<int32_t>(Building.Construction);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -219,10 +220,9 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   for (const CityProjectSpec& Project : C.Projects) {
     W.Text(Project.Name);
     W.Text(Project.Label);
-    W.Bits(Project.Seconds);
+    W.Bits(Project.Points);
     W.Bits<int64_t>(Project.Cost);
     W.Bits<int32_t>(Project.Capacity);
-    W.Counts(Project.Materials);
     W.Bits(static_cast<uint32_t>(Project.Levels.size()));
     for (const auto& [Name, Levels] : Project.Levels) {
       W.Text(Name);
@@ -370,6 +370,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Inputs = R.Counts();
         Building.Upkeep = R.Counts();
         Building.Security = R.Bits<int32_t>();
+        Building.Construction = R.Bits<int32_t>();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();
@@ -380,10 +381,9 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         CityProjectSpec Project;
         Project.Name = R.Text();
         Project.Label = R.Text();
-        Project.Seconds = R.Bits<float>();
+        Project.Points = R.Bits<int32_t>();
         Project.Cost = R.Bits<int64_t>();
         Project.Capacity = R.Bits<int32_t>();
-        Project.Materials = R.Counts();
         const uint32_t Levels = R.Bits<uint32_t>();
         for (uint32_t l = 0; l < Levels && R.Ok(); ++l) {
           std::string Name = R.Text();

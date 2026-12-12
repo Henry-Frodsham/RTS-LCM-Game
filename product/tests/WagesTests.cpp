@@ -197,14 +197,15 @@ TEST_CASE("Wages - two simulations pay and drift alike") {
 
 // ---------------------------------------------------------- the blueprint
 
-TEST_CASE("Wages - the game's guard posts are a service, and its other "
-          "buildings make something") {
+TEST_CASE("Wages - the game's guard posts and builders' yards are services, "
+          "and its other buildings make something") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Game.has_value(), Why);
   for (const BuildingSpec& Building : Game->Find("city")->Buildings.Buildings) {
     CAPTURE(Building.Name);
-    CHECK_EQ(Building.IsService(), Building.Name == "guard_post");
+    CHECK_EQ(Building.IsService(), Building.Name == "guard_post" ||
+                                       Building.Name == "builders_yard");
   }
 }

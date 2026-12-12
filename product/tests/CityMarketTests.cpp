@@ -31,7 +31,6 @@ constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
 // a minute of 0.05 second ticks, and the work in a unit of a good: 100
 // hundredths a minute for a minute (CityBuildings.cpp)
 constexpr int kTicksPerMinute = 1200;
-constexpr int64_t kWorkPerUnit = int64_t{100} * kTicksPerMinute;
 
 BuildingSpec Building(const char* Name, SocialClass Class, int32_t Fixed) {
   BuildingSpec Spec;

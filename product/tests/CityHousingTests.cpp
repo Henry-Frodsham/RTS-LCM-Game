@@ -37,10 +37,12 @@
 // the renderer draws the zone, and the projects window shows the projects
 
 namespace {
-// 30 seconds of 0.05 second ticks
-constexpr int kHousingTicks = 600;
+// the construction points housing takes
+constexpr int kHousingPoints = 20;
 
-CityProjectSpec Housing() { return {"housing", "BUILD HOUSING", 30.f, 250}; }
+CityProjectSpec Housing() {
+  return {"housing", "BUILD HOUSING", kHousingPoints, 250};
+}
 
 ZoneSpec TestZone() { return {0.03f, 25, "house.gltf"}; }
 
@@ -78,7 +80,7 @@ std::string TestHousing() {
   return R"(, "zone": { "radius": 0.03, "people_per_house": 25,
       "house_mesh": "house.gltf" },
     "projects": [ { "name": "housing", "label": "BUILD HOUSING",
-      "seconds": 30, "capacity": 250 } ])";
+      "points": 20, "capacity": 250 } ])";
 }
 
 std::string Refusal(const std::string& Extra, const char* Archetype = "city") {
@@ -129,10 +131,15 @@ struct TownWorld {
     Inbox.TakeSelectionResults();
   }
 
-  // a tick of building, and the zone of any city it finishes refreshed, as
-  // WorldManager::Tick has it
-  void Build(int Ticks) {
-    for (int i = 0; i < Ticks; ++i) {
+  // Points ticks of building, each a construction point done in every city,
+  // and the zone of any city it finishes refreshed, as WorldManager::Tick
+  // has it
+  void Build(int Points) {
+    for (int i = 0; i < Points; ++i) {
+      for (auto [City, Buildings] :
+           Registry.view<CityBuildingsComponent>().each()) {
+        Buildings.Built += kWorkPerUnit;
+      }
       for (const entt::entity City : AdvanceCityProjects(&Registry)) {
         Factory.RefreshCityZone(City);
       }
@@ -374,54 +381,63 @@ TEST_CASE("Housing - a project starts once, by name, and not while another "
   CHECK_EQ(City.Active, -1);
   REQUIRE(City.Start("housing"));
   CHECK_EQ(City.Active, 0);
-  CHECK_EQ(City.TicksNeeded, kHousingTicks);
+  CHECK_EQ(City.Needed, kHousingPoints * kWorkPerUnit);
   CHECK_FALSE(City.Start("housing"));
 
-  City.TicksDone = 300;
+  City.Done = City.Needed / 2;
   CHECK_EQ(City.Percent(), 50);
+  City.Done = City.Needed * 2;
+  CHECK_EQ(City.Percent(), 100);
 }
 
-TEST_CASE("Housing - building housing takes 30 seconds, then houses 250 "
-          "more, and the city can build again") {
+TEST_CASE("Housing - building housing takes its points of construction, "
+          "then houses 250 more, and the city can build again") {
   entt::registry Registry;
   const entt::entity Town = Registry.create();
   Registry.emplace<CityPopulationComponent>(
       Town, StartingPopulation(Capped(100, 500)));
+  auto& Buildings = Registry.emplace<CityBuildingsComponent>(Town);
   auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
   Projects.Available = {Housing()};
   REQUIRE(Projects.Start("housing"));
 
-  for (int i = 0; i < kHousingTicks - 1; ++i) {
+  for (int i = 0; i < kHousingPoints - 1; ++i) {
+    Buildings.Built += kWorkPerUnit;
     CHECK(AdvanceCityProjects(&Registry).empty());
+    CHECK_EQ(Buildings.Built, 0);
   }
   CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Capacity, 500);
-  CHECK_EQ(Projects.Percent(), 99);
+  CHECK_EQ(Projects.Percent(), 95);
+  // a tick with no construction builds nothing
+  CHECK(AdvanceCityProjects(&Registry).empty());
+  Buildings.Built += kWorkPerUnit;
   const std::vector<entt::entity> Done = AdvanceCityProjects(&Registry);
   REQUIRE_EQ(Done.size(), 1u);
   CHECK(Done[0] == Town);
   CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Capacity, 750);
   CHECK_EQ(Projects.Active, -1);
-  CHECK(Projects.Start("housing"));
+
+  // construction with nothing under way is lost
+  Buildings.Built += 100 * kWorkPerUnit;
+  AdvanceCityProjects(&Registry);
+  CHECK_EQ(Buildings.Built, 0);
+  REQUIRE(Projects.Start("housing"));
+  CHECK_EQ(Projects.Percent(), 0);
 }
 
-TEST_CASE("City management tab - a project that costs or takes something "
-          "says what on its button, naming its goods") {
+TEST_CASE("City management tab - a project's button says what it costs "
+          "and the construction it takes") {
   ProjectsWorld World;
   CityProjectSpec Dear = Housing();
   Dear.Cost = 150;
-  CityProjectSpec Built = Dear;
-  Built.Materials = {0, 40, 5};
   CityProjectSpec Free = Housing();
-  Free.Materials = {0, 40};
-  CityProjectsEvent Event({Dear, Housing(), Built, Free}, -1, 0);
-  Event.Goods = {{"wood", "Wood", 1}, {"stone", "Stone", 1}};
+  Free.Points = 0;
+  CityProjectsEvent Event({Dear, Housing(), Free}, -1, 0);
   World.Tab.ShowProjects(Event);
-  // a good the event doesn't name is left out
   for (const auto& [Button, Caption] :
-       {std::pair{"city_project_0", "BUILD HOUSING (150)"},
-        std::pair{"city_project_1", "BUILD HOUSING"},
-        std::pair{"city_project_2", "BUILD HOUSING (150, 40 Stone)"},
-        std::pair{"city_project_3", "BUILD HOUSING (40 Stone)"}}) {
+       {std::pair{"city_project_0", "BUILD HOUSING (150, 20 pts)"},
+        std::pair{"city_project_1", "BUILD HOUSING (20 pts)"},
+        std::pair{"city_project_2", "BUILD HOUSING"}}) {
     const UiElement* Found = World.Find(Button);
     REQUIRE(Found != nullptr);
     REQUIRE_FALSE(Found->Children.empty());
@@ -438,8 +454,9 @@ TEST_CASE("Housing - a project finishing in a city with no limit leaves it "
   Spec.Capacity = kNoCapacity;
   Registry.emplace<CityPopulationComponent>(Town, StartingPopulation(Spec));
   auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
-  Projects.Available = {{"quick", "QUICK", 0.01f, 250}};
+  Projects.Available = {{"quick", "QUICK", 1, 250}};
   REQUIRE(Projects.Start("quick"));
+  Registry.emplace<CityBuildingsComponent>(Town).Built = kWorkPerUnit;
   CHECK_EQ(AdvanceCityProjects(&Registry).size(), 1u);
   CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Capacity, kNoCapacity);
 }
@@ -454,15 +471,15 @@ TEST_CASE("Housing - two simulations build alike, and the state hash sees "
   CHECK_EQ(Before, HashSimulation(B.Registry));
   A.Build(1);
   CHECK_NE(HashSimulation(A.Registry), Before);
-  A.Build(kHousingTicks - 1);
-  B.Build(kHousingTicks);
+  A.Build(kHousingPoints - 1);
+  B.Build(kHousingPoints);
   CHECK_EQ(HashSimulation(A.Registry), HashSimulation(B.Registry));
 }
 
 // ------------------------------------------------------------ blueprints
 
 TEST_CASE("Housing - the game's city holds 500, has a zone of houses and "
-          "no mesh, and builds housing for 250 more in 30 seconds") {
+          "no mesh, and builds housing for 250 more") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
@@ -475,11 +492,9 @@ TEST_CASE("Housing - the game's city holds 500, has a zone of houses and "
   CHECK_GT(City->Zone.PeoplePerHouse, 0);
   CHECK_EQ(City->Zone.HouseMesh, "house.gltf");
   REQUIRE_FALSE(City->Projects.empty());
-  // as Housing(), but for what it costs (MoneyTests.cpp) and takes
-  // (ConstructionTests.cpp)
+  // as Housing(), but for what it costs (MoneyTests.cpp)
   CityProjectSpec Expected = Housing();
   Expected.Cost = City->Projects[0].Cost;
-  Expected.Materials = City->Projects[0].Materials;
   CHECK(City->Projects[0] == Expected);
 }
 
@@ -515,7 +530,7 @@ TEST_CASE("Housing - a blueprint's capacity, zone and projects are refused "
     return R"(, "projects": [ )" + Body + " ]";
   };
   const std::string Good =
-      R"({ "name": "h", "label": "H", "seconds": 30, "capacity": 250 })";
+      R"({ "name": "h", "label": "H", "points": 30, "capacity": 250 })";
 
   CHECK_NE(Refusal(Zone("0", "25", R"("house.gltf")")).find("radius"),
            std::string::npos);
@@ -529,19 +544,23 @@ TEST_CASE("Housing - a blueprint's capacity, zone and projects are refused "
   CHECK_NE(Refusal(R"(, "projects": {})").find("not a list"),
            std::string::npos);
   CHECK_NE(Refusal(Project("3")).find("not an object"), std::string::npos);
-  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "seconds": 0,
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "points": 0,
       "capacity": 1 })"))
-               .find("seconds"),
+               .find("points"),
            std::string::npos);
-  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "seconds": 1e9,
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "points": 1e9,
       "capacity": 1 })"))
-               .find("too long"),
+               .find("points"),
            std::string::npos);
-  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "seconds": 1,
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H",
+      "capacity": 1 })"))
+               .find("points"),
+           std::string::npos);
+  CHECK_NE(Refusal(Project(R"({ "name": "h", "label": "H", "points": 1,
       "capacity": -1 })"))
                .find("below zero"),
            std::string::npos);
-  CHECK_NE(Refusal(Project(R"({ "name": "", "label": "H", "seconds": 1,
+  CHECK_NE(Refusal(Project(R"({ "name": "", "label": "H", "points": 1,
       "capacity": 1 })"))
                .find("empty name"),
            std::string::npos);
@@ -578,7 +597,7 @@ TEST_CASE("Housing - a city's capacity, zone and projects go over the wire "
                         {BiomeType::Plains}, 30, 2);
   City.Population = Capped(100, 500);
   City.Zone = TestZone();
-  City.Projects = {Housing(), {"walls", "BUILD WALLS", 60.f, 0}};
+  City.Projects = {Housing(), {"walls", "BUILD WALLS", 60, 0}};
   std::vector<uint8_t> Wire;
   CommandCodec::Encode(QueuedCommand{1, 2, 0, City}, &Wire);
   size_t Offset = 0;
@@ -632,7 +651,7 @@ TEST_CASE("Housing - the player builds housing in the city on their tab, "
   CHECK_EQ(World.Projects(Town).Active, 0);
   World.Zones.clear();
 
-  World.Build(kHousingTicks);
+  World.Build(kHousingPoints);
   CHECK_EQ(World.People(Town).Capacity, 750);
   REQUIRE_EQ(World.Zones.size(), 1u);
   CHECK_EQ(World.Zones[0].Houses.size(), 30u);
@@ -678,14 +697,14 @@ TEST_CASE("Housing - the player is sent their tab city's capacity, and its "
   CHECK(World.Inbox.TakeProjects().empty());
 
   World.Factory.Apply(StartCityProjectCommand(1, "housing"));
-  World.Build(kHousingTicks / 2);
+  World.Build(kHousingPoints / 2);
   World.Factory.SendCityProjects();
   Sent = World.Inbox.TakeProjects();
   REQUIRE_EQ(Sent.size(), 1u);
   CHECK_EQ(Sent[0].Active, 0);
   CHECK_EQ(Sent[0].Percent, 50);
 
-  World.Build(kHousingTicks / 2);
+  World.Build(kHousingPoints / 2);
   World.Factory.SendCityPopulations();
   World.Factory.SendCityProjects();
   CHECK_EQ(World.Inbox.TakeCapacities(), std::vector<int32_t>{750});
@@ -815,7 +834,7 @@ TEST_CASE("City management tab - the projects window has a line for each "
   CHECK_FALSE(Button->Visible);
   REQUIRE_FALSE(Button->Children.empty());
   CHECK_EQ(Overlays().GetModel().Find(Button->Children[0])->Caption,
-           "BUILD HOUSING");
+           "BUILD HOUSING (20 pts)");
 
   World.Press("city_tab_projects");
   CHECK(World.Find("city_project_0")->Visible);
@@ -863,7 +882,7 @@ TEST_CASE("City management tab - a city with fewer projects hides the "
   ProjectsWorld World;
   World.Press("city_tab_projects");
   World.Tab.ShowProjects(CityProjectsEvent(
-      {Housing(), {"walls", "BUILD WALLS", 60.f, 0}}, -1, 0));
+      {Housing(), {"walls", "BUILD WALLS", 60, 0}}, -1, 0));
   CHECK(World.Find("city_project_1")->Visible);
   World.Tab.ShowProjects(CityProjectsEvent({Housing()}, -1, 0));
   CHECK(World.Find("city_project_0")->Visible);

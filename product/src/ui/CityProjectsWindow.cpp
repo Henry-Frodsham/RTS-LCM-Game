@@ -75,18 +75,14 @@ std::optional<std::string> CityProjectsWindow::ProjectOn(
 }
 
 namespace {
-// Project's label, then what it costs and takes, if anything: "BUILD
-// HOUSING (150, 40 Stone)"
+// Project's label, then what it costs and the construction it takes:
+// "BUILD HOUSING (150, 40 pts)"
 std::string CaptionOf(const CityProjectSpec& Project,
                       const std::vector<ResourceSpec>& Goods) {
   std::vector<std::string> Parts;
   if (Project.Cost > 0) Parts.push_back(std::to_string(Project.Cost));
-  for (std::size_t r = 0; r < Project.Materials.size() && r < Goods.size();
-       ++r) {
-    if (Project.Materials[r] > 0) {
-      Parts.push_back(std::to_string(Project.Materials[r]) + " " +
-                      Goods[r].Label);
-    }
+  if (Project.Points > 0) {
+    Parts.push_back(std::to_string(Project.Points) + " pts");
   }
   std::string Caption = Project.Label;
   for (std::size_t p = 0; p < Parts.size(); ++p) {

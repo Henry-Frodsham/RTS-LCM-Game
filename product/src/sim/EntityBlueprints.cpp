@@ -344,7 +344,9 @@ bool ReadResources(const Json& Root, std::vector<ResourceSpec>* Out,
 // "land": the levels each tile of a biome allows, to the hundredth, or
 // both. "per_minute" is what one worker brings in of each resource, to the
 // hundredth, "inputs" what one uses up doing so and "upkeep" what one wears
-// out, each naming Goods by key; "security" what one adds
+// out, each naming Goods by key; "security" what one adds, and
+// "construction" the points of construction one makes a minute, to the
+// hundredth
 bool ReadBuildings(const Json& Entry, const std::string& Where,
                    const std::vector<ResourceSpec>& Goods, BuildingsSpec* Out,
                    std::string* Error) {
@@ -446,6 +448,14 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
     if (Spec.Security < 0 || Spec.Security > kMaxYield) {
       return Fail(Error, Building + "'s \"security\" is out of range");
     }
+    if (Item.contains("construction")) {
+      float Points = 0.f;
+      if (!Read(Item, "construction", Building, &Points, Error)) return false;
+      if (Points < 0.f || Points * 100.f > kMaxYield) {
+        return Fail(Error, Building + "'s \"construction\" is out of range");
+      }
+      Spec.Construction = static_cast<int32_t>(std::lround(Points * 100.f));
+    }
     for (const BuildingSpec& Earlier : Out->Buildings) {
       if (Earlier.Name == Spec.Name) {
         return Fail(Error, Inner + " have two called \"" + Spec.Name + "\"");
@@ -504,7 +514,7 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
     CityProjectSpec Spec;
     if (!Read(Project, "name", Inner, &Spec.Name, Error) ||
         !Read(Project, "label", Inner, &Spec.Label, Error) ||
-        !ReadPositive(Project, "seconds", Inner, &Spec.Seconds, Error) ||
+        !Read(Project, "points", Inner, &Spec.Points, Error) ||
         !Read(Project, "capacity", Inner, &Spec.Capacity, Error) ||
         !ReadMoney(Project, "cost", Inner, &Spec.Cost, Error)) {
       return false;
@@ -512,20 +522,11 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
     if (Spec.Name.empty() || Spec.Label.empty()) {
       return Fail(Error, Inner + " has an empty name or label");
     }
-    // so its ticks (CityProjectsComponent::Start) fit in 32 bits
-    if (Spec.Seconds > kMaxSecondsPerPerson) {
-      return Fail(Error, Inner + " takes too long to count in ticks");
+    if (Spec.Points <= 0 || Spec.Points > kMaxYield) {
+      return Fail(Error, Inner + "'s \"points\" are out of range");
     }
     if (Spec.Capacity < 0) {
       return Fail(Error, Inner + "'s \"capacity\" is below zero");
-    }
-    // none at all without them
-    if (Project.contains("materials")) {
-      Spec.Materials.assign(Goods.size(), 0);
-      if (!ReadTable(Project["materials"], Inner + "'s materials", Resources,
-                     1.f, &Spec.Materials, Error)) {
-        return false;
-      }
     }
     if (Project.contains("levels")) {
       const Json& Levels = Project["levels"];
@@ -839,9 +840,6 @@ bool EveryGoodMadeAndUsed(const EntityCatalogue& Catalogue,
                                 Need.Goods.end());
           }
         }
-      }
-      for (const CityProjectSpec& Project : Blueprint.Projects) {
-        Used = Used || Has(Project.Materials, r);
       }
     }
     const std::string& Key = Catalogue.Resources()[r].Key;

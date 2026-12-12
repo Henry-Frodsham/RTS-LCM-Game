@@ -123,6 +123,7 @@ void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads,
   std::fill(City->Staffed.begin(), City->Staffed.end(), ClassCounts{});
   for (const int32_t i : City->Order) {
     if (!Pays(*City, i, Wages)) continue;
+    if (City->Buildings[i].Construction > 0 && !City->Constructing) continue;
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
       const int32_t Hired = std::min(City->Idle[c], City->Places(i, c));
       City->Idle[c] -= Hired;
@@ -205,9 +206,6 @@ Amounts Scaled(Amounts Amount, int64_t Share) {
 }  // namespace
 
 void WorkBuildings(entt::registry* Registry) {
-  // a unit is 100 hundredths a minute's worth of ticks
-  static const int64_t kWorkPerUnit =
-      int64_t{100} * std::lround(60.f / kSimTickSeconds);
   static const int32_t kTicksBetweenRanks =
       static_cast<int32_t>(std::lround(kSecondsBetweenRanks / kSimTickSeconds));
   static const int32_t kTicksToDecay =
@@ -228,6 +226,8 @@ void WorkBuildings(entt::registry* Registry) {
       RankBuildings(&Buildings, Stock.Prices);
       Buildings.TicksToRank = kTicksBetweenRanks;
     }
+    const auto* Projects = Registry->try_get<CityProjectsComponent>(Entity);
+    Buildings.Constructing = Projects != nullptr && Projects->Active >= 0;
     FillBuildings(&Buildings, People.Heads, People.Wages);
     const std::size_t Count = Stock.Goods.size();
     // the share of Wanted, out of kWhole, that the stock holds on top of
@@ -296,6 +296,8 @@ void WorkBuildings(entt::registry* Registry) {
         Stock.Progress[r] += Made[r];
         if (r < Stock.Prices.size()) Profit += Made[r] * Stock.Prices[r];
       }
+      Buildings.Built += int64_t{std::max(Building.Construction, 0)} * Turns *
+                         Pace / kWhole * Working / kWhole;
       // worn while working, as far as what is left covers it
       const Amounts Wearing = Scaled(Upkeep, Working);
       Profit -= Take(Scaled(Wearing, Covers(Wearing)));
@@ -405,18 +407,6 @@ void WorkBuildings(entt::registry* Registry) {
         }
       }
     }
-    // enough kept back to start each project, though nothing uses it up
-    if (const auto* Projects =
-            Registry->try_get<CityProjectsComponent>(Entity)) {
-      for (const CityProjectSpec& Project : Projects->Available) {
-        for (std::size_t r = 0; r < Count && r < Project.Materials.size();
-             ++r) {
-          Demand[r] += (int64_t{std::max(Project.Materials[r], 0)} * 100 +
-                        kStockMinutes - 1) / kStockMinutes;
-        }
-      }
-    }
-
     // each class saves its pay, less its owner's taxes
     int64_t Taxes = 0;
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {

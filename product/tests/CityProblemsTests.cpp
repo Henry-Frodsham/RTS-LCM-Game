@@ -361,8 +361,9 @@ TEST_CASE("Storage - a finished project adds to what a city can store, but "
     const entt::entity Town = Registry.create();
     Registry.emplace<CityStockComponent>(Town,
                                          StartingStock(TestGoods(), Storage));
-    CityProjectSpec Warehouse{"warehouse", "WAREHOUSE", 0.01f, 0};
+    CityProjectSpec Warehouse{"warehouse", "WAREHOUSE", 1, 0};
     Warehouse.Storage = 5;
+    Registry.emplace<CityBuildingsComponent>(Town).Built = kWorkPerUnit;
     auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
     Projects.Available = {Warehouse};
     REQUIRE(Projects.Start("warehouse"));
@@ -381,13 +382,13 @@ TEST_CASE("Storage - a blueprint's storage, and its projects', are read, "
   std::string Why;
   const std::optional<EntityCatalogue> Read = CatalogueWith(
       R"(, "storage": 50, "projects": [ { "name": "w", "label": "W",
-      "seconds": 1, "capacity": 0, "storage": 7 } ])",
+      "points": 1, "capacity": 0, "storage": 7 } ])",
       &Why);
   REQUIRE_MESSAGE(Read.has_value(), Why);
   CHECK_EQ(Read->Find("town")->Storage, 50);
   CHECK_EQ(Read->Find("town")->Projects[0].Storage, 7);
   const std::optional<EntityCatalogue> Bare = CatalogueWith(
-      R"(, "projects": [ { "name": "w", "label": "W", "seconds": 1,
+      R"(, "projects": [ { "name": "w", "label": "W", "points": 1,
       "capacity": 0 } ])",
       &Why);
   REQUIRE_MESSAGE(Bare.has_value(), Why);
@@ -397,7 +398,7 @@ TEST_CASE("Storage - a blueprint's storage, and its projects', are read, "
   CHECK(RefusedSaying(R"(, "storage": -1)", "storage"));
   CHECK(RefusedSaying(R"(, "storage": "lots")", "wrong type"));
   CHECK(RefusedSaying(R"(, "projects": [ { "name": "w", "label": "W",
-      "seconds": 1, "capacity": 0, "storage": -1 } ])",
+      "points": 1, "capacity": 0, "storage": -1 } ])",
                       "storage"));
 }
 
@@ -406,7 +407,7 @@ TEST_CASE("Storage - a city's storage, and its projects', go over the wire "
   SpawnCityCommand Town("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
                         {BiomeType::Plains}, 30, 2);
   Town.Storage = 77;
-  CityProjectSpec Warehouse{"w", "W", 1.f, 0};
+  CityProjectSpec Warehouse{"w", "W", 1, 0};
   Warehouse.Storage = 9;
   Town.Projects = {Warehouse};
   std::vector<uint8_t> Wire;

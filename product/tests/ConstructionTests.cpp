@@ -51,13 +51,58 @@ BiomeCounts Forest(int32_t Tiles = 1) {
   return Land;
 }
 
-// a project taking 4 stone and 2 bones, adding 5 lumber camp levels in a
-// second
+// a project of 2 points costing 10, adding 5 lumber camp levels
 CityProjectSpec Workshop() {
-  CityProjectSpec Spec{"workshop", "WORKSHOP", 1.f, 0, 10};
-  Spec.Materials = Rates({{kStone, 4}, {kBones, 2}});
+  CityProjectSpec Spec{"workshop", "WORKSHOP", 2, 0, 10};
   Spec.Levels = {{"lumberjack", 5}};
   return Spec;
+}
+
+// Points of construction done towards City's project
+void Build(entt::registry* Registry, entt::entity City, int32_t Points) {
+  Registry->get<CityBuildingsComponent>(City).Built +=
+      int64_t{Points} * kWorkPerUnit;
+  AdvanceCityProjects(Registry);
+}
+
+// 2 levels of a builders' yard, each a builder making 1.5 points a minute
+// from half a stone
+BuildingsSpec Yard() {
+  BuildingSpec Builder;
+  Builder.Name = Builder.Label = "yard";
+  Builder.Staff[static_cast<std::size_t>(SocialClass::Unskilled)] = 1;
+  Builder.Levels = 2;
+  Builder.Construction = 150;
+  Builder.PerMinute = Builder.Upkeep = Rates();
+  Builder.Inputs = Rates({{kStone, 50}});
+  BuildingsSpec Spec;
+  Spec.Buildings = {Builder};
+  return Spec;
+}
+
+// a placed town of 2 unskilled with a builders' yard, Stone in stock, and
+// a 3 point project to build, owned by player 1
+entt::entity YardTown(entt::registry* Registry, int32_t Stone) {
+  const entt::entity Town = Registry->create();
+  Registry->emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
+  Registry->emplace<OwnershipComponent>(Town, 1);
+  CityPopulationComponent People;
+  People.Heads[kUnskilled] = 2;
+  Registry->emplace<CityPopulationComponent>(Town, People);
+  // kept back, so the market doesn't let it go before it is wanted
+  CityStockComponent Stock = StartingStock(TestGoods(), kNoStorageLimit, Stone);
+  Registry->emplace<CityStockComponent>(Town, Stock);
+  Registry->emplace<CityBuildingsComponent>(Town,
+                                            StartingBuildings(Yard(), {}));
+  auto& Projects = Registry->emplace<CityProjectsComponent>(Town);
+  Projects.Available = {{"hall", "HALL", 3, 0}};
+  return Town;
+}
+
+// a tick of the world's economy, as WorldManager::Tick has it
+std::vector<entt::entity> Tick(entt::registry* Registry) {
+  WorkBuildings(Registry);
+  return AdvanceCityProjects(Registry);
 }
 
 // a catalogue with TestGoods and a town with Extra (JSON) after its
@@ -86,8 +131,7 @@ std::string TestBuildings(const std::string& Extra = "") {
 // Workshop() as a blueprint's projects, with the buildings it adds to
 std::string TestWorkshop() {
   return TestBuildings() + R"(, "projects": [ { "name": "workshop",
-      "label": "WORKSHOP", "seconds": 1, "capacity": 0, "cost": 10,
-      "materials": { "stone": 4, "bones": 2 },
+      "label": "WORKSHOP", "points": 2, "capacity": 0, "cost": 10,
       "levels": { "lumberjack": 5 } } ])";
 }
 
@@ -221,63 +265,74 @@ TEST_CASE("Construction - a finished project adds its levels, and a project "
   Plain.Levels.clear();
   Projects.Available = {Workshop(), Plain};
   REQUIRE(Projects.Start("workshop"));
-  for (int i = 0; i < 20; ++i) AdvanceCityProjects(&Registry);
+  Build(&Registry, Town, 1);
+  CHECK_EQ(Buildings.Levels[1], 6);
+  Build(&Registry, Town, 1);
   CHECK_EQ(Buildings.Levels[1], 11);
 
   REQUIRE(Projects.Start("plain"));
-  for (int i = 0; i < 20; ++i) AdvanceCityProjects(&Registry);
+  Build(&Registry, Town, 2);
   CHECK_EQ(Buildings.Levels[1], 11);
   // and no more than the land allows
   REQUIRE(Projects.Start("workshop"));
-  for (int i = 0; i < 20; ++i) AdvanceCityProjects(&Registry);
+  Build(&Registry, Town, 2);
   CHECK_EQ(Buildings.Levels[1], 12);
 }
 
-// -------------------------------------------------------- the materials
+// ----------------------------------------------------- the construction
 
-TEST_CASE("Construction - starting a project takes its materials from the "
-          "city's stock, and it isn't started while the stock is short") {
-  TownWorld World;
-  const entt::entity Town = World.Found();
-  World.Stock(Town)[kStone] = 4;
-  World.Stock(Town)[kBones] = 1;
-  World.Factory.Apply(StartCityProjectCommand(1, "workshop"));
-  CHECK_EQ(World.Registry.get<CityProjectsComponent>(Town).Active, -1);
-  CHECK_EQ(World.Stock(Town)[kStone], 4);
-  CHECK_EQ(MoneyOf(World.Registry, 1), 100);
+TEST_CASE("Construction - builders work only while a project is under way, "
+          "making its points from their inputs until it is done") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 9);
+  const CityBuildingsComponent& Yard =
+      Registry.get<CityBuildingsComponent>(Town);
+  Tick(&Registry);
+  CHECK_EQ(Yard.Filled[0], 0);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Demand[kStone], 0);
 
-  World.Stock(Town)[kBones] = 3;
-  World.Factory.Apply(StartCityProjectCommand(1, "workshop"));
-  CHECK_EQ(World.Registry.get<CityProjectsComponent>(Town).Active, 0);
-  CHECK_EQ(World.Stock(Town)[kStone], 0);
-  CHECK_EQ(World.Stock(Town)[kBones], 1);
-  CHECK_EQ(MoneyOf(World.Registry, 1), 90);
-
-  // nor again while it is under way, taking nothing
-  World.Stock(Town)[kStone] = 4;
-  World.Factory.Apply(StartCityProjectCommand(1, "workshop"));
-  CHECK_EQ(World.Stock(Town)[kStone], 4);
-  CHECK_EQ(MoneyOf(World.Registry, 1), 90);
+  // 2 builders make 3 points a minute, using up a stone
+  auto& Projects = Registry.get<CityProjectsComponent>(Town);
+  REQUIRE(Projects.Start("hall"));
+  for (int i = 1; i < 1200; ++i) CHECK(Tick(&Registry).empty());
+  CHECK_EQ(Yard.Filled[0], 2);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Demand[kStone], 100);
+  CHECK_EQ(Projects.Percent(), 99);
+  CHECK_EQ(Tick(&Registry).size(), 1u);
+  CHECK_EQ(Projects.Active, -1);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Stock[kStone], 8);
+  // and are let go once it is done
+  Tick(&Registry);
+  CHECK_EQ(Yard.Filled[0], 0);
 }
 
-TEST_CASE("Construction - a city's market wants a tenth of each project's "
-          "materials a minute, so it keeps enough to build with") {
+TEST_CASE("Construction - builders without their materials build nothing, "
+          "and their owner still pays them") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 0);
+  Registry.get<CityPopulationComponent>(Town).Wages[kUnskilled] = 100;
+  REQUIRE(Registry.get<CityProjectsComponent>(Town).Start("hall"));
+  for (int i = 0; i < 1200; ++i) Tick(&Registry);
+  CHECK_EQ(Registry.get<CityProjectsComponent>(Town).Percent(), 0);
+  CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Filled[0], 2);
+  CHECK_LT(MoneyOf(Registry, 1), 0);
+}
+
+TEST_CASE("Construction - starting a project costs its money, and it isn't "
+          "started again while it is under way") {
   TownWorld World;
   const entt::entity Town = World.Found();
-  World.Stock(Town)[kStone] = 50;
-  WorkBuildings(&World.Registry);
-  const CityStockComponent& Stock =
-      World.Registry.get<CityStockComponent>(Town);
-  // 4 stone is 0.4 a minute: 4 kept, the rest sold
-  CHECK_EQ(Stock.Demand[kStone], 40);
-  CHECK_EQ(Stock.Demand[kBones], 20);
-  CHECK_EQ(Stock.Stock[kStone], 4);
+  World.Factory.Apply(StartCityProjectCommand(1, "workshop"));
+  CHECK_EQ(World.Registry.get<CityProjectsComponent>(Town).Active, 0);
+  CHECK_EQ(MoneyOf(World.Registry, 1), 90);
+  World.Factory.Apply(StartCityProjectCommand(1, "workshop"));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 90);
 }
 
 // --------------------------------------------------------- the blueprint
 
-TEST_CASE("Construction - a blueprint's buildings, materials and project "
-          "levels are read, and none without them") {
+TEST_CASE("Construction - a blueprint's buildings, their construction and "
+          "project levels are read, and none without them") {
   std::string Why;
   const std::optional<EntityCatalogue> Read = CatalogueWith(
       TestWorkshop(), &Why);
@@ -288,28 +343,31 @@ TEST_CASE("Construction - a blueprint's buildings, materials and project "
   CHECK_EQ(Lumberjack.Land[kForest], 300);
   CHECK_EQ(Lumberjack.Staff[kUnskilled], 1);
   CHECK_FALSE(Lumberjack.HasLevels);
+  CHECK_EQ(Lumberjack.Construction, 0);
   CHECK_EQ(Town->Buildings.LandStart, 50);
 
   const std::optional<EntityCatalogue> Bare = CatalogueWith(
-      R"(, "projects": [ { "name": "h", "label": "H", "seconds": 1,
+      R"(, "projects": [ { "name": "h", "label": "H", "points": 1,
       "capacity": 1 } ])" + TestBuildings(R"("land_start": 20, )"),
       &Why);
   REQUIRE_MESSAGE(Bare.has_value(), Why);
-  CHECK(Bare->Find("town")->Projects[0].Materials.empty());
   CHECK(Bare->Find("town")->Projects[0].Levels.empty());
   CHECK_EQ(Bare->Find("town")->Buildings.LandStart, 20);
+
+  const std::optional<EntityCatalogue> Yard = CatalogueWith(
+      R"(, "buildings": { "rings": 0, "list": [ { "name": "yard",
+      "label": "YARD", "staff": { "unskilled": 1 }, "levels": 1,
+      "construction": 1.25, "inputs": { "stone": 0.5 } } ] })",
+      &Why);
+  REQUIRE_MESSAGE(Yard.has_value(), Why);
+  CHECK_EQ(Yard->Find("town")->Buildings.Buildings[0].Construction, 125);
 }
 
-TEST_CASE("Construction - a blueprint's buildings, materials and levels are "
-          "refused when they can't be used") {
+TEST_CASE("Construction - a blueprint's buildings, construction and levels "
+          "are refused when they can't be used") {
   const std::string Project =
       TestBuildings() + R"(, "projects": [ { "name": "h", "label": "H",
-      "seconds": 1, "capacity": 1, )";
-  CHECK(RefusedSaying(Project + R"("materials": 3 } ])", "not an object"));
-  CHECK(RefusedSaying(Project + R"("materials": { "gold": 1 } } ])",
-                      "gold"));
-  CHECK(RefusedSaying(Project + R"("materials": { "stone": -1 } } ])",
-                      "out of range"));
+      "points": 1, "capacity": 1, )";
   CHECK(RefusedSaying(Project + R"("levels": 3 } ])", "not an object"));
   CHECK(RefusedSaying(Project + R"("levels": { "baker": 1 } } ])", "baker"));
   CHECK(RefusedSaying(Project + R"("levels": { "lumberjack": 0 } } ])",
@@ -331,13 +389,18 @@ TEST_CASE("Construction - a blueprint's buildings, materials and levels are "
       "land": { "Lava": 1 } } ] })", "Lava"));
   CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
       "levels": -1 } ] })", "out of range"));
+  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+      "levels": 1, "construction": -1 } ] })", "construction"));
+  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+      "levels": 1, "construction": "lots" } ] })", "wrong type"));
 }
 
-TEST_CASE("Construction - a city's buildings, and its projects' materials "
-          "and levels, go over the wire with its command") {
+TEST_CASE("Construction - a city's buildings, their construction, and its "
+          "projects' points and levels go over the wire with its command") {
   SpawnCityCommand Town("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
                         {BiomeType::Plains}, 30, 2);
   Town.Buildings = Camps();
+  Town.Buildings.Buildings[0].Construction = 175;
   Town.Buildings.LandStart = 70;
   Town.Projects = {Workshop()};
   std::vector<uint8_t> Wire;
@@ -347,7 +410,7 @@ TEST_CASE("Construction - a city's buildings, and its projects' materials "
   REQUIRE(Got.has_value());
   const auto& City = std::get<SpawnCityCommand>(Got->Command);
   CHECK_EQ(City.Buildings.LandStart, 70);
-  CHECK(City.Buildings.Buildings == Camps().Buildings);
+  CHECK(City.Buildings.Buildings == Town.Buildings.Buildings);
   REQUIRE_EQ(City.Projects.size(), 1u);
   CHECK(City.Projects[0] == Workshop());
 }
@@ -382,18 +445,10 @@ TEST_CASE("Construction - a catalogue is held to every good being made by a "
   REQUIRE_MESSAGE(Unused.has_value(), Why);
   CHECK_FALSE(EveryGoodMadeAndUsed(*Unused, &Why));
   CHECK_EQ(Why, "armour is used by nothing");
-
-  // and a project's materials count as a use
-  const std::optional<EntityCatalogue> Used = CatalogueWith(
-      Buildings + R"(, "projects": [ { "name": "h", "label": "H", "seconds": 1,
-      "capacity": 1, "materials": { "armour": 1 } } ])",
-      &Why);
-  REQUIRE_MESSAGE(Used.has_value(), Why);
-  CHECK(EveryGoodMadeAndUsed(*Used, &Why));
 }
 
-TEST_CASE("Construction - the game's goods are all made and used, its city "
-          "builds with stone and bones and its projects add levels") {
+TEST_CASE("Construction - the game's goods are all made and used, its "
+          "builders build with stone and bones and its projects add levels") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
@@ -407,11 +462,18 @@ TEST_CASE("Construction - the game's goods are all made and used, its city "
                                                         "bones");
   REQUIRE(Stone.has_value());
   REQUIRE(Bones.has_value());
+  bool Builds = false;
+  for (const BuildingSpec& Building : City->Buildings.Buildings) {
+    if (Building.Construction <= 0) continue;
+    Builds = true;
+    CHECK_GT(Building.Inputs[*Stone], 0);
+    CHECK_GT(Building.Inputs[*Bones], 0);
+  }
+  CHECK(Builds);
   REQUIRE_FALSE(City->Projects.empty());
-  CHECK_GT(City->Projects[0].Materials[*Stone], 0);
-  CHECK_GT(City->Projects[0].Materials[*Bones], 0);
   bool AddsLevels = false;
   for (const CityProjectSpec& Project : City->Projects) {
+    CHECK_GT(Project.Points, 0);
     AddsLevels = AddsLevels || !Project.Levels.empty();
   }
   CHECK(AddsLevels);
