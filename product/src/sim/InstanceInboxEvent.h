@@ -66,11 +66,18 @@ struct CityResourcesEvent {
 // the same city's buildings, each by its label, with its level, the heads
 // it employs at that level and how many work it, each class's heads with no
 // job, and the security its workers keep. sent as its people are
+// Profit is in whole coins a minute, StateShare the percent of it its
+// city's owner owns, and Cost what funding a level of it costs: none if it
+// can't be funded
 struct BuildingReport {
   std::string Label;
   int32_t Level;
   int32_t Places;
   int32_t Filled;
+  std::string Name;
+  int32_t Profit = 0;
+  int32_t StateShare = 100;
+  int64_t Cost = 0;
   bool operator==(const BuildingReport&) const = default;
 };
 // one of a city's problems (FindProblems), its job or class and its good
@@ -86,6 +93,8 @@ struct CityBuildingsEvent {
   std::vector<BuildingReport> Buildings;
   ClassCounts Idle;
   int32_t Security;
+  // what an employed head of each class is paid a minute, in hundredths
+  ClassCounts Wages{};
   // its worst problems, worst first
   std::vector<ProblemReport> Problems;
   CityBuildingsEvent(std::vector<BuildingReport> Reports,

@@ -221,8 +221,14 @@ struct BuildingsWorld {
   EventBus Bus;
   EventQueue Inbox{&Bus};
   CityManagementTab Tab{Thread};
+  // the buildings funded, in order
+  std::vector<std::string> Funded;
 
-  BuildingsWorld() { Tab.Listen(Bus, &Inbox, nullptr); }
+  BuildingsWorld() {
+    Tab.Listen(Bus, &Inbox, nullptr, {}, [this](const std::string& Building) {
+      Funded.push_back(Building);
+    });
+  }
 
   const UiElement& Find(const std::string& Name) const {
     const UiElement* Found =
@@ -671,10 +677,19 @@ TEST_CASE("Buildings - the player is sent their selected city's buildings "
   Towns.Factory.SendCityBuildings();
   std::vector<CityBuildingsEvent> Sent = Towns.Inbox.TakeBuildings();
   REQUIRE_EQ(Sent.size(), 1);
-  CHECK_EQ(Sent[0], CityBuildingsEvent({{"guard", 4, 4, 0},
-                                        {"lumberjack", 0, 0, 0},
-                                        {"miner", 0, 0, 0}},
-                                       ClassCounts{}, 0));
+  // each building's label, level, places and filled
+  const std::vector<std::vector<int32_t>> Expected = {
+      {4, 4, 0}, {0, 0, 0}, {0, 0, 0}};
+  const std::vector<std::string> Labels = {"guard", "lumberjack", "miner"};
+  REQUIRE_EQ(Sent[0].Buildings.size(), Expected.size());
+  for (std::size_t i = 0; i < Expected.size(); ++i) {
+    const BuildingReport& Got = Sent[0].Buildings[i];
+    CHECK_EQ(Got.Label, Labels[i]);
+    CHECK_EQ(std::vector<int32_t>{Got.Level, Got.Places, Got.Filled},
+             Expected[i]);
+  }
+  CHECK_EQ(Sent[0].Idle, ClassCounts{});
+  CHECK_EQ(Sent[0].Security, 0);
   Towns.Factory.SendCityBuildings();
   CHECK(Towns.Inbox.TakeBuildings().empty());
 
@@ -775,6 +790,45 @@ TEST_CASE("City management tab - BUILDINGS opens a window in the middle of "
   CHECK_FALSE(World.Find("city_buildings_window").Visible);
   CHECK_FALSE(World.Find("city_buildings_0").Visible);
   CHECK(World.Tab.IsOpen());
+}
+
+TEST_CASE("City management tab - each building's line shows its profit a "
+          "minute and the state's share, each class its wage, and a "
+          "building's button funds a level of it while it has room") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  ClassCounts Wages{};
+  Wages[kUnskilled] = 150;
+  BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100};
+  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0};
+  CityBuildingsEvent Report({Farm, Mine}, ClassCounts{}, 0);
+  Report.Wages = Wages;
+  World.Tab.ShowBuildings(Report);
+  World.Press("city_tab_buildings");
+  CHECK_EQ(World.Find("city_buildings_1_detail").Caption, "+12/min, 75% state");
+  CHECK_EQ(World.Find("city_buildings_2_detail").Caption, "-3/min, 100% state");
+  CHECK_EQ(World.Find("city_buildings_4_detail").Caption, "wage 1.50");
+  CHECK_EQ(World.Find("city_buildings_5_detail").Caption, "wage 0.00");
+  CHECK_EQ(World.Find("city_buildings_0_detail").Caption, "");
+  CHECK(World.Find("city_buildings_1_detail").Visible);
+
+  // the farm's button beside its line, and none for the full mine
+  const UiElement Fund = World.Find("city_buildings_fund_0");
+  const UiElement Line = World.Find("city_buildings_1_detail");
+  CHECK(Fund.Visible);
+  CHECK_FALSE(World.Find("city_buildings_fund_1").Visible);
+  CHECK_GE(Fund.Left, Line.Left + Line.Width);
+  World.Press("city_buildings_fund_0");
+  CHECK_EQ(World.Funded, std::vector<std::string>{"farm"});
+
+  World.Press("city_buildings_close");
+  CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_1_detail").Visible);
+  // a press already on its way when the window closed funds nothing
+  World.Inbox.Enqueue(CityBuildingFundPressedCommand{0});
+  World.Inbox.Enqueue(CityBuildingFundPressedCommand{5});
+  World.Inbox.Dispatch();
+  CHECK_EQ(World.Funded.size(), 1u);
 }
 
 TEST_CASE("City management tab - the buildings window keeps up while "

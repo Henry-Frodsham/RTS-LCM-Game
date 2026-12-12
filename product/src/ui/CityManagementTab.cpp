@@ -103,7 +103,8 @@ CityManagementTab::CityManagementTab(int ThreadId)
 
 void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-    std::function<void(const std::string&)> Start) {
+    std::function<void(const std::string&)> Start,
+    std::function<void(const std::string&)> Fund) {
   // at the box's left, clear of its edge as a population label is
   const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
   ProjectsButton = std::make_unique<GenericButton>(
@@ -166,6 +167,13 @@ void CityManagementTab::Listen(
         const std::optional<std::string> Project =
             Projects->ProjectOn(Press.Line);
         if (Open && Projects->IsOpen() && Project && Start) Start(*Project);
+      });
+  InstanceBus.Subscribe<CityBuildingFundPressedCommand>(
+      [this, Fund = std::move(Fund)](
+          const CityBuildingFundPressedCommand& Press) {
+        const std::optional<std::string> Building =
+            Buildings->BuildingOn(Press.Building);
+        if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });

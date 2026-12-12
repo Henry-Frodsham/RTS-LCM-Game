@@ -24,6 +24,12 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                      Commands->Enqueue(
                          StartCityProjectCommand(SimPlayerId, Project));
                    }
+                 },
+                 [this](const std::string& Building) {
+                   if (Commands) {
+                     Commands->Enqueue(
+                         FundBuildingCommand(SimPlayerId, Building));
+                   }
                  });
 }
 

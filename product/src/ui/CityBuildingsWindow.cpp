@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "ui/CityBuildingsWindow.h"
 
+#include <cstdlib>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -10,7 +13,7 @@
 
 namespace {
 // the window's top left and size, centred in the viewport's 0-1 space
-constexpr float kWidth = 0.5f;
+constexpr float kWidth = 0.6f;
 constexpr float kHeight = 0.7f;
 constexpr float kLeft = 0.5f - kWidth * 0.5f;
 constexpr float kTop = 0.5f - kHeight * 0.5f;
@@ -26,18 +29,37 @@ constexpr float kTextInsetX = 0.008f;
 constexpr float kTextInsetY = 0.012f;
 // a line's height, in text heights
 constexpr float kRowSpacing = 1.5f;
-// where across the box values start, and how wide they are
-constexpr float kValueLeft = kBoxWidth * 0.55f;
-constexpr float kValueWidth = 0.12f;
+// where across the box values start, and how wide they are, then details
+constexpr float kValueLeft = kBoxWidth * 0.42f;
+constexpr float kValueWidth = 0.07f;
+constexpr float kDetailLeft = kValueLeft + kValueWidth + kTextInsetX;
+constexpr float kDetailWidth = 0.16f;
 
 std::string OutOf(int32_t Filled, int32_t Of) {
   return std::to_string(Filled) + " / " + std::to_string(Of);
+}
+
+// hundredths as money: 150 is "1.50"
+std::string Money(int32_t Hundredths) {
+  const std::string Cents = std::to_string(std::abs(Hundredths % 100));
+  return (Hundredths < 0 ? "-" : "") +
+         std::to_string(std::abs(Hundredths / 100)) + "." +
+         (Cents.size() < 2 ? "0" : "") + Cents;
+}
+
+// a building's profit a minute and the state's share of it: "+12/min,
+// 75% state"
+std::string DetailOf(const BuildingReport& Building) {
+  return (Building.Profit >= 0 ? "+" : "") + std::to_string(Building.Profit) +
+         "/min, " + std::to_string(Building.StateShare) + "% state";
 }
 }  // namespace
 
 CityBuildingsWindow::CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox,
                                          int ThreadId)
-    : Window("city_buildings_window", {kLeft, kTop}, {kWidth, kHeight},
+    : Device(Device),
+      Inbox(Inbox),
+      Window("city_buildings_window", {kLeft, kTop}, {kWidth, kHeight},
              ThreadId),
       CloseButton(
           "city_buildings_close", "X",
@@ -63,7 +85,8 @@ CityBuildingsWindow::Line& CityBuildingsWindow::LineFor(std::size_t Index) {
         kTextInsetY + Style.TextHeight * kRowSpacing * Lines.size();
     const std::string Base = "city_buildings_" + std::to_string(Lines.size());
     const std::string Suffix = "_" + std::to_string(Thread);
-    Line Row{Base + "_label" + Suffix, Base + Suffix};
+    Line Row{Base + "_label" + Suffix, Base + Suffix,
+             Base + "_detail" + Suffix};
     RenderSystem& RS = RenderSystem::GetInstance();
     RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
         BoxName, Row.Label, "", "WHITE", {kTextInsetX, Top},
@@ -71,40 +94,91 @@ CityBuildingsWindow::Line& CityBuildingsWindow::LineFor(std::size_t Index) {
     RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
         BoxName, Row.Value, "", "WHITE", {kValueLeft, Top},
         {kValueWidth, Style.TextHeight}));
+    RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
+        BoxName, Row.Detail, "", "WHITE", {kDetailLeft, Top},
+        {kDetailWidth, Style.TextHeight}));
     Lines.push_back(Row);
     ShowLine(Lines.back(), false);
   }
   return Lines[Index];
 }
 
+CityBuildingsWindow::Fund& CityBuildingsWindow::FundFor(std::size_t Index) {
+  const UiStyle& Style = UiStyle::Game();
+  while (Funds.size() <= Index) {
+    const std::size_t At = Funds.size();
+    // beside its building's line, the line after the total
+    const float Middle = kTop + kBoxTop + kTextInsetY +
+                         Style.TextHeight * kRowSpacing * (At + 1) +
+                         Style.TextHeight * 0.5f;
+    Fund Each;
+    Each.Button = std::make_unique<GenericButton>(
+        "city_buildings_fund_" + std::to_string(At), "",
+        std::vector<float>{kLeft + kWidth - kBoxInsetX - kTextInsetX, Middle},
+        Device,
+        [At](EventQueue& Queue, float, float) {
+          Queue.Enqueue(CityBuildingFundPressedCommand{At});
+        },
+        Inbox, Thread, 1.f);
+    Each.Button->ChangeVisibility(false);
+    Funds.push_back(std::move(Each));
+  }
+  return Funds[Index];
+}
+
+std::optional<std::string> CityBuildingsWindow::BuildingOn(
+    std::size_t Building) const {
+  if (Building >= Funding || !Funds[Building].Fundable) return std::nullopt;
+  return Funds[Building].Building;
+}
+
 void CityBuildingsWindow::ShowBuildings(const CityBuildingsEvent& Buildings) {
-  // every line's label and value, in order
-  std::vector<std::pair<std::string, std::string>> Rows;
+  // every line's label, value and detail, in order
+  struct Row {
+    std::string Label;
+    std::string Value;
+    std::string Detail;
+  };
+  std::vector<Row> Rows;
   int32_t Filled = 0;
   int32_t Places = 0;
   for (const BuildingReport& Building : Buildings.Buildings) {
     Filled += Building.Filled;
     Places += Building.Places;
   }
-  Rows.push_back({"Jobs", OutOf(Filled, Places)});
-  for (const BuildingReport& Building : Buildings.Buildings) {
+  Rows.push_back({"Jobs", OutOf(Filled, Places), ""});
+  for (std::size_t b = 0; b < Buildings.Buildings.size(); ++b) {
+    const BuildingReport& Building = Buildings.Buildings[b];
     Rows.push_back({Building.Label + " (level " +
                         std::to_string(Building.Level) + ")",
-                    OutOf(Building.Filled, Building.Places)});
+                    OutOf(Building.Filled, Building.Places),
+                    DetailOf(Building)});
+    Fund& Each = FundFor(b);
+    Each.Building = Building.Name;
+    Each.Fundable = Building.Cost > 0;
+    const std::string Caption = "+" + std::to_string(Building.Cost);
+    if (Each.Caption != Caption) {
+      Each.Caption = Caption;
+      Each.Button->SetText(Caption);
+    }
   }
+  Funding = Buildings.Buildings.size();
   int32_t Idle = 0;
   for (const int32_t Heads : Buildings.Idle) Idle += Heads;
-  Rows.push_back({"UNEMPLOYED", std::to_string(Idle)});
+  Rows.push_back({"UNEMPLOYED", std::to_string(Idle), ""});
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-    Rows.push_back(
-        {kSocialClassNames[c].Label, std::to_string(Buildings.Idle[c])});
+    Rows.push_back({kSocialClassNames[c].Label,
+                    std::to_string(Buildings.Idle[c]),
+                    "wage " + Money(Buildings.Wages[c])});
   }
 
   for (std::size_t i = 0; i < Rows.size(); ++i) {
     const Line& Row = LineFor(i);
-    SetText(Row.Label, Rows[i].first);
-    SetText(Row.Value, Rows[i].second);
+    SetText(Row.Label, Rows[i].Label);
+    SetText(Row.Value, Rows[i].Value);
+    SetText(Row.Detail, Rows[i].Detail);
   }
+  ShowFunds();
   const std::size_t Before = Used;
   Used = Rows.size();
   for (std::size_t i = 0; i < Lines.size(); ++i) {
@@ -125,6 +199,15 @@ void CityBuildingsWindow::ShowLine(const Line& Row, bool Visible) const {
       ChangeOverlayVisibilityEvent(OverlayName, Row.Label, Visible));
   RS.RenderQueue->Enqueue(
       ChangeOverlayVisibilityEvent(OverlayName, Row.Value, Visible));
+  RS.RenderQueue->Enqueue(
+      ChangeOverlayVisibilityEvent(OverlayName, Row.Detail, Visible));
+}
+
+void CityBuildingsWindow::ShowFunds() const {
+  for (std::size_t i = 0; i < Funds.size(); ++i) {
+    Funds[i].Button->ChangeVisibility(Shown && i < Funding &&
+                                      Funds[i].Fundable);
+  }
 }
 
 void CityBuildingsWindow::Show(bool Visible) {
@@ -136,4 +219,5 @@ void CityBuildingsWindow::Show(bool Visible) {
     ShowLine(Lines[i], Visible);
   }
   Shown = Visible;
+  ShowFunds();
 }

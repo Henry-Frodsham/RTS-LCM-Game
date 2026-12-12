@@ -376,6 +376,32 @@ TEST_CASE("Investment - the player funds a level of a building in their tab "
   CHECK_EQ(World.Buildings(Town).Queue.size(), 2u);
 }
 
+TEST_CASE("Investment - the player is sent each building's profit, the "
+          "state's share, what a level costs while it has room, and wages") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  CityBuildingsComponent& City = World.Buildings(Town);
+  City.Profit[0] = 500;
+  City.Owners[0].push_back({Town, static_cast<int32_t>(kNoble), 600});
+  World.Registry.get<CityPopulationComponent>(Town).Wages[kUnskilled] = 250;
+  World.Factory.SendCityBuildings();
+  std::vector<CityBuildingsEvent> Sent = World.Inbox.TakeBuildings();
+  REQUIRE_FALSE(Sent.empty());
+  const BuildingReport& Mill = Sent.back().Buildings[0];
+  CHECK_EQ(Mill.Name, "mill");
+  // 500 a tick is 5 coins a minute
+  CHECK_EQ(Mill.Profit, 5);
+  CHECK_EQ(Mill.StateShare, 25);
+  CHECK_EQ(Mill.Cost, 100);
+  CHECK_EQ(Sent.back().Wages[kUnskilled], 250);
+
+  City.Levels[0] = City.MaxLevels[0];
+  World.Factory.SendCityBuildings();
+  Sent = World.Inbox.TakeBuildings();
+  REQUIRE_FALSE(Sent.empty());
+  CHECK_EQ(Sent.back().Buildings[0].Cost, 0);
+}
+
 TEST_CASE("Investment - nothing is funded in another player's city") {
   TownWorld World;
   const entt::entity Theirs = World.Found(2);

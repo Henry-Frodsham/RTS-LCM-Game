@@ -2,6 +2,7 @@
 #include "sim/ECSHelper.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <string>
@@ -13,6 +14,7 @@
 #include "sim/CursorRay.h"
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/InstanceInboxEvent.h"
+#include "sim/SimClock.h"
 #include "sim/UnitBanners.h"
 #include "sim/UnitPicking.h"
 #include "sim/UnitRenderEvent.h"
@@ -578,14 +580,33 @@ void ECSHelper::SendCityBuildings() {
     const auto* Buildings =
         RegistryToUse->try_get<CityBuildingsComponent>(City);
     if (Buildings == nullptr) continue;
+    static const int64_t kTicksPerMinute =
+        static_cast<int64_t>(std::lround(60.f / kSimTickSeconds));
     std::vector<BuildingReport> Reports;
     for (std::size_t i = 0; i < Buildings->Buildings.size(); ++i) {
-      Reports.push_back({Buildings->Buildings[i].Label, Buildings->Levels[i],
-                         Buildings->Places(i), Buildings->Filled[i]});
+      const BuildingSpec& Spec = Buildings->Buildings[i];
+      BuildingReport Report{Spec.Label, Buildings->Levels[i],
+                            Buildings->Places(i), Buildings->Filled[i],
+                            Spec.Name};
+      Report.Profit = static_cast<int32_t>(Buildings->Profit[i] *
+                                           kTicksPerMinute / kMoneyPerCoin);
+      int64_t State = 0;
+      int64_t Total = 0;
+      for (const Stake& Owner : Buildings->Owners[i]) {
+        Total += Owner.Paid;
+        if (Owner.IsState()) State += Owner.Paid;
+      }
+      Report.StateShare =
+          Total > 0 ? static_cast<int32_t>(State * 100 / Total) : 100;
+      if (Buildings->Levels[i] < Buildings->MaxLevels[i]) {
+        Report.Cost = Spec.Cost;
+      }
+      Reports.push_back(std::move(Report));
     }
     CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,
                              Buildings->Security);
     const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);
+    if (People != nullptr) Event.Wages = People->Wages;
     const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City);
     if (People != nullptr && Stock != nullptr) {
       // named as the player sees them
