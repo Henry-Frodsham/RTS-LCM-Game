@@ -135,6 +135,9 @@ struct CityPopulationComponent {
   // kMoneyPerCoin a coin
   ClassCounts Wages{};
   std::array<int64_t, kSocialClassCount> Savings{};
+  // what a head of each class took home a minute, its pay less taxes, as
+  // of the last turn of work, in hundredths of money
+  ClassCounts Income{};
   // ticks until wages next drift (DriftWages)
   int32_t TicksToDrift = 0;
   // growth earned towards the next tick of countdown to a new head: a

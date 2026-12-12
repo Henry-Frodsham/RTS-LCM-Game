@@ -89,6 +89,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Capacity);
       Hash.Add(City->Wages);
       Hash.Add(City->Invests);
+      Hash.Add(City->Income);
       Hash.Add(City->Savings);
       Hash.Add(City->TicksToDrift);
     }

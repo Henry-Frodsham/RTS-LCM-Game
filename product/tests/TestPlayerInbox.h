@@ -24,6 +24,7 @@ class TestPlayerInbox {
           Populations.push_back(Event.Heads);
           Capacities.push_back(Event.Capacity);
           Met.push_back(Event.Met);
+          PopulationEvents.push_back(Event);
         });
     Bus.Subscribe<MoneyEvent>(
         [this](const MoneyEvent& Event) { Money.push_back(Event.Money); });
@@ -71,6 +72,11 @@ class TestPlayerInbox {
 
   // the populations of the player's tab city sent since the last call,
   // oldest first
+  // the whole of each CityPopulationEvent, oldest first
+  std::vector<CityPopulationEvent> TakePopulationEvents() {
+    Queue.Dispatch();
+    return std::exchange(PopulationEvents, {});
+  }
   std::vector<ClassCounts> TakePopulations() {
     Queue.Dispatch();
     return std::exchange(Populations, {});
@@ -124,6 +130,7 @@ class TestPlayerInbox {
   std::vector<MarketReport> Markets;
   std::vector<int32_t> Capacities;
   std::vector<ClassCounts> Met;
+  std::vector<CityPopulationEvent> PopulationEvents;
   std::vector<int64_t> Money;
   std::vector<CityProjectsEvent> Projects;
   std::vector<CityBuildingsEvent> Buildings;

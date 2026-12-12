@@ -548,10 +548,17 @@ void ECSHelper::SendCityPopulations() {
   for (const auto& [PlayerId, City] : TabCities()) {
     if (const auto* People =
             RegistryToUse->try_get<CityPopulationComponent>(City)) {
-      SendIfChanged(PlayerId,
-                    CityPopulationEvent(People->Heads, People->Capacity,
-                                        People->Met),
-                    &SentPopulations);
+      CityPopulationEvent Event(People->Heads, People->Capacity, People->Met);
+      Event.Living = People->Living;
+      Event.Income = People->Income;
+      for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+        Event.Savings[c] = static_cast<int32_t>(std::clamp<int64_t>(
+            People->Savings[c] / kMoneyPerCoin /
+                std::max<int64_t>(People->Heads[c], 1),
+            std::numeric_limits<int32_t>::min(),
+            std::numeric_limits<int32_t>::max()));
+      }
+      SendIfChanged(PlayerId, Event, &SentPopulations);
     }
   }
 }

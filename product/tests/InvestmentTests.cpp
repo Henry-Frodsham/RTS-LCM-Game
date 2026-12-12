@@ -357,6 +357,34 @@ TEST_CASE("Investment - the game's nobles and wealthy invest, and its "
   CHECK_EQ(Invests[kUnskilled], 0);
 }
 
+// ----------------------------------------------------------------- income
+
+TEST_CASE("Investment - a class's income is what a head took home a minute "
+          "after taxes, and the player is sent it with savings a head") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  auto& People = World.Registry.get<CityPopulationComponent>(Town);
+  People.Wages[kUnskilled] = 300;
+  People.Taxes[kUnskilled] = 10;
+  People.Savings[kNoble] = 0;
+  World.Buildings(Town).TicksToWork = 1;
+  WorkBuildings(&World.Registry);
+  // 2 of the 10 work: 300 less a tenth, shared by 10
+  REQUIRE_EQ(World.Buildings(Town).Filled[0], 2);
+  CHECK_EQ(People.Income[kUnskilled], 54);
+  CHECK_EQ(People.Income[kNoble], 0);
+
+  People.Savings[kUnskilled] = 25 * kMoneyPerCoin;
+  World.Factory.SendCityPopulations();
+  const std::vector<CityPopulationEvent> Sent =
+      World.Inbox.TakePopulationEvents();
+  REQUIRE_FALSE(Sent.empty());
+  CHECK_EQ(Sent.back().Income[kUnskilled], 54);
+  // 25 coins among 10 heads
+  CHECK_EQ(Sent.back().Savings[kUnskilled], 2);
+  CHECK_EQ(Sent.back().Living, People.Living);
+}
+
 // ---------------------------------------------------------------- funding
 
 TEST_CASE("Investment - the player funds a level of a building in their tab "

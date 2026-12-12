@@ -84,7 +84,7 @@ Each step leaves the game playable, with doctests for normal, edge and failing c
    - In the BUILDINGS window, the player can fund a new level of any building from the treasury, or buy shares from private owners at a price based on profit.
    - Nobles and wealthy pay a share of their savings into the player's investment pool. It builds the level with the best expected profit over cost, plus a bonus for goods its city is short of, and gives out the shares by what each group paid in.
    - The BUILDINGS window shows each building's wage, profit and owners.
-8. **POPULATION window**: per class: heads, standard of living, average income and savings. The city tab keeps heads only.
+8. *(done)* **POPULATION window**: per class: heads, standard of living, average income and savings. The city tab keeps heads only.
 
 Left for later milestones:
 - **2**: a market of its own for every settlement, trading buildings and caravan units, roads, escorts and raiders, ships.
@@ -113,6 +113,7 @@ Left for later milestones:
 - **Unemployed**: everyone without a job, by class. Nobles and wealthy have no buildings to work yet, so they are all unemployed until they own some (step 7).
 - **Security**: the sum of what filled places keep (guards, for now), shown as the last line of the city tab's population box. It has no effect yet.
 - **Buildings window**: the city tab's BUILDINGS button opens a window with the city's jobs filled out of all its buildings' places; each building with its level, its filled out of its places, its profit a minute and the state's share of it, and a button ("+100") that funds a level of it from the treasury while it has room; and an UNEMPLOYED section by class, with each class's wage.
+- **Population window**: the city tab's POPULATION button, under MARKET, opens a window with a line for each class: its heads, its standard of living (100 a stratum it buys whole, so up to 300), its income (what a head took home a minute after taxes, as of the last second's work) and its savings a head, in whole coins.
 - **Money** (`src/sim/Treasury.h`): each player's money is the simulation's, kept in the registry's context and seen by the state hash. Every player starts with the catalogue's `starting_money` (200 in the game). It comes from its cities, and only a city with an owner pays it:
   - **Profits**: each building sells what it makes and buys what it uses up and wears out at its market's prices, and pays its workers their class's wage. What is left, or lost, is its owner's: for now always the city's owner. A service is all loss. Money can go below nothing (the state's debt) until banking comes.
   - **Taxes**: each class's pay is taxed at its `population.taxes` percent (the game: unskilled and garrison 10, skilled 15, nobles and wealthy 20). The rest is the class's savings, which buy nothing yet (step 4).

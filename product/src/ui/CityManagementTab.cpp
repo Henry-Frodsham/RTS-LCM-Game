@@ -135,7 +135,19 @@ void CityManagementTab::Listen(
       },
       Inbox, Thread, 0.f);
   BuildingsButton->ChangeVisibility(Open);
+  // and at the right under MARKET
+  PopulationButton = std::make_unique<GenericButton>(
+      "city_tab_classes", "POPULATION",
+      std::vector<float>{kLeft + kWidth - kHeaderInsetX - kTitleInsetX,
+                         ActionRowMiddle(1)},
+      Device,
+      [](EventQueue& Queue, float, float) {
+        Queue.Enqueue(OpenCityPopulationCommand{});
+      },
+      Inbox, Thread, 1.f);
+  PopulationButton->ChangeVisibility(Open);
   Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
+  People = std::make_unique<CityPopulationWindow>(Device, Inbox, Thread);
   Market = std::make_unique<CityMarketWindow>(Device, Inbox, Thread);
   Buildings = std::make_unique<CityBuildingsWindow>(Device, Inbox, Thread);
   // the windows share the middle of the screen, so opening one closes the
@@ -160,6 +172,14 @@ void CityManagementTab::Listen(
         CloseWindows();
         Buildings->Open();
       });
+  InstanceBus.Subscribe<OpenCityPopulationCommand>(
+      [this](const OpenCityPopulationCommand&) {
+        if (!Open) return;
+        CloseWindows();
+        People->Open();
+      });
+  InstanceBus.Subscribe<CloseCityPopulationCommand>(
+      [this](const CloseCityPopulationCommand&) { People->Close(); });
   InstanceBus.Subscribe<CloseCityBuildingsCommand>(
       [this](const CloseCityBuildingsCommand&) { Buildings->Close(); });
   InstanceBus.Subscribe<CityProjectPressedCommand>(
@@ -206,6 +226,7 @@ void CityManagementTab::CloseWindows() {
   Projects->Close();
   Market->Close();
   Buildings->Close();
+  People->Close();
 }
 
 std::string CityManagementTab::AddPopulationRow(int Row,
@@ -303,6 +324,10 @@ void CityManagementTab::ShowBuildings(const CityBuildingsEvent& City) {
   if (Buildings) Buildings->ShowBuildings(City);
 }
 
+void CityManagementTab::ShowClasses(const CityPopulationEvent& Classes) {
+  if (People) People->ShowPopulation(Classes);
+}
+
 void CityManagementTab::ShowResources(const MarketReport& Report) {
   if (Market) Market->ShowMarket(Report);
 }
@@ -324,6 +349,7 @@ void CityManagementTab::Show(bool Visible) {
     ProjectsButton->ChangeVisibility(Visible);
     MarketButton->ChangeVisibility(Visible);
     BuildingsButton->ChangeVisibility(Visible);
+    PopulationButton->ChangeVisibility(Visible);
     // a city's windows close with its tab
     if (!Visible) CloseWindows();
   }

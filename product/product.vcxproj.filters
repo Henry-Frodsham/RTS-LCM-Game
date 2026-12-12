@@ -165,6 +165,9 @@
     <ClCompile Include="src\ui\CityBuildingsWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="src\ui\CityPopulationWindow.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="src\ui\GenericLoadingProgress.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -450,6 +453,9 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityBuildingsWindow.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\CityPopulationWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\GenericLoadingProgress.h">

@@ -488,6 +488,9 @@ void WorkBuildings(entt::registry* Registry) {
           Pay[c] * std::clamp(People.Taxes[c], int32_t{0}, int32_t{100}) / 100;
       People.Savings[c] += Pay[c] - Tax;
       Taxes += Tax;
+      // in kMoneyPerCoin a coin a turn, which is hundredths a minute a tick
+      People.Income[c] = Saturated(
+          (Pay[c] - Tax) / Ticks / std::max<int64_t>(People.Heads[c], 1));
     }
     Stock.Taxes = Saturated(Taxes / Ticks);
     DriftWages(&People, Buildings, Ticks);

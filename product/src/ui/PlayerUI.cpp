@@ -42,6 +42,10 @@ void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads,
   CityTab.ShowPopulation(Heads, Capacity, Met);
 }
 
+void PlayerUI::ApplyCityClasses(const CityPopulationEvent& Classes) {
+  CityTab.ShowClasses(Classes);
+}
+
 void PlayerUI::ApplyCityBuildings(const CityBuildingsEvent& Buildings) {
   CityTab.ShowBuildings(Buildings);
 }

@@ -14,6 +14,7 @@
 #include "sim/InstanceInboxEvent.h"
 #include "ui/CityBuildingsWindow.h"
 #include "ui/CityMarketWindow.h"
+#include "ui/CityPopulationWindow.h"
 #include "ui/CityProjectsWindow.h"
 #include "ui/GenericButton.h"
 #include "ui/UIBackdrop.h"
@@ -25,8 +26,9 @@
 // its housing holds, then each class's heads. below that a box of actions:
 // PROJECTS at its left opens the city's projects window
 // (CityProjectsWindow), MARKET at its right its market window
-// (CityMarketWindow), and BUILDINGS below PROJECTS its buildings window
-// (CityBuildingsWindow). one window is open at a time, and it closes with
+// (CityMarketWindow), BUILDINGS below PROJECTS its buildings window
+// (CityBuildingsWindow), and POPULATION below MARKET its population window
+// (CityPopulationWindow). one window is open at a time, and it closes with
 // the tab.
 // at the bottom, a box of the city's worst problems, a line each
 // (FindProblems), or "No problems"
@@ -34,9 +36,9 @@ class CityManagementTab {
  public:
   explicit CityManagementTab(int ThreadId);
 
-  // builds the PROJECTS, MARKET and BUILDINGS buttons and the windows they
-  // open, which press into Inbox and are answered on InstanceBus. the tab
-  // has no button until then. a project's button calls Start with the
+  // builds the PROJECTS, MARKET, BUILDINGS and POPULATION buttons and the
+  // windows they open, which press into Inbox and are answered on InstanceBus.
+  // the tab has no button until then. a project's button calls Start with the
   // project's name, and a building's fund button Fund with the building's
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
               std::function<void(const std::string&)> Start = {},
@@ -51,6 +53,9 @@ class CityManagementTab {
   void ShowPopulation(const ClassCounts& Heads,
                       int32_t Capacity = kNoCapacity,
                       const ClassCounts& Met = AllMet());
+  // each class's heads, living, income and savings, for its population
+  // window
+  void ShowClasses(const CityPopulationEvent& Classes);
   // what it can build, for its projects window
   void ShowProjects(const CityProjectsEvent& Projects);
   // its security and problems, and its buildings for its buildings window
@@ -62,6 +67,7 @@ class CityManagementTab {
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }
   bool MarketOpen() const { return Market && Market->IsOpen(); }
   bool BuildingsOpen() const { return Buildings && Buildings->IsOpen(); }
+  bool PopulationOpen() const { return People && People->IsOpen(); }
   // the name in its header
   const std::string& Title() const { return ShownTitle; }
 
@@ -94,6 +100,8 @@ class CityManagementTab {
   std::unique_ptr<CityMarketWindow> Market;
   std::unique_ptr<GenericButton> BuildingsButton;
   std::unique_ptr<CityBuildingsWindow> Buildings;
+  std::unique_ptr<GenericButton> PopulationButton;
+  std::unique_ptr<CityPopulationWindow> People;
   std::string TotalName;
   std::string SecurityName;
   std::array<std::string, kSocialClassCount> CountNames;

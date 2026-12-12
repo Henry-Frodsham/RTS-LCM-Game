@@ -36,10 +36,15 @@ struct UnitProgressEvent {
 // City), by class, the most its housing holds, and the share of each class's
 // needs met (CityPopulationComponent::Met). sent by the world thread at the
 // end of a tick when they differ from the last the player was sent
+// Living, Income and Savings are as CityPopulationComponent has them, but
+// Savings in whole coins a head
 struct CityPopulationEvent {
   ClassCounts Heads;
   int32_t Capacity;
   ClassCounts Met;
+  ClassCounts Living{};
+  ClassCounts Income{};
+  ClassCounts Savings{};
   explicit CityPopulationEvent(const ClassCounts& Counts,
                                int32_t Most = kNoCapacity,
                                const ClassCounts& Shares = AllMet())

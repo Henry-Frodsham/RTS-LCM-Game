@@ -900,3 +900,85 @@ TEST_CASE("City management tab - the buildings, market and projects windows "
   World.Inbox.Dispatch();
   CHECK_FALSE(World.Tab.BuildingsOpen());
 }
+
+// ------------------------------------------------------ population window
+
+TEST_CASE("City management tab - POPULATION opens a window in the middle "
+          "of the screen with a line for each class: its heads, living, "
+          "income and savings, and its X closes it") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  ClassCounts Heads{};
+  Heads[kUnskilled] = 40;
+  CityPopulationEvent People(Heads);
+  People.Living[kUnskilled] = 14000;
+  People.Income[kUnskilled] = 135;
+  People.Savings[kUnskilled] = 12;
+  People.Income[static_cast<std::size_t>(SocialClass::Noble)] = -5;
+  World.Tab.ShowClasses(People);
+  CHECK_FALSE(World.Find("city_population_window").Visible);
+  CHECK_FALSE(World.Find("city_population_1_heads").Visible);
+
+  // under MARKET, its right edge as far in
+  const UiElement Button = World.Find("city_tab_classes");
+  const UiElement Market = World.Find("city_tab_market");
+  CHECK(Button.Visible);
+  CHECK_GT(Button.Top, Market.Top);
+  CHECK(Button.Left + Button.Width ==
+        doctest::Approx(Market.Left + Market.Width));
+
+  World.Press("city_tab_classes");
+  CHECK(World.Tab.PopulationOpen());
+  const UiElement Window = World.Find("city_population_window");
+  CHECK(Window.Visible);
+  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
+  const UiElement Box = World.Find("city_population_box");
+  CHECK(Box.Bordered);
+  CHECK_EQ(World.Find("city_population_0_living").Caption, "LIVING");
+  CHECK_EQ(World.Find("city_population_1_label").Caption, "Unskilled");
+  CHECK_EQ(World.Find("city_population_1_heads").Caption, "40");
+  // a whole stratum is 100
+  CHECK_EQ(World.Find("city_population_1_living").Caption, "140");
+  CHECK_EQ(World.Find("city_population_1_income").Caption, "1.35");
+  CHECK_EQ(World.Find("city_population_1_savings").Caption, "12");
+  CHECK_EQ(World.Find("city_population_3_income").Caption, "-0.05");
+  const UiElement Last = World.Find("city_population_5_savings");
+  CHECK(Last.Visible);
+  CHECK_LE(Last.Top + Last.Height, Box.Height);
+  CHECK_LE(Last.Left + Last.Width, Box.Width);
+  // the columns don't overlap
+  CHECK_LE(World.Find("city_population_1_label").Left +
+               World.Find("city_population_1_label").Width,
+           World.Find("city_population_1_heads").Left);
+
+  World.Press("city_population_close");
+  CHECK_FALSE(World.Tab.PopulationOpen());
+  CHECK_FALSE(World.Find("city_population_1_heads").Visible);
+}
+
+TEST_CASE("City management tab - the population window keeps up while "
+          "closed, closes the others, and closes with the tab") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Press("city_tab_buildings");
+  World.Press("city_tab_classes");
+  CHECK(World.Tab.PopulationOpen());
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  World.Press("city_tab_market");
+  CHECK_FALSE(World.Tab.PopulationOpen());
+
+  ClassCounts Heads{};
+  Heads[static_cast<std::size_t>(SocialClass::Noble)] = 3;
+  World.Tab.ShowClasses(CityPopulationEvent(Heads));
+  CHECK_EQ(World.Find("city_population_3_heads").Caption, "3");
+
+  World.Press("city_tab_classes");
+  World.Tab.ShowFor(std::nullopt);
+  CHECK_FALSE(World.Tab.PopulationOpen());
+  CHECK_FALSE(World.Find("city_tab_classes").Visible);
+  // a press already on its way when the tab closed opens nothing
+  World.Inbox.Enqueue(OpenCityPopulationCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Tab.PopulationOpen());
+}

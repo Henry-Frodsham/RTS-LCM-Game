@@ -65,6 +65,7 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       [this](const CityPopulationEvent& Event) {
         PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity,
                                              Event.Met);
+        PlayerUIOverlay->ApplyCityClasses(Event);
       });
   LocalBus->Subscribe<CityProjectsEvent>(
       [this](const CityProjectsEvent& Event) {
