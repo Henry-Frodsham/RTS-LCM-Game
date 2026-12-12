@@ -104,7 +104,9 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Registry->emplace<CityNameComponent>(Entity, Command.Name);
   Registry->emplace<CityPopulationComponent>(
       Entity, StartingPopulation(Command.Population));
-  Registry->emplace<CityStockComponent>(Entity);
+  Registry->emplace<CityStockComponent>(
+      Entity, StartingStock(Command.Resources, Command.Storage,
+                            Command.StartingStock));
   Registry->emplace<CityJobsComponent>(Entity,
                                        StartingJobs(Command.Jobs, Land));
   Registry->emplace<CityProjectsComponent>(Entity).Available =

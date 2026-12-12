@@ -56,13 +56,20 @@ CityLayout LayOutCity(const Vec3& Centre, const Vec3& Up, float Radius,
 int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity);
 
 // something a city can build, as its blueprint lists it: Name is what a
-// StartCityProjectCommand asks for, Label what its button says. it takes
-// Seconds, then houses Capacity more people
+// StartCityProjectCommand asks for, Label what its button says. it costs
+// its owner Cost to start (Treasury.h), and the city Materials from its
+// stock, whole units indexed as its goods are (CityResources.h). it takes
+// Seconds, then houses Capacity more people, adds Slots to its jobs and
+// Storage to what it can store of each good
 struct CityProjectSpec {
   std::string Name;
   std::string Label;
   float Seconds = 0.f;
   int32_t Capacity = 0;
+  int64_t Cost = 0;
+  std::vector<int32_t> Materials;
+  int32_t Slots = 0;
+  int32_t Storage = 0;
   bool operator==(const CityProjectSpec&) const = default;
 };
 
@@ -82,6 +89,7 @@ struct CityProjectsComponent {
 };
 
 // one tick on every city's project. a project that finishes adds its
-// capacity to the city's people (CityPopulationComponent). returns the
+// capacity to the city's people (CityPopulationComponent), and its slots to
+// its jobs (CityJobsComponent::BaseSlots). returns the
 // cities whose project finished, in entity order
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry);

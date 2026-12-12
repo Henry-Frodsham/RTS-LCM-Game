@@ -25,7 +25,8 @@ class PlayerUI {
   // selected city's management tab opens, or closes with none selected
   void ApplySelectionResult(const SelectionResult& Result);
   // the selected city's people, shown on its management tab
-  void ApplyCityPopulation(const ClassCounts& Heads, int32_t Capacity);
+  void ApplyCityPopulation(const ClassCounts& Heads, int32_t Capacity,
+                           const ClassCounts& Met = AllMet());
   // what it can build, and how far it is, in its projects window
   void ApplyCityProjects(const CityProjectsEvent& Projects);
   // and its jobs and security, in its jobs window
@@ -33,8 +34,8 @@ class PlayerUI {
   void SetPlayerId(int PlayerId) { SimPlayerId = PlayerId; }
   // and its market, shown in its market window
   void ApplyCityResources(const MarketReport& Market);
-  // the player's money, in the bar along the top of the screen. nothing
-  // earns or spends it yet, so it shows 0 until something calls this
+  // the player's money, in the bar along the top of the screen, as
+  // MoneyEvent sends it
   void ShowMoney(int64_t Money);
   // shows the top bar while the player is in the game, and hides it on any
   // menu. it starts hidden, as the instance is made on the main menu

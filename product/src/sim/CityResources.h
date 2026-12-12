@@ -3,77 +3,87 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include "sim/Biome.h"
 
 class Globe;
 
-// the goods a city's workers bring in, make and use up (CityJobs.h).
-// counted in whole units, and worked towards in integers, so every lockstep
-// simulation agrees on them (StateHash.cpp). docs/CityEconomy.md has what
-// is still to come
-enum class ResourceType : uint8_t {
-  Wood,
-  Stone,
-  Iron,
-  Meat,
-  Bones,
-  Fur,
-  Tools,
-  Weapons,
-  Armour,
-  Count
+// the goods a city's workers bring in, make and use up (CityJobs.h), as the
+// catalogue's "resources" list names them (EntityBlueprints.h): nothing in
+// the code names one. a good is known by its index in that list, and every
+// count of goods below is indexed alike. counted in whole units, and worked
+// towards in integers, so every lockstep simulation agrees on them
+// (StateHash.cpp). docs/CityEconomy.md has what is still to come
+struct ResourceSpec {
+  // how blueprints name it, its label in the city's market window, and its
+  // price when supply meets demand
+  std::string Key;
+  std::string Label;
+  int32_t BasePrice = 0;
+  bool operator==(const ResourceSpec&) const = default;
 };
 
-inline constexpr std::size_t kResourceCount =
-    static_cast<std::size_t>(ResourceType::Count);
+// the most a good's base price can be, so its price at four times that
+// fits in 32 bits with room to spare
+inline constexpr int32_t kMaxBasePrice = 1000000;
+
+using ResourceCounts = std::vector<int32_t>;
+// tiles of each biome, in BiomeType order
 inline constexpr std::size_t kBiomeCount =
     static_cast<std::size_t>(BiomeType::Count);
-
-// each resource's key in resources/entities/blueprints.json, its label in
-// the city's market window and its price when supply meets demand, in
-// ResourceType order
-struct ResourceInfo {
-  const char* Key;
-  const char* Label;
-  int32_t BasePrice;
-};
-inline constexpr std::array<ResourceInfo, kResourceCount> kResources = {{
-    {"wood", "Wood", 10},
-    {"stone", "Stone", 10},
-    {"iron", "Iron", 25},
-    {"meat", "Meat", 15},
-    {"bones", "Bones", 5},
-    {"fur", "Fur", 20},
-    {"tools", "Tools", 60},
-    {"weapons", "Weapons", 100},
-    {"armour", "Armour", 120},
-}};
-
-using ResourceCounts = std::array<int32_t, kResourceCount>;
-// tiles of each biome, in BiomeType order
 using BiomeCounts = std::array<int32_t, kBiomeCount>;
 
+// no good, where an index into a city's goods is wanted
+inline constexpr int32_t kNoGood = -1;
+
+// the index of the good called Key in Goods, or none
+std::optional<std::size_t> FindResource(const std::vector<ResourceSpec>& Goods,
+                                        const std::string& Key);
+
+// a city with no limit on what it stores
+inline constexpr int32_t kNoStorageLimit = 2147483647;
+
 struct CityStockComponent {
-  ResourceCounts Stock{};
-  // per resource, the work towards the next unit made, and towards the next
+  // the goods its market knows, and below, one count of each, each held to
+  // Storage: more is sold, or lost by a city with no owner (TradeMarkets)
+  std::vector<ResourceSpec> Goods;
+  ResourceCounts Stock;
+  int32_t Storage = kNoStorageLimit;
+  // of each good, what it started with, which its market keeps back rather
+  // than sell, however little is wanted (TradeMarkets)
+  int32_t Reserve = 0;
+  // per good, the work towards the next unit made, and towards the next
   // unit used up (CityJobs.h)
-  std::array<int64_t, kResourceCount> Progress{};
-  std::array<int64_t, kResourceCount> Used{};
+  std::vector<int64_t> Progress;
+  std::vector<int64_t> Used;
   // as of the last tick of work, in hundredths a minute: what the city's
-  // workers made of each resource, and what its filled jobs wanted of it,
+  // workers made of each good, and what its filled jobs wanted of it,
   // whether or not they got it. and each one's price on its market
-  ResourceCounts Supply{};
-  ResourceCounts Demand{};
-  ResourceCounts Prices{};
+  ResourceCounts Supply;
+  ResourceCounts Demand;
+  ResourceCounts Prices;
+  // towards the next whole coin of tax for its owner (CityJobs.h), and as
+  // of the last tick, the taxes a minute in hundredths
+  int64_t Earning = 0;
+  int32_t Taxes = 0;
 };
+
+// a city's stock of Goods, Starting of each (no more than Storage), holding
+// up to Storage of each and keeping Starting of each back from its market
+CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
+                                 int32_t Storage = kNoStorageLimit,
+                                 int32_t Starting = 0);
 
 // a city's market as its player sees it (CityResourcesEvent)
 struct MarketReport {
-  ResourceCounts Stock{};
-  ResourceCounts Supply{};
-  ResourceCounts Demand{};
-  ResourceCounts Prices{};
+  std::vector<ResourceSpec> Goods;
+  ResourceCounts Stock;
+  ResourceCounts Supply;
+  ResourceCounts Demand;
+  ResourceCounts Prices;
   bool operator==(const MarketReport&) const = default;
 };
 

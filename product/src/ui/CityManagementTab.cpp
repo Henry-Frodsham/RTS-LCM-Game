@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "ui/CityManagementTab.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -39,6 +40,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
       TitleName("city_tab_title_" + std::to_string(ThreadId)),
       PopulationName("city_tab_population_" + std::to_string(ThreadId)),
       ActionsName("city_tab_actions_" + std::to_string(ThreadId)),
+      ProblemsName("city_tab_problems_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
   const UiStyle& Style = UiStyle::Game();
   const float HeaderWidth = kWidth - 2.f * kHeaderInsetX;
@@ -55,7 +57,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
   Title.Centred = true;
   Title.Ellipsis = true;
   RS.RenderQueue->Enqueue(std::move(Title));
-  Parts = {HeaderName, TitleName, PopulationName, ActionsName};
+  Parts = {HeaderName, TitleName, PopulationName, ActionsName, ProblemsName};
 
   // the population box: a total, a line per class, then security
   const float RowHeight = Style.TextHeight * kRowSpacing;
@@ -79,13 +81,30 @@ CityManagementTab::CityManagementTab(int ThreadId)
       {kLeft + kHeaderInsetX, ActionsTop()},
       {HeaderWidth, ActionsHeight()}, ActionsName, Style.GroupColour(0),
       OverlayName, true));
+
+  // the problems box under it, a line for each problem shown
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
+      {kLeft + kHeaderInsetX, ActionsTop() + ActionsHeight() + kHeaderInsetY},
+      {HeaderWidth, RowHeight * kMaxProblems + 2.f * kTitleInsetY},
+      ProblemsName, Style.GroupColour(0), OverlayName, true));
+  for (std::size_t i = 0; i < kMaxProblems; ++i) {
+    ProblemLines[i] = "city_tab_problem_" + std::to_string(i) + "_" +
+                      std::to_string(ThreadId);
+    OverlayAddTextToPanelEvent Line(
+        ProblemsName, ProblemLines[i], i == 0 ? "No problems" : "", "WHITE",
+        {kTitleInsetX, kTitleInsetY + RowHeight * static_cast<float>(i)},
+        {HeaderWidth - 2.f * kTitleInsetX, Style.TextHeight});
+    Line.Ellipsis = true;
+    RS.RenderQueue->Enqueue(std::move(Line));
+    Parts.push_back(ProblemLines[i]);
+  }
   Show(false);
 }
 
 void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
     std::function<void(const std::string&)> Start,
-    std::function<void(const std::string&, int32_t)> AdjustCap) {
+    std::function<void(const std::string&, JobMode)> SetMode) {
   // at the box's left, clear of its edge as a population label is
   const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
   ProjectsButton = std::make_unique<GenericButton>(
@@ -151,12 +170,14 @@ void CityManagementTab::Listen(
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });
-  InstanceBus.Subscribe<JobCapPressedCommand>(
-      [this, AdjustCap = std::move(AdjustCap)](
-          const JobCapPressedCommand& Press) {
+  InstanceBus.Subscribe<JobModePressedCommand>(
+      [this, SetMode = std::move(SetMode)](const JobModePressedCommand& Press) {
         const std::optional<std::string> Job = Jobs->JobOn(Press.Line);
-        if (Open && Jobs->IsOpen() && Job && AdjustCap) {
-          AdjustCap(*Job, Press.Delta);
+        const std::optional<JobMode> Mode = Jobs->ModeOn(Press.Line);
+        if (Open && Jobs->IsOpen() && Job && Mode && SetMode) {
+          const auto Next = (static_cast<int>(*Mode) + 1) %
+                            static_cast<int>(JobMode::Count);
+          SetMode(*Job, static_cast<JobMode>(Next));
         }
       });
 }
@@ -225,7 +246,8 @@ void CityManagementTab::ShowFor(const std::optional<std::string>& City) {
 }
 
 void CityManagementTab::ShowPopulation(const ClassCounts& Heads,
-                                       int32_t Capacity) {
+                                       int32_t Capacity,
+                                       const ClassCounts& Met) {
   int32_t Total = 0;
   for (const int32_t Count : Heads) {
     Total += Count;
@@ -235,18 +257,52 @@ void CityManagementTab::ShowPopulation(const ClassCounts& Heads,
                          : std::to_string(Total) + " / " +
                                std::to_string(Capacity));
   for (std::size_t i = 0; i < kSocialClassCount; ++i) {
-    SetText(CountNames[i], std::to_string(Heads[i]));
+    std::string Text = std::to_string(Heads[i]);
+    // a whole percent, rounded down so a class short of anything never
+    // shows 100
+    if (Met[i] < kWholeShare && Heads[i] > 0) {
+      Text += " (" + std::to_string(std::max(Met[i], 0) * 100 / kWholeShare) +
+              "% met)";
+    }
+    SetText(CountNames[i], Text);
   }
 }
 
 void CityManagementTab::ShowProjects(const CityProjectsEvent& City) {
   if (Projects) {
-    Projects->ShowProjects(City.Projects, City.Active, City.Percent);
+    Projects->ShowProjects(City.Projects, City.Active, City.Percent,
+                           City.Goods);
   }
 }
 
+namespace {
+// a problem as its tab line says it: "Meat short: Unskilled at 60%"
+std::string Describe(const ProblemReport& Problem) {
+  const std::string Percent = " at " + std::to_string(Problem.Amount) + "%";
+  switch (Problem.Kind) {
+    case ProblemKind::Short:
+    case ProblemKind::Slowed:
+      return Problem.Good + " short: " + Problem.Subject + Percent;
+    case ProblemKind::StoreFull:
+      return Problem.Good + " store full";
+    case ProblemKind::HousingFull:
+      return "Housing full";
+    case ProblemKind::Idle:
+      return std::to_string(Problem.Amount) + " " + Problem.Subject +
+             " out of work";
+  }
+  return "";
+}
+}  // namespace
+
 void CityManagementTab::ShowJobs(const CityJobsEvent& City) {
   SetText(SecurityName, std::to_string(City.Security));
+  for (std::size_t i = 0; i < kMaxProblems; ++i) {
+    SetText(ProblemLines[i],
+            i < City.Problems.size() ? Describe(City.Problems[i])
+            : i == 0                 ? "No problems"
+                                     : "");
+  }
   if (Jobs) Jobs->ShowJobs(City);
 }
 

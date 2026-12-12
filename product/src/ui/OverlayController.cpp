@@ -873,6 +873,10 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   if (Event.NewText != "USE_OLD") {
     Text->Caption = Event.NewText;
   }
+  if (Event.NewTextColour != "USE_OLD" &&
+      (Event.NewTextColour.empty() || IsKnownMaterial(Event.NewTextColour))) {
+    Text->TextColour = Event.NewTextColour;
+  }
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
     if (HasOwnPanel) {

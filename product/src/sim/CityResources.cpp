@@ -2,10 +2,35 @@
 #include "sim/CityResources.h"
 
 #include <algorithm>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "sim/Globe.h"
+
+std::optional<std::size_t> FindResource(const std::vector<ResourceSpec>& Goods,
+                                        const std::string& Key) {
+  for (std::size_t r = 0; r < Goods.size(); ++r) {
+    if (Goods[r].Key == Key) return r;
+  }
+  return std::nullopt;
+}
+
+CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
+                                 int32_t Storage, int32_t Starting) {
+  CityStockComponent Stock;
+  const std::size_t Count = Goods.size();
+  Stock.Goods = Goods;
+  Stock.Storage = std::max(Storage, int32_t{0});
+  Stock.Reserve = std::clamp(Starting, int32_t{0}, Stock.Storage);
+  Stock.Stock.assign(Count, Stock.Reserve);
+  Stock.Progress.assign(Count, 0);
+  Stock.Used.assign(Count, 0);
+  Stock.Supply.assign(Count, 0);
+  Stock.Demand.assign(Count, 0);
+  Stock.Prices.assign(Count, 0);
+  return Stock;
+}
 
 int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
                     int32_t Stock) {

@@ -84,7 +84,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
-          [this](const AdjustJobCapCommand& C) { AdjustJobCap(C); },
+          [this](const SetJobModeCommand& C) { SetJobMode(C); },
       },
       Command);
 }
@@ -136,10 +136,34 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
       Projects == nullptr) {
     return;
   }
-  Projects->Start(Command.Project);
+  // a project the player can't afford, or the city hasn't the materials
+  // for, isn't started
+  const auto Spec = std::find_if(
+      Projects->Available.begin(), Projects->Available.end(),
+      [&Command](const CityProjectSpec& P) {
+        return P.Name == Command.Project;
+      });
+  if (Spec == Projects->Available.end() ||
+      MoneyOf(*RegistryToUse, Command.PlayerId) < Spec->Cost) {
+    return;
+  }
+  auto* Stock = RegistryToUse->try_get<CityStockComponent>(Tab->second);
+  const std::vector<int32_t> Materials = Spec->Materials;
+  for (std::size_t r = 0; r < Materials.size(); ++r) {
+    const int32_t Held =
+        Stock != nullptr && r < Stock->Stock.size() ? Stock->Stock[r] : 0;
+    if (Held < Materials[r]) return;
+  }
+  const int64_t Cost = Spec->Cost;
+  if (Projects->Start(Command.Project)) {
+    Spend(RegistryToUse, Command.PlayerId, Cost);
+    for (std::size_t r = 0; r < Materials.size(); ++r) {
+      if (Materials[r] > 0) Stock->Stock[r] -= Materials[r];
+    }
+  }
 }
 
-void ECSHelper::AdjustJobCap(const AdjustJobCapCommand& Command) {
+void ECSHelper::SetJobMode(const SetJobModeCommand& Command) {
   const auto Tabs = TabCities();
   const auto Tab = Tabs.find(Command.PlayerId);
   if (Tab == Tabs.end()) {
@@ -151,7 +175,7 @@ void ECSHelper::AdjustJobCap(const AdjustJobCapCommand& Command) {
       Jobs == nullptr) {
     return;
   }
-  ::AdjustJobCap(Jobs, Command.Job, Command.Delta);
+  ::SetJobMode(Jobs, Command.Job, Command.Mode);
 }
 
 entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
@@ -185,10 +209,12 @@ entt::entity ECSHelper::SpawnFromBlueprint(
                     return Option.Kind == WheelActionKind::Spawn &&
                            Option.Blueprint == Command.Blueprint;
                   });
-  if (!Offered) {
+  if (!Offered ||
+      MoneyOf(*RegistryToUse, Command.PlayerId) < Blueprint->Cost) {
     return entt::null;
   }
 
+  entt::entity Placed = entt::null;
   switch (Blueprint->Archetype) {
     case EntityArchetype::City: {
       SpawnCityCommand City(Command.NodeName, Blueprint->Mesh,
@@ -202,10 +228,14 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.Banner = Blueprint->Banner;
       City.Name = CleanCityName(Command.Name);
       City.Population = Blueprint->Population;
+      City.Resources = Catalogue.Resources();
       City.Jobs = Blueprint->Jobs;
+      City.Storage = Blueprint->Storage;
+      City.StartingStock = Blueprint->StartingStock;
       City.Zone = Blueprint->Zone;
       City.Projects = Blueprint->Projects;
-      return SpawnCity(City);
+      Placed = SpawnCity(City);
+      break;
     }
     case EntityArchetype::Unit: {
       SpawnUnitCommand Unit(Command.NodeName, Blueprint->Mesh,
@@ -218,10 +248,14 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       Unit.PickRadius = Blueprint->PickRadius;
       Unit.PickHeight = Blueprint->PickHeight;
       Unit.Banner = Blueprint->Banner;
-      return SpawnUnit(Unit);
+      Placed = SpawnUnit(Unit);
+      break;
     }
   }
-  return entt::null;
+  if (Placed != entt::null) {
+    Spend(RegistryToUse, Command.PlayerId, Blueprint->Cost);
+  }
+  return Placed;
 }
 
 std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
@@ -242,6 +276,7 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
     Option.Label = Blueprint->Label;
     Option.Blueprint = Blueprint->Name;
     Option.Archetype = Blueprint->Archetype;
+    Option.Cost = Blueprint->Cost;
     Option.Biomes = Blueprint->Biomes;
     Options.push_back(std::move(Option));
   };
@@ -517,7 +552,8 @@ void ECSHelper::SendCityPopulations() {
     if (const auto* People =
             RegistryToUse->try_get<CityPopulationComponent>(City)) {
       SendIfChanged(PlayerId,
-                    CityPopulationEvent(People->Heads, People->Capacity),
+                    CityPopulationEvent(People->Heads, People->Capacity,
+                                        People->Met),
                     &SentPopulations);
     }
   }
@@ -527,10 +563,18 @@ void ECSHelper::SendCityResources() {
   for (const auto& [PlayerId, City] : TabCities()) {
     if (const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City)) {
       SendIfChanged(PlayerId,
-                    CityResourcesEvent({Stock->Stock, Stock->Supply,
-                                        Stock->Demand, Stock->Prices}),
+                    CityResourcesEvent({Stock->Goods, Stock->Stock,
+                                        Stock->Supply, Stock->Demand,
+                                        Stock->Prices}),
                     &SentStocks);
     }
+  }
+}
+
+void ECSHelper::SendMoney() {
+  for (const auto& [PlayerId, Inbox] : PlayerInboxes) {
+    SendIfChanged(PlayerId, MoneyEvent(MoneyOf(*RegistryToUse, PlayerId)),
+                  &SentMoney);
   }
 }
 
@@ -541,11 +585,30 @@ void ECSHelper::SendCityJobs() {
     std::vector<JobReport> Reports;
     for (std::size_t i = 0; i < Jobs->Jobs.size(); ++i) {
       Reports.push_back({Jobs->Jobs[i].Name, Jobs->Jobs[i].Label,
-                         Jobs->Slots[i], Jobs->Caps[i], Jobs->Filled[i]});
+                         Jobs->Slots[i], Jobs->Modes[i], Jobs->Filled[i]});
     }
-    SendIfChanged(PlayerId,
-                  CityJobsEvent(std::move(Reports), Jobs->Idle, Jobs->Security),
-                  &SentJobs);
+    CityJobsEvent Event(std::move(Reports), Jobs->Idle, Jobs->Security);
+    const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);
+    const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City);
+    if (People != nullptr && Stock != nullptr) {
+      // named as the player sees them
+      const auto GoodLabel = [Stock](int32_t Good) {
+        return Good >= 0 && static_cast<std::size_t>(Good) < Stock->Goods.size()
+                   ? Stock->Goods[Good].Label
+                   : std::string();
+      };
+      for (const CityProblem& Problem : FindProblems(*Jobs, *People, *Stock)) {
+        std::string Subject;
+        if (Problem.Kind == ProblemKind::Slowed) {
+          Subject = Jobs->Jobs[Problem.Subject].Label;
+        } else if (Problem.Subject >= 0) {
+          Subject = kSocialClassNames[Problem.Subject].Label;
+        }
+        Event.Problems.push_back({Problem.Kind, Subject,
+                                  GoodLabel(Problem.Good), Problem.Amount});
+      }
+    }
+    SendIfChanged(PlayerId, Event, &SentJobs);
   }
 }
 
@@ -553,10 +616,13 @@ void ECSHelper::SendCityProjects() {
   for (const auto& [PlayerId, City] : TabCities()) {
     if (const auto* Projects =
             RegistryToUse->try_get<CityProjectsComponent>(City)) {
-      SendIfChanged(PlayerId,
-                    CityProjectsEvent(Projects->Available, Projects->Active,
-                                      Projects->Percent()),
-                    &SentProjects);
+      CityProjectsEvent Event(Projects->Available, Projects->Active,
+                              Projects->Percent());
+      if (const auto* Stock =
+              RegistryToUse->try_get<CityStockComponent>(City)) {
+        Event.Goods = Stock->Goods;
+      }
+      SendIfChanged(PlayerId, Event, &SentProjects);
     }
   }
 }

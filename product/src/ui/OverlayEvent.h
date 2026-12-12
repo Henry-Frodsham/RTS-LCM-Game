@@ -99,6 +99,9 @@ struct OverlayEditTextEvent {
   std::vector<float> NewDimensions;
 
   std::string NewMaterialName;
+  // the colour its text is drawn in (RenderColours): "" for the style's,
+  // and USE_OLD to keep it
+  std::string NewTextColour = "USE_OLD";
 
   OverlayEditTextEvent(std::string Name, std::string OverlayToUse,
                        std::vector<float> Position = {-1.f, -1.f},

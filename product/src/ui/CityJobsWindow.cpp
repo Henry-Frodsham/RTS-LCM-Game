@@ -28,10 +28,10 @@ constexpr float kTextInsetX = 0.008f;
 constexpr float kTextInsetY = 0.012f;
 // a line's height, in text heights, with room for a button on each
 constexpr float kRowSpacing = 1.5f;
-// where across the box values start, and how wide they are: a job's - sits
-// to the left of its value and its + to the right
+// where across the box values start, and how wide they are: a job's mode
+// button sits to the right of its value
 constexpr float kValueLeft = kBoxWidth * 0.42f;
-constexpr float kValueWidth = 0.17f;
+constexpr float kValueWidth = 0.12f;
 constexpr float kButtonGap = 0.006f;
 
 std::string OutOf(int32_t Filled, int32_t Of) {
@@ -83,28 +83,20 @@ CityJobsWindow::Line& CityJobsWindow::LineFor(std::size_t Index) {
 }
 
 // on the Job'th job line, the line after the total
-void CityJobsWindow::AddButtonsFor(std::size_t Job) {
+void CityJobsWindow::AddButtonFor(std::size_t Job) {
   const UiStyle& Style = UiStyle::Game();
   const float Middle = kTop + kBoxTop + kTextInsetY +
                        Style.TextHeight * kRowSpacing * (Job + 1) +
                        Style.TextHeight * 0.5f;
   const float ValueLeft = kLeft + kBoxInsetX + kValueLeft;
-  const auto Press = [Job](int32_t Delta) {
-    return [Job, Delta](EventQueue& Queue, float, float) {
-      Queue.Enqueue(JobCapPressedCommand{Job, Delta});
-    };
-  };
-  const std::string Name = "city_jobs_cap_" + std::to_string(Job);
-  CapButtons Pair;
-  Pair.Less = std::make_unique<GenericButton>(
-      Name + "_less", "-",
-      std::vector<float>{ValueLeft - kButtonGap, Middle}, Device, Press(-1),
-      Inbox, Thread, 1.f);
-  Pair.More = std::make_unique<GenericButton>(
-      Name + "_more", "+",
+  Buttons.push_back(std::make_unique<GenericButton>(
+      "city_jobs_mode_" + std::to_string(Job), kJobModeNames[0].Label,
       std::vector<float>{ValueLeft + kValueWidth + kButtonGap, Middle},
-      Device, Press(1), Inbox, Thread, 0.f);
-  Buttons.push_back(std::move(Pair));
+      Device,
+      [Job](EventQueue& Queue, float, float) {
+        Queue.Enqueue(JobModePressedCommand{Job});
+      },
+      Inbox, Thread, 0.f));
 }
 
 void CityJobsWindow::ShowJobs(const CityJobsEvent& Jobs) {
@@ -118,14 +110,11 @@ void CityJobsWindow::ShowJobs(const CityJobsEvent& Jobs) {
   }
   Rows.push_back({"Jobs", OutOf(Filled, Slots)});
   JobNames.clear();
+  JobModes.clear();
   for (const JobReport& Job : Jobs.Jobs) {
-    // a cap below the job's slots says what the slots are
-    std::string Value = OutOf(Job.Filled, Job.Cap);
-    if (Job.Cap < Job.Slots) {
-      Value += " (max " + std::to_string(Job.Slots) + ")";
-    }
-    Rows.push_back({Job.Label, Value});
+    Rows.push_back({Job.Label, OutOf(Job.Filled, Job.Slots)});
     JobNames.push_back(Job.Name);
+    JobModes.push_back(Job.Mode);
   }
   int32_t Idle = 0;
   for (const int32_t Heads : Jobs.Idle) Idle += Heads;
@@ -146,15 +135,24 @@ void CityJobsWindow::ShowJobs(const CityJobsEvent& Jobs) {
     // only lines that came or went change
     if ((i < Used) != (i < Before)) ShowLine(Lines[i], Shown && i < Used);
   }
-  while (Buttons.size() < JobNames.size()) AddButtonsFor(Buttons.size());
+  while (Buttons.size() < JobNames.size()) AddButtonFor(Buttons.size());
   for (std::size_t j = 0; j < Buttons.size(); ++j) {
-    ShowButtons(j, Shown && j < JobNames.size());
+    if (j < JobModes.size() && JobModes[j] < JobMode::Count) {
+      Buttons[j]->SetText(
+          kJobModeNames[static_cast<std::size_t>(JobModes[j])].Label);
+    }
+    ShowButton(j, Shown && j < JobNames.size());
   }
 }
 
 std::optional<std::string> CityJobsWindow::JobOn(std::size_t Line) const {
   if (Line >= JobNames.size()) return std::nullopt;
   return JobNames[Line];
+}
+
+std::optional<JobMode> CityJobsWindow::ModeOn(std::size_t Line) const {
+  if (Line >= JobModes.size()) return std::nullopt;
+  return JobModes[Line];
 }
 
 void CityJobsWindow::SetText(const std::string& Name,
@@ -171,9 +169,8 @@ void CityJobsWindow::ShowLine(const Line& Row, bool Visible) const {
       ChangeOverlayVisibilityEvent(OverlayName, Row.Value, Visible));
 }
 
-void CityJobsWindow::ShowButtons(std::size_t Job, bool Visible) const {
-  Buttons[Job].Less->ChangeVisibility(Visible);
-  Buttons[Job].More->ChangeVisibility(Visible);
+void CityJobsWindow::ShowButton(std::size_t Job, bool Visible) const {
+  Buttons[Job]->ChangeVisibility(Visible);
 }
 
 void CityJobsWindow::Show(bool Visible) {
@@ -185,7 +182,7 @@ void CityJobsWindow::Show(bool Visible) {
     ShowLine(Lines[i], Visible);
   }
   for (std::size_t j = 0; j < Buttons.size(); ++j) {
-    ShowButtons(j, Visible && j < JobNames.size());
+    ShowButton(j, Visible && j < JobNames.size());
   }
   Shown = Visible;
 }

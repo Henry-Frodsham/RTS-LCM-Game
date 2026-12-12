@@ -1,12 +1,24 @@
 {
   "copyright": "Copyright (c) 2026 Henry Frodsham",
-  "about": "every entity a player can place. see EntityBlueprints.h for what each field means",
+  "about": "every entity a player can place, and every good. see EntityBlueprints.h for what each field means",
   "destroy_label": "DES",
+  "starting_money": 200,
   "found_without_selection": [ "city" ],
   "banner_tiers": {
     "major": {},
     "minor": { "shrink_from": 1.6, "hide_from": 2.6 }
   },
+  "resources": [
+    { "key": "wood", "label": "Wood", "base_price": 10 },
+    { "key": "stone", "label": "Stone", "base_price": 10 },
+    { "key": "iron", "label": "Iron", "base_price": 25 },
+    { "key": "meat", "label": "Meat", "base_price": 15 },
+    { "key": "bones", "label": "Bones", "base_price": 5 },
+    { "key": "fur", "label": "Fur", "base_price": 20 },
+    { "key": "tools", "label": "Tools", "base_price": 60 },
+    { "key": "weapons", "label": "Weapons", "base_price": 100 },
+    { "key": "armour", "label": "Armour", "base_price": 120 }
+  ],
   "blueprints": [
     {
       "name": "city",
@@ -19,17 +31,30 @@
       "destroyable": true,
       "units_per_minute": 30,
       "trains": [ "unit", "boat" ],
+      "storage": 200,
+      "starting_stock": 50,
       "population": {
         "start": 100,
         "seconds_per_person": 10,
         "capacity": 500,
-        "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 }
+        "mix": { "unskilled": 40, "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 },
+        "taxes": { "unskilled": 0.5, "skilled": 1, "noble": 1.5, "wealthy": 1, "garrison": 0.25 },
+        "trade": { "noble": 0.4, "wealthy": 0.2 },
+        "needs": {
+          "unskilled": { "meat": 0.06 },
+          "skilled": { "meat": 0.06, "tools": 0.01 },
+          "noble": { "meat": 0.08, "fur": 0.05 },
+          "wealthy": { "meat": 0.08, "fur": 0.05 },
+          "garrison": { "meat": 0.08 }
+        }
       },
       "jobs": {
-        "slots": 75,
+        "slots": 30,
+        "per_hundred": 45,
         "rings": 2,
+        "without_upkeep": 50,
         "list": [
-          { "name": "guard", "label": "Guard", "class": "garrison", "fixed": 10, "security": 2,
+          { "name": "guard", "label": "Guard", "class": "garrison", "fixed": 10, "security": 2, "mode": "first",
             "upkeep": { "weapons": 0.05, "armour": 0.05 } },
           { "name": "toolmaker", "label": "Toolmaker", "class": "skilled", "fixed": 6,
             "inputs": { "wood": 0.4, "iron": 0.4 }, "per_minute": { "tools": 0.4 },
@@ -57,7 +82,12 @@
       },
       "zone": { "radius": 0.03, "people_per_house": 25, "house_mesh": "house.gltf" },
       "projects": [
-        { "name": "housing", "label": "BUILD HOUSING", "seconds": 30, "capacity": 250 }
+        { "name": "housing", "label": "BUILD HOUSING", "seconds": 30, "capacity": 250, "cost": 150,
+          "materials": { "stone": 40, "bones": 10 } },
+        { "name": "workshops", "label": "BUILD WORKSHOPS", "seconds": 45, "capacity": 0, "cost": 100,
+          "materials": { "stone": 30, "wood": 20 }, "slots": 25 },
+        { "name": "warehouse", "label": "BUILD WAREHOUSE", "seconds": 30, "capacity": 0, "cost": 80,
+          "materials": { "stone": 20, "wood": 20 }, "storage": 200 }
       ]
     },
     {
@@ -70,6 +100,7 @@
       "pick_height": 0.1,
       "banner": "minor",
       "destroyable": true,
+      "cost": 50,
       "health": 100,
       "range": 0.1,
       "power": 25,
@@ -85,6 +116,7 @@
       "pick_height": 0.1,
       "banner": "minor",
       "destroyable": true,
+      "cost": 60,
       "health": 100,
       "range": 0.1,
       "power": 25,

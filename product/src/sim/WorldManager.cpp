@@ -226,6 +226,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   CompFactory->SendCityResources();
   CompFactory->SendCityProjects();
   CompFactory->SendCityJobs();
+  CompFactory->SendMoney();
 }
 
 void WorldManager::AdvancePathRequests() {

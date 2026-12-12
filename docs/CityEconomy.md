@@ -4,42 +4,122 @@ Copyright (c) 2026 Henry Frodsham
 
 How a city's people turn its land into goods, and what is deliberately left for later.
 
+## Target design (being decided, December 2026)
+
+Where the economy is heading, settled a few questions at a time. It replaces parts of what exists below; the plan to get there comes once the design is settled.
+
+- **Local economies**: every settlement has its own market and prices. There is no shared player market; goods move between settlements only by caravan.
+- **Production is buildings**, after Victoria 3: a building (lumber mill, smithy) employs people and makes goods. Unskilled labour makes raw and low goods; skilled labour makes products from them.
+- **Open-ended goods chains**: the data defines how deep a chain goes (raw, refined, products, later luxuries); the code assumes no fixed tiers.
+- **One recipe per building, upgraded by tech**: each building has a single production method, and research upgrades it. Owners don't switch between methods.
+- **Construction sector**: construction buildings employ workers and use up materials to produce construction points, which the player's queue and the investors' queue share.
+- **Needs in strata**: everyone needs basics (food, clothing); comfort goods (furniture, tools) and luxuries (fur, wine) are bought as wealth allows. The more strata a pop meets, the higher its standard of living.
+- **Buildings are levels in a list**: a settlement has "Smithy level 3", and nothing is placed by hand. Its zone draws houses and buildings by itself.
+- **Ownership by class**: nobles own land buildings (farms, mines, lumber camps), the wealthy own workshops and trade, and the state owns what the player builds.
+- **Private investment**: wealthy and noble pops pay into a settlement's investment pool, which builds whatever looks most profitable on its own. Owners keep a building's profit.
+- **Pops have money**: workers earn wages and owners earn profits, and pops buy their needs on their market with that money. Richer pops buy luxuries.
+- **Standard of living** drives growth (well-off pops grow, poor ones shrink), unrest (a falling standard breeds unrest, then riots, tied to security) and productivity (well-fed workers work faster).
+- **Migration by cost of living**: as a settlement's prices rise and it fills with nobles and wealthy, the poor who can no longer afford it are pushed out to cheaper settlements on the network, so cities stratify into high-class and working ones.
+- **Absentee owners**: nobles and wealthy needn't live where they own buildings; profits flow to wherever the owner lives.
+- **Labour market**: each settlement has a wage per class, set by open jobs against unemployment. A building that can't pay the going wage shrinks.
+- **Treasury spending each minute**: army upkeep, the wages and losses of state buildings, subsidies, and administration (each settlement costs upkeep, growing with the size of the empire).
+- **Finance**: plain money for now, one number per player and per pop group. Loans and debt maybe later, so leave room for them.
+- **Class mobility**: pops promote or demote towards open jobs over time; promotion is slower where it needs education or buildings.
+- **Villages**: founded by the player near a city and bound to it. A village is a small settlement with its own mostly unskilled population, which grows, eats and works its specialist resource (the one on its tile). It has its own small market and prices like any settlement, and caravans may trade with it from anywhere; it leans on its city but isn't tied to selling there.
+- **Caravans**: goods physically travel on caravans that can be seen on the map and raided. A trading building (trading post, merchant guild) employs pops and sends caravans on its own, buying where a good is cheap and selling where it is dear; its owner keeps the trade profit. Roads will make caravans faster or larger later.
+- **Caravans are units**: a caravan is a real entity on the map, with cargo, speed and capacity, following paths. It can be attacked, escorted and seen in transit.
+- **Trade by profit after costs**: a caravan sets out only if the price gap beats its travel cost and risk, so distance, roads and danger shape the network.
+- **Pops grouped by class and workplace**, after Victoria 3: lumber camp workers and smithy workers are separate groups, each with its own wealth and needs.
+- **Soldiers replace garrison**: soldiers are a class employed by barracks (a state building) and paid from the treasury.
+- **Market stock**: each market keeps a stockpile, as now. Caravans buy from it and sell into it, and warehouses raise the cap.
+- **Sea trade**: ports send trade ships between coastal settlements, cheaper per unit over long distances.
+- **Raiders**: bandit camps spawn where security is low and routes are long; enemy units intercept caravans in war; pirates raid at sea.
+- **Visibility, layered**: each city shows its top problems first, and there is a player-wide ledger with map overlays for prices and trade flow; full tables for buildings, pops and goods are one click deeper.
+- **Foreign trade**: caravans trade with other players' or neutral settlements only under a treaty.
+- **Getting there**: evolve today's code in steps, with every step playable and tested. Milestone 1 is buildings and wages inside one city: job slots become building levels with owners, a labour market sets wages, and pops buy their needs with their own money. Split markets, caravans and villages come after.
+- **The player's levers**: taxes and laws (tax rates per class, tariffs, bans), state buildings from the treasury (roads, warehouses, barracks, markets), founding settlements, and subsidies that make an industry attractive to investors without commanding them.
+
 ## What exists
 
-- **Population by class** (`src/sim/CityPopulation.h`): unskilled, skilled, nobles, wealthy and garrison. A city grows one head at a time towards its blueprint's mix.
-- **Resources** (`src/sim/CityResources.h`): wood, stone, iron, meat, bones and fur from the land, and tools, weapons and armour made from them. Every city keeps a whole-unit stock of each.
-- **Jobs** (`src/sim/CityJobs.h`), after Stellaris: a city has `jobs.slots` job slots (75 for the game's city, with 100 people), and only a filled slot brings anything in. Each kind of job belongs to one class:
+- **Population by class** (`src/sim/CityPopulation.h`): unskilled, skilled, nobles, wealthy and garrison. A city grows one head at a time towards its blueprint's mix, as fast as its needs are met.
+- **Needs** (`population.needs`): what one head of each class uses up a minute, by good. In the game everyone eats meat, skilled workers also want tools, and nobles and wealthy also want fur. Each tick, after the jobs, the stock left is shared among the classes by what each wants of each good. A class is as well off as its scarcest good leaves it, and what people want counts towards the market's demand. A city grows at the share of its needs met, weighing each class by its heads, so with none met it stops growing. The city tab shows a class's percent met beside its heads, only while it is short.
+- **Resources**: the catalogue's `resources` list in `resources/entities/blueprints.json`, each with a `key`, a `label` and a `base_price` (its price when supply meets demand). Today: wood, stone, iron, meat, bones and fur from the land, and tools, weapons and armour made from them. Adding a good is a new entry there; nothing in the code names one. Every city keeps a whole-unit stock of each (`src/sim/CityResources.h`), and its market carries the list, so lockstep peers agree on it.
+- **Jobs** (`src/sim/CityJobs.h`), after Stellaris: a city has `jobs.slots` job slots, plus `jobs.per_hundred` more for every 100 people (the game's city: 30 plus 45 a hundred, so 75 at 100 people and 255 at 500), plus what its projects add. Slots are shared out again whenever the total changes, and only a filled slot brings anything in. Each kind of job belongs to one class:
   - **Garrison**: *guards* (10 fixed slots, 2 security each) and *hunters* (meat, bones and fur).
   - **Skilled**: *toolmakers* (tools from wood and iron, 6 fixed slots), *weaponsmiths* (weapons from iron, 3 fixed) and *armourers* (armour from iron and fur, 3 fixed).
   - **Unskilled**: *lumberjacks* (wood), *miners* (iron) and *gatherers* (stone).
 - **Land**: a city's land is its own tile and every tile within `jobs.rings` steps of it, counted by biome once, when the city is founded. Fixed slots come first; the rest are shared between the other jobs by their `weights` per tile of each biome (forest makes lumberjacks, mountain miners, and so on). Shares are whole slots, the leftovers going to the largest remainders.
 - **Filling**: each tick, each class fills its own jobs in the blueprint's order, so earlier jobs are filled first (guards before hunters) and later ones go empty when a class is short. Each job's `per_minute` is what one worker brings in a minute, to the hundredth, worked in integers so lockstep simulations stay identical.
-- **Soft caps**: each job also has a cap the player sets, from 0 up to its slots (where it starts). Workers over a cap go to their class's later jobs, or are unemployed. Moving a cap is a lockstep command (`AdjustJobCapCommand`).
-- **Inputs and upkeep**: a job's `inputs` are what one worker uses up a minute to make its `per_minute`. While the stock can't cover them the job makes nothing. Its `upkeep` is what one worker wears out a minute: unskilled and skilled workers wear out tools, hunters wear out weapons, and guards wear out weapons and armour. A job works on without its upkeep. Jobs take from the stock in priority order, so earlier jobs get scarce goods first.
-- **Supply, demand and prices**: each tick a city's market totals, per resource, its *supply* (what its workers made a minute) and its *demand* (what its filled jobs' inputs and upkeep want a minute, met or not). Each resource's price is its base price (`kResources`) times demand over supply. The stock counts towards supply as if it were sold off over 10 minutes. A price stays between a quarter of its base and four times it. A good nobody makes, keeps or wants stays at its base.
-- **Unemployed**: everyone without a job, by class. Classes with no jobs yet (nobles, wealthy) are all unemployed.
+- **Job modes**: each job is worked **FIRST**, **AUTO** or **OFF** (its blueprint's `mode`, `auto` if absent; the game's guards are `first`). A class fills its FIRST jobs in priority order, then its AUTO jobs worth most first, and never its OFF jobs. What a job is worth is what a worker makes a minute less what they use up, at the city's market prices. A city re-ranks its jobs every 30 seconds (`kSecondsBetweenRanks`), so workers drift towards what pays without chasing every price change; ties keep priority order. Setting a mode is a lockstep command (`SetJobModeCommand`).
+- **Inputs and upkeep**: a job's `inputs` are what one worker uses up a minute to make its `per_minute`. A job works only the share of each tick that the stock covers its inputs, so a shortage slows it rather than stopping it. Its `upkeep` is what one worker wears out a minute: unskilled and skilled workers wear out tools, hunters wear out weapons, and guards wear out weapons and armour. With none of its upkeep a worker keeps the city's `jobs.without_upkeep` percent of its pace (50 for the game's city, 100 if left out), rising evenly to its full pace with all of it. A slower worker uses up its inputs, and makes, at its pace, and upkeep is worn only for the share of the tick a job works. Jobs take from the stock in priority order, so earlier jobs get scarce goods first.
+- **Supply, demand and prices**: each tick a city's market totals, per resource, its *supply* (what its workers made a minute) and its *demand* (what its filled jobs' inputs and upkeep want a minute, met or not). Each resource's price is its base price times demand over supply, taken over the player's whole market (below). The stock counts towards supply as if it were sold off over 10 minutes. A price stays between a quarter of its base and four times it. A good nobody makes, keeps or wants stays at its base.
+- **One market per player** (`TradeMarkets` in `src/sim/CityJobs.h`): after each tick's work, a player's cities trade as one market. Each good has one price, from all their supply, demand and stock together, and their stock is shared out by what each city wants of it, so one city's surplus meets another's shortage at once (no loss for distance yet). A city's own supply and demand stay its own on its market window. A city with no owner is a market of its own, as is one whose goods differ from its player's other cities.
+- **Traders**: a class with a `population.trade` works as traders: every head of it counts as employed and pays its class's taxes. Each head raises what its player's surplus sells for by its class's `trade` percent (the game: nobles 0.4, wealthy 0.2), up to +50% (`kMaxTradeBonus`), across all the player's cities.
+- **Unemployed**: everyone without a job or trade, by class.
 - **Security**: the sum of what filled jobs keep (guards, for now), shown as the last line of the city tab's population box. It has no effect yet.
-- **Jobs window**: the city tab's JOBS button opens a window with the city's jobs filled out of its slots; each kind of job's filled out of its cap, with a - and + either side to move the cap; and an UNEMPLOYED section by class.
-- **Money**: the bar along the top of the screen shows the player's money. Nothing earns or spends it yet, so it shows 0.
+- **Jobs window**: the city tab's JOBS button opens a window with the city's jobs filled out of its slots; each kind of job's filled out of its slots, beside a button showing its mode that steps it AUTO → FIRST → OFF; and an UNEMPLOYED section by class.
+- **Money** (`src/sim/Treasury.h`): each player's money is the simulation's, kept in the registry's context and seen by the state hash. Every player starts with the catalogue's `starting_money` (200 in the game). It comes from two places, both paid only by a city with an owner:
+  - **Taxes**: each employed head pays its class's `population.taxes` a minute (the game: unskilled 0.5, skilled 1, nobles 1.5, wealthy 1, garrison 0.25), scaled by the share of its class's needs met. Traders count as employed.
+  - **Sales**: each tick a player's market sells whatever it keeps beyond 10 minutes of what it wants, at its price raised by its traders. A good nobody wants sells at a quarter of its base, so stone and bones are worth little but not nothing.
+  It pays for whatever has a `cost`: a blueprint (the game's unit 50, boat 60, city free) and a project (BUILD HOUSING 150). The simulation refuses what a player can't afford, and the wheel hides it. A project's button shows its cost. The bar along the top shows the money, sent when it changes (`MoneyEvent`).
 - **Housing and capacity** (`src/sim/CityHousing.h`): a city holds at most `population.capacity` people (500 for the game's city) and stops growing when it is full.
 - **City zone**: a city is no longer a mesh. It is a disc of ground whose radius is `zone.radius` at its starting capacity. The disc grows with capacity, so each person keeps the same amount of ground. A brown house (`zone.house_mesh`, a plain box for now) is drawn for every `zone.people_per_house` people. Clicking anywhere on the disc selects the city. While the city is selected, its owner sees the zone's edge as a faint red line.
-- **Projects**: the city's `projects` list in the blueprint. The projects window shows a button and a progress bar for each one. A city builds one project at a time. BUILD HOUSING takes 30 seconds and adds 250 capacity. Starting a project is a lockstep command (`StartCityProjectCommand`), so every machine builds in step.
-- **Market window**: the city tab's MARKET button opens a window listing each resource with the city's stock, supply and demand a minute, and price.
+- **Projects**: the city's `projects` list in the blueprint. The projects window shows a button for each one; while a project is under way its button is replaced by a progress bar, and comes back when it is done. A city builds one project at a time. A project can cost money (`cost`), take `materials` from the city's stock when it starts (it can't start while the stock is short), and add job `slots` when done. BUILD HOUSING takes 30 seconds, 40 stone and 10 bones, and adds 250 capacity; BUILD WORKSHOPS takes 45 seconds, 30 stone and 20 wood, and adds 25 slots. Each button shows what its project costs and takes. A city's market wants a tenth of each project's materials a minute, so it keeps enough to start each one instead of selling it, and the price draws workers to make it. Starting a project is a lockstep command (`StartCityProjectCommand`), so every machine builds in step.
+- **Market window**: the city tab's MARKET button opens a window listing each resource with the city's stock, supply and demand a minute, their net (green while more is made than wanted, red while less) and price.
+- **Problems** (`FindProblems` in `src/sim/CityJobs.h`): the city tab's last box lists the city's worst three problems, or "No problems". In order: a class short of a good it needs ("Meat short: Unskilled at 60%"), a job slowed by a good it lacks ("Iron short: Armourer at 40%"; a missing input counts before worn upkeep), a good its stores are full of, housing full, and a class with jobs but heads out of work. The worst of each kind comes first. Each job keeps the share of its work it did and what held it back, and each class the good it is shortest of, as of the last tick.
+- **Storage**: a city stores at most its blueprint's `storage` of each good (200 for the game's city; no limit without one). A player's market keeps no more than its cities can store between them and sells the rest; each city is filled to its limit and no further. A city with no owner loses what it can't store.
+- **Starting stock**: a new city starts with its blueprint's `starting_stock` of every good (50 for the game's city), so it isn't short of anything at once. Its market keeps that much back too: it sells only what is beyond the larger of 10 minutes of demand and the cities' starting stock, and what nothing wants is shared between the cities by their starting stock. BUILD WAREHOUSE (30 seconds, 80 money, 20 stone and 20 wood) adds 200 to each good's limit (a project's `storage`).
+
+## Review (December 2026)
+
+Worked through for a plains city at founding (100 people, 75 slots):
+
+| Good | Made /min | Wanted /min | Result |
+|---|---|---|---|
+| Stone | ~18 | 0 | Piles up without end, price at its floor |
+| Meat | ~9 | 0 | The same |
+| Bones | ~3 | 0 | The same |
+| Iron | ~3.75 | 5.1 | Armourers, last in line, stop for good |
+| Weapons | 0.75 | 1.25 | Always short, to no effect |
+| Tools | 2.4 | ~2.55 | Slightly short, to no effect |
+
+- **Goods with no use**: a third of the goods are never consumed, and people don't eat.
+- **Prices drive nothing**: no money, no workers moving between jobs, no trade.
+- **Shortages have no consequences**: missing upkeep, security and unemployment change nothing.
+- **Inputs are checked a tick at a time**: a job short of inputs makes nothing that tick. Output already followed supply over a minute, so this was a smaller problem than it first looked.
+- **Growth is meaningless**: slots are fixed at founding, so a city of 500 has some 425 unemployed. Nobles and wealthy are always idle. *(Step 6: they trade. Step 7: slots grow with people and buildings.)*
+- **Management grows with the empire**: a cap per job per city, moved one step at a time. *(Step 5: jobs now follow prices; the player only marks exceptions.)*
+
+## Plan
+
+The rule: **deep simulation, shallow controls**. The player states intent; the simulation, through prices, works out the detail.
+
+1. **Resources as data** *(done)*: the list of goods lives in `blueprints.json`, not in code.
+2. **Gradual shortages** *(done)*: a job makes in proportion to the share of its inputs on hand (`min(stock / wanted)`), and a worker without upkeep works at a fixed fraction, likely 50%. Replaces deferred item 12's price-coupled productivity.
+3. **Needs by class** *(done, but for unrest)*: every class eats (meat, later other food); skilled want tools or goods; nobles and wealthy want finished or luxury goods. Needs met: growth and taxes. Unmet: stalled growth and unrest. Every good must have a source and a use, checked when the blueprints load.
+4. **Money** *(done)*: taxes per employed head by class, and sales on the market. It pays for projects and units. One number.
+5. **Jobs that follow prices** *(done, but for the city focus, which waits until per-job modes prove too fiddly)*: labour drifts every 30 seconds towards the jobs whose output is worth most (output value less input cost). Caps become a per-job **Auto / First / Off**, with an optional city focus (Military, Industry, Growth).
+6. **One market per player** *(done, but for a distance loss and trade with other players)*: a player's cities pool into one market, with a loss for distance later if needed. Nobles and wealthy work as traders, passively: each one cuts the pooling loss or improves the price on sales to other players.
+7. **Construction and growing slots** *(done)*: construction uses stone and bones; buildings and population add job slots, so a bigger city makes more rather than idling more.
+8. **Show problems, not tables** *(done, but for the player-wide ledger)*: the city tab lists its top one to three problems ("Iron short: armourers at 0%"); the market shows each good's net, red or green; later a player-wide ledger. Storage limits, or decay, cap hoards and give warehouses a purpose.
+
+One part of step 3 waits: *unrest* waits for security to have effects (deferred item 9), so the two arrive together. The *source-and-use check* came with step 7: the game's catalogue is refused on load unless every good is made by a job and used by a job, a need or a project (`EveryGoodMadeAndUsed`). Steps 1 to 3 give every good a use and the player something to react to. Step 5 is what keeps the system manageable as the empire grows.
 
 ## Deferred
 
-These are intended features that were explicitly put off. Pick them up from here.
+These are intended features that were explicitly put off. Pick them up from here; the plan above says which come first.
 
 1. **More skilled labour**: beyond making tools, weapons and armour, skilled workers will run construction, writing and similar work. They will probably feed the PROJECTS window.
-2. **Nobles and wealthy as traders**: they will buy and sell commodities, at better rates than other classes. They do nothing yet.
-3. **Buy and sell orders**: the market will hold buy and sell orders. Today prices come only from supply and demand within the city; nothing is bought, sold or traded between cities.
-4. **More uses for resources**: only jobs' inputs and upkeep use resources. Construction (skilled labour) and the market (orders) are the next expected consumers. Stone, meat and bones have no demand yet.
-5. **Housing cost and details**: building housing is free and needs no workers. Its cost, its labour (likely skilled) and finer rules come next.
+2. **Nobles and wealthy as traders**: they trade passively today (plan step 6), raising sale prices. Still to come: trade with other players, and a loss for distance that traders cut.
+3. **Buy and sell orders**: the market will hold buy and sell orders. Today prices come only from supply and demand within the city; a player's cities pool, but nothing is traded between players.
+4. **More uses for resources**: jobs' inputs and upkeep, and people's needs, use resources. Construction (skilled labour) and the market (orders) are the next expected consumers. Stone and bones are used by construction.
+5. **Housing cost and details**: building housing costs money and takes stone and bones (plan step 7), but needs no workers. Its labour (likely skilled) and finer rules come next.
 6. **Tiered housing**: poor housing packs many people into each house. Fine housing holds fewer. Today there is one kind of housing, worth 250 people.
 7. **House models**: houses are plain brown boxes. They need real models, and probably different ones for each housing tier.
-8. **Jobs from buildings and projects**: a city's slots are fixed at founding. Buildings and projects will add slots and new kinds of job.
+8. **Jobs from buildings and projects**: slots grow with people and with projects (plan step 7), but only fixed jobs keep their numbers: new slots go to the land jobs. Still to come: buildings adding particular jobs (a workshop adding smiths, so skilled workers stop idling) and new kinds of job.
 9. **Security's effects**: security will lower crime and bring other benefits. Today it is only a number.
 10. **Unemployment and job changes**: the unemployed have no effect yet, and people never move to a class with open jobs.
-11. **Money**: where money comes from (taxes, trade) and what it pays for. Only its display exists.
-12. **Tool prices and productivity**: the price of tools (and, likely, weapons and armour) will set how productive their users are. Today a worker short of upkeep works just as well.
-13. **Tuning**: base prices, rates and the 10-minute stock horizon are first guesses, to be adjusted from play.
+11. **Money**: taxes and surplus sales earn it, and units, cities and projects spend it. Still to come: upkeep costs for buildings or units, and an income-per-minute readout.
+12. **Upkeep and productivity**: a worker short of upkeep works slower (`jobs.without_upkeep`), which replaced tying productivity to the price of tools. Better tools, or tiers of upkeep, could raise pace above 100% later.
+13. **Tuning**: base prices, rates, needs and the 10-minute stock horizon are first guesses, to be adjusted from play. With today's needs, a plains city of about 130 runs short of meat: growth slows there. Since step 7, hunter slots grow with the city, which should ease this; to be checked in play.
+14. **Player-wide ledger**: one view of a player's whole economy, income and spending a minute and every city's problems together. The city tab shows one city's problems (plan step 8); the ledger comes next.

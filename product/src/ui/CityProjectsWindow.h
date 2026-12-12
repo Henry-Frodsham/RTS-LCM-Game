@@ -10,6 +10,7 @@
 #include "core/EventQueue.h"
 #include "input/InputDevice.h"
 #include "sim/CityHousing.h"
+#include "sim/CityResources.h"
 #include "ui/GenericButton.h"
 #include "ui/GenericLoadingProgress.h"
 #include "ui/UIBackdrop.h"
@@ -26,7 +27,8 @@ struct CityProjectPressedCommand {
 
 // a city's projects: a window in the middle of the viewport, closed by the X
 // in its top right corner, with a line for each project the city can build:
-// a button that starts it, and a bar of how far it is while it is under way
+// a button that starts it, replaced by a bar of how far it is while it is
+// under way, and back once it is done
 class CityProjectsWindow {
  public:
   CityProjectsWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -38,17 +40,23 @@ class CityProjectsWindow {
   std::optional<std::string> ProjectOn(std::size_t Line) const;
 
   // what the city can build, and how far it is, as CityProjectsEvent sends
-  // them: Active indexes Projects, or is -1 for none, Percent is 0 to 100.
-  // kept up to date whether the window is open or not
+  // them: Active indexes Projects, or is -1 for none, Percent is 0 to 100,
+  // and Goods names their materials. a button says what its project costs
+  // and takes, if anything. kept up to date whether the window is open or
+  // not
   void ShowProjects(const std::vector<CityProjectSpec>& Projects,
-                    int32_t Active, int32_t Percent);
+                    int32_t Active, int32_t Percent,
+                    const std::vector<ResourceSpec>& Goods = {});
 
  private:
-  // a project's line: its button, and its bar beside it
+  // a project's line: its button, and its bar in the same place
   struct Row {
     std::unique_ptr<GenericButton> Button;
     std::unique_ptr<GenericLoadingProgress> Bar;
     std::string Project;
+    std::string Caption;
+    // its project under way: its bar shows in place of its button
+    bool Building = false;
   };
 
   void Show(bool Visible);

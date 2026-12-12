@@ -40,6 +40,10 @@ class Writer {
     for (BiomeType Biome : List) Bits(Biome);
   }
   void Entity(entt::entity E) { Bits(static_cast<uint32_t>(E)); }
+  void Counts(const std::vector<int32_t>& List) {
+    Bits(static_cast<uint32_t>(List.size()));
+    for (const int32_t Value : List) Bits(Value);
+  }
 
  private:
   std::vector<uint8_t>* Out;
@@ -110,6 +114,20 @@ class Reader {
     return List;
   }
 
+  std::vector<int32_t> Counts() {
+    const uint32_t Count = Bits<uint32_t>();
+    std::vector<int32_t> List;
+    // a count larger than what is left can't be real
+    if (!Ok() || (In.size() - At) / sizeof(int32_t) < Count) {
+      Failed = true;
+      return List;
+    }
+    for (uint32_t Index = 0; Index < Count; ++Index) {
+      List.push_back(Bits<int32_t>());
+    }
+    return List;
+  }
+
   bool Ok() const { return !Failed; }
   size_t Offset() const { return At; }
 
@@ -158,8 +176,21 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   }
   W.Bits(C.Population.SecondsPerPerson);
   W.Bits<int32_t>(C.Population.Capacity);
+  for (const ResourceCounts& Needs : C.Population.Needs) W.Counts(Needs);
+  for (const int32_t Tax : C.Population.Taxes) W.Bits<int32_t>(Tax);
+  for (const int32_t Trade : C.Population.Trade) W.Bits<int32_t>(Trade);
+  W.Bits(static_cast<uint32_t>(C.Resources.size()));
+  for (const ResourceSpec& Good : C.Resources) {
+    W.Text(Good.Key);
+    W.Text(Good.Label);
+    W.Bits<int32_t>(Good.BasePrice);
+  }
   W.Bits<int32_t>(C.Jobs.Slots);
+  W.Bits<int32_t>(C.Jobs.PerHundred);
   W.Bits<int32_t>(C.Jobs.Rings);
+  W.Bits<int32_t>(C.Jobs.WithoutUpkeep);
+  W.Bits<int32_t>(C.Storage);
+  W.Bits<int32_t>(C.StartingStock);
   W.Bits(static_cast<uint32_t>(C.Jobs.Jobs.size()));
   for (const JobSpec& Job : C.Jobs.Jobs) {
     W.Text(Job.Name);
@@ -167,10 +198,11 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits(Job.Class);
     W.Bits<int32_t>(Job.Fixed);
     for (const int32_t Weight : Job.Weights) W.Bits<int32_t>(Weight);
-    for (const int32_t Rate : Job.PerMinute) W.Bits<int32_t>(Rate);
-    for (const int32_t Rate : Job.Inputs) W.Bits<int32_t>(Rate);
-    for (const int32_t Rate : Job.Upkeep) W.Bits<int32_t>(Rate);
+    W.Counts(Job.PerMinute);
+    W.Counts(Job.Inputs);
+    W.Counts(Job.Upkeep);
     W.Bits<int32_t>(Job.Security);
+    W.Bits(Job.Mode);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -180,7 +212,11 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Text(Project.Name);
     W.Text(Project.Label);
     W.Bits(Project.Seconds);
+    W.Bits<int64_t>(Project.Cost);
     W.Bits<int32_t>(Project.Capacity);
+    W.Counts(Project.Materials);
+    W.Bits<int32_t>(Project.Slots);
+    W.Bits<int32_t>(Project.Storage);
   }
 }
 void Write(Writer& W, const SpawnUnitCommand& C) {
@@ -254,10 +290,10 @@ void Write(Writer& W, const StartCityProjectCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Project);
 }
-void Write(Writer& W, const AdjustJobCapCommand& C) {
+void Write(Writer& W, const SetJobModeCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Job);
-  W.Bits<int32_t>(C.Delta);
+  W.Bits(C.Mode);
 }
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
@@ -285,8 +321,23 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       }
       City.Population.SecondsPerPerson = R.Bits<float>();
       City.Population.Capacity = R.Bits<int32_t>();
+      for (ResourceCounts& Needs : City.Population.Needs) Needs = R.Counts();
+      for (int32_t& Tax : City.Population.Taxes) Tax = R.Bits<int32_t>();
+      for (int32_t& Trade : City.Population.Trade) Trade = R.Bits<int32_t>();
+      const uint32_t Goods = R.Bits<uint32_t>();
+      for (uint32_t i = 0; i < Goods && R.Ok(); ++i) {
+        ResourceSpec Good;
+        Good.Key = R.Text();
+        Good.Label = R.Text();
+        Good.BasePrice = R.Bits<int32_t>();
+        City.Resources.push_back(std::move(Good));
+      }
       City.Jobs.Slots = R.Bits<int32_t>();
+      City.Jobs.PerHundred = R.Bits<int32_t>();
       City.Jobs.Rings = R.Bits<int32_t>();
+      City.Jobs.WithoutUpkeep = R.Bits<int32_t>();
+      City.Storage = R.Bits<int32_t>();
+      City.StartingStock = R.Bits<int32_t>();
       const uint32_t Jobs = R.Bits<uint32_t>();
       for (uint32_t i = 0; i < Jobs && R.Ok(); ++i) {
         JobSpec Job;
@@ -295,10 +346,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Job.Class = R.Bits<SocialClass>();
         Job.Fixed = R.Bits<int32_t>();
         for (int32_t& Weight : Job.Weights) Weight = R.Bits<int32_t>();
-        for (int32_t& Rate : Job.PerMinute) Rate = R.Bits<int32_t>();
-        for (int32_t& Rate : Job.Inputs) Rate = R.Bits<int32_t>();
-        for (int32_t& Rate : Job.Upkeep) Rate = R.Bits<int32_t>();
+        Job.PerMinute = R.Counts();
+        Job.Inputs = R.Counts();
+        Job.Upkeep = R.Counts();
         Job.Security = R.Bits<int32_t>();
+        Job.Mode = R.Bits<JobMode>();
         City.Jobs.Jobs.push_back(std::move(Job));
       }
       City.Zone.Radius = R.Bits<float>();
@@ -310,7 +362,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Project.Name = R.Text();
         Project.Label = R.Text();
         Project.Seconds = R.Bits<float>();
+        Project.Cost = R.Bits<int64_t>();
         Project.Capacity = R.Bits<int32_t>();
+        Project.Materials = R.Counts();
+        Project.Slots = R.Bits<int32_t>();
+        Project.Storage = R.Bits<int32_t>();
         City.Projects.push_back(std::move(Project));
       }
       return City;
@@ -394,7 +450,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
     case 12: {
       const int Id = R.Bits<int32_t>();
       std::string Job = R.Text();
-      return AdjustJobCapCommand(Id, std::move(Job), R.Bits<int32_t>());
+      return SetJobModeCommand(Id, std::move(Job), R.Bits<JobMode>());
     }
     default:
       return std::nullopt;

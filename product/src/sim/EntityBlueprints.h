@@ -42,6 +42,9 @@ struct EntityBlueprint {
   float PickHeight = 0.f;
   // whether its owner can destroy it from the wheel (DestroyableComponent)
   bool Destroyable = false;
+  // what placing one costs its player (Treasury.h), from its optional
+  // "cost". nothing without it
+  int64_t Cost = 0;
   // its banner, from the "banner" key naming one of the catalogue's
   // "banner_tiers", with Label for its caption. none without the key
   std::optional<BannerSpec> Banner;
@@ -58,6 +61,12 @@ struct EntityBlueprint {
   ZoneSpec Zone;
   // what it can build, from its optional "projects"
   std::vector<CityProjectSpec> Projects;
+  // the most of each good it stores, from its optional "storage": no limit
+  // without one
+  int32_t Storage = kNoStorageLimit;
+  // how much of each good it starts with and keeps back, from its optional
+  // "starting_stock": none without one
+  int32_t StartingStock = 0;
 
   // a unit's
   float Health = 0.f;
@@ -74,11 +83,13 @@ class EntityCatalogue {
   EntityCatalogue() = default;
 
   // the whole catalogue or nothing. a file that is not JSON, an entry that
-  // is missing a field or has one out of range, two entries by one name, or a
-  // name in "trains" or "found_without_selection" that no entry has, is
-  // refused with the reason in Error
+  // is missing a field or has one out of range, two entries by one name, a
+  // name in "trains" or "found_without_selection" that no entry has, or a
+  // good a job names that "resources" doesn't, is refused with the reason in
+  // Error
   static std::optional<EntityCatalogue> Parse(const std::string& Json,
                                               std::string* Error);
+  // Parse, from File, refused as well unless EveryGoodMadeAndUsed
   static std::optional<EntityCatalogue> Load(const std::filesystem::path& File,
                                              std::string* Error);
 
@@ -101,8 +112,25 @@ class EntityCatalogue {
   // the caption on the wheel's destroy button
   const std::string& DestroyLabel() const { return DestroyCaption; }
 
+  // every good, from its optional "resources", in the order the file lists
+  // them: the order every city's counts of goods are kept in
+  const std::vector<ResourceSpec>& Resources() const { return Goods; }
+
+  // what every player starts with, from its optional "starting_money"
+  int64_t StartingMoney() const { return Starting; }
+
  private:
   std::vector<EntityBlueprint> Blueprints;
+  std::vector<ResourceSpec> Goods;
+  int64_t Starting = 0;
   std::vector<std::string> Founding;
   std::string DestroyCaption;
 };
+
+// whether every one of Catalogue's goods is made by some job, and used up by
+// a job's inputs or upkeep, a class's needs or a project's materials. the
+// first that isn't is named in Error. a game's own file is held to this
+// (EntityCatalogue::Load), so no good is made for nothing or wanted from
+// nowhere
+bool EveryGoodMadeAndUsed(const EntityCatalogue& Catalogue,
+                          std::string* Error);

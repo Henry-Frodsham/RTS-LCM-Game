@@ -1,5 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <cstdint>
+
 #include "instance/PlayerConstructionInfo.h"
 
 // stores and handles player information, unique to a game instance thread
@@ -22,6 +24,9 @@ class Player {
   int Units = 0;
   int AvailableCities = 1;
   int AvailableUnits = 1;
+  // the simulation's last word on this player's money (MoneyEvent). the
+  // simulation spends it, and checks it again (Treasury.h)
+  int64_t Money = 0;
 
   int UnitProduction = 0;
   // 0-100

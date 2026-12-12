@@ -9,6 +9,7 @@
 #include "sim/CityJobs.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
+#include "sim/Treasury.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
@@ -25,6 +26,12 @@ class Fnv1a {
     for (unsigned char Byte : Bytes) {
       Hash = (Hash ^ Byte) * 0x100000001b3ull;
     }
+  }
+  // a vector's contents, not where they are kept
+  template <typename T>
+  void Add(const std::vector<T>& Values) {
+    Add(Values.size());
+    for (const T& Value : Values) Add(Value);
   }
   void Add(const Vec3& V) {
     Add(V.x);
@@ -66,6 +73,8 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Heads);
       Hash.Add(City->Mix);
       Hash.Add(City->TicksToNextPerson);
+      Hash.Add(City->Met);
+      Hash.Add(City->GrowthCredit);
       Hash.Add(City->Capacity);
     }
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
@@ -78,16 +87,31 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     if (const auto* City = Registry.try_get<CityJobsComponent>(Entity)) {
       for (std::size_t i = 0; i < City->Slots.size(); ++i) {
         Hash.Add(City->Slots[i]);
-        Hash.Add(City->Caps[i]);
+        Hash.Add(City->Modes[i]);
         Hash.Add(City->Filled[i]);
       }
+      Hash.Add(City->Order);
+      Hash.Add(City->TicksToRank);
+      Hash.Add(City->BaseSlots);
+      Hash.Add(City->SlotTotal);
       Hash.Add(City->Security);
     }
     if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {
       Hash.Add(City->Stock);
+      Hash.Add(City->Storage);
+      Hash.Add(City->Reserve);
       Hash.Add(City->Progress);
       Hash.Add(City->Used);
       Hash.Add(City->Prices);
+      Hash.Add(City->Earning);
+    }
+  }
+  // every player's money, in player order (std::map)
+  if (const Treasury* Books = Registry.ctx().find<Treasury>()) {
+    Hash.Add(Books->Starting);
+    for (const auto& [PlayerId, Money] : Books->Money) {
+      Hash.Add(PlayerId);
+      Hash.Add(Money);
     }
   }
   return Hash.Value();

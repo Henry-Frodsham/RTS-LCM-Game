@@ -21,11 +21,9 @@ constexpr float kCloseInsetY = 0.03f;
 // the first project line's middle, below the X, and the step to the next
 constexpr float kFirstRow = 0.09f;
 constexpr float kRowStep = 0.06f;
-// buttons sit in from the window's left; bars fill the right half, in from
-// its right edge
+// a line's button, or its bar in the button's place, in from the window's
+// sides
 constexpr float kButtonInsetX = 0.015f;
-constexpr float kBarLeft = 0.5f;
-constexpr float kBarInsetX = 0.015f;
 }  // namespace
 
 CityProjectsWindow::CityProjectsWindow(InputDevice* Device, EventQueue* Inbox,
@@ -61,10 +59,8 @@ CityProjectsWindow::Row& CityProjectsWindow::RowFor(std::size_t Index) {
         Inbox, Thread, 0.f);
     Line.Bar = std::make_unique<GenericLoadingProgress>(
         "city_project_bar_" + Number,
-        std::vector<float>{kLeft + kWidth * kBarLeft,
-                           Middle - BarHeight * 0.5f},
-        std::vector<float>{kWidth * (1.f - kBarLeft) - kBarInsetX,
-                           BarHeight},
+        std::vector<float>{kLeft + kButtonInsetX, Middle - BarHeight * 0.5f},
+        std::vector<float>{kWidth - 2.f * kButtonInsetX, BarHeight},
         Device, Thread);
     Rows.push_back(std::move(Line));
     ShowRow(Rows.back(), false);
@@ -78,18 +74,46 @@ std::optional<std::string> CityProjectsWindow::ProjectOn(
   return Rows[Line].Project;
 }
 
+namespace {
+// Project's label, then what it costs and takes, if anything: "BUILD
+// HOUSING (150, 40 Stone)"
+std::string CaptionOf(const CityProjectSpec& Project,
+                      const std::vector<ResourceSpec>& Goods) {
+  std::vector<std::string> Parts;
+  if (Project.Cost > 0) Parts.push_back(std::to_string(Project.Cost));
+  for (std::size_t r = 0; r < Project.Materials.size() && r < Goods.size();
+       ++r) {
+    if (Project.Materials[r] > 0) {
+      Parts.push_back(std::to_string(Project.Materials[r]) + " " +
+                      Goods[r].Label);
+    }
+  }
+  std::string Caption = Project.Label;
+  for (std::size_t p = 0; p < Parts.size(); ++p) {
+    Caption += (p == 0 ? " (" : ", ") + Parts[p];
+  }
+  return Parts.empty() ? Caption : Caption + ")";
+}
+}  // namespace
+
 void CityProjectsWindow::ShowProjects(
     const std::vector<CityProjectSpec>& Projects, int32_t Active,
-    int32_t Percent) {
+    int32_t Percent, const std::vector<ResourceSpec>& Goods) {
   for (std::size_t i = 0; i < Projects.size(); ++i) {
     Row& Line = RowFor(i);
-    if (Line.Project != Projects[i].Name) {
-      Line.Project = Projects[i].Name;
-      Line.Button->SetText(Projects[i].Label);
+    Line.Project = Projects[i].Name;
+    const std::string Caption = CaptionOf(Projects[i], Goods);
+    if (Line.Caption != Caption) {
+      Line.Caption = Caption;
+      Line.Button->SetText(Caption);
     }
-    Line.Bar->SetProgress(static_cast<int32_t>(i) == Active
-                              ? static_cast<float>(Percent) / 100.f
-                              : 0.f);
+    const bool Building = static_cast<int32_t>(i) == Active;
+    Line.Bar->SetProgress(Building ? static_cast<float>(Percent) / 100.f
+                                   : 0.f);
+    if (Line.Building != Building) {
+      Line.Building = Building;
+      if (Shown && i < Used) ShowRow(Line, true);
+    }
   }
   const std::size_t Before = Used;
   Used = Projects.size();
@@ -100,8 +124,8 @@ void CityProjectsWindow::ShowProjects(
 }
 
 void CityProjectsWindow::ShowRow(const Row& Line, bool Visible) const {
-  Line.Button->ChangeVisibility(Visible);
-  Line.Bar->ChangeVisibility(Visible);
+  Line.Button->ChangeVisibility(Visible && !Line.Building);
+  Line.Bar->ChangeVisibility(Visible && Line.Building);
 }
 
 void CityProjectsWindow::Show(bool Visible) {

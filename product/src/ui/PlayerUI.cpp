@@ -25,10 +25,10 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                          StartCityProjectCommand(SimPlayerId, Project));
                    }
                  },
-                 [this](const std::string& Job, int32_t Delta) {
+                 [this](const std::string& Job, JobMode Mode) {
                    if (Commands) {
                      Commands->Enqueue(
-                         AdjustJobCapCommand(SimPlayerId, Job, Delta));
+                         SetJobModeCommand(SimPlayerId, Job, Mode));
                    }
                  });
 }
@@ -38,8 +38,8 @@ void PlayerUI::ApplySelectionResult(const SelectionResult& Result) {
 }
 
 void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads,
-                                   int32_t Capacity) {
-  CityTab.ShowPopulation(Heads, Capacity);
+                                   int32_t Capacity, const ClassCounts& Met) {
+  CityTab.ShowPopulation(Heads, Capacity, Met);
 }
 
 void PlayerUI::ApplyCityJobs(const CityJobsEvent& Jobs) {

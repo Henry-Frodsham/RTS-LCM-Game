@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -403,6 +404,32 @@ TEST_CASE("Housing - building housing takes 30 seconds, then houses 250 "
   CHECK(Projects.Start("housing"));
 }
 
+TEST_CASE("City management tab - a project that costs or takes something "
+          "says what on its button, naming its goods") {
+  ProjectsWorld World;
+  CityProjectSpec Dear = Housing();
+  Dear.Cost = 150;
+  CityProjectSpec Built = Dear;
+  Built.Materials = {0, 40, 5};
+  CityProjectSpec Free = Housing();
+  Free.Materials = {0, 40};
+  CityProjectsEvent Event({Dear, Housing(), Built, Free}, -1, 0);
+  Event.Goods = {{"wood", "Wood", 1}, {"stone", "Stone", 1}};
+  World.Tab.ShowProjects(Event);
+  // a good the event doesn't name is left out
+  for (const auto& [Button, Caption] :
+       {std::pair{"city_project_0", "BUILD HOUSING (150)"},
+        std::pair{"city_project_1", "BUILD HOUSING"},
+        std::pair{"city_project_2", "BUILD HOUSING (150, 40 Stone)"},
+        std::pair{"city_project_3", "BUILD HOUSING (40 Stone)"}}) {
+    const UiElement* Found = World.Find(Button);
+    REQUIRE(Found != nullptr);
+    REQUIRE_FALSE(Found->Children.empty());
+    CHECK_EQ(Overlays().GetModel().Find(Found->Children[0])->Caption,
+             std::string(Caption));
+  }
+}
+
 TEST_CASE("Housing - a project finishing in a city with no limit leaves it "
           "with none") {
   entt::registry Registry;
@@ -447,8 +474,13 @@ TEST_CASE("Housing - the game's city holds 500, has a zone of houses and "
   CHECK_GT(City->Zone.Radius, 0.f);
   CHECK_GT(City->Zone.PeoplePerHouse, 0);
   CHECK_EQ(City->Zone.HouseMesh, "house.gltf");
-  REQUIRE_EQ(City->Projects.size(), 1u);
-  CHECK(City->Projects[0] == Housing());
+  REQUIRE_FALSE(City->Projects.empty());
+  // as Housing(), but for what it costs (MoneyTests.cpp) and takes
+  // (ConstructionTests.cpp)
+  CityProjectSpec Expected = Housing();
+  Expected.Cost = City->Projects[0].Cost;
+  Expected.Materials = City->Projects[0].Materials;
+  CHECK(City->Projects[0] == Expected);
 }
 
 TEST_CASE("Housing - a blueprint's zone and projects are read as given, "
@@ -772,7 +804,8 @@ TEST_CASE("City management tab - the population total shows out of the "
 }
 
 TEST_CASE("City management tab - the projects window has a line for each "
-          "project, its button starting it and its bar showing progress") {
+          "project, its button starting it, replaced by its bar while it is "
+          "under way and back once it is done") {
   ProjectsWorld World;
   World.Tab.ShowProjects(CityProjectsEvent({Housing()}, -1, 0));
   const UiElement* Button = World.Find("city_project_0");
@@ -786,19 +819,39 @@ TEST_CASE("City management tab - the projects window has a line for each "
 
   World.Press("city_tab_projects");
   CHECK(World.Find("city_project_0")->Visible);
-  CHECK(World.Find("city_project_bar_0")->Visible);
+  CHECK_FALSE(World.Find("city_project_bar_0")->Visible);
+  // on the button's line, inside the window
   const UiElement* Window = World.Find("city_projects_window");
-  CHECK_GT(Bar->Left, Button->Left + Button->Width);
+  CHECK(Bar->Left == doctest::Approx(Button->Left));
+  CHECK_LT(Bar->Top, Button->Top + Button->Height);
+  CHECK_GT(Bar->Top + Bar->Height, Button->Top);
   CHECK_LT(Bar->Left + Bar->Width, Window->Left + Window->Width);
 
   World.Press("city_project_0");
   CHECK_EQ(World.Started, std::vector<std::string>{"housing"});
+  // the button stays until the city says it has started
+  CHECK(World.Find("city_project_0")->Visible);
 
-  // half way, the bar is half full
+  // half way, the bar is half full, in the button's place
   World.Tab.ShowProjects(CityProjectsEvent({Housing()}, 0, 50));
+  CHECK_FALSE(World.Find("city_project_0")->Visible);
+  CHECK(World.Find("city_project_bar_0")->Visible);
   const UiElement* Fill = World.Find("city_project_bar_0_fill");
   REQUIRE(Fill != nullptr);
   CHECK_EQ(Fill->Width, doctest::Approx(Bar->Width * 0.5f).epsilon(0.01));
+
+  // done: the button back
+  World.Tab.ShowProjects(CityProjectsEvent({Housing()}, -1, 0));
+  CHECK(World.Find("city_project_0")->Visible);
+  CHECK_FALSE(World.Find("city_project_bar_0")->Visible);
+
+  // under way while the window is closed: the bar when it opens again
+  World.Press("city_projects_close");
+  World.Tab.ShowProjects(CityProjectsEvent({Housing()}, 0, 10));
+  CHECK_FALSE(World.Find("city_project_bar_0")->Visible);
+  World.Press("city_tab_projects");
+  CHECK_FALSE(World.Find("city_project_0")->Visible);
+  CHECK(World.Find("city_project_bar_0")->Visible);
 
   World.Tab.ShowFor(std::nullopt);
   CHECK_FALSE(World.Find("city_project_0")->Visible);

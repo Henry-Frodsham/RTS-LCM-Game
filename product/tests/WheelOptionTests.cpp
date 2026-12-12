@@ -3,6 +3,7 @@
 
 #include <RmlUi/Core.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -439,6 +440,30 @@ TEST_CASE("Wheel - an option the player can't afford isn't shown") {
   World.Owner->AvailableUnits = 0;
   World.Toggle();
   CHECK(Labels(World.Wheel->ShownOptions()) == Captions{"DES"});
+}
+
+TEST_CASE("Wheel - an option costing more than the player's money isn't "
+          "shown") {
+  WheelWorld World;
+  // the test catalogue, with a unit costing 25
+  std::string Json = kTestCatalogueJson;
+  const std::string Unit = R"("name": "unit",)";
+  Json.insert(Json.find(Unit) + Unit.size(), R"( "cost": 25,)");
+  std::string Why;
+  const std::optional<EntityCatalogue> Costed =
+      EntityCatalogue::Parse(Json, &Why);
+  REQUIRE_MESSAGE(Costed.has_value(), Why);
+  World.Factory.SetCatalogue(*Costed);
+  World.OwnCity();
+
+  World.Owner->Money = 24;
+  World.Toggle();
+  CHECK(Labels(World.Wheel->ShownOptions()) == Captions{"BOAT", "DES"});
+  World.Toggle();
+  World.Owner->Money = 25;
+  World.Toggle();
+  CHECK(Labels(World.Wheel->ShownOptions()) ==
+        Captions{"UNIT", "BOAT", "DES"});
 }
 
 TEST_CASE("Wheel - pressing a spawn button places the blueprint on the "

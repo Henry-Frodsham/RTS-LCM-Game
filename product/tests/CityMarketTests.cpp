@@ -8,6 +8,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestResources.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "net/CommandCodec.h"
@@ -25,16 +26,12 @@
 // blueprint and the wire carry it, and the market window that shows it
 
 namespace {
-constexpr auto kWood = static_cast<std::size_t>(ResourceType::Wood);
-constexpr auto kIron = static_cast<std::size_t>(ResourceType::Iron);
-constexpr auto kFur = static_cast<std::size_t>(ResourceType::Fur);
-constexpr auto kTools = static_cast<std::size_t>(ResourceType::Tools);
-constexpr auto kWeapons = static_cast<std::size_t>(ResourceType::Weapons);
-constexpr auto kArmour = static_cast<std::size_t>(ResourceType::Armour);
 constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
 constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
-// a minute of 0.05 second ticks
+// a minute of 0.05 second ticks, and the work in a unit of a good: 100
+// hundredths a minute for a minute (CityJobs.cpp)
 constexpr int kTicksPerMinute = 1200;
+constexpr int64_t kWorkPerUnit = int64_t{100} * kTicksPerMinute;
 
 JobSpec Job(const char* Name, SocialClass Class, int32_t Fixed) {
   JobSpec Spec;
@@ -42,6 +39,7 @@ JobSpec Job(const char* Name, SocialClass Class, int32_t Fixed) {
   Spec.Label = Name;
   Spec.Class = Class;
   Spec.Fixed = Fixed;
+  Spec.PerMinute = Spec.Inputs = Spec.Upkeep = Rates();
   return Spec;
 }
 
@@ -49,31 +47,33 @@ JobSpec Job(const char* Name, SocialClass Class, int32_t Fixed) {
 // an iron
 JobSpec Toolmakers() {
   JobSpec Maker = Job("toolmaker", SocialClass::Skilled, 2);
-  Maker.Inputs[kWood] = 50;
-  Maker.Inputs[kIron] = 50;
-  Maker.PerMinute[kTools] = 50;
+  Maker.Inputs = Rates({{kWood, 50}, {kIron, 50}});
+  Maker.PerMinute = Rates({{kTools, 50}});
   return Maker;
 }
 
 // 2 lumberjacks, each cutting a wood a minute and wearing out half a tool
 JobSpec Lumberjacks() {
   JobSpec Cutter = Job("lumberjack", SocialClass::Unskilled, 2);
-  Cutter.PerMinute[kWood] = 100;
-  Cutter.Upkeep[kTools] = 50;
+  Cutter.PerMinute = Rates({{kWood, 100}});
+  Cutter.Upkeep = Rates({{kTools, 50}});
   return Cutter;
 }
 
 // a placed city, so the state hash sees it, with 2 skilled and 2 unskilled
-// heads working Jobs
-entt::entity City(entt::registry* Registry, const std::vector<JobSpec>& Jobs) {
+// heads working Jobs, keeping WithoutUpkeep percent of their pace with none
+// of their upkeep
+entt::entity City(entt::registry* Registry, const std::vector<JobSpec>& Jobs,
+                  int32_t WithoutUpkeep = 100) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
   People.Heads[kSkilled] = 2;
   People.Heads[kUnskilled] = 2;
   Registry->emplace<CityPopulationComponent>(Entity, People);
-  Registry->emplace<CityStockComponent>(Entity);
+  Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
   JobsSpec Spec;
+  Spec.WithoutUpkeep = WithoutUpkeep;
   Spec.Jobs = Jobs;
   for (const JobSpec& Each : Jobs) Spec.Slots += Each.Fixed;
   Registry->emplace<CityJobsComponent>(Entity, StartingJobs(Spec, {}));
@@ -84,6 +84,13 @@ void Work(entt::registry* Registry, int Ticks) {
   for (int i = 0; i < Ticks; ++i) {
     WorkJobs(Registry);
   }
+}
+
+// the game's good called Key
+std::size_t GameGood(const EntityCatalogue& Game, const char* Key) {
+  const std::optional<std::size_t> Index = FindResource(Game.Resources(), Key);
+  REQUIRE_MESSAGE(Index.has_value(), Key);
+  return *Index;
 }
 
 const JobSpec* Named(const JobsSpec& Spec, const std::string& Name) {
@@ -180,7 +187,96 @@ TEST_CASE("Market - makers use up their inputs a minute, and make nothing "
   CHECK_EQ(Stock.Supply[kTools], 0);
   CHECK_EQ(Stock.Demand[kWood], 100);
   CHECK_EQ(Stock.Demand[kIron], 100);
-  CHECK_EQ(Stock.Prices[kWood], kResources[kWood].BasePrice * kPriceSwing);
+  CHECK_EQ(Stock.Prices[kWood], TestGoods()[kWood].BasePrice * kPriceSwing);
+}
+
+TEST_CASE("Market - makers short of their inputs work the share of the "
+          "tick their stock covers") {
+  entt::registry Registry;
+  const entt::entity Town = City(&Registry, {Toolmakers()});
+  CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
+  // half a tick's wood left: the toolmakers want 100 work a tick of it
+  Stock.Stock[kWood] = 1;
+  Stock.Used[kWood] = kWorkPerUnit - 50;
+  Stock.Stock[kIron] = 5;
+  Work(&Registry, 1);
+  CHECK_EQ(Stock.Stock[kWood], 0);
+  CHECK_EQ(Stock.Used[kWood], 0);
+  CHECK_EQ(Stock.Used[kIron], 50);
+  CHECK_EQ(Stock.Progress[kTools], 50);
+  CHECK_EQ(Stock.Supply[kTools], 50);
+  // they want their whole inputs, met or not
+  CHECK_EQ(Stock.Demand[kWood], 100);
+
+  // with none at all they make nothing, and use none of what they have
+  Work(&Registry, 1);
+  CHECK_EQ(Stock.Used[kIron], 50);
+  CHECK_EQ(Stock.Progress[kTools], 50);
+  CHECK_EQ(Stock.Supply[kTools], 0);
+}
+
+TEST_CASE("Market - workers with none of their upkeep work at the pace "
+          "their city keeps without it, and faster with some of it") {
+  entt::registry Registry;
+  const entt::entity Town = City(&Registry, {Lumberjacks()}, 50);
+  CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
+  // 2 lumberjacks at half pace cut a wood a minute, not 2
+  Work(&Registry, kTicksPerMinute * 2);
+  CHECK_EQ(Stock.Stock[kWood], 2);
+  CHECK_EQ(Stock.Supply[kWood], 100);
+  CHECK_EQ(Stock.Demand[kTools], 100);
+
+  // half a tick's tools: three quarters of their pace, and the half worn
+  Stock.Stock[kTools] = 1;
+  Stock.Used[kTools] = kWorkPerUnit - 50;
+  const int64_t Before = Stock.Progress[kWood];
+  Work(&Registry, 1);
+  CHECK_EQ(Stock.Progress[kWood] - Before, 150);
+  CHECK_EQ(Stock.Stock[kTools], 0);
+  CHECK_EQ(Stock.Used[kTools], 0);
+
+  // with all of their tools, their whole pace
+  Stock.Stock[kTools] = 10;
+  Work(&Registry, 1);
+  CHECK_EQ(Stock.Supply[kWood], 200);
+}
+
+TEST_CASE("Market - a city keeping no pace without upkeep stops without it, "
+          "and slower makers use up less") {
+  entt::registry Stopped;
+  const entt::entity Idle = City(&Stopped, {Lumberjacks()}, 0);
+  Work(&Stopped, kTicksPerMinute);
+  CHECK_EQ(Stopped.get<CityStockComponent>(Idle).Stock[kWood], 0);
+  CHECK_EQ(Stopped.get<CityStockComponent>(Idle).Supply[kWood], 0);
+
+  // toolmakers wearing tools they don't have, at half pace: half the wood
+  // and iron used, half the tools made
+  entt::registry Registry;
+  JobSpec Maker = Toolmakers();
+  Maker.Upkeep = Rates({{kFur, 100}});
+  const entt::entity Town = City(&Registry, {Maker}, 50);
+  CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
+  Stock.Stock[kWood] = 5;
+  Stock.Stock[kIron] = 5;
+  Work(&Registry, 1);
+  CHECK_EQ(Stock.Used[kWood], 50);
+  CHECK_EQ(Stock.Used[kIron], 50);
+  CHECK_EQ(Stock.Progress[kTools], 50);
+}
+
+TEST_CASE("Market - a job that can't work wears out none of its upkeep") {
+  entt::registry Registry;
+  JobSpec Maker = Toolmakers();
+  Maker.Upkeep = Rates({{kTools, 50}});
+  const entt::entity Town = City(&Registry, {Maker}, 50);
+  CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
+  Stock.Stock[kTools] = 5;
+  Stock.Stock[kIron] = 5;
+  // no wood
+  Work(&Registry, kTicksPerMinute);
+  CHECK_EQ(Stock.Stock[kTools], 5);
+  CHECK_EQ(Stock.Used[kTools], 0);
+  CHECK_EQ(Stock.Demand[kTools], 100);
 }
 
 TEST_CASE("Market - workers wear out their upkeep while there is any, and "
@@ -222,8 +318,31 @@ TEST_CASE("Market - what one job makes, the next one uses, and the prices "
   // kept for 91 minutes as cheap as it gets, and fur, which nothing makes
   // or wants, stays at its base
   CHECK_EQ(Stock.Prices[kWood], 10 * 100 / (200 + 110));
-  CHECK_EQ(Stock.Prices[kIron], kResources[kIron].BasePrice / kPriceSwing);
-  CHECK_EQ(Stock.Prices[kFur], kResources[kFur].BasePrice);
+  CHECK_EQ(Stock.Prices[kIron], TestGoods()[kIron].BasePrice / kPriceSwing);
+  CHECK_EQ(Stock.Prices[kFur], TestGoods()[kFur].BasePrice);
+}
+
+TEST_CASE("Market - a job's rate for a good past the end of its list is "
+          "none, and a rate for a good the city doesn't know is ignored") {
+  entt::registry Registry;
+  // rates for wood only: no upkeep, and nothing past wood made
+  JobSpec Cutter = Lumberjacks();
+  Cutter.PerMinute = {100};
+  Cutter.Upkeep.clear();
+  const entt::entity Town = City(&Registry, {Cutter});
+  Work(&Registry, kTicksPerMinute);
+  const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
+  CHECK_EQ(Stock.Stock[kWood], 2);
+  CHECK_EQ(Stock.Demand[kTools], 0);
+  CHECK_EQ(Stock.Stock.size(), TestGoods().size());
+
+  // a city that knows no goods makes, wants and prices nothing
+  entt::registry Bare;
+  const entt::entity Goodless = City(&Bare, {Lumberjacks(), Toolmakers()});
+  Bare.replace<CityStockComponent>(Goodless, StartingStock({}));
+  Work(&Bare, kTicksPerMinute);
+  CHECK(Bare.get<CityStockComponent>(Goodless).Stock.empty());
+  CHECK(Bare.get<CityStockComponent>(Goodless).Prices.empty());
 }
 
 TEST_CASE("Market - two simulations trade alike, and the state hash sees "
@@ -251,6 +370,14 @@ TEST_CASE("Market - the game's skilled make tools from wood and iron, "
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Game.has_value(), Why);
   const JobsSpec& Spec = Game->Find("city")->Jobs;
+  // a worker without upkeep slows down, but doesn't stop
+  CHECK_GT(Spec.WithoutUpkeep, 0);
+  CHECK_LT(Spec.WithoutUpkeep, 100);
+  const std::size_t Wood = GameGood(*Game, "wood");
+  const std::size_t Iron = GameGood(*Game, "iron");
+  const std::size_t Tool = GameGood(*Game, "tools");
+  const std::size_t Weapon = GameGood(*Game, "weapons");
+  const std::size_t Armours = GameGood(*Game, "armour");
   const JobSpec* Tools = Named(Spec, "toolmaker");
   const JobSpec* Weapons = Named(Spec, "weaponsmith");
   const JobSpec* Armour = Named(Spec, "armourer");
@@ -259,22 +386,22 @@ TEST_CASE("Market - the game's skilled make tools from wood and iron, "
   REQUIRE(Armour != nullptr);
   for (const JobSpec* Maker : {Tools, Weapons, Armour}) {
     CHECK_EQ(Maker->Class, SocialClass::Skilled);
-    CHECK_GT(Maker->Inputs[kIron], 0);
+    CHECK_GT(Maker->Inputs[Iron], 0);
   }
-  CHECK_GT(Tools->Inputs[kWood], 0);
-  CHECK_GT(Tools->PerMinute[kTools], 0);
-  CHECK_EQ(Weapons->Inputs[kWood], 0);
-  CHECK_GT(Weapons->PerMinute[kWeapons], 0);
-  CHECK_GT(Armour->PerMinute[kArmour], 0);
+  CHECK_GT(Tools->Inputs[Wood], 0);
+  CHECK_GT(Tools->PerMinute[Tool], 0);
+  CHECK_EQ(Weapons->Inputs[Wood], 0);
+  CHECK_GT(Weapons->PerMinute[Weapon], 0);
+  CHECK_GT(Armour->PerMinute[Armours], 0);
   for (const JobSpec& Each : Spec.Jobs) {
     if (Each.Class == SocialClass::Unskilled) {
-      CHECK_GT(Each.Upkeep[kTools], 0);
+      CHECK_GT(Each.Upkeep[Tool], 0);
     }
     if (Each.Class == SocialClass::Garrison) {
-      CHECK_GT(Each.Upkeep[kWeapons], 0);
+      CHECK_GT(Each.Upkeep[Weapon], 0);
     }
   }
-  CHECK_GT(Named(Spec, "guard")->Upkeep[kArmour], 0);
+  CHECK_GT(Named(Spec, "guard")->Upkeep[Armours], 0);
 }
 
 TEST_CASE("Market - the game's city starting out wants tools, weapons, "
@@ -288,18 +415,19 @@ TEST_CASE("Market - the game's city starting out wants tools, weapons, "
   const entt::entity Town = Registry.create();
   Registry.emplace<CityPopulationComponent>(
       Town, StartingPopulation(Blueprint->Population));
-  Registry.emplace<CityStockComponent>(Town);
+  Registry.emplace<CityStockComponent>(Town, StartingStock(Game->Resources()));
   BiomeCounts Plains{};
   Plains[static_cast<std::size_t>(BiomeType::Plains)] = 19;
   Registry.emplace<CityJobsComponent>(Town,
                                       StartingJobs(Blueprint->Jobs, Plains));
   Work(&Registry, kTicksPerMinute);
   const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
-  for (const std::size_t Good : {kTools, kWeapons, kArmour, kIron}) {
-    CHECK_GT(Stock.Demand[Good], 0);
+  for (const char* Good : {"tools", "weapons", "armour", "iron"}) {
+    CHECK_GT(Stock.Demand[GameGood(*Game, Good)], 0);
   }
-  for (std::size_t r = 0; r < kResourceCount; ++r) {
-    const int32_t Base = kResources[r].BasePrice;
+  REQUIRE_FALSE(Game->Resources().empty());
+  for (std::size_t r = 0; r < Game->Resources().size(); ++r) {
+    const int32_t Base = Game->Resources()[r].BasePrice;
     CHECK_GE(Stock.Prices[r], Base / kPriceSwing);
     CHECK_LE(Stock.Prices[r], Base * kPriceSwing);
   }
@@ -308,7 +436,8 @@ TEST_CASE("Market - the game's city starting out wants tools, weapons, "
 TEST_CASE("Market - a blueprint's inputs and upkeep are read to the "
           "hundredth, refused for goods there are none of, and go over the "
           "wire") {
-  const std::string Json = R"({ "destroy_label": "DES",
+  const std::string Json = R"({ "destroy_label": "DES", )" +
+                           TestGoodsJson() + R"(
     "found_without_selection": [ "town" ],
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
@@ -320,6 +449,7 @@ TEST_CASE("Market - a blueprint's inputs and upkeep are read to the "
   const std::optional<EntityCatalogue> Catalogue =
       EntityCatalogue::Parse(Json, &Why);
   REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+  CHECK_EQ(Catalogue->Find("town")->Jobs.WithoutUpkeep, 100);
   const JobSpec& Smith = Catalogue->Find("town")->Jobs.Jobs[0];
   CHECK_EQ(Smith.Inputs[kIron], 50);
   CHECK_EQ(Smith.PerMinute[kWeapons], 25);
@@ -335,8 +465,28 @@ TEST_CASE("Market - a blueprint's inputs and upkeep are read to the "
     CHECK_NE(Why.find("gold"), std::string::npos);
   }
 
+  // a pace without upkeep is a percent, and optional
+  for (const char* Pace : {"0", "50", "100"}) {
+    std::string Paced = Json;
+    Paced.insert(Paced.find("\"rings\""),
+                 std::string("\"without_upkeep\": ") + Pace + ", ");
+    const std::optional<EntityCatalogue> Read =
+        EntityCatalogue::Parse(Paced, &Why);
+    REQUIRE_MESSAGE(Read.has_value(), Why);
+    CHECK_EQ(Read->Find("town")->Jobs.WithoutUpkeep, std::stoi(Pace));
+  }
+  for (const char* Pace : {"-1", "101", "\"half\""}) {
+    CAPTURE(Pace);
+    std::string Paced = Json;
+    Paced.insert(Paced.find("\"rings\""),
+                 std::string("\"without_upkeep\": ") + Pace + ", ");
+    CHECK_FALSE(EntityCatalogue::Parse(Paced, &Why).has_value());
+    CHECK_NE(Why.find("without_upkeep"), std::string::npos);
+  }
+
   SpawnCityCommand Command("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
                            {BiomeType::Plains}, 30, 2);
+  Command.Resources = Catalogue->Resources();
   Command.Jobs = Catalogue->Find("town")->Jobs;
   std::vector<uint8_t> Wire;
   CommandCodec::Encode(QueuedCommand{1, 2, 0, Command}, &Wire);
@@ -344,6 +494,7 @@ TEST_CASE("Market - a blueprint's inputs and upkeep are read to the "
   const std::optional<QueuedCommand> Got = CommandCodec::Decode(Wire, &Offset);
   REQUIRE(Got.has_value());
   CHECK_EQ(std::get<SpawnCityCommand>(Got->Command).Jobs.Jobs[0], Smith);
+  CHECK_EQ(std::get<SpawnCityCommand>(Got->Command).Resources, TestGoods());
 }
 
 // ---------------------------------------------------------------- the UI
@@ -352,6 +503,10 @@ TEST_CASE("City management tab - the market window heads its columns, and "
           "shows each good's stock, supply, demand and price") {
   MarketTab World;
   World.Tab.ShowFor(std::string("Sargot"));
+  MarketReport Report;
+  Report.Goods = TestGoods();
+  Report.Stock = Report.Supply = Report.Demand = Report.Prices = Rates();
+  World.Tab.ShowResources(Report);
   const UiElement Box = World.Find("city_market_stock");
   float Right = 0.f;
   for (const char* Heading :
@@ -368,7 +523,6 @@ TEST_CASE("City management tab - the market window heads its columns, and "
            World.Find("city_market_wood").Top);
   CHECK_EQ(World.Find("city_market_armour_label").Caption, "Armour");
 
-  MarketReport Report;
   Report.Stock[kTools] = 7;
   Report.Supply[kTools] = 240;
   Report.Demand[kTools] = 5;

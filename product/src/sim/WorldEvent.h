@@ -52,8 +52,15 @@ struct SpawnCityCommand {
   std::string Name;
   // who lives there to begin with, and how fast it grows. no one by default
   PopulationSpec Population;
-  // its jobs, shared out by the land round it. none by default
+  // the goods its market knows (EntityCatalogue::Resources), which its jobs'
+  // rates are indexed by, and its jobs, shared out by the land round it.
+  // none of either by default
+  std::vector<ResourceSpec> Resources;
   JobsSpec Jobs;
+  // the most of each good it stores (CityStockComponent::Storage), and how
+  // much of each it starts with, and keeps back
+  int32_t Storage = kNoStorageLimit;
+  int32_t StartingStock = 0;
   // the ground it stands on, which grows with its capacity, and what it can
   // build. no zone, and nothing to build, by default
   ZoneSpec Zone;
@@ -82,16 +89,15 @@ struct StartCityProjectCommand {
       : PlayerId(Id), Project(std::move(Name)) {}
 };
 
-// the player's tab city moves the soft cap on its job called Job by Delta,
-// kept within 0 and the job's slots. workers over a cap go to their class's
-// other jobs, or idle. nothing happens if they don't own it or it has no
-// such job
-struct AdjustJobCapCommand {
+// the player's tab city works its job called Job as Mode (JobMode).
+// nothing happens if they don't own it, it has no such job, or Mode is none
+// of JobMode's
+struct SetJobModeCommand {
   int PlayerId;
   std::string Job;
-  int32_t Delta;
-  AdjustJobCapCommand(int Id, std::string Name, int32_t By)
-      : PlayerId(Id), Job(std::move(Name)), Delta(By) {}
+  JobMode Mode;
+  SetJobModeCommand(int Id, std::string Name, JobMode As)
+      : PlayerId(Id), Job(std::move(Name)), Mode(As) {}
 };
 
 // a unit: owned, fights in melee, faces a direction and walks the globe

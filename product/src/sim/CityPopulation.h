@@ -7,6 +7,8 @@
 
 #include <entt/entt.hpp>
 
+#include "sim/CityResources.h"
+
 // who lives in a city, by social class. counted in whole heads, never as
 // fractions, so every lockstep simulation agrees on them (StateHash.cpp)
 enum class SocialClass : uint8_t {
@@ -37,6 +39,23 @@ inline constexpr std::array<SocialClassName, kSocialClassCount>
     }};
 
 using ClassCounts = std::array<int32_t, kSocialClassCount>;
+// per class, a count of each of its city's goods
+using ClassGoods = std::array<ResourceCounts, kSocialClassCount>;
+
+// a share of the whole, worked in integers so every simulation agrees
+inline constexpr int32_t kWholeShare = 10000;
+// every class's needs wholly met
+constexpr ClassCounts AllMet() {
+  ClassCounts Met{};
+  for (int32_t& Share : Met) Share = kWholeShare;
+  return Met;
+}
+// no class short of any good
+constexpr ClassCounts NoneLacking() {
+  ClassCounts Lacking{};
+  for (int32_t& Good : Lacking) Good = kNoGood;
+  return Lacking;
+}
 
 // no limit on a city's people
 inline constexpr int32_t kNoCapacity = std::numeric_limits<int32_t>::max();
@@ -44,12 +63,20 @@ inline constexpr int32_t kNoCapacity = std::numeric_limits<int32_t>::max();
 // a city's population as its blueprint starts it: Start heads, split by Mix
 // (percentages of it, which a blueprint has add up to 100), and one more
 // head every SecondsPerPerson until there are Capacity. a city with Start 0
-// has no one, and never grows
+// has no one, and never grows. Needs is what one head of each class uses up
+// a minute, in hundredths of each good, indexed as its city's goods are
+// (CityResources.h). Taxes is the hundredths of money each employed head of
+// a class pays a minute, with its needs met. a class with a Trade works as
+// traders: every head of it is employed, and each one raises what its
+// player's surplus sells for by Trade hundredths of a percent
 struct PopulationSpec {
   int32_t Start = 0;
   ClassCounts Mix{};
   float SecondsPerPerson = 0.f;
   int32_t Capacity = kNoCapacity;
+  ClassGoods Needs{};
+  ClassCounts Taxes{};
+  ClassCounts Trade{};
 };
 
 struct CityPopulationComponent {
@@ -63,8 +90,22 @@ struct CityPopulationComponent {
   int32_t TicksToNextPerson = 0;
   // the most heads its housing holds. it stops growing there
   int32_t Capacity = kNoCapacity;
+  // as PopulationSpec has them, and the share of each class's needs met
+  // as of the last tick of work (WorkJobs), out of kWholeShare
+  ClassGoods Needs{};
+  ClassCounts Met = AllMet();
+  // the good each class is shortest of, as of the same tick, or kNoGood
+  ClassCounts Lacking = NoneLacking();
+  ClassCounts Taxes{};
+  ClassCounts Trade{};
+  // growth earned towards the next tick of countdown to a new head: a
+  // city grows at the share of its needs met (MetOverall)
+  int32_t GrowthCredit = 0;
 
   int32_t Total() const;
+  // the share of every head's needs met, weighing each class by its heads.
+  // all of it with no one
+  int32_t MetOverall() const;
   // one more head, in whichever class is furthest below its share. a tie
   // goes to the class first in SocialClass order
   void AddPerson();
@@ -75,5 +116,6 @@ struct CityPopulationComponent {
 // more than its capacity, which is never below 0
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec);
 
-// one tick of growth for every city with room for more
+// one tick of growth for every city with room for more, as fast as its
+// needs are met: none with none of them met
 void GrowCities(entt::registry* Registry);

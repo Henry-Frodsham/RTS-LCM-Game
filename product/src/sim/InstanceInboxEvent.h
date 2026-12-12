@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "sim/CityHousing.h"
+#include "sim/CityJobs.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
@@ -32,15 +33,26 @@ struct UnitProgressEvent {
 };
 
 // the people in the city on the player's management tab (SelectionResult::
-// City), by class, and the most its housing holds. sent by the world thread
-// at the end of a tick when they differ from the last the player was sent
+// City), by class, the most its housing holds, and the share of each class's
+// needs met (CityPopulationComponent::Met). sent by the world thread at the
+// end of a tick when they differ from the last the player was sent
 struct CityPopulationEvent {
   ClassCounts Heads;
   int32_t Capacity;
+  ClassCounts Met;
   explicit CityPopulationEvent(const ClassCounts& Counts,
-                               int32_t Most = kNoCapacity)
-      : Heads(Counts), Capacity(Most) {}
+                               int32_t Most = kNoCapacity,
+                               const ClassCounts& Shares = AllMet())
+      : Heads(Counts), Capacity(Most), Met(Shares) {}
   bool operator==(const CityPopulationEvent&) const = default;
+};
+
+// the player's money (Treasury.h), sent by the world thread at the end of a
+// tick when it differs from the last they were sent
+struct MoneyEvent {
+  int64_t Money;
+  explicit MoneyEvent(int64_t Amount) : Money(Amount) {}
+  bool operator==(const MoneyEvent&) const = default;
 };
 
 // the same city's market: its stock, supply, demand and price of each
@@ -51,22 +63,33 @@ struct CityResourcesEvent {
   bool operator==(const CityResourcesEvent&) const = default;
 };
 
-// the same city's jobs, each by its name (what AdjustJobCapCommand names)
-// and label, with its slots, its soft cap and how many are filled, each
+// the same city's jobs, each by its name (what SetJobModeCommand names)
+// and label, with its slots, how it is worked and how many are filled, each
 // class's heads with no job, and the security its workers keep. sent as its
 // people are
 struct JobReport {
   std::string Name;
   std::string Label;
   int32_t Slots;
-  int32_t Cap;
+  JobMode Mode;
   int32_t Filled;
   bool operator==(const JobReport&) const = default;
+};
+// one of a city's problems (FindProblems), its job or class and its good
+// by label: either empty where the problem has none
+struct ProblemReport {
+  ProblemKind Kind;
+  std::string Subject;
+  std::string Good;
+  int32_t Amount;
+  bool operator==(const ProblemReport&) const = default;
 };
 struct CityJobsEvent {
   std::vector<JobReport> Jobs;
   ClassCounts Idle;
   int32_t Security;
+  // its worst problems, worst first
+  std::vector<ProblemReport> Problems;
   CityJobsEvent(std::vector<JobReport> Reports, const ClassCounts& Jobless,
                 int32_t Kept)
       : Jobs(std::move(Reports)), Idle(Jobless), Security(Kept) {}
@@ -75,11 +98,12 @@ struct CityJobsEvent {
 
 // what the same city can build, and how far it is with the project under
 // way: Active indexes Projects, or is -1 for none, and Percent is 0 to 100.
-// sent as its people are
+// Goods names what the projects' materials index. sent as its people are
 struct CityProjectsEvent {
   std::vector<CityProjectSpec> Projects;
   int32_t Active;
   int32_t Percent;
+  std::vector<ResourceSpec> Goods;
   CityProjectsEvent(std::vector<CityProjectSpec> Available, int32_t Under,
                     int32_t Done)
       : Projects(std::move(Available)), Active(Under), Percent(Done) {}

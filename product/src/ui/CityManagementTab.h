@@ -26,7 +26,9 @@
 // PROJECTS at its left opens the city's projects window
 // (CityProjectsWindow), MARKET at its right its market window
 // (CityMarketWindow), and JOBS below PROJECTS its jobs window
-// (CityJobsWindow). one window is open at a time, and it closes with the tab
+// (CityJobsWindow). one window is open at a time, and it closes with the tab.
+// at the bottom, a box of the city's worst problems, a line each
+// (FindProblems), or "No problems"
 class CityManagementTab {
  public:
   explicit CityManagementTab(int ThreadId);
@@ -34,21 +36,24 @@ class CityManagementTab {
   // builds the PROJECTS, MARKET and JOBS buttons and the windows they open,
   // which press into Inbox and are answered on InstanceBus. the tab has no
   // button until then. a project's button calls Start with the project's name
-  // and a job's - and + call AdjustCap with the job's name and -1 or 1
+  // and a job's mode button calls SetMode with the job's name and the mode
+  // after the one it shows, round from the last to the first
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
               std::function<void(const std::string&)> Start = {},
-              std::function<void(const std::string&, int32_t)> AdjustCap = {});
+              std::function<void(const std::string&, JobMode)> SetMode = {});
 
   // the tab for the city called City, or hidden for none. as the selection
   // result names it (SelectionResult::City)
   void ShowFor(const std::optional<std::string>& City);
   // the tab's city's people, as CityPopulationEvent sends them, out of
-  // Capacity unless it has no limit
+  // Capacity unless it has no limit. a class with its needs short of Met
+  // shows the percent of them met beside its heads
   void ShowPopulation(const ClassCounts& Heads,
-                      int32_t Capacity = kNoCapacity);
+                      int32_t Capacity = kNoCapacity,
+                      const ClassCounts& Met = AllMet());
   // what it can build, for its projects window
   void ShowProjects(const CityProjectsEvent& Projects);
-  // its security, and its jobs for its jobs window
+  // its security and problems, and its jobs for its jobs window
   void ShowJobs(const CityJobsEvent& Jobs);
   // and its market (CityResourcesEvent), for its market window
   void ShowResources(const MarketReport& Report);
@@ -81,6 +86,8 @@ class CityManagementTab {
   std::string TitleName;
   std::string PopulationName;
   std::string ActionsName;
+  std::string ProblemsName;
+  std::array<std::string, kMaxProblems> ProblemLines;
   std::unique_ptr<GenericButton> ProjectsButton;
   std::unique_ptr<CityProjectsWindow> Projects;
   std::unique_ptr<GenericButton> MarketButton;

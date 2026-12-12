@@ -11,6 +11,17 @@ int32_t CityPopulationComponent::Total() const {
   return std::accumulate(Heads.begin(), Heads.end(), int32_t{0});
 }
 
+int32_t CityPopulationComponent::MetOverall() const {
+  int64_t People = 0;
+  int64_t Weighed = 0;
+  for (std::size_t i = 0; i < kSocialClassCount; ++i) {
+    const int64_t Count = std::max(Heads[i], int32_t{0});
+    People += Count;
+    Weighed += Count * Met[i];
+  }
+  return People == 0 ? kWholeShare : static_cast<int32_t>(Weighed / People);
+}
+
 void CityPopulationComponent::AddPerson() {
   // how far each class would be below its share with one more head, in
   // hundredths of a head: integers, so every simulation picks alike
@@ -30,6 +41,9 @@ void CityPopulationComponent::AddPerson() {
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec) {
   CityPopulationComponent Population;
   Population.Capacity = std::max(Spec.Capacity, int32_t{0});
+  Population.Needs = Spec.Needs;
+  Population.Taxes = Spec.Taxes;
+  Population.Trade = Spec.Trade;
   const int32_t Start =
       std::min(std::max(Spec.Start, int32_t{0}), Population.Capacity);
   for (std::size_t i = 0; i < kSocialClassCount; ++i) {
@@ -52,10 +66,13 @@ void GrowCities(entt::registry* Registry) {
   for (auto [Entity, City] : Registry->view<CityPopulationComponent>().each()) {
     // a full city's clock stops, so with room again it gains its next head
     // a whole interval later
-    if (City.TicksPerPerson <= 0 || City.Total() >= City.Capacity ||
-        --City.TicksToNextPerson > 0) {
+    if (City.TicksPerPerson <= 0 || City.Total() >= City.Capacity) {
       continue;
     }
+    City.GrowthCredit += City.MetOverall();
+    if (City.GrowthCredit < kWholeShare) continue;
+    City.GrowthCredit -= kWholeShare;
+    if (--City.TicksToNextPerson > 0) continue;
     City.AddPerson();
     City.TicksToNextPerson = City.TicksPerPerson;
   }

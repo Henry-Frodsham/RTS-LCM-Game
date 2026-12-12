@@ -63,7 +63,8 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       });
   LocalBus->Subscribe<CityPopulationEvent>(
       [this](const CityPopulationEvent& Event) {
-        PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity);
+        PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity,
+                                             Event.Met);
       });
   LocalBus->Subscribe<CityProjectsEvent>(
       [this](const CityProjectsEvent& Event) {
@@ -71,6 +72,10 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       });
   LocalBus->Subscribe<CityJobsEvent>([this](const CityJobsEvent& Event) {
     PlayerUIOverlay->ApplyCityJobs(Event);
+  });
+  LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
+    GamePlayer->Money = Event.Money;
+    PlayerUIOverlay->ShowMoney(Event.Money);
   });
   LocalBus->Subscribe<CityResourcesEvent>(
       [this](const CityResourcesEvent& Event) {

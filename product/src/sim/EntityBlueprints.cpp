@@ -38,6 +38,9 @@ constexpr float kMaxSecondsPerPerson = 86400.f;
 // (CityStockComponent) however many people the city has
 constexpr int32_t kMaxRings = 8;
 constexpr int32_t kMaxYield = 10000;
+// the most anything can cost, or a player start with, so sums of money stay
+// far inside 64 bits
+constexpr int64_t kMaxMoney = 1000000000000;
 
 bool Fail(std::string* Error, std::string Why) {
   if (Error != nullptr) {
@@ -73,6 +76,22 @@ bool ReadPositive(const Json& Entry, const char* Key, const std::string& Where,
   return true;
 }
 
+// an optional Key of money, 0 to kMaxMoney. Out keeps its value without it
+bool ReadMoney(const Json& Entry, const char* Key, const std::string& Where,
+               int64_t* Out, std::string* Error) {
+  if (!Entry.contains(Key)) {
+    return true;
+  }
+  if (!Read(Entry, Key, Where, Out, Error)) {
+    return false;
+  }
+  if (*Out < 0 || *Out > kMaxMoney) {
+    return Fail(Error, Where + "'s \"" + Key + "\" is not 0 to " +
+                           std::to_string(kMaxMoney));
+  }
+  return true;
+}
+
 bool ReadBiomes(const Json& Entry, const std::string& Where,
                 std::vector<BiomeType>* Out, std::string* Error) {
   std::vector<std::string> Names;
@@ -94,11 +113,44 @@ bool ReadBiomes(const Json& Entry, const std::string& Where,
   return true;
 }
 
+// Table (an object of numbers, each named by a key in Names) into Out, as
+// long as Names, at each name's index, scaled by Scale and rounded. a name it
+// leaves out is 0
+template <typename NameList, typename Counts>
+bool ReadTable(const Json& Table, const std::string& Where,
+               const NameList& Names, float Scale, Counts* Out,
+               std::string* Error) {
+  if (!Table.is_object()) {
+    return Fail(Error, Where + " is not an object");
+  }
+  for (const auto& [Key, Value] : Table.items()) {
+    const auto Known = std::find(Names.begin(), Names.end(), Key);
+    if (Known == Names.end()) {
+      return Fail(Error, Where + " names what there is none of: " + Key);
+    }
+    if (!Value.is_number()) {
+      return Fail(Error, Where + "'s \"" + Key + "\" is the wrong type");
+    }
+    const double Scaled = Value.get<double>() * Scale;
+    if (Scaled < 0.0 || Scaled > kMaxYield) {
+      return Fail(Error, Where + "'s \"" + Key + "\" is out of range");
+    }
+    (*Out)[Known - Names.begin()] = static_cast<int32_t>(std::lround(Scaled));
+  }
+  return true;
+}
+
 // a city's "population": its "start" heads, "seconds_per_person" between
 // new ones, and a "mix" of percentages by class (kSocialClassNames) adding up
 // to 100. a class the mix leaves out has a share of 0. an optional
-// "capacity" is the most heads it holds; without one it has no limit
+// "capacity" is the most heads it holds; without one it has no limit. its
+// optional "needs" are by class, each the hundredths of Goods one head uses
+// up a minute; a class or good they leave out needs none. its optional
+// "taxes" are by class too: what one employed head pays a minute, to the
+// hundredth. and its optional "trade", by class: the percent, to the
+// hundredth, each head of a trading class adds to its player's sale prices
 bool ReadPopulation(const Json& Entry, const std::string& Where,
+                    const std::vector<ResourceSpec>& Goods,
                     PopulationSpec* Out, std::string* Error) {
   const auto Found = Entry.find("population");
   if (!Found->is_object()) {
@@ -151,42 +203,98 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
     return Fail(Error, Inner + "'s mix adds up to " + std::to_string(Sum) +
                            ", not 100");
   }
+  std::array<const char*, kSocialClassCount> Classes{};
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    Classes[c] = kSocialClassNames[c].Key;
+  }
+  if (Found->contains("taxes") &&
+      !ReadTable((*Found)["taxes"], Inner + "'s taxes", Classes, 100.f,
+                 &Out->Taxes, Error)) {
+    return false;
+  }
+  if (Found->contains("trade") &&
+      !ReadTable((*Found)["trade"], Inner + "'s trade", Classes, 100.f,
+                 &Out->Trade, Error)) {
+    return false;
+  }
+  std::vector<std::string> Resources;
+  for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
+  for (ResourceCounts& Each : Out->Needs) Each.assign(Goods.size(), 0);
+  const auto Needs = Found->find("needs");
+  if (Needs == Found->end()) {
+    return true;
+  }
+  if (!Needs->is_object()) {
+    return Fail(Error, Inner + "'s \"needs\" is not an object");
+  }
+  for (const auto& [Key, Table] : Needs->items()) {
+    const auto Known = std::find_if(
+        kSocialClassNames.begin(), kSocialClassNames.end(),
+        [&Key](const SocialClassName& Name) { return Key == Name.Key; });
+    if (Known == kSocialClassNames.end()) {
+      return Fail(Error, Inner + "'s needs name a class there is none of: " +
+                             Key);
+    }
+    if (!ReadTable(Table, Inner + "'s " + Key + " needs", Resources, 100.f,
+                   &Out->Needs[Known - kSocialClassNames.begin()], Error)) {
+      return false;
+    }
+  }
   return true;
 }
 
-// Table (an object of numbers, each named by a key in Names) into Out at
-// each name's index, scaled by Scale and rounded. a name it leaves out is 0
-template <std::size_t N>
-bool ReadTable(const Json& Table, const std::string& Where,
-               const std::array<const char*, N>& Names, float Scale,
-               std::array<int32_t, N>* Out, std::string* Error) {
-  if (!Table.is_object()) {
-    return Fail(Error, Where + " is not an object");
+// the catalogue's "resources": each a "key" jobs name it by, a "label" and
+// a "base_price" from 1 to kMaxBasePrice. no two by one key. optional, and
+// none without it
+bool ReadResources(const Json& Root, std::vector<ResourceSpec>* Out,
+                   std::string* Error) {
+  const auto Found = Root.find("resources");
+  if (Found == Root.end()) {
+    return true;
   }
-  for (const auto& [Key, Value] : Table.items()) {
-    const auto Known = std::find(Names.begin(), Names.end(), Key);
-    if (Known == Names.end()) {
-      return Fail(Error, Where + " names what there is none of: " + Key);
+  if (!Found->is_array()) {
+    return Fail(Error, "\"resources\" is not a list");
+  }
+  for (const Json& Entry : *Found) {
+    const std::string Where = "resource " + std::to_string(Out->size());
+    if (!Entry.is_object()) {
+      return Fail(Error, Where + " is not an object");
     }
-    if (!Value.is_number()) {
-      return Fail(Error, Where + "'s \"" + Key + "\" is the wrong type");
+    ResourceSpec Spec;
+    if (!Read(Entry, "key", Where, &Spec.Key, Error) ||
+        !Read(Entry, "label", Where, &Spec.Label, Error) ||
+        !Read(Entry, "base_price", Where, &Spec.BasePrice, Error)) {
+      return false;
     }
-    const double Scaled = Value.get<double>() * Scale;
-    if (Scaled < 0.0 || Scaled > kMaxYield) {
-      return Fail(Error, Where + "'s \"" + Key + "\" is out of range");
+    if (Spec.Key.empty() || Spec.Label.empty()) {
+      return Fail(Error, Where + " has an empty key or label");
     }
-    (*Out)[Known - Names.begin()] = static_cast<int32_t>(std::lround(Scaled));
+    if (Spec.BasePrice < 1 || Spec.BasePrice > kMaxBasePrice) {
+      return Fail(Error, Where + "'s \"base_price\" is not 1 to " +
+                             std::to_string(kMaxBasePrice));
+    }
+    if (FindResource(*Out, Spec.Key)) {
+      return Fail(Error, "two resources are called \"" + Spec.Key + "\"");
+    }
+    Out->push_back(std::move(Spec));
   }
   return true;
 }
 
-// a city's "jobs": its "slots" in all, the "rings" of tiles round it that
-// are its land, and a "list" of kinds of job in priority order. each has a
+// a city's "jobs": its "slots" in all to begin with, an optional
+// "per_hundred" more for every 100 people (0 to 100, none without it), the
+// "rings" of tiles round it that
+// are its land, an optional "without_upkeep" percent of its pace a worker
+// keeps with no upkeep (100 without it), and a "list" of kinds of job in
+// priority order. each has a
 // "name", a "label", the "class" that works it, and either "fixed" slots or
 // "weights" by biome to share the rest by. "per_minute" is what one worker
 // brings in of each resource, to the hundredth, "inputs" what one uses up
-// doing so and "upkeep" what one wears out; "security" what one adds
-bool ReadJobs(const Json& Entry, const std::string& Where, JobsSpec* Out,
+// doing so and "upkeep" what one wears out, each naming Goods by key;
+// "security" what one adds, and "mode" how it is worked to begin with
+// (kJobModeNames, "auto" without it)
+bool ReadJobs(const Json& Entry, const std::string& Where,
+              const std::vector<ResourceSpec>& Goods, JobsSpec* Out,
               std::string* Error) {
   const auto Found = Entry.find("jobs");
   if (!Found->is_object()) {
@@ -200,9 +308,23 @@ bool ReadJobs(const Json& Entry, const std::string& Where, JobsSpec* Out,
   if (Out->Slots < 0) {
     return Fail(Error, Inner + " have fewer than no \"slots\"");
   }
+  if (Found->contains("per_hundred") &&
+      !Read(*Found, "per_hundred", Inner, &Out->PerHundred, Error)) {
+    return false;
+  }
+  if (Out->PerHundred < 0 || Out->PerHundred > 100) {
+    return Fail(Error, Inner + "' \"per_hundred\" is not 0 to 100");
+  }
   if (Out->Rings < 0 || Out->Rings > kMaxRings) {
     return Fail(Error, Inner + "' \"rings\" is not 0 to " +
                            std::to_string(kMaxRings));
+  }
+  if (Found->contains("without_upkeep") &&
+      !Read(*Found, "without_upkeep", Inner, &Out->WithoutUpkeep, Error)) {
+    return false;
+  }
+  if (Out->WithoutUpkeep < 0 || Out->WithoutUpkeep > 100) {
+    return Fail(Error, Inner + "' \"without_upkeep\" is not 0 to 100");
   }
   const auto List = Found->find("list");
   if (List == Found->end() || !List->is_array()) {
@@ -212,10 +334,8 @@ bool ReadJobs(const Json& Entry, const std::string& Where, JobsSpec* Out,
   for (const auto& [Name, Biome] : kBiomeNames) {
     Biomes[static_cast<std::size_t>(Biome)] = Name;
   }
-  std::array<const char*, kResourceCount> Resources{};
-  for (std::size_t r = 0; r < kResourceCount; ++r) {
-    Resources[r] = kResources[r].Key;
-  }
+  std::vector<std::string> Resources;
+  for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
   int64_t FixedSlots = 0;
   for (const Json& Item : *List) {
     const std::string Job = Inner + "' job " + std::to_string(Out->Jobs.size());
@@ -261,6 +381,7 @@ bool ReadJobs(const Json& Entry, const std::string& Where, JobsSpec* Out,
         {"upkeep", &Spec.Upkeep},
     }};
     for (const auto& [Key, Rate] : Rates) {
+      Rate->assign(Resources.size(), 0);
       if (Item.contains(Key) &&
           !ReadTable(Item[Key], Job + "'s " + Key, Resources, 100.f, Rate,
                      Error)) {
@@ -273,6 +394,19 @@ bool ReadJobs(const Json& Entry, const std::string& Where, JobsSpec* Out,
     }
     if (Spec.Security < 0 || Spec.Security > kMaxYield) {
       return Fail(Error, Job + "'s \"security\" is out of range");
+    }
+    if (Item.contains("mode")) {
+      std::string Mode;
+      if (!Read(Item, "mode", Job, &Mode, Error)) {
+        return false;
+      }
+      const auto Named = std::find_if(
+          kJobModeNames.begin(), kJobModeNames.end(),
+          [&Mode](const JobModeName& Name) { return Mode == Name.Key; });
+      if (Named == kJobModeNames.end()) {
+        return Fail(Error, Job + " names a mode there is none of: " + Mode);
+      }
+      Spec.Mode = static_cast<JobMode>(Named - kJobModeNames.begin());
     }
     for (const JobSpec& Earlier : Out->Jobs) {
       if (Earlier.Name == Spec.Name) {
@@ -312,9 +446,15 @@ bool ReadZone(const Json& Entry, const std::string& Where, ZoneSpec* Out,
 }
 
 // a city's "projects": each a "name", a "label" for its button, the
-// "seconds" it takes and the "capacity" it adds when done. no two alike
+// "seconds" it takes and the "capacity" it adds when done, and optionally
+// the "materials" it takes from the stock to start, whole units of Goods by
+// key, and the job "slots" and "storage" (of each good) it adds when done.
+// no two alike
 bool ReadProjects(const Json& Entry, const std::string& Where,
+                  const std::vector<ResourceSpec>& Goods,
                   std::vector<CityProjectSpec>* Out, std::string* Error) {
+  std::vector<std::string> Resources;
+  for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
   const auto Found = Entry.find("projects");
   if (!Found->is_array()) {
     return Fail(Error, Where + "'s \"projects\" is not a list");
@@ -329,7 +469,8 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
     if (!Read(Project, "name", Inner, &Spec.Name, Error) ||
         !Read(Project, "label", Inner, &Spec.Label, Error) ||
         !ReadPositive(Project, "seconds", Inner, &Spec.Seconds, Error) ||
-        !Read(Project, "capacity", Inner, &Spec.Capacity, Error)) {
+        !Read(Project, "capacity", Inner, &Spec.Capacity, Error) ||
+        !ReadMoney(Project, "cost", Inner, &Spec.Cost, Error)) {
       return false;
     }
     if (Spec.Name.empty() || Spec.Label.empty()) {
@@ -341,6 +482,28 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
     }
     if (Spec.Capacity < 0) {
       return Fail(Error, Inner + "'s \"capacity\" is below zero");
+    }
+    // none at all without them
+    if (Project.contains("materials")) {
+      Spec.Materials.assign(Goods.size(), 0);
+      if (!ReadTable(Project["materials"], Inner + "'s materials", Resources,
+                     1.f, &Spec.Materials, Error)) {
+        return false;
+      }
+    }
+    if (Project.contains("slots") &&
+        !Read(Project, "slots", Inner, &Spec.Slots, Error)) {
+      return false;
+    }
+    if (Spec.Slots < 0 || Spec.Slots > kMaxYield) {
+      return Fail(Error, Inner + "'s \"slots\" is out of range");
+    }
+    if (Project.contains("storage") &&
+        !Read(Project, "storage", Inner, &Spec.Storage, Error)) {
+      return false;
+    }
+    if (Spec.Storage < 0) {
+      return Fail(Error, Inner + "'s \"storage\" is below zero");
     }
     for (const CityProjectSpec& Earlier : *Out) {
       if (Earlier.Name == Spec.Name) {
@@ -391,8 +554,9 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
 }
 
 bool ReadBlueprint(const Json& Entry, std::size_t Index,
-                   const BannerTiers& Tiers, EntityBlueprint* Out,
-                   std::string* Error) {
+                   const BannerTiers& Tiers,
+                   const std::vector<ResourceSpec>& Goods,
+                   EntityBlueprint* Out, std::string* Error) {
   std::string Where = "blueprint " + std::to_string(Index);
   if (!Entry.is_object()) {
     return Fail(Error, Where + " is not an object");
@@ -418,8 +582,9 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
   if (Out->Label.empty() || (Entry.contains("mesh") && Out->Mesh.empty())) {
     return Fail(Error, Where + " has an empty label or mesh");
   }
-  if (Entry.contains("destroyable") &&
-      !Read(Entry, "destroyable", Where, &Out->Destroyable, Error)) {
+  if ((Entry.contains("destroyable") &&
+       !Read(Entry, "destroyable", Where, &Out->Destroyable, Error)) ||
+      !ReadMoney(Entry, "cost", Where, &Out->Cost, Error)) {
     return false;
   }
   if (Entry.contains("banner")) {
@@ -448,11 +613,27 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !Read(Entry, "trains", Where, &Out->Trains, Error)) {
       return false;
     }
-    if (Entry.contains("population") &&
-        !ReadPopulation(Entry, Where, &Out->Population, Error)) {
+    if (Entry.contains("storage") &&
+        !Read(Entry, "storage", Where, &Out->Storage, Error)) {
       return false;
     }
-    if (Entry.contains("jobs") && !ReadJobs(Entry, Where, &Out->Jobs, Error)) {
+    if (Out->Storage < 0) {
+      return Fail(Error, Where + "'s \"storage\" is below zero");
+    }
+    if (Entry.contains("starting_stock") &&
+        !Read(Entry, "starting_stock", Where, &Out->StartingStock, Error)) {
+      return false;
+    }
+    if (Out->StartingStock < 0 || Out->StartingStock > Out->Storage) {
+      return Fail(Error, Where + "'s \"starting_stock\" is not 0 to its "
+                                 "storage");
+    }
+    if (Entry.contains("population") &&
+        !ReadPopulation(Entry, Where, Goods, &Out->Population, Error)) {
+      return false;
+    }
+    if (Entry.contains("jobs") &&
+        !ReadJobs(Entry, Where, Goods, &Out->Jobs, Error)) {
       return false;
     }
     if (Entry.contains("zone") &&
@@ -460,7 +641,7 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return false;
     }
     if (Entry.contains("projects") &&
-        !ReadProjects(Entry, Where, &Out->Projects, Error)) {
+        !ReadProjects(Entry, Where, Goods, &Out->Projects, Error)) {
       return false;
     }
     return true;
@@ -514,13 +695,15 @@ std::optional<EntityCatalogue> EntityCatalogue::Parse(const std::string& Text,
     return std::nullopt;
   }
   BannerTiers Tiers;
-  if (!ReadBannerTiers(Root, &Tiers, Error)) {
+  if (!ReadBannerTiers(Root, &Tiers, Error) ||
+      !ReadResources(Root, &Catalogue.Goods, Error)) {
     return std::nullopt;
   }
   std::set<std::string> Names;
   for (std::size_t i = 0; i < Entries->size(); ++i) {
     EntityBlueprint Blueprint;
-    if (!ReadBlueprint((*Entries)[i], i, Tiers, &Blueprint, Error)) {
+    if (!ReadBlueprint((*Entries)[i], i, Tiers, Catalogue.Goods, &Blueprint,
+                       Error)) {
       return std::nullopt;
     }
     if (!Names.insert(Blueprint.Name).second) {
@@ -531,7 +714,9 @@ std::optional<EntityCatalogue> EntityCatalogue::Parse(const std::string& Text,
   }
 
   if (!Read(Root, "destroy_label", "the blueprints",
-            &Catalogue.DestroyCaption, Error)) {
+            &Catalogue.DestroyCaption, Error) ||
+      !ReadMoney(Root, "starting_money", "the blueprints",
+                 &Catalogue.Starting, Error)) {
     return std::nullopt;
   }
   if (Root.contains("found_without_selection") &&
@@ -572,10 +757,40 @@ std::optional<EntityCatalogue> EntityCatalogue::Load(
                          std::istreambuf_iterator<char>());
   std::string Why;
   std::optional<EntityCatalogue> Catalogue = Parse(Text, &Why);
+  if (Catalogue && !EveryGoodMadeAndUsed(*Catalogue, &Why)) {
+    Catalogue.reset();
+  }
   if (!Catalogue) {
     Fail(Error, File.string() + ": " + Why);
   }
   return Catalogue;
+}
+
+bool EveryGoodMadeAndUsed(const EntityCatalogue& Catalogue,
+                          std::string* Error) {
+  const auto Has = [](const std::vector<int32_t>& Rates, std::size_t r) {
+    return r < Rates.size() && Rates[r] > 0;
+  };
+  for (std::size_t r = 0; r < Catalogue.Resources().size(); ++r) {
+    bool Made = false;
+    bool Used = false;
+    for (const EntityBlueprint& Blueprint : Catalogue.All()) {
+      for (const JobSpec& Job : Blueprint.Jobs.Jobs) {
+        Made = Made || Has(Job.PerMinute, r);
+        Used = Used || Has(Job.Inputs, r) || Has(Job.Upkeep, r);
+      }
+      for (const ResourceCounts& Needs : Blueprint.Population.Needs) {
+        Used = Used || Has(Needs, r);
+      }
+      for (const CityProjectSpec& Project : Blueprint.Projects) {
+        Used = Used || Has(Project.Materials, r);
+      }
+    }
+    const std::string& Key = Catalogue.Resources()[r].Key;
+    if (!Made) return Fail(Error, Key + " is made by no job");
+    if (!Used) return Fail(Error, Key + " is used by nothing");
+  }
+  return true;
 }
 
 std::filesystem::path EntityCatalogue::DefaultPath() {

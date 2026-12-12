@@ -12,6 +12,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
+#include "TestResources.h"
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
@@ -24,16 +25,16 @@
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 
-// the goods a city keeps: how its land is counted, how its stock is sent
-// to its player, and the market window on the city's tab that shows it
+// the goods a city keeps: how the catalogue lists them, how its land is
+// counted, how its stock is sent to its player, and the market window on the
+// city's tab that shows it
 
 namespace {
-constexpr std::size_t kStone = static_cast<std::size_t>(ResourceType::Stone);
-
 // a catalogue with one city, its stock filled by the jobs that the jobs
 // tests (CityJobsTests.cpp) cover
 std::optional<EntityCatalogue> TownCatalogue(std::string* Why) {
-  return EntityCatalogue::Parse(R"({ "destroy_label": "DES",
+  return EntityCatalogue::Parse(R"({ "destroy_label": "DES", )" +
+                                    TestGoodsJson() + R"(
     "found_without_selection": [ "town" ],
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
@@ -81,6 +82,22 @@ struct TownWorld {
     Inbox.TakeSelectionResults();
   }
 };
+
+// TestGoods with Stock of each, and no supply, demand or prices
+MarketReport Report(const ResourceCounts& Stock) {
+  return {TestGoods(), Stock, Rates(), Rates(), Rates()};
+}
+
+// the reason a catalogue with Resources (a "resources" entry, with its
+// comma) and no blueprints is refused
+std::string ResourcesRefusal(const std::string& Resources) {
+  std::string Why;
+  CHECK_FALSE(EntityCatalogue::Parse(R"({ "destroy_label": "DES", )" +
+                                         Resources + R"("blueprints": [] })",
+                                     &Why)
+                  .has_value());
+  return Why;
+}
 
 int32_t Sum(const BiomeCounts& Counts) {
   return std::accumulate(Counts.begin(), Counts.end(), int32_t{0});
@@ -131,6 +148,122 @@ struct MarketWorld {
 };
 }  // namespace
 
+// ------------------------------------------------------------- the goods
+
+TEST_CASE("Resources - the catalogue's goods are read in order, and none "
+          "without a \"resources\" list") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Catalogue = TownCatalogue(&Why);
+  REQUIRE_MESSAGE(Catalogue.has_value(), Why);
+  CHECK_EQ(Catalogue->Resources(), TestGoods());
+  CHECK_EQ(FindResource(Catalogue->Resources(), "iron"), kIron);
+  CHECK_EQ(FindResource(Catalogue->Resources(), "armour"), kArmour);
+  CHECK_FALSE(FindResource(Catalogue->Resources(), "gold").has_value());
+  CHECK_FALSE(FindResource({}, "wood").has_value());
+
+  const std::optional<EntityCatalogue> Bare = EntityCatalogue::Parse(
+      R"({ "destroy_label": "DES", "blueprints": [] })", &Why);
+  REQUIRE_MESSAGE(Bare.has_value(), Why);
+  CHECK(Bare->Resources().empty());
+}
+
+TEST_CASE("Resources - the game lists its goods in its blueprints, each "
+          "with a label and a price") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  REQUIRE_FALSE(Game->Resources().empty());
+  for (const char* Key : {"wood", "stone", "iron", "meat", "bones", "fur",
+                          "tools", "weapons", "armour"}) {
+    CHECK_MESSAGE(FindResource(Game->Resources(), Key).has_value(), Key);
+  }
+  // every job's rates are kept for every good, whether it names it or not
+  for (const JobSpec& Job : Game->Find("city")->Jobs.Jobs) {
+    CHECK_EQ(Job.PerMinute.size(), Game->Resources().size());
+    CHECK_EQ(Job.Inputs.size(), Game->Resources().size());
+    CHECK_EQ(Job.Upkeep.size(), Game->Resources().size());
+  }
+}
+
+TEST_CASE("Resources - goods are refused when they can't be used") {
+  const auto Good = [](const std::string& Fields) {
+    return R"("resources": [ { )" + Fields + " } ], ";
+  };
+  CHECK_NE(ResourcesRefusal(R"("resources": 3, )").find("not a list"),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(R"("resources": [ 3 ], )").find("not an object"),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(Good(R"("label": "Gold", "base_price": 5)"))
+               .find("\"key\""),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(Good(R"("key": "gold", "base_price": 5)"))
+               .find("\"label\""),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(Good(R"("key": "gold", "label": "Gold")"))
+               .find("\"base_price\""),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(
+               Good(R"("key": "", "label": "Gold", "base_price": 5)"))
+               .find("empty"),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(
+               Good(R"("key": "gold", "label": "", "base_price": 5)"))
+               .find("empty"),
+           std::string::npos);
+  CHECK_NE(ResourcesRefusal(
+               Good(R"("key": "gold", "label": "Gold", "base_price": "5")"))
+               .find("wrong type"),
+           std::string::npos);
+  for (const char* Price : {"0", "-3", "1000001"}) {
+    CAPTURE(Price);
+    CHECK_NE(ResourcesRefusal(Good(R"("key": "gold", "label": "Gold", )"
+                                   R"("base_price": )" +
+                                   std::string(Price)))
+                 .find("1 to 1000000"),
+             std::string::npos);
+  }
+  CHECK_NE(ResourcesRefusal(R"("resources": [
+      { "key": "gold", "label": "Gold", "base_price": 5 },
+      { "key": "gold", "label": "Fool's gold", "base_price": 1 } ], )")
+               .find("two resources are called \"gold\""),
+           std::string::npos);
+
+  // the cheapest and dearest goods allowed are fine
+  std::string Why;
+  CHECK_MESSAGE(EntityCatalogue::Parse(R"({ "destroy_label": "DES",
+      "resources": [ { "key": "a", "label": "A", "base_price": 1 },
+        { "key": "b", "label": "B", "base_price": 1000000 } ],
+      "blueprints": [] })",
+                                       &Why)
+                    .has_value(),
+                Why);
+}
+
+TEST_CASE("Resources - a stock starts with none of each of its goods") {
+  const CityStockComponent Stock = StartingStock(TestGoods());
+  CHECK_EQ(Stock.Goods, TestGoods());
+  for (const ResourceCounts* Counts :
+       {&Stock.Stock, &Stock.Supply, &Stock.Demand, &Stock.Prices}) {
+    CHECK_EQ(*Counts, Rates());
+  }
+  CHECK_EQ(Stock.Progress, std::vector<int64_t>(TestGoods().size(), 0));
+  CHECK_EQ(Stock.Used, std::vector<int64_t>(TestGoods().size(), 0));
+
+  const CityStockComponent None = StartingStock({});
+  CHECK(None.Goods.empty());
+  CHECK(None.Stock.empty());
+  CHECK(None.Used.empty());
+}
+
+TEST_CASE("Resources - a city founded from the catalogue keeps a stock of "
+          "every one of its goods") {
+  TownWorld Towns;
+  const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
+  CHECK_EQ(Towns.Stock(Town).Goods, TestGoods());
+  CHECK_EQ(Towns.Stock(Town).Stock, Rates());
+}
+
 // ------------------------------------------------------------------ land
 
 TEST_CASE("Resources - a city's land is its own tile, then each ring of "
@@ -167,7 +300,7 @@ TEST_CASE("Resources - the player is sent their selected city's stock, "
   Towns.Factory.SendCityResources();
   std::vector<MarketReport> Sent = Towns.Inbox.TakeMarkets();
   REQUIRE_EQ(Sent.size(), 1);
-  CHECK_EQ(Sent[0], MarketReport{});
+  CHECK_EQ(Sent[0], Report(Rates()));
 
   Towns.Factory.SendCityResources();
   CHECK(Towns.Inbox.TakeMarkets().empty());
@@ -234,9 +367,14 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   CHECK(Close.Visible);
   CHECK_LT(Close.Top + Close.Height, Box.Top);
 
-  // a line for each resource, in order, inside the box
+  // no lines until a report says which goods there are
+  CHECK(Overlays().GetModel().Find("city_market_wood_" +
+                                   std::to_string(World.Thread)) == nullptr);
+  World.Tab.ShowResources(Report(Rates()));
+
+  // a line for each good, in order, inside the box
   float Above = 0.f;
-  for (const ResourceInfo& Resource : kResources) {
+  for (const ResourceSpec& Resource : TestGoods()) {
     const UiElement Label =
         World.Find(std::string("city_market_") + Resource.Key + "_label");
     const UiElement Amount =
@@ -264,15 +402,48 @@ TEST_CASE("City management tab - the market shows the city's stock, kept "
           "up to date while closed") {
   MarketWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
-  World.Tab.ShowResources(MarketReport{{12, 0, 3, 40, 7, 0}});
+  World.Tab.ShowResources(
+      Report(Rates({{kWood, 12}, {kIron, 3}, {kMeat, 40}, {kBones, 7}})));
   CHECK_EQ(World.Find("city_market_wood").Caption, "12");
   CHECK_EQ(World.Find("city_market_meat").Caption, "40");
   CHECK_EQ(World.Find("city_market_fur").Caption, "0");
 
   World.Press("city_tab_market");
-  World.Tab.ShowResources(MarketReport{{13, 1, 3, 40, 7, 2}});
+  World.Tab.ShowResources(Report(Rates(
+      {{kWood, 13}, {kStone, 1}, {kIron, 3}, {kMeat, 40}, {kBones, 7},
+       {kFur, 2}})));
   CHECK_EQ(World.Find("city_market_wood").Caption, "13");
   CHECK_EQ(World.Find("city_market_fur").Caption, "2");
+}
+
+TEST_CASE("City management tab - the market shows only the goods its last "
+          "report names") {
+  MarketWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Press("city_tab_market");
+  World.Tab.ShowResources(Report(Rates()));
+  REQUIRE(World.Find("city_market_armour_label").Visible);
+
+  MarketReport Fewer;
+  Fewer.Goods = {TestGoods()[kWood], TestGoods()[kStone]};
+  Fewer.Stock = {5, 6};
+  World.Tab.ShowResources(Fewer);
+  CHECK(World.Find("city_market_wood").Visible);
+  CHECK_EQ(World.Find("city_market_stone").Caption, "6");
+  CHECK_FALSE(World.Find("city_market_iron").Visible);
+  CHECK_FALSE(World.Find("city_market_armour_label").Visible);
+  // counts shorter than the goods show as none
+  CHECK_EQ(World.Find("city_market_wood_price").Caption, "0");
+
+  World.Tab.ShowResources(MarketReport{});
+  CHECK_FALSE(World.Find("city_market_wood").Visible);
+
+  // lines come back with the goods, but not while the window is closed
+  World.Press("city_market_close");
+  World.Tab.ShowResources(Report(Rates()));
+  CHECK_FALSE(World.Find("city_market_armour").Visible);
+  World.Press("city_tab_market");
+  CHECK(World.Find("city_market_armour").Visible);
 }
 
 TEST_CASE("City management tab - the market and projects windows are never "

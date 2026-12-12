@@ -13,6 +13,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
+#include "TestResources.h"
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
@@ -33,10 +34,6 @@
 // security they keep, how a blueprint sets them, and the JOBS window
 
 namespace {
-constexpr std::size_t kWood = static_cast<std::size_t>(ResourceType::Wood);
-constexpr std::size_t kStone = static_cast<std::size_t>(ResourceType::Stone);
-constexpr std::size_t kIron = static_cast<std::size_t>(ResourceType::Iron);
-constexpr std::size_t kMeat = static_cast<std::size_t>(ResourceType::Meat);
 constexpr std::size_t kForest = static_cast<std::size_t>(BiomeType::Forest);
 constexpr auto kMountain = static_cast<std::size_t>(BiomeType::Mountain);
 constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
@@ -49,6 +46,8 @@ JobSpec Job(const char* Name, SocialClass Class) {
   Spec.Name = Name;
   Spec.Label = Name;
   Spec.Class = Class;
+  // as a blueprint reads it: a rate for every good, if only none
+  Spec.PerMinute = Spec.Inputs = Spec.Upkeep = Rates();
   return Spec;
 }
 
@@ -64,10 +63,10 @@ JobsSpec TestSpec() {
   Guard.Security = 3;
   JobSpec Lumberjack = Job("lumberjack", SocialClass::Unskilled);
   Lumberjack.Weights[kForest] = 1;
-  Lumberjack.PerMinute[kWood] = 100;
+  Lumberjack.PerMinute = Rates({{kWood, 100}});
   JobSpec Miner = Job("miner", SocialClass::Unskilled);
   Miner.Weights[kMountain] = 1;
-  Miner.PerMinute[kIron] = 50;
+  Miner.PerMinute = Rates({{kIron, 50}});
   Spec.Jobs = {Guard, Lumberjack, Miner};
   return Spec;
 }
@@ -90,7 +89,8 @@ ClassCounts Heads(int32_t Unskilled, int32_t Garrison) {
   return Counts;
 }
 
-// a city of Unskilled and Garrison heads working TestSpec's jobs on Tiles
+// a city of Unskilled and Garrison heads working TestSpec's jobs on Tiles,
+// each worked First, so they fill in priority order whatever they're worth
 entt::entity City(entt::registry* Registry, int32_t Unskilled,
                   int32_t Garrison, const BiomeCounts& Tiles) {
   // placed, as every city is, so the state hash sees it
@@ -99,8 +99,10 @@ entt::entity City(entt::registry* Registry, int32_t Unskilled,
   CityPopulationComponent People;
   People.Heads = Heads(Unskilled, Garrison);
   Registry->emplace<CityPopulationComponent>(Entity, People);
-  Registry->emplace<CityStockComponent>(Entity);
-  Registry->emplace<CityJobsComponent>(Entity, StartingJobs(TestSpec(), Tiles));
+  Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
+  CityJobsComponent& Jobs = Registry->emplace<CityJobsComponent>(
+      Entity, StartingJobs(TestSpec(), Tiles));
+  std::fill(Jobs.Modes.begin(), Jobs.Modes.end(), JobMode::First);
   return Entity;
 }
 
@@ -114,7 +116,7 @@ void Work(entt::registry* Registry, int Ticks) {
 std::string TestJobs() {
   return R"(, "jobs": { "slots": 20, "rings": 1, "list": [
       { "name": "guard", "label": "guard", "class": "garrison", "fixed": 4,
-        "security": 3 },
+        "security": 3, "mode": "auto" },
       { "name": "lumberjack", "label": "lumberjack", "class": "unskilled",
         "weights": { "Forest": 1 }, "per_minute": { "wood": 1 } },
       { "name": "miner", "label": "miner", "class": "unskilled",
@@ -132,7 +134,8 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Jobs,
       "garrison": 25 } })"
           : R"("mesh": "unit.gltf", "health": 1, "range": 0, "power": 0,
       "speed": 1)";
-  const std::string Json = R"({ "destroy_label": "DES",
+  const std::string Json = R"({ "destroy_label": "DES", )" +
+                           TestGoodsJson() + R"(
     "found_without_selection": [ "town" ],
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": ")" +
                            std::string(Archetype) + R"(",
@@ -222,13 +225,13 @@ struct JobsWorld {
   EventBus Bus;
   EventQueue Inbox{&Bus};
   CityManagementTab Tab{Thread};
-  // each job's cap moved, and by how much, as a press asked
-  std::vector<std::pair<std::string, int32_t>> Moved;
+  // each job's mode set, and to what, as a press asked
+  std::vector<std::pair<std::string, JobMode>> Set;
 
   JobsWorld() {
     Tab.Listen(Bus, &Inbox, nullptr, {},
-               [this](const std::string& Job, int32_t Delta) {
-                 Moved.emplace_back(Job, Delta);
+               [this](const std::string& Job, JobMode Mode) {
+                 Set.emplace_back(Job, Mode);
                });
   }
 
@@ -252,15 +255,15 @@ struct JobsWorld {
   }
 };
 
-// three jobs, the miners capped below their slots, and 25 unskilled and 7
-// nobles out of work
+// three jobs, worked first, as worth says and not at all, and 25 unskilled
+// and 7 nobles out of work
 CityJobsEvent Report(int32_t Security) {
   ClassCounts Idle{};
   Idle[kUnskilled] = 25;
   Idle[static_cast<std::size_t>(SocialClass::Noble)] = 7;
-  return CityJobsEvent({{"guard", "Guard", 10, 10, 10},
-                        {"hunter", "Hunter", 15, 15, 12},
-                        {"miner", "Miner", 50, 40, 40}},
+  return CityJobsEvent({{"guard", "Guard", 10, JobMode::First, 10},
+                        {"hunter", "Hunter", 15, JobMode::Auto, 12},
+                        {"miner", "Miner", 50, JobMode::Off, 0}},
                        Idle, Security);
 }
 }  // namespace
@@ -309,14 +312,17 @@ TEST_CASE("Jobs - negative land or weights count as none") {
   CHECK_EQ(JobSlots(Spec, Land(3, -2)), std::vector<int32_t>{4, 16, 0});
 }
 
-TEST_CASE("Jobs - the game's city has 75 jobs on any land, guards and "
+TEST_CASE("Jobs - the game's city of 100 has 75 jobs on any land, guards and "
           "hunters for its garrison, makers for its skilled, and gatherers, "
           "miners and lumberjacks for its unskilled, by the land") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Game.has_value(), Why);
-  const JobsSpec& Spec = Game->Find("city")->Jobs;
+  // its slots with the people it starts with (ConstructionTests.cpp)
+  JobsSpec Spec = Game->Find("city")->Jobs;
+  REQUIRE_EQ(Game->Find("city")->Population.Start, 100);
+  Spec.Slots += Spec.PerHundred;
   CHECK_EQ(Spec.Slots, 75);
   CHECK_GT(Spec.Rings, 0);
   std::vector<std::string> Names;
@@ -333,10 +339,16 @@ TEST_CASE("Jobs - the game's city has 75 jobs on any land, guards and "
   }
   CHECK_GT(Spec.Jobs[0].Security, 0);
   // the land's jobs each bring in their own goods
-  CHECK_GT(Spec.Jobs[4].PerMinute[kMeat], 0);
-  CHECK_GT(Spec.Jobs[5].PerMinute[kWood], 0);
-  CHECK_GT(Spec.Jobs[6].PerMinute[kIron], 0);
-  CHECK_GT(Spec.Jobs[7].PerMinute[kStone], 0);
+  const auto Good = [&Game](const char* Key) {
+    const std::optional<std::size_t> Index =
+        FindResource(Game->Resources(), Key);
+    REQUIRE_MESSAGE(Index.has_value(), Key);
+    return *Index;
+  };
+  CHECK_GT(Spec.Jobs[4].PerMinute[Good("meat")], 0);
+  CHECK_GT(Spec.Jobs[5].PerMinute[Good("wood")], 0);
+  CHECK_GT(Spec.Jobs[6].PerMinute[Good("iron")], 0);
+  CHECK_GT(Spec.Jobs[7].PerMinute[Good("stone")], 0);
 
   // every land a city can stand on but ocean has all 75
   for (std::size_t b = 0; b < kBiomeCount; ++b) {
@@ -380,41 +392,93 @@ TEST_CASE("Jobs - a city's security is what its filled guards keep") {
   CHECK_EQ(City.Security, 0);
 }
 
-TEST_CASE("Jobs - a job's soft cap starts at its slots, and workers over "
-          "it go to their class's later jobs, or idle") {
+TEST_CASE("Jobs - a job starts worked as its blueprint says, First jobs "
+          "fill before the rest, and Off jobs not at all") {
   CityJobsComponent City = StartingJobs(TestSpec(), Land(1, 1));
-  CHECK_EQ(City.Caps, City.Slots);
-  REQUIRE(AdjustJobCap(&City, "lumberjack", -5));
-  CHECK_EQ(City.Caps, std::vector<int32_t>{4, 3, 8});
+  CHECK_EQ(City.Modes, std::vector<JobMode>(3, JobMode::Auto));
+  CHECK_EQ(City.Order, std::vector<int32_t>{0, 1, 2});
+  REQUIRE(SetJobMode(&City, "miner", JobMode::First));
   FillJobs(&City, Heads(10, 0));
-  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 3, 7});
-  CHECK_EQ(City.Idle[kUnskilled], 0);
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 2, 8});
 
-  // the miners full as well: the rest idle
+  REQUIRE(SetJobMode(&City, "lumberjack", JobMode::Off));
   FillJobs(&City, Heads(20, 6));
-  CHECK_EQ(City.Filled, std::vector<int32_t>{4, 3, 8});
-  CHECK_EQ(City.Idle[kUnskilled], 9);
+  CHECK_EQ(City.Filled, std::vector<int32_t>{4, 0, 8});
+  CHECK_EQ(City.Idle[kUnskilled], 12);
   CHECK_EQ(City.Idle[kGarrison], 2);
   // a class with no jobs is all idle
   ClassCounts Nobles = Heads(0, 0);
   Nobles[static_cast<std::size_t>(SocialClass::Noble)] = 5;
   FillJobs(&City, Nobles);
   CHECK_EQ(City.Idle, Nobles);
+
+  JobsSpec Guarded = TestSpec();
+  Guarded.Jobs[2].Mode = JobMode::Off;
+  CHECK_EQ(StartingJobs(Guarded, Land(1, 1)).Modes[2], JobMode::Off);
 }
 
-TEST_CASE("Jobs - a soft cap stays within none and the job's slots, and a "
-          "job the city hasn't got changes nothing") {
+TEST_CASE("Jobs - a job the city hasn't got, or a mode there is none of, "
+          "changes nothing") {
   CityJobsComponent City = StartingJobs(TestSpec(), Land(1, 1));
-  REQUIRE(AdjustJobCap(&City, "miner", 1));
-  CHECK_EQ(City.Caps[2], 8);
-  REQUIRE(AdjustJobCap(&City, "miner", -100));
-  CHECK_EQ(City.Caps[2], 0);
-  REQUIRE(AdjustJobCap(&City, "miner", std::numeric_limits<int32_t>::min()));
-  CHECK_EQ(City.Caps[2], 0);
-  REQUIRE(AdjustJobCap(&City, "miner", std::numeric_limits<int32_t>::max()));
-  CHECK_EQ(City.Caps[2], 8);
-  CHECK_FALSE(AdjustJobCap(&City, "priest", -1));
-  CHECK_EQ(City.Caps, City.Slots);
+  CHECK_FALSE(SetJobMode(&City, "priest", JobMode::First));
+  CHECK_FALSE(SetJobMode(&City, "miner", JobMode::Count));
+  CHECK_FALSE(SetJobMode(&City, "miner", static_cast<JobMode>(200)));
+  CHECK_EQ(City.Modes, std::vector<JobMode>(3, JobMode::Auto));
+}
+
+TEST_CASE("Jobs - Auto jobs fill in order of what a worker's work is worth, "
+          "what it makes less what it uses up, and in priority order on a "
+          "tie") {
+  CityJobsComponent City = StartingJobs(TestSpec(), Land(1, 1));
+  // a lumberjack's wood is worth 100 x 10, a miner's iron 50 x 25
+  RankJobs(&City, Rates({{kWood, 10}, {kIron, 25}}));
+  CHECK_EQ(City.Order, std::vector<int32_t>{2, 1, 0});
+  FillJobs(&City, Heads(10, 0));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 2, 8});
+  // a First job fills before them all, whatever it is worth
+  REQUIRE(SetJobMode(&City, "lumberjack", JobMode::First));
+  FillJobs(&City, Heads(10, 0));
+  CHECK_EQ(City.Filled, std::vector<int32_t>{0, 8, 2});
+
+  // nothing priced: all worth the same, in priority order
+  RankJobs(&City, Rates());
+  CHECK_EQ(City.Order, std::vector<int32_t>{0, 1, 2});
+  RankJobs(&City, {});
+  CHECK_EQ(City.Order, std::vector<int32_t>{0, 1, 2});
+
+  // a miner's half an iron at 25 is worth 1250, a smith's 0.25 tools at 60
+  // less its half an iron 250, and a lumberjack's wood at 3 is 300 - but at
+  // 2 only 200
+  JobsSpec Spec = TestSpec();
+  JobSpec Smith = Job("smith", SocialClass::Unskilled);
+  Smith.Fixed = 2;
+  Smith.Inputs = Rates({{kIron, 50}});
+  Smith.PerMinute = Rates({{kTools, 25}});
+  Spec.Jobs.push_back(Smith);
+  CityJobsComponent Smiths = StartingJobs(Spec, Land(1, 0));
+  RankJobs(&Smiths, Rates({{kWood, 3}, {kIron, 25}, {kTools, 60}}));
+  CHECK_EQ(Smiths.Order, std::vector<int32_t>{2, 1, 3, 0});
+  RankJobs(&Smiths, Rates({{kWood, 2}, {kIron, 25}, {kTools, 60}}));
+  CHECK_EQ(Smiths.Order, std::vector<int32_t>{2, 3, 1, 0});
+}
+
+TEST_CASE("Jobs - a city ranks its jobs by its market's prices every 30 "
+          "seconds, and its workers follow") {
+  entt::registry Registry;
+  const entt::entity Town = City(&Registry, 10, 0, Land(1, 1));
+  CityJobsComponent& Jobs = Registry.get<CityJobsComponent>(Town);
+  std::fill(Jobs.Modes.begin(), Jobs.Modes.end(), JobMode::Auto);
+  // ranked on the first tick, before anything is priced
+  Work(&Registry, 1);
+  CHECK_EQ(Jobs.Filled, std::vector<int32_t>{0, 8, 2});
+  CHECK_EQ(Jobs.TicksToRank, 600);
+  Work(&Registry, 599);
+  CHECK_EQ(Jobs.Filled, std::vector<int32_t>{0, 8, 2});
+  // wood and iron nobody wants are as cheap as they get, 2 and 6: a miner's
+  // half an iron is worth more than a lumberjack's wood
+  Work(&Registry, 1);
+  CHECK_EQ(Jobs.Filled, std::vector<int32_t>{0, 2, 8});
+  CHECK_EQ(Jobs.TicksToRank, 600);
 }
 
 // -------------------------------------------------------------- working
@@ -449,9 +513,8 @@ TEST_CASE("Jobs - a city with no people, or no jobs, brings in nothing") {
   const entt::entity Empty = City(&Registry, 0, 0, Land(1, 1));
   const entt::entity Landless = City(&Registry, 100, 100, Land(0, 0));
   Work(&Registry, kTicksPerMinute * 2);
-  CHECK_EQ(Registry.get<CityStockComponent>(Empty).Stock, ResourceCounts{});
-  CHECK_EQ(Registry.get<CityStockComponent>(Landless).Stock,
-           ResourceCounts{});
+  CHECK_EQ(Registry.get<CityStockComponent>(Empty).Stock, Rates());
+  CHECK_EQ(Registry.get<CityStockComponent>(Landless).Stock, Rates());
 }
 
 TEST_CASE("Jobs - a stock that can hold no more stays full") {
@@ -483,7 +546,7 @@ TEST_CASE("Jobs - two simulations work alike, and the state hash sees "
   B.get<CityJobsComponent>(Town).Filled[0] = 0;
   CHECK_NE(HashSimulation(B), Worked);
   const uint64_t Unfilled = HashSimulation(B);
-  AdjustJobCap(&B.get<CityJobsComponent>(Town), "guard", -1);
+  SetJobMode(&B.get<CityJobsComponent>(Town), "guard", JobMode::Off);
   CHECK_NE(HashSimulation(B), Unfilled);
 }
 
@@ -516,6 +579,15 @@ TEST_CASE("Jobs - a blueprint's jobs are read in order, goods to the "
   CHECK_EQ(Spec.Slots, 20);
   CHECK_EQ(Spec.Rings, 1);
   CHECK_EQ(Spec.Jobs, TestSpec().Jobs);
+  const std::optional<EntityCatalogue> Off = CatalogueWith(
+      R"(, "jobs": { "slots": 2, "rings": 0, "list": [ { "name": "g",
+      "label": "G", "class": "garrison", "fixed": 1, "mode": "off" },
+      { "name": "h", "label": "H", "class": "garrison", "fixed": 1,
+      "mode": "first" } ] })",
+      &Why);
+  REQUIRE_MESSAGE(Off.has_value(), Why);
+  CHECK_EQ(Off->Find("town")->Jobs.Jobs[0].Mode, JobMode::Off);
+  CHECK_EQ(Off->Find("town")->Jobs.Jobs[1].Mode, JobMode::First);
 
   const std::optional<EntityCatalogue> Bare = CatalogueWith("", &Why);
   REQUIRE_MESSAGE(Bare.has_value(), Why);
@@ -573,6 +645,12 @@ TEST_CASE("Jobs - a blueprint's jobs are refused when they can't be used") {
   CHECK(Says(Refusal(WithGuard(R"({ "name": "g", "label": "G",
       "class": "garrison", "fixed": 1, "security": -1 })")),
              "security"));
+  CHECK(Says(Refusal(WithGuard(R"({ "name": "g", "label": "G",
+      "class": "garrison", "fixed": 1, "mode": "sometimes" })")),
+             "sometimes"));
+  CHECK(Says(Refusal(WithGuard(R"({ "name": "g", "label": "G",
+      "class": "garrison", "fixed": 1, "mode": 2 })")),
+             "wrong type"));
   CHECK(Says(Refusal(WithGuard(Fine + ", " + Fine)), "two called"));
   CHECK(Says(Refusal(TestJobs(), "unit"), "only a city has jobs"));
 }
@@ -611,10 +689,11 @@ TEST_CASE("Jobs - the player is sent their selected city's jobs and "
   Towns.Factory.SendCityJobs();
   std::vector<CityJobsEvent> Sent = Towns.Inbox.TakeJobs();
   REQUIRE_EQ(Sent.size(), 1);
-  CHECK_EQ(Sent[0], CityJobsEvent({{"guard", "guard", 4, 4, 0},
-                                   {"lumberjack", "lumberjack", 0, 0, 0},
-                                   {"miner", "miner", 0, 0, 0}},
-                                  ClassCounts{}, 0));
+  CHECK_EQ(Sent[0],
+           CityJobsEvent({{"guard", "guard", 4, JobMode::Auto, 0},
+                          {"lumberjack", "lumberjack", 0, JobMode::Auto, 0},
+                          {"miner", "miner", 0, JobMode::Auto, 0}},
+                         ClassCounts{}, 0));
   Towns.Factory.SendCityJobs();
   CHECK(Towns.Inbox.TakeJobs().empty());
 
@@ -633,23 +712,25 @@ TEST_CASE("Jobs - the player is sent their selected city's jobs and "
   CHECK(Towns.Inbox.TakeJobs().empty());
 }
 
-TEST_CASE("Jobs - a player moves the soft cap of their selected city's job, "
+TEST_CASE("Jobs - a player sets how their selected city's job is worked, "
           "and of no city they don't own or haven't selected") {
   TownWorld Towns;
   const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
   // not selected yet
-  Towns.Factory.Apply(AdjustJobCapCommand(1, "guard", -1));
-  CHECK_EQ(Towns.Jobs(Town).Caps[0], 4);
+  Towns.Factory.Apply(SetJobModeCommand(1, "guard", JobMode::Off));
+  CHECK_EQ(Towns.Jobs(Town).Modes[0], JobMode::Auto);
 
   Towns.Select(Town);
-  Towns.Factory.Apply(AdjustJobCapCommand(1, "guard", -1));
-  CHECK_EQ(Towns.Jobs(Town).Caps[0], 3);
-  Towns.Factory.Apply(AdjustJobCapCommand(1, "priest", -1));
-  CHECK_EQ(Towns.Jobs(Town).Caps, std::vector<int32_t>{3, 0, 0});
+  Towns.Factory.Apply(SetJobModeCommand(1, "guard", JobMode::Off));
+  CHECK_EQ(Towns.Jobs(Town).Modes[0], JobMode::Off);
+  Towns.Factory.Apply(SetJobModeCommand(1, "priest", JobMode::First));
+  Towns.Factory.Apply(SetJobModeCommand(1, "miner", JobMode::Count));
+  CHECK_EQ(Towns.Jobs(Town).Modes,
+           std::vector<JobMode>{JobMode::Off, JobMode::Auto, JobMode::Auto});
   // another player's town isn't theirs to change, selected or not
   Towns.Registry.get<OwnershipComponent>(Town).PlayerID = 2;
-  Towns.Factory.Apply(AdjustJobCapCommand(1, "guard", -1));
-  CHECK_EQ(Towns.Jobs(Town).Caps[0], 3);
+  Towns.Factory.Apply(SetJobModeCommand(1, "guard", JobMode::First));
+  CHECK_EQ(Towns.Jobs(Town).Modes[0], JobMode::Off);
 }
 
 // -------------------------------------------------------------- window
@@ -701,8 +782,8 @@ TEST_CASE("City management tab - JOBS opens a window in the middle of the "
            Box.Top);
 
   const std::vector<std::pair<std::string, std::string>> Expected = {
-      {"Jobs", "62 / 75"},     {"Guard", "10 / 10"},
-      {"Hunter", "12 / 15"},   {"Miner", "40 / 40 (max 50)"},
+      {"Jobs", "22 / 75"},     {"Guard", "10 / 10"},
+      {"Hunter", "12 / 15"},   {"Miner", "0 / 50"},
       {"UNEMPLOYED", "32"},    {"Unskilled", "25"},
       {"Skilled", "0"},        {"Nobles", "7"},
       {"Wealthy", "0"},        {"Garrison", "0"}};
@@ -737,64 +818,70 @@ TEST_CASE("City management tab - the jobs window keeps up while closed, and "
   World.Tab.ShowJobs(Report(20));
   World.Press("city_tab_jobs");
   World.Tab.ShowJobs(
-      CityJobsEvent({{"guard", "Guard", 10, 10, 4}}, ClassCounts{}, 8));
+      CityJobsEvent({{"guard", "Guard", 10, JobMode::First, 4}}, ClassCounts{},
+                    8));
   CHECK_EQ(World.Find("city_jobs_0").Caption, "4 / 10");
   CHECK_EQ(World.Find("city_jobs_2_label").Caption, "UNEMPLOYED");
   CHECK(World.Find("city_jobs_7").Visible);
   CHECK_FALSE(World.Find("city_jobs_8").Visible);
   CHECK_FALSE(World.Find("city_jobs_9_label").Visible);
-  CHECK(World.Find("city_jobs_cap_0_less").Visible);
-  CHECK_FALSE(World.Find("city_jobs_cap_1_less").Visible);
-  CHECK_FALSE(World.Find("city_jobs_cap_2_more").Visible);
+  CHECK(World.Find("city_jobs_mode_0").Visible);
+  CHECK_FALSE(World.Find("city_jobs_mode_1").Visible);
+  CHECK_FALSE(World.Find("city_jobs_mode_2").Visible);
 
   World.Press("city_jobs_close");
   World.Tab.ShowJobs(Report(1));
-  CHECK_EQ(World.Find("city_jobs_0").Caption, "62 / 75");
+  CHECK_EQ(World.Find("city_jobs_0").Caption, "22 / 75");
   CHECK_FALSE(World.Find("city_jobs_9").Visible);
-  CHECK_FALSE(World.Find("city_jobs_cap_2_more").Visible);
+  CHECK_FALSE(World.Find("city_jobs_mode_2").Visible);
   World.Press("city_tab_jobs");
   CHECK(World.Find("city_jobs_9").Visible);
-  CHECK(World.Find("city_jobs_cap_2_more").Visible);
+  CHECK(World.Find("city_jobs_mode_2").Visible);
 }
 
-TEST_CASE("City management tab - each job's - and + sit either side of its "
-          "number and move its cap by one, only while the window is open") {
+TEST_CASE("City management tab - each job's mode button sits beside its "
+          "number, says how it is worked, and sets the next mode, only "
+          "while the window is open") {
   JobsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   World.Tab.ShowJobs(Report(0));
   World.Press("city_tab_jobs");
+  const char* Captions[] = {"FIRST", "AUTO", "OFF"};
   for (std::size_t j = 0; j < 3; ++j) {
-    const std::string Cap = "city_jobs_cap_" + std::to_string(j);
-    const UiElement Less = World.Find(Cap + "_less");
-    const UiElement More = World.Find(Cap + "_more");
+    const UiElement Button =
+        World.Find("city_jobs_mode_" + std::to_string(j));
     const UiElement Value = World.Find("city_jobs_" + std::to_string(j + 1));
     const UiElement Box = World.Find("city_jobs_box");
     const float ValueLeft = Box.Left + Value.Left;
     const float ValueTop = Box.Top + Value.Top;
-    CHECK(Less.Visible);
-    CHECK(More.Visible);
-    CHECK_LE(Less.Left + Less.Width, ValueLeft);
-    CHECK_GE(More.Left, ValueLeft + Value.Width);
-    CHECK_LT(More.Left + More.Width, Box.Left + Box.Width);
+    CHECK(Button.Visible);
+    CHECK_GE(Button.Left, ValueLeft + Value.Width);
+    CHECK_LT(Button.Left + Button.Width, Box.Left + Box.Width);
     // on the value's line
-    CHECK_LT(Less.Top, ValueTop + Value.Height);
-    CHECK_GT(Less.Top + Less.Height, ValueTop);
-    CHECK(More.Top == doctest::Approx(Less.Top));
+    CHECK_LT(Button.Top, ValueTop + Value.Height);
+    CHECK_GT(Button.Top + Button.Height, ValueTop);
+    REQUIRE_FALSE(Button.Children.empty());
+    CHECK_EQ(Overlays().GetModel().Find(Button.Children[0])->Caption,
+             Captions[j]);
   }
-  World.Press("city_jobs_cap_2_less");
-  World.Press("city_jobs_cap_0_more");
-  CHECK_EQ(World.Moved, std::vector<std::pair<std::string, int32_t>>{
-                            {"miner", -1}, {"guard", 1}});
+  // each the next round: FIRST to OFF, AUTO to FIRST, OFF back to AUTO
+  World.Press("city_jobs_mode_0");
+  World.Press("city_jobs_mode_1");
+  World.Press("city_jobs_mode_2");
+  CHECK_EQ(World.Set, std::vector<std::pair<std::string, JobMode>>{
+                          {"guard", JobMode::Off},
+                          {"hunter", JobMode::First},
+                          {"miner", JobMode::Auto}});
 
-  // a press already on its way once the window closed moves nothing
+  // a press already on its way once the window closed sets nothing
   World.Press("city_jobs_close");
-  World.Inbox.Enqueue(JobCapPressedCommand{0, 1});
+  World.Inbox.Enqueue(JobModePressedCommand{0});
   World.Inbox.Dispatch();
   // nor one past the city's jobs
   World.Press("city_tab_jobs");
-  World.Inbox.Enqueue(JobCapPressedCommand{3, 1});
+  World.Inbox.Enqueue(JobModePressedCommand{3});
   World.Inbox.Dispatch();
-  CHECK_EQ(World.Moved.size(), 2);
+  CHECK_EQ(World.Set.size(), 3);
 }
 
 TEST_CASE("City management tab - security is the last line of the city's "

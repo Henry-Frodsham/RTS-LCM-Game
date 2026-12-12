@@ -22,6 +22,7 @@
 #include "core/SimMath.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
+#include "sim/Treasury.h"
 #include "sim/UnitComponents.h"
 #include "sim/WorldEvent.h"
 
@@ -58,8 +59,10 @@ class ECSHelper {
   // hands it the one from resources/entities before the world thread
   // starts; until then there are none, so no wheel offers to place anything.
   // world thread only once the simulation is running
+  // every player starts with its starting money (Treasury.h)
   void SetCatalogue(EntityCatalogue Blueprints) {
     Catalogue = std::move(Blueprints);
+    SetStartingMoney(RegistryToUse, Catalogue.StartingMoney());
   }
   const EntityCatalogue& GetCatalogue() const { return Catalogue; }
 
@@ -102,6 +105,8 @@ class ECSHelper {
   void SendCityProjects();
   // and its jobs and security (CityJobsEvent), likewise
   void SendCityJobs();
+  // each player with an inbox their money (MoneyEvent), when it has changed
+  void SendMoney();
 
   // sizes City's zone to its capacity, picks it by the whole zone, and sends
   // the render side its line and houses (UpdateCityZoneEvent). nothing for
@@ -210,6 +215,8 @@ class ECSHelper {
   std::unordered_map<int, CityProjectsEvent> SentProjects;
   // and SendCityJobs
   std::unordered_map<int, CityJobsEvent> SentJobs;
+  // and SendMoney
+  std::unordered_map<int, MoneyEvent> SentMoney;
 
   // each player's city on their management tab: the one they selected first
   std::unordered_map<int, entt::entity> TabCities() const;
@@ -246,5 +253,5 @@ class ECSHelper {
 
   void TryDestroyEntity(const DestroyEntityCommand& Event);
   void StartCityProject(const StartCityProjectCommand& Command);
-  void AdjustJobCap(const AdjustJobCapCommand& Command);
+  void SetJobMode(const SetJobModeCommand& Command);
 };

@@ -267,6 +267,9 @@ bool InteractionWheel::CanAfford(const WheelOption& Option) const {
   if (Option.Kind != WheelActionKind::Spawn) {
     return true;
   }
+  if (GamePlayer->Money < Option.Cost) {
+    return false;
+  }
   switch (Option.Archetype) {
     case EntityArchetype::City:
       return GamePlayer->AvailableCities >= 1;
