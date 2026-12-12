@@ -15,9 +15,10 @@
 struct OpenCityPopulationCommand {};
 struct CloseCityPopulationCommand {};
 
-// a city's people: a window in the middle of the viewport, closed by the X
-// in its top right corner, holding a bordered table with a line for each
-// class: its heads, standard of living, income a minute and savings a head
+// a city's people: a window titled Population in the middle of the
+// viewport, closed by the X in its top right corner, holding a ruled table
+// with a line for each class: its heads, standard of living, income a
+// minute and savings a head
 class CityPopulationWindow {
  public:
   CityPopulationWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -41,6 +42,8 @@ class CityPopulationWindow {
   GenericButton CloseButton;
   std::string OverlayName;
   std::string BoxName;
+  // the table's rules, shown and hidden with it
+  std::vector<std::string> Rules;
   // each line's text names, the headings' first
   std::vector<std::array<std::string, kColumns>> Lines;
   bool Shown = false;

@@ -109,27 +109,58 @@ TEST_CASE("Wages - a building of mixed staff pays their average wage") {
 
 // ------------------------------------------------------------------- drift
 
-TEST_CASE("Wages - fall while some of a class are idle, rise while none are "
-          "and a building that pays has room, and stay put at balance") {
-  CityBuildingsComponent City = Buildings(3, 0);
+TEST_CASE("Wages - fall while more of a class are idle than the slack and a "
+          "building would hire them cheaper, rise while none are and a "
+          "building that pays has room, and stay put at balance") {
+  // a quarry of 10 and a second of 3 that pays only below 1000
+  CityBuildingsComponent City = Buildings(10, 0);
+  City.Buildings.push_back(City.Buildings[0]);
+  City.Buildings[1].PerMinute = Rates({{kWood, 100}});
+  City.Levels.push_back(3);
+  City.MaxLevels.push_back(kNoLevelCap);
+  City.Filled.push_back(0);
+  City.Staffed.push_back({});
+  City.Worth.push_back(0);
+  City.Order.push_back(1);
+  ResourceCounts Prices;
+  for (const ResourceSpec& Good : TestGoods()) Prices.push_back(Good.BasePrice);
+  Prices[kWood] = 9;
+  RankBuildings(&City, Prices);
   CityPopulationComponent People;
   const auto After = [&City, &People](int32_t Heads, int32_t Wage) {
+    People.Heads = Unskilled(Heads);
     People.Wages = Unskilled(Wage);
-    FillBuildings(&City, Unskilled(Heads), People.Wages);
+    FillBuildings(&City, People.Heads, People.Wages);
     DriftWages(&People, City, kTicksPerSecond);
     return People.Wages[kUnskilled];
   };
-  // a percent a second
-  CHECK_EQ(After(5, 1000), 990);
-  CHECK_EQ(After(2, 1000), 1010);
-  CHECK_EQ(After(3, 1000), 1000);
+  // a percent a second: 3 of 13 idle, and the second quarry hires below 1000
+  CHECK_EQ(After(13, 1000), 990);
+  CHECK_EQ(After(5, 1000), 1010);
+  CHECK_EQ(After(10, 1000), 1000);
+  // 1 idle of 11 is within the slack
+  CHECK_EQ(After(11, 1000), 1000);
   // and only once a second
   People.Wages = Unskilled(1000);
-  FillBuildings(&City, Unskilled(5), People.Wages);
+  FillBuildings(&City, People.Heads = Unskilled(13), People.Wages);
   DriftWages(&People, City, kTicksPerSecond - 1);
   CHECK_EQ(People.Wages[kUnskilled], 1000);
   DriftWages(&People, City, 1);
   CHECK_EQ(People.Wages[kUnskilled], 990);
+}
+
+TEST_CASE("Wages - don't fall for idle heads no building would hire at any "
+          "wage") {
+  // a quarry whose stone is worth nothing
+  CityBuildingsComponent City = Buildings(3, 0);
+  City.Worth[0] = 0;
+  CityPopulationComponent People;
+  People.Heads = Unskilled(10);
+  People.Wages = Unskilled(1000);
+  FillBuildings(&City, People.Heads, People.Wages);
+  REQUIRE_EQ(City.Idle[kUnskilled], 10);
+  DriftWages(&People, City, kTicksPerSecond);
+  CHECK_EQ(People.Wages[kUnskilled], 1000);
 }
 
 TEST_CASE("Wages - move at least a hundredth, never fall below one, and "
@@ -137,15 +168,21 @@ TEST_CASE("Wages - move at least a hundredth, never fall below one, and "
   CityBuildingsComponent City = Buildings(3, 0);
   CityPopulationComponent People;
   const auto After = [&City, &People](int32_t Heads, int32_t Wage) {
+    People.Heads = Unskilled(Heads);
     People.Wages = Unskilled(Wage);
-    FillBuildings(&City, Unskilled(Heads), People.Wages);
+    FillBuildings(&City, People.Heads, People.Wages);
     DriftWages(&People, City, kTicksPerSecond);
     return People.Wages[kUnskilled];
   };
   CHECK_EQ(After(2, 50), 51);
-  CHECK_EQ(After(5, 50), 49);
+  // the quarry can't pay 1001, but would pay less
+  CHECK_EQ(After(5, 1001), 991);
+  CHECK_EQ(After(5, 50), 50);
+  City.Worth[0] = 1;
+  CHECK_EQ(After(5, 2), 1);
   CHECK_EQ(After(5, 1), 1);
   // the quarry can't pay 2000, so its empty places don't count
+  City.Worth[0] = 1000;
   CHECK_EQ(After(0, 2000), 2000);
 }
 

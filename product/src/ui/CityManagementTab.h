@@ -72,6 +72,7 @@ class CityManagementTab {
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }
   bool MarketOpen() const { return Market && Market->IsOpen(); }
   bool BuildingsOpen() const { return Buildings && Buildings->IsOpen(); }
+  bool ManageOpen() const { return Buildings && Buildings->ManageOpen(); }
   bool PopulationOpen() const { return People && People->IsOpen(); }
   // the name in its header
   const std::string& Title() const { return ShownTitle; }

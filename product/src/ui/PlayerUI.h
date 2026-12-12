@@ -41,8 +41,9 @@ class PlayerUI {
   // returns false for the camera to zoom instead
   bool Scroll(float Notches);
   // the player's money, in the bar along the top of the screen, as
-  // MoneyEvent sends it
-  void ShowMoney(int64_t Money);
+  // MoneyEvent sends it, followed by its Trend, what it is gaining or
+  // losing a minute, unless that is none: "Money: 120 (-1.8/min)"
+  void ShowMoney(int64_t Money, int64_t Trend = 0);
   // shows the top bar while the player is in the game, and hides it on any
   // menu. it starts hidden, as the instance is made on the main menu
   void ShowInGame(bool InGame);

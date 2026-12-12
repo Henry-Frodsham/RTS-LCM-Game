@@ -911,6 +911,12 @@ void RenderSystem::InitRenderResponsibility() {
                 std::placeholders::_1));
   RenderBus->Subscribe<OverlayGroupEvent>(std::bind(
       &OverlayController::GroupElements, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayWindowEvent>(std::bind(
+      &OverlayController::AddWindow, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayAddPieEvent>(std::bind(
+      &OverlayController::AddPie, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlaySetPieEvent>(std::bind(
+      &OverlayController::SetPie, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
       &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<FocusTextEntryEvent>(std::bind(

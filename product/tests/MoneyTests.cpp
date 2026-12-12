@@ -183,6 +183,8 @@ TEST_CASE("Money - an owner pays a service's workers their wages and takes "
   CHECK_EQ(People.Savings[kUnskilled] - kRich, kMoneyPerCoin * 18 / 10);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Taxes, 20);
   CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Profit[0], -200);
+  // its taxes and its loss together: what its owner gains, below none
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Earned, -180);
 }
 
 TEST_CASE("Money - a building that makes something earns what it makes at "
@@ -197,6 +199,9 @@ TEST_CASE("Money - a building that makes something earns what it makes at "
   CHECK_EQ(Buildings.Filled[0], 2);
   CHECK_EQ(Buildings.Profit[0], 2 * 1000 - 2 * 300);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Earning, 1400);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Earned, 1400);
+  // what it sold its stone for, before its wages
+  CHECK_EQ(Buildings.Revenue[0], 2 * 1000);
   CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Savings[kUnskilled],
            kRich + 600);
 }
@@ -216,6 +221,9 @@ TEST_CASE("Money - heads out of work are paid nothing, and a city with no "
            kRich);
   CHECK_EQ(MoneyOf(Registry, kOwner), 0);
   CHECK_EQ(Registry.get<CityStockComponent>(Idle).Taxes, 0);
+  CHECK_EQ(Registry.get<CityStockComponent>(Idle).Earned, 0);
+  // what its building makes is worth nothing
+  CHECK_EQ(Registry.get<CityBuildingsComponent>(Wild).Revenue[0], 0);
 }
 
 TEST_CASE("Money - a city's surplus earns its owner nothing more") {
@@ -281,6 +289,34 @@ TEST_CASE("Money - the player is sent their money, again only once it "
   World.Found(Vec3(0.f, 1.f, 0.f));
   World.Factory.SendMoney();
   CHECK_EQ(World.Inbox.TakeMoney(), std::vector<int64_t>{20});
+}
+
+TEST_CASE("Money - the player is sent whether their cities gain or lose "
+          "them money, again once it changes, and no other's cities count") {
+  TownWorld World;
+  const entt::entity Town = World.Found(Vec3(0.f, 1.f, 0.f));
+  const bool Placed = Town != entt::null;
+  REQUIRE(Placed);
+  World.Factory.SendMoney();
+  CHECK_EQ(World.Inbox.TakeTrends(), std::vector<int64_t>{0});
+
+  World.Registry.get<CityStockComponent>(Town).Earned = -30;
+  World.Factory.SendMoney();
+  CHECK_EQ(World.Inbox.TakeTrends(), std::vector<int64_t>{-30});
+  World.Factory.SendMoney();
+  CHECK(World.Inbox.TakeTrends().empty());
+
+  // another player's city, and one with no owner, change nothing
+  const entt::entity Theirs = World.Registry.create();
+  World.Registry.emplace<CityStockComponent>(Theirs).Earned = 500;
+  World.Registry.emplace<OwnershipComponent>(Theirs, 2);
+  World.Registry.emplace<CityStockComponent>(World.Registry.create()).Earned =
+      700;
+  World.Factory.SendMoney();
+  CHECK(World.Inbox.TakeTrends().empty());
+  World.Registry.get<CityStockComponent>(Town).Earned = 45;
+  World.Factory.SendMoney();
+  CHECK_EQ(World.Inbox.TakeTrends(), std::vector<int64_t>{45});
 }
 
 TEST_CASE("Money - the wheel is told what each blueprint costs") {

@@ -10,10 +10,11 @@
 #include "ui/UiStyle.h"
 
 namespace {
-// the window's top left and size, centred in the viewport's 0-1 space
+// the window's top left and size in the viewport's 0-1 space, centred
+// right of the city management tab
 constexpr float kWidth = 0.4f;
 constexpr float kHeight = 0.6f;
-constexpr float kLeft = 0.5f - kWidth * 0.5f;
+constexpr float kLeft = kWindowsCentreX - kWidth * 0.5f;
 constexpr float kTop = 0.5f - kHeight * 0.5f;
 // the X's centre, in from the window's top right corner
 constexpr float kCloseInsetX = 0.015f;
@@ -32,7 +33,7 @@ CityProjectsWindow::CityProjectsWindow(InputDevice* Device, EventQueue* Inbox,
       Inbox(Inbox),
       Thread(ThreadId),
       Window("city_projects_window", {kLeft, kTop}, {kWidth, kHeight},
-             ThreadId),
+             ThreadId, "Projects", 1),
       CloseButton(
           "city_projects_close", "X",
           {kLeft + kWidth - kCloseInsetX, kTop + kCloseInsetY}, Device,
@@ -40,6 +41,7 @@ CityProjectsWindow::CityProjectsWindow(InputDevice* Device, EventQueue* Inbox,
             Queue.Enqueue(CloseCityProjectsCommand{});
           },
           Inbox, ThreadId) {
+  Window.Carry(CloseButton.BoundedNames());
   Show(false);
 }
 
@@ -62,6 +64,11 @@ CityProjectsWindow::Row& CityProjectsWindow::RowFor(std::size_t Index) {
         std::vector<float>{kLeft + kButtonInsetX, Middle - BarHeight * 0.5f},
         std::vector<float>{kWidth - 2.f * kButtonInsetX, BarHeight},
         Device, Thread);
+    std::vector<std::string> Carried = Line.Button->BoundedNames();
+    for (std::string& Name : Line.Bar->BoundedNames()) {
+      Carried.push_back(std::move(Name));
+    }
+    Window.Carry(std::move(Carried));
     Rows.push_back(std::move(Line));
     ShowRow(Rows.back(), false);
   }

@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ui/UiStyle.h"
+#include "ui/UiTable.h"
 
 PlayerUI::PlayerUI(Player* player, int ThreadId, CommandInbox* Commands)
     : GamePlayer(player),
@@ -65,10 +66,15 @@ void PlayerUI::ApplyCityResources(const MarketReport& Market) {
 
 bool PlayerUI::Scroll(float Notches) { return CityTab.Scroll(Notches); }
 
-void PlayerUI::ShowMoney(int64_t Money) {
+void PlayerUI::ShowMoney(int64_t Money, int64_t Trend) {
+  // Trend is in hundredths a minute
+  const std::string Change =
+      Trend == 0 ? ""
+                 : " (" + std::string(Trend > 0 ? "+" : "") +
+                       HundredthsText(Trend) + "/min)";
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
       MoneyName, "UI_Overlay_" + std::to_string(Id), {-1.f, -1.f},
-      {-1.f, -1.f}, "USE_OLD", "Money: " + std::to_string(Money)));
+      {-1.f, -1.f}, "USE_OLD", "Money: " + std::to_string(Money) + Change));
 }
 
 void PlayerUI::ShowInGame(bool InGame) {

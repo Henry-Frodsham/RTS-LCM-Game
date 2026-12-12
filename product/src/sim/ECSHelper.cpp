@@ -593,8 +593,16 @@ void ECSHelper::SendCityResources() {
 }
 
 void ECSHelper::SendMoney() {
+  std::unordered_map<int32_t, int64_t> Trends;
+  const auto Cities =
+      RegistryToUse->view<const CityStockComponent, const OwnershipComponent>();
+  for (const auto [City, Stock, Owner] : Cities.each()) {
+    Trends[Owner.PlayerID] += Stock.Earned;
+  }
   for (const auto& [PlayerId, Inbox] : PlayerInboxes) {
-    SendIfChanged(PlayerId, MoneyEvent(MoneyOf(*RegistryToUse, PlayerId)),
+    SendIfChanged(PlayerId,
+                  MoneyEvent(MoneyOf(*RegistryToUse, PlayerId),
+                             Trends[PlayerId]),
                   &SentMoney);
   }
 }
@@ -614,11 +622,35 @@ void ECSHelper::SendCityBuildings() {
                             Spec.Name};
       Report.Profit = static_cast<int32_t>(Buildings->Profit[i] *
                                            kTicksPerMinute / kMoneyPerCoin);
+      Report.Revenue = static_cast<int32_t>(Buildings->Revenue[i] *
+                                            kTicksPerMinute / kMoneyPerCoin);
       int64_t State = 0;
       int64_t Total = 0;
       for (const Stake& Owner : Buildings->Owners[i]) {
         Total += Owner.Paid;
         if (Owner.IsState()) State += Owner.Paid;
+        if (Owner.Paid <= 0) continue;
+        std::string Holder = "State";
+        if (!Owner.IsState()) {
+          const auto Class = static_cast<std::size_t>(std::clamp<int32_t>(
+              Owner.Class, 0, static_cast<int32_t>(kSocialClassCount) - 1));
+          Holder = kSocialClassNames[Class].Label;
+          const auto* Named =
+              RegistryToUse->valid(Owner.City)
+                  ? RegistryToUse->try_get<CityNameComponent>(Owner.City)
+                  : nullptr;
+          if (Named != nullptr) Holder += " of " + Named->Name;
+        }
+        const auto Same = std::find_if(
+            Report.Owners.begin(), Report.Owners.end(),
+            [&Holder](const OwnerShare& Each) {
+              return Each.Holder == Holder;
+            });
+        if (Same != Report.Owners.end()) {
+          Same->Paid += Owner.Paid;
+        } else {
+          Report.Owners.push_back({Holder, Owner.Paid});
+        }
       }
       Report.StateShare =
           Total > 0 ? static_cast<int32_t>(State * 100 / Total) : 100;

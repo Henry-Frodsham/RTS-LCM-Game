@@ -148,8 +148,9 @@ struct CityPopulationComponent {
   // the share of every head's needs met, weighing each class by its heads.
   // all of it with no one
   int32_t MetOverall() const;
-  // one more head, in whichever class is furthest below its share. a tie
-  // goes to the class first in SocialClass order
+  // the class furthest below its share with one more head, the first in
+  // SocialClass order on a tie, and one more head in it
+  std::size_t NextClass() const;
   void AddPerson();
 };
 
@@ -160,5 +161,7 @@ struct CityPopulationComponent {
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec);
 
 // one tick of growth for every city with room for more, as fast as its
-// needs are met: none with none of them met
+// needs are met: none with none of them met. a city with buildings waits
+// while the class its next head would join has no room to grow in them
+// (RoomToGrow)
 void GrowCities(entt::registry* Registry);

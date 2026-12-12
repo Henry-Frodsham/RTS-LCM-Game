@@ -16,7 +16,7 @@ namespace {
 // the panel's top left and size, in the viewport's 0-1 space
 constexpr float kLeft = 0.01f;
 constexpr float kTop = 0.15f;
-constexpr float kWidth = 0.22f;
+constexpr float kWidth = kCityTabRight - kLeft;
 constexpr float kHeight = 0.6f;
 // the header's clearance from the panel's edges, and the name's from the
 // header's, across and down. the boxes below keep the header's from the
@@ -98,6 +98,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
     RS.RenderQueue->Enqueue(std::move(Line));
     Parts.push_back(ProblemLines[i]);
   }
+  Panel.Carry({HeaderName, PopulationName, ActionsName, ProblemsName});
   Show(false);
 }
 
@@ -147,6 +148,10 @@ void CityManagementTab::Listen(
       },
       Inbox, Thread, 1.f);
   PopulationButton->ChangeVisibility(Open);
+  Panel.Carry({ProjectsButton->BoundedNames().front(),
+               MarketButton->BoundedNames().front(),
+               BuildingsButton->BoundedNames().front(),
+               PopulationButton->BoundedNames().front()});
   Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
   People = std::make_unique<CityPopulationWindow>(Device, Inbox, Thread);
   Market = std::make_unique<CityMarketWindow>(Device, Inbox, Thread);
@@ -190,17 +195,22 @@ void CityManagementTab::Listen(
         if (Open && Projects->IsOpen() && Project && Start) Start(*Project);
       });
   InstanceBus.Subscribe<CityBuildingFundPressedCommand>(
-      [this, Fund = std::move(Fund)](
-          const CityBuildingFundPressedCommand& Press) {
-        const std::optional<std::string> Building =
-            Buildings->BuildingOn(Press.Slot);
+      [this, Fund = std::move(Fund)](const CityBuildingFundPressedCommand&) {
+        const std::optional<std::string> Building = Buildings->ToFund();
         if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
       });
   InstanceBus.Subscribe<CityBuildingBuyPressedCommand>(
-      [this, Buy = std::move(Buy)](const CityBuildingBuyPressedCommand& Press) {
-        const std::optional<std::string> Building =
-            Buildings->BuildingToBuy(Press.Slot);
+      [this, Buy = std::move(Buy)](const CityBuildingBuyPressedCommand&) {
+        const std::optional<std::string> Building = Buildings->ToBuy();
         if (Open && Buildings->IsOpen() && Building && Buy) Buy(*Building);
+      });
+  InstanceBus.Subscribe<CityBuildingManagePressedCommand>(
+      [this](const CityBuildingManagePressedCommand& Press) {
+        if (Open && Buildings->IsOpen()) Buildings->Manage(Press.Slot);
+      });
+  InstanceBus.Subscribe<CloseCityBuildingManageCommand>(
+      [this](const CloseCityBuildingManageCommand&) {
+        Buildings->CloseManage();
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });

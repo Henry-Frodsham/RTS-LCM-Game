@@ -96,11 +96,12 @@ struct CityBuildingsComponent {
   std::vector<int32_t> Filled;
   std::vector<ClassCounts> Staffed;
   // per building: what a worker's work in it is worth a minute
-  // (RankBuildings), and what it made for its owners a minute on its last
-  // turn, both in hundredths of money, and the ticks it has gone unable to
-  // pay its workers (kSecondsToDecay)
+  // (RankBuildings), what it made for its owners a minute on its last turn
+  // and what it sold its goods for, all in hundredths of money, and the
+  // ticks it has gone unable to pay its workers (kSecondsToDecay)
   std::vector<int64_t> Worth;
   std::vector<int64_t> Profit;
+  std::vector<int64_t> Revenue;
   std::vector<int32_t> Losing;
   // per building, who owns it. at founding the state, by its levels' cost
   std::vector<std::vector<Stake>> Owners;
@@ -161,9 +162,38 @@ int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land);
 
 // a city with Spec's buildings on Land, none filled yet: each at its
 // Levels, or a land building without them at Spec.LandStart percent of its
-// cap, rounded up. never above its cap
+// cap, rounded up. never above its cap. with Heads, only as many of those
+// levels as its people can staff, given a level of each building in list
+// order, round and round, while the heads not yet placed fill it
 CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
-                                         const BiomeCounts& Land);
+                                         const BiomeCounts& Land,
+                                         const ClassCounts* Heads = nullptr);
+
+// the percent of its savings each class that invests puts into its city's
+// buildings when the city is founded (FoundingStakes)
+inline constexpr int64_t kFoundingStakePercent = 50;
+
+// a new city's classes that invest (PopulationSpec::Invests) each put
+// kFoundingStakePercent of their savings into the buildings that make
+// something, a share of each by what the state paid for it, so they draw
+// profits from the start. the state keeps the rest, and its services
+void FoundingStakes(CityBuildingsComponent* City,
+                    CityPopulationComponent* People, entt::entity Entity);
+
+// the most heads of Class one level of any of City's buildings employs
+int32_t LargestStaff(const CityBuildingsComponent& City, std::size_t Class);
+
+// the percent of a class's heads that may be without a place before it
+// stops growing (RoomToGrow)
+inline constexpr int32_t kGrowthRoomPercent = 20;
+
+// whether Class may grow given City's places for it, with Heads as they
+// are: one no building employs always may, and any other while its heads
+// without a place (Unplaced) are fewer than kGrowthRoomPercent of it, or
+// than a level of its largest building's staff, so investors see enough to
+// fill a new level and build it before more arrive
+bool RoomToGrow(const CityBuildingsComponent& City, const ClassCounts& Heads,
+                std::size_t Class);
 
 // adds Levels to City's building called Name, up to its cap. the levels
 // added, none for a building it hasn't
@@ -205,20 +235,29 @@ void BuildQueuedLevel(CityBuildingsComponent* City);
 int64_t PayOwners(entt::registry* Registry, const std::vector<Stake>& Owners,
                   int64_t Profit);
 
+// each class's heads, of Heads, that none of City's places, nor those of
+// its queued levels, would employ. none below none
+ClassCounts Unplaced(const CityBuildingsComponent& City,
+                     const ClassCounts& Heads);
+
 // the building of City with room for another level, counting those
-// queued, whose level is expected to earn most for what it costs: its work's
-// worth less its wage bill, over its cost, and kShortBonus percent more if
-// it makes a good Stock wants more of than it gets. -1 if none would earn
-// anything
+// queued, whose places were all filled on its last turn, and heads of
+// Heads to staff it that no other place would employ
+// (Unplaced), whose level is expected to earn most for what it costs: its
+// work's worth less its wage bill, over its cost, and kShortBonus percent
+// more if it makes a good Stock wants more of than it gets. none that uses
+// up a good Stock wants more of than it gets, as it would stand idle. -1 if
+// none would earn anything
 inline constexpr int64_t kShortBonus = 50;
 int32_t BestInvestment(const CityBuildingsComponent& City,
-                       const ClassCounts& Wages,
+                       const ClassCounts& Wages, const ClassCounts& Heads,
                        const CityStockComponent* Stock = nullptr);
 
-// each class of People puts its Invests percent a minute of its savings
-// into City's pool over Ticks. once the pool holds what the best
-// investment costs, and nothing is queued, it funds a level of it, each
-// class that put in owning a share by what it put in
+// while nothing is queued and there is a best investment for People's
+// heads, each class of People puts its Invests percent a minute of its
+// savings into City's pool over Ticks. once the pool holds what that
+// investment costs, it funds a level of it, each class that put in owning a
+// share by what it put in
 void InvestSavings(CityBuildingsComponent* City,
                    CityPopulationComponent* People, entt::entity Entity,
                    int32_t Ticks,
@@ -235,14 +274,24 @@ int64_t BuyOutPrice(const CityBuildingsComponent& City, std::size_t i);
 void BuyOut(entt::registry* Registry, CityBuildingsComponent* City,
             std::size_t i);
 
-// how fast wages move: a percent a second
+// the most of its savings a class spends a minute past its basic needs,
+// in percent: so its savings last, and grow with its income
+inline constexpr int64_t kSpendPercent = 10;
+
+// how fast wages move: a percent a second. they fall only while more than
+// kIdleSlackPercent of a class is out of work, as some always are between
+// a city growing and its new places being built
 inline constexpr int32_t kWageDriftPercent = 1;
+inline constexpr int32_t kIdleSlackPercent = 10;
 
 // once a second, counting Ticks towards it, moves each class's wage in
 // People a step towards balance with City's places for it, as last filled:
-// down while some of the class are idle, up while none are and a building
-// that pays has places for more of them. a step is kWageDriftPercent of the
-// wage, and at least a hundredth; no wage falls below a hundredth
+// down while more than kIdleSlackPercent of the class are idle and a
+// building whose work is worth something would hire them at a lower wage,
+// up while none are idle and a building that pays has places for more of
+// them. idle heads nothing would employ leave it be. a step is
+// kWageDriftPercent of the wage, and at least a hundredth; no wage falls
+// below a hundredth
 void DriftWages(CityPopulationComponent* People,
                 const CityBuildingsComponent& City, int32_t Ticks);
 

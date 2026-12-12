@@ -86,12 +86,17 @@ UiStyle UiStyle::Load(ConfigManager* Config, ErrorReporter* Reporter) {
   ReadColour(Config, Reporter, "TextEntryColour", &Style.TextEntryColour);
   ReadColour(Config, Reporter, "PopupColour", &Style.PopupColour);
   ReadColours(Config, Reporter, "GroupColours", &Style.GroupColours);
+  ReadColours(Config, Reporter, "ChartColours", &Style.ChartColours);
   return Style;
 }
 
 const std::string& UiStyle::GroupColour(int Depth) const {
   const size_t Last = GroupColours.size() - 1;
   return GroupColours[std::min(static_cast<size_t>(std::max(Depth, 0)), Last)];
+}
+
+const std::string& UiStyle::ChartColour(std::size_t Index) const {
+  return ChartColours[Index % ChartColours.size()];
 }
 
 std::size_t UiStyle::LinesIn(float Height, float Spacing, float Inset) const {

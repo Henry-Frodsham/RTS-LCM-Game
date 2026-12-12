@@ -58,6 +58,15 @@ TEST_CASE("Top bar - a short bar spans the top of the screen, showing the "
   CHECK_EQ(Find(MoneyName)->Caption, "Money: 1250");
   UI.ShowMoney(-40);
   CHECK_EQ(Find(MoneyName)->Caption, "Money: -40");
+  // and whether the cities are making or losing it
+  UI.ShowMoney(1250, 7);
+  CHECK_EQ(Find(MoneyName)->Caption, "Money: 1250 (+0.07/min)");
+  UI.ShowMoney(-40, -180);
+  CHECK_EQ(Find(MoneyName)->Caption, "Money: -40 (-1.8/min)");
+  UI.ShowMoney(9, 300);
+  CHECK_EQ(Find(MoneyName)->Caption, "Money: 9 (+3/min)");
+  UI.ShowMoney(5, 0);
+  CHECK_EQ(Find(MoneyName)->Caption, "Money: 5");
   UI.ShowInGame(false);
   CHECK_FALSE(Find("top_bar_" + std::to_string(kThread))->Visible);
   CHECK_FALSE(Find(MoneyName)->Visible);

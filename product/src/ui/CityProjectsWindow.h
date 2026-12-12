@@ -25,10 +25,10 @@ struct CityProjectPressedCommand {
   std::size_t Line;
 };
 
-// a city's projects: a window in the middle of the viewport, closed by the X
-// in its top right corner, with a line for each project the city can build:
-// a button that starts it, replaced by a bar of how far it is while it is
-// under way, and back once it is done
+// a city's projects: a window titled Projects in the middle of the
+// viewport, closed by the X in its top right corner, with a line for each
+// project the city can build: a button that starts it, replaced by a bar of
+// how far it is while it is under way, and back once it is done
 class CityProjectsWindow {
  public:
   CityProjectsWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);

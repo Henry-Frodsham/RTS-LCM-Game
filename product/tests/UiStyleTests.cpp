@@ -48,6 +48,19 @@ TEST_CASE("UiStyle - the default file gives the built-in style") {
   CHECK_EQ(Style.ProgressBackdropColour, BuiltIn.ProgressBackdropColour);
   CHECK_EQ(Style.ProgressFillColour, BuiltIn.ProgressFillColour);
   CHECK(Style.GroupColours == BuiltIn.GroupColours);
+  CHECK(Style.ChartColours == BuiltIn.ChartColours);
+}
+
+TEST_CASE("UiStyle - a chart's slices take its colours in turn, starting "
+          "again past the last, each a colour of its own") {
+  const UiStyle Style;
+  REQUIRE_GE(Style.ChartColours.size(), 2u);
+  for (std::size_t i = 0; i < Style.ChartColours.size(); ++i) {
+    CHECK(RenderColours::FlatColour(Style.ChartColour(i), nullptr));
+    CHECK_NE(Style.ChartColour(i), Style.ChartColour(i + 1));
+  }
+  CHECK_EQ(Style.ChartColour(Style.ChartColours.size()),
+           Style.ChartColours[0]);
 }
 
 TEST_CASE("UiStyle - a group darkens with each level out, behind its "
@@ -116,7 +129,7 @@ TEST_CASE("UiStyle - a player's file overrides the default, names or hex") {
   CustomStyle File("_style_test_2", R"({
     "TextHeight": 0.04, "TextColour": "#10203040", "ButtonColour": "GREEN",
     "ButtonPaddingX": 0.0, "ButtonPaddingY": 0.5, "BorderColour": "BLACK",
-    "BorderWidth": 0.0, "GroupColours": ["BLUE"],
+    "BorderWidth": 0.0, "GroupColours": ["BLUE"], "ChartColours": ["RED"],
     "ProgressBackdropColour": "BLACK", "ProgressFillColour": "#00FF00" })");
   ErrorReporter Reporter;
   ConfigManager Config("UiStyle", &Reporter, "_style_test_2");
@@ -135,6 +148,7 @@ TEST_CASE("UiStyle - a player's file overrides the default, names or hex") {
   CHECK(Style.GroupColours == std::vector<std::string>{"BLUE"});
   CHECK_EQ(Style.GroupColour(0), "BLUE");
   CHECK_EQ(Style.GroupColour(5), "BLUE");
+  CHECK_EQ(Style.ChartColour(3), "RED");
   // keys the player's file leaves out come from the default
   CHECK_EQ(Style.HoverColour, UiStyle().HoverColour);
 }

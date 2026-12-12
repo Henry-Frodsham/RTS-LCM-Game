@@ -10,6 +10,10 @@
 // the bar along the top of the game's screen (PlayerUI), in viewport heights.
 // anything else drawn at the top of the screen sits below it
 inline constexpr float kTopBarHeight = 0.04f;
+// the city management tab's right edge, and the middle across of the
+// space right of it, where the windows it opens are centred, clear of it
+inline constexpr float kCityTabRight = 0.23f;
+inline constexpr float kWindowsCentreX = (kCityTabRight + 1.f) * 0.5f;
 
 // how the UI looks, as config/default/UiStyle.json (and a player's custom
 // copy) has it. sizes are in viewport heights, the unit text is sized in, so
@@ -40,9 +44,14 @@ struct UiStyle {
   // controls, the next for a group of groups, and so on. deeper than the list
   // goes takes the last
   std::vector<std::string> GroupColours = {"#2E2E2E", "#242424", "#1A1A1A"};
+  // a chart's slices, in turn, starting again past the last
+  std::vector<std::string> ChartColours = {"#4E79A7", "#F28E2B", "#59A14F",
+                                           "#E15759", "#B07AA1", "#EDC948"};
 
   // the GroupColours entry for a group Depth levels above the controls
   const std::string& GroupColour(int Depth) const;
+  // the ChartColours entry for the Index'th slice
+  const std::string& ChartColour(std::size_t Index) const;
   // how many lines of text, Spacing text heights apart, fit in a box Height
   // tall with Inset clear above and below them. at least one
   std::size_t LinesIn(float Height, float Spacing, float Inset) const;

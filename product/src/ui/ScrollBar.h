@@ -16,6 +16,8 @@ class ScrollBar {
             std::vector<float> Size, int ThreadId);
 
   void ChangeVisibility(bool Visible) const;
+  // its track, which the thumb sits in
+  std::vector<std::string> BoundedNames() const { return {TrackName}; }
   // the list's Total lines, Shown of them from the First
   void Show(std::size_t First, std::size_t Shown, std::size_t Total) const;
 

@@ -21,6 +21,7 @@
 #include "sim/StateHash.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
+#include "ui/UiStyle.h"
 
 // a city's people: how a blueprint starts them, how they grow a head at a
 // time towards the city's mix, and how the city's management tab shows them.
@@ -518,8 +519,9 @@ TEST_CASE("City management tab - a PROJECTS button sits in a bordered box "
            "PROJECTS");
 }
 
-TEST_CASE("City management tab - PROJECTS opens an empty window in the "
-          "middle of the screen, and its X closes it") {
+TEST_CASE("City management tab - PROJECTS opens an empty window titled "
+          "Projects, centred, in the middle of the screen, and its X closes "
+          "it") {
   ProjectsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   CHECK_FALSE(World.Tab.ProjectsOpen());
@@ -529,7 +531,8 @@ TEST_CASE("City management tab - PROJECTS opens an empty window in the "
   CHECK(World.Tab.ProjectsOpen());
   CHECK(World.WindowShown());
   const UiElement Window = World.Find("city_projects_window");
-  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Left + Window.Width * 0.5f ==
+        doctest::Approx(kWindowsCentreX));
   CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
   // the X in its top right corner
   const UiElement Close = World.Find("city_projects_close");
@@ -538,6 +541,14 @@ TEST_CASE("City management tab - PROJECTS opens an empty window in the "
   CHECK_LE(Close.Left + Close.Width, Window.Left + Window.Width);
   CHECK_GE(Close.Top, Window.Top);
   CHECK_LT(Close.Top + Close.Height, Window.Top + Window.Height * 0.5f);
+  // its title across the middle of its top, level with the X
+  const UiElement Title = World.Find("city_projects_window_title");
+  CHECK(Title.Visible);
+  CHECK_EQ(Title.Caption, "Projects");
+  CHECK_EQ(Title.Parent, Window.Name);
+  CHECK(Title.Centred);
+  CHECK(Title.Left == doctest::Approx(Window.Width * 0.5f));
+  CHECK_LT(Title.Top, Close.Top + Close.Height - Window.Top);
 
   // pressed again while open, it stays open
   World.Press("city_tab_projects");
@@ -547,6 +558,7 @@ TEST_CASE("City management tab - PROJECTS opens an empty window in the "
   CHECK_FALSE(World.Tab.ProjectsOpen());
   CHECK_FALSE(World.WindowShown());
   CHECK_FALSE(World.Find("city_projects_close").Visible);
+  CHECK_FALSE(World.Find("city_projects_window_title").Visible);
   // the tab stays open
   CHECK(World.Tab.IsOpen());
 }

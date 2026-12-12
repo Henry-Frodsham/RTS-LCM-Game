@@ -77,7 +77,7 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       });
   LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
     GamePlayer->Money = Event.Money;
-    PlayerUIOverlay->ShowMoney(Event.Money);
+    PlayerUIOverlay->ShowMoney(Event.Money, Event.Trend);
   });
   LocalBus->Subscribe<CityResourcesEvent>(
       [this](const CityResourcesEvent& Event) {

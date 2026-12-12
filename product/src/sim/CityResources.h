@@ -67,9 +67,11 @@ struct CityStockComponent {
   ResourceCounts Prices;
   // towards the next whole coin for its owner, of its taxes and its
   // buildings' profits, in kMoneyPerCoin a coin (CityBuildings.h), and as of
-  // its last turn, the taxes a minute in hundredths
+  // its last turn, the taxes a minute in hundredths, and those with the
+  // profits, less any losses: what its owner gains a minute
   int64_t Earning = 0;
   int32_t Taxes = 0;
+  int32_t Earned = 0;
 };
 
 // a city's stock of Goods, Starting of each (no more than Storage), holding
@@ -91,16 +93,25 @@ struct MarketReport {
 
 // a price moves from Base with demand over supply, no lower than a quarter
 // of it and no higher than four times it. a stock counts towards supply as
-// though it were sold off over kStockMinutes
+// though it were sold off over kStockMinutes, and what the market keeps
+// back towards demand as though it were bought over the same: so a market
+// holding just its reserve prices by its flows alone, damped by its
+// reserve, and its price climbs as its stock runs down below it
 inline constexpr int32_t kPriceSwing = 4;
 inline constexpr int32_t kStockMinutes = 10;
 
 // the price of a good worth Base, with Supply and Demand a minute (in
-// hundredths) and Stock units kept. Base with neither supply, stock nor
-// demand; the most with demand and nothing to meet it; the least with
-// supply and no demand
+// hundredths), Stock units kept and Reserve of them kept back. Base with
+// neither supply, stock nor demand; the most with demand and nothing to
+// meet it; the least with supply and no demand
 int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
-                    int32_t Stock);
+                    int32_t Stock, int32_t Reserve = 0);
+
+// a price's step from Price towards Target each time its market trades:
+// kPriceDriftPercent of the way, and at least 1, so prices settle smoothly
+// rather than leap with each turn's supply and demand
+inline constexpr int32_t kPriceDriftPercent = 5;
+int32_t DriftPrice(int32_t Price, int32_t Target);
 
 // the tiles within Rings steps of Tile, Tile among them, by biome. none for
 // an invalid tile

@@ -15,12 +15,12 @@
 struct OpenCityMarketCommand {};
 struct CloseCityMarketCommand {};
 
-// a city's market: a window in the middle of the viewport, closed by the X
-// in its top right corner, holding a bordered box with a heading line, then
-// a line for each good its report names with the city's stock of it, its
-// supply and demand a minute, the net of the two (green above none, red
-// below) and its price. no buying or selling yet. goods past the box's
-// bottom are reached by scrolling (docs/CityEconomy.md)
+// a city's market: a window titled Market in the middle of the viewport,
+// closed by the X in its top right corner, holding a ruled table with a
+// heading line, then a line for each good its report names with its supply
+// and demand a minute, its price, the net of the two (green above none, red
+// below) and the city's stock of it. no buying or selling yet. goods
+// past the box's bottom are reached by scrolling (docs/CityEconomy.md)
 class CityMarketWindow {
  public:
   CityMarketWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -63,7 +63,8 @@ class CityMarketWindow {
   std::string OverlayName;
   std::string StockName;
   int Thread;
-  // the stock box and its heading line, shown and hidden with the window
+  // the stock box, its rules and its heading line, shown and hidden with the
+  // window
   std::vector<std::string> Parts;
   // a line per good ever shown at once, the first Used of them in use
   std::vector<Line> Lines;

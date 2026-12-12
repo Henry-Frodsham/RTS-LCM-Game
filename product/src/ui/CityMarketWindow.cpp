@@ -10,12 +10,14 @@
 
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
+#include "ui/UiTable.h"
 
 namespace {
-// the window's top left and size, centred in the viewport's 0-1 space
+// the window's top left and size in the viewport's 0-1 space, centred
+// right of the city management tab
 constexpr float kWidth = 0.55f;
 constexpr float kHeight = 0.6f;
-constexpr float kLeft = 0.5f - kWidth * 0.5f;
+constexpr float kLeft = kWindowsCentreX - kWidth * 0.5f;
 constexpr float kTop = 0.5f - kHeight * 0.5f;
 // the X's centre, in from the window's top right corner
 constexpr float kCloseInsetX = 0.015f;
@@ -34,38 +36,27 @@ constexpr float kTextInsetY = 0.012f;
 // a line's height, in text heights
 constexpr float kRowSpacing = 1.3f;
 // each column: its heading, the name its figures go by, and where across
-// the box it starts. the label column comes first, the rest in
-// FigureNames' order
+// the box, in the order they are drawn
 struct Column {
   const char* Heading;
   const char* Suffix;
   float Left;
 };
+enum ColumnIndex { kGood, kSupply, kDemand, kPrice, kNet, kStock };
 constexpr std::array<Column, 6> kColumns = {{
     {"Good", "_label", 0.f},
-    {"Stock", "", 0.25f},
-    {"Supply", "_supply", 0.38f},
-    {"Demand", "_demand", 0.53f},
-    {"Net", "_net", 0.68f},
-    {"Price", "_price", 0.83f},
+    {"Supply", "_supply", 0.27f},
+    {"Demand", "_demand", 0.42f},
+    {"Price", "_price", 0.57f},
+    {"Net", "_net", 0.7f},
+    {"Stock", "", 0.85f},
 }};
-// a good's net in green while more is made than wanted, red while less
-constexpr const char* kGainColour = "#6FCF6F";
-constexpr const char* kLossColour = "#E06060";
-
-// hundredths a minute as a number to two places, "1.05", "-0.40"
-std::string PerMinute(int64_t Hundredths) {
-  const int64_t Whole = Hundredths < 0 ? -Hundredths : Hundredths;
-  const std::string Cents = std::to_string(Whole % 100);
-  return (Hundredths < 0 ? "-" : "") + std::to_string(Whole / 100) + "." +
-         (Cents.size() < 2 ? "0" : "") + Cents;
-}
 }  // namespace
 
 CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
                                    int ThreadId)
     : Window("city_market_window", {kLeft, kTop}, {kWidth, kHeight},
-             ThreadId),
+             ThreadId, "Market", 1),
       CloseButton(
           "city_market_close", "X",
           {kLeft + kWidth - kCloseInsetX, kTop + kCloseInsetY}, Device,
@@ -84,6 +75,16 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
       {kLeft + kBoxLeft, kTop + kBoxTop}, {kBoxWidth, kBoxHeight}, StockName,
       Style.GroupColour(0), OverlayName, true));
   Parts.push_back(StockName);
+  // a rule under every line that fits, drawn before the text so the
+  // heading band is behind it
+  std::vector<float> Lefts;
+  for (const Column& Each : kColumns) Lefts.push_back(kBoxWidth * Each.Left);
+  for (std::string& Rule : DrawTableRules(
+           {StockName, "city_market_rules", "_" + std::to_string(ThreadId),
+            Lefts, kBoxWidth, kBoxHeight, kTextInsetY,
+            Style.TextHeight * kRowSpacing, Fit() + 1})) {
+    Parts.push_back(std::move(Rule));
+  }
   for (std::size_t c = 0; c < kColumns.size(); ++c) {
     const float Left = kBoxWidth * kColumns[c].Left + kTextInsetX;
     const float Right = c + 1 < kColumns.size()
@@ -97,6 +98,10 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
         {Right - Left - kTextInsetX, Style.TextHeight}));
     Parts.push_back(Name);
   }
+  std::vector<std::string> Carried = CloseButton.BoundedNames();
+  Carried.push_back(Bar.BoundedNames().front());
+  Carried.push_back(StockName);
+  Window.Carry(std::move(Carried));
   Show(false);
 }
 
@@ -159,14 +164,14 @@ void CityMarketWindow::Refresh() {
     const auto At = [r](const ResourceCounts& Counts) {
       return r < Counts.size() ? Counts[r] : 0;
     };
-    SetText(Row[0], Market.Goods[r].Label);
-    SetText(Row[1], std::to_string(At(Market.Stock)));
-    SetText(Row[2], PerMinute(At(Market.Supply)));
-    SetText(Row[3], PerMinute(At(Market.Demand)));
+    SetText(Row[kGood], Market.Goods[r].Label);
+    SetText(Row[kSupply], HundredthsText(At(Market.Supply)));
+    SetText(Row[kDemand], HundredthsText(At(Market.Demand)));
+    SetText(Row[kPrice], std::to_string(At(Market.Prices)));
     const int64_t Net = int64_t{At(Market.Supply)} - At(Market.Demand);
-    SetText(Row[4], (Net > 0 ? "+" : "") + PerMinute(Net),
-            Net > 0 ? kGainColour : Net < 0 ? kLossColour : "");
-    SetText(Row[5], std::to_string(At(Market.Prices)));
+    SetText(Row[kNet], (Net > 0 ? "+" : "") + HundredthsText(Net),
+            SignColour(Net));
+    SetText(Row[kStock], std::to_string(At(Market.Stock)));
   }
   Bar.Show(First, Rows, Market.Goods.size());
   const std::size_t Before = Used;

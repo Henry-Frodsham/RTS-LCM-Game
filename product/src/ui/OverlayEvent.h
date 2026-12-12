@@ -1,5 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <utility>
@@ -264,6 +265,69 @@ struct OverlayGroupEvent {
   OverlayGroupEvent(std::string Group, std::string OverlayName,
                     std::vector<std::string> Grouped)
       : GroupName(Group), OverlayToUse(OverlayName), Members(Grouped) {}
+};
+
+// makes Window, a panel, a window that a held press on its margin drags:
+// on it, but on none of its Members or anything pressable. Members are the
+// elements drawn on it, moved with it. sending it again adds more, moved to
+// where the window is now. a member inside another panel moves with that.
+//
+// a window Depth deep, and all it holds, draws over every window shallower
+// and takes the presses on it: a window opened from another is a level
+// deeper. its depth is the one it was first sent with
+struct OverlayWindowEvent {
+  std::string WindowName;
+  std::string OverlayToUse;
+  std::vector<std::string> Members;
+  int Depth;
+
+  // how far a window a level deeper is raised (UiElement::Layer)
+  static constexpr int kLayersPerDepth = 1000;
+
+  OverlayWindowEvent(std::string Window, std::string OverlayName,
+                     std::vector<std::string> Carried, int WindowDepth = 0)
+      : WindowName(std::move(Window)),
+        OverlayToUse(std::move(OverlayName)),
+        Members(std::move(Carried)),
+        Depth(WindowDepth) {}
+};
+
+// a pie chart in OverlayToUse centred on Centre, Radius viewport heights
+// across, so it stays round in a viewport of any shape. it shows nothing
+// until it is given slices (OverlaySetPieEvent). a cursor over a slice shows
+// the slice's label beside it, over everything else
+struct OverlayAddPieEvent {
+  std::string Name;
+  std::string OverlayToUse;
+  std::vector<float> Centre;
+  float Radius;
+
+  OverlayAddPieEvent(std::string PieName, std::string OverlayName,
+                     std::vector<float> At, float Size)
+      : Name(std::move(PieName)),
+        OverlayToUse(std::move(OverlayName)),
+        Centre(std::move(At)),
+        Radius(Size) {}
+};
+
+// a pie's slices, clockwise from the top: each Share of their total, in
+// Colour (a UI colour or hex), labelled for the cursor
+struct PieSlice {
+  std::string Label;
+  int64_t Share;
+  std::string Colour;
+  bool operator==(const PieSlice&) const = default;
+};
+struct OverlaySetPieEvent {
+  std::string Name;
+  std::string OverlayToUse;
+  std::vector<PieSlice> Slices;
+
+  OverlaySetPieEvent(std::string PieName, std::string OverlayName,
+                     std::vector<PieSlice> Cut)
+      : Name(std::move(PieName)),
+        OverlayToUse(std::move(OverlayName)),
+        Slices(std::move(Cut)) {}
 };
 
 // a box to type into (UITextEntry): Width wide, a line of text tall, its top

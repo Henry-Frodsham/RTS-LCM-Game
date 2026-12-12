@@ -511,8 +511,8 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   const UiElement Box = World.Find("city_market_stock");
   float Right = 0.f;
   for (const char* Heading :
-       {"heading_label", "heading", "heading_supply", "heading_demand",
-        "heading_price"}) {
+       {"heading_label", "heading_supply", "heading_demand", "heading_price",
+        "heading_net", "heading"}) {
     const UiElement Cell = World.Find(std::string("city_market_") + Heading);
     CHECK_EQ(Cell.Parent, Box.Name);
     CHECK_GE(Cell.Left, Right);
@@ -520,6 +520,7 @@ TEST_CASE("City management tab - the market window heads its columns, and "
     Right = Cell.Left + Cell.Width;
   }
   CHECK_EQ(World.Find("city_market_heading_price").Caption, "Price");
+  CHECK_EQ(World.Find("city_market_heading").Caption, "Stock");
   CHECK_LT(World.Find("city_market_heading").Top,
            World.Find("city_market_0").Top);
   CHECK_EQ(World.Find("city_market_8_label").Caption, "Armour");
@@ -530,10 +531,54 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   Report.Prices[kTools] = 75;
   World.Tab.ShowResources(Report);
   CHECK_EQ(World.Find("city_market_6").Caption, "7");
-  CHECK_EQ(World.Find("city_market_6_supply").Caption, "2.40");
+  CHECK_EQ(World.Find("city_market_6_supply").Caption, "2.4");
   CHECK_EQ(World.Find("city_market_6_demand").Caption, "0.05");
+  CHECK_EQ(World.Find("city_market_6_net").Caption, "+2.35");
   CHECK_EQ(World.Find("city_market_6_price").Caption, "75");
-  CHECK_EQ(World.Find("city_market_0_supply").Caption, "0.00");
+  CHECK_EQ(World.Find("city_market_0_supply").Caption, "0");
+}
+
+TEST_CASE("City management tab - the market window is titled, and its "
+          "goods are a table: a band behind the headings, a rule between "
+          "columns and one under each line") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  MarketReport Report;
+  Report.Goods = TestGoods();
+  Report.Stock = Report.Supply = Report.Demand = Report.Prices = Rates();
+  World.Tab.ShowResources(Report);
+  World.Inbox.Enqueue(OpenCityMarketCommand{});
+  World.Inbox.Dispatch();
+  CHECK_EQ(World.Find("city_market_window_title").Caption, "Market");
+  CHECK(World.Find("city_market_window_title").Visible);
+  const UiElement Box = World.Find("city_market_stock");
+  const UiElement Band = World.Find("city_market_rules_heading_band");
+  const UiElement Heading = World.Find("city_market_heading");
+  CHECK(Band.Visible);
+  CHECK_EQ(Band.Parent, Box.Name);
+  CHECK_LE(Band.Top, Heading.Top);
+  CHECK_GE(Band.Top + Band.Height, Heading.Top + Heading.Height);
+  // a rule just left of each heading after the first, as tall as the lines
+  for (int c = 1; c < 6; ++c) {
+    const UiElement Rule =
+        World.Find("city_market_rules_column_" + std::to_string(c));
+    CHECK(Rule.Visible);
+    CHECK_LE(Rule.Top + Rule.Height, Box.Height);
+    CHECK_GT(Rule.Height, Box.Height * 0.5f);
+  }
+  CHECK_LT(World.Find("city_market_rules_column_5").Left, Heading.Left);
+  CHECK_GT(World.Find("city_market_rules_column_5").Left,
+           World.Find("city_market_heading_net").Left);
+  // the first line's rule between the headings and the first good
+  const UiElement Under = World.Find("city_market_rules_row_0");
+  CHECK_GE(Under.Top, Heading.Top + Heading.Height);
+  CHECK_LE(Under.Top + Under.Height, World.Find("city_market_0").Top);
+
+  World.Inbox.Enqueue(CloseCityMarketCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Find("city_market_rules_row_0").Visible);
+  CHECK_FALSE(World.Find("city_market_rules_column_1").Visible);
+  CHECK_FALSE(World.Find("city_market_window_title").Visible);
 }
 
 TEST_CASE("City management tab - the market scrolls goods past its box's "

@@ -65,6 +65,51 @@ class OverlayController {
   // fits every shown group in Overlay, or in every overlay for an empty
   // name, round its members as they are now
   void RefitGroups(const std::string& Overlay);
+  // a window dragged by its margin (OverlayWindowEvent)
+  struct Window {
+    std::string Name;
+    std::string Overlay;
+    std::vector<std::string> Members;
+    // how far its members are raised (OverlayWindowEvent::Depth)
+    int Raise = 0;
+    // how far it has been dragged from where it was made
+    float OffsetX = 0.f;
+    float OffsetY = 0.f;
+  };
+  std::vector<Window> Windows;
+  // the window Name is the window or a member of, or null
+  Window* WindowOf(const std::string& Name);
+  // the window in Overlay drawn topmost at the point, or null
+  const Window* WindowAt(const std::string& Overlay, float X, float Y) const;
+  // by overlay, the window a held press is dragging, and where it holds it
+  struct Drag {
+    std::string Window;
+    float X = 0.f;
+    float Y = 0.f;
+  };
+  std::unordered_map<std::string, Drag> Dragging;
+  // moves Name and its fit, if it has one, by DX, DY
+  void Shift(const std::string& Name, float DX, float DY);
+  // grabs, drags or lets go of a window in Overlay. true if the press was
+  // its, so goes to nothing else
+  bool DragWindow(const std::string& Overlay, const PressActionCommand& Cmd);
+  // a pie chart (OverlayAddPieEvent), drawn as strips inside its panel
+  struct Pie {
+    std::string Name;
+    std::string Overlay;
+    float Radius = 0.f;
+    std::vector<PieSlice> Slices;
+    // the strips made inside it, the first Used of them shown
+    std::size_t Strips = 0;
+  };
+  std::vector<Pie> Pies;
+  Pie* FindPie(const std::string& Name);
+  // sizes Chart round about its centre in its viewport, and cuts its strips
+  void LayoutPie(Pie* Chart);
+  // shows the label of the slice of a pie in Overlay under the cursor beside
+  // it, or hides it with none there
+  void PointAtPies(const std::string& Overlay, float X, float Y);
+  void HideTooltip(const std::string& Overlay);
   // a text entry (OverlayAddTextEntryEvent)
   struct TextEntry {
     std::string Box;
@@ -107,6 +152,9 @@ class OverlayController {
   void EditPanel(OverlayEditPanelEvent Event);
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
   void GroupElements(OverlayGroupEvent Event);
+  void AddWindow(OverlayWindowEvent Event);
+  void AddPie(OverlayAddPieEvent Event);
+  void SetPie(OverlaySetPieEvent Event);
   void AddTextEntry(OverlayAddTextEntryEvent Event);
   void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused

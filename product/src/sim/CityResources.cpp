@@ -34,10 +34,12 @@ CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
 }
 
 int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
-                    int32_t Stock) {
+                    int32_t Stock, int32_t Reserve) {
   const int64_t Least = std::max<int64_t>(Base / kPriceSwing, 1);
   const int64_t Most = int64_t{Base} * kPriceSwing;
-  const int64_t Wanted = std::max(Demand, int32_t{0});
+  const int64_t Wanted = std::max(Demand, int32_t{0}) +
+                         int64_t{std::max(Reserve, int32_t{0})} * 100 /
+                             kStockMinutes;
   const int64_t Offered = int64_t{std::max(Supply, int32_t{0})} +
                           int64_t{std::max(Stock, int32_t{0})} * 100 /
                               kStockMinutes;
@@ -46,6 +48,13 @@ int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
   }
   return static_cast<int32_t>(
       std::clamp(int64_t{Base} * Wanted / Offered, Least, Most));
+}
+
+int32_t DriftPrice(int32_t Price, int32_t Target) {
+  const int64_t Gap = int64_t{Target} - Price;
+  if (Gap == 0) return Price;
+  const int64_t Step = Gap * kPriceDriftPercent / 100;
+  return static_cast<int32_t>(Price + (Step != 0 ? Step : (Gap > 0 ? 1 : -1)));
 }
 
 BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings) {

@@ -14,6 +14,7 @@
 #include "core/ErrorReporter.h"
 #include "input/ActionCommand.h"
 #include "sim/CityBuildings.h"
+#include "sim/CityComponents.h"
 #include "sim/CityHousing.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"
@@ -238,13 +239,15 @@ constexpr auto kWealthy = static_cast<std::size_t>(SocialClass::Wealthy);
 constexpr int32_t kTicksPerMinute = 1200;
 
 // a city of Spec() with both buildings worth Worth a worker, its pool
-// empty, and nobles and wealthy who invest Percent a minute
+// empty, nobles and wealthy who invest Percent a minute, and more
+// unskilled than it has places for
 struct Investors {
   CityBuildingsComponent City = StartingBuildings(Spec(), Forest(2));
   CityPopulationComponent People;
   explicit Investors(int64_t Worth = 1000, int32_t Percent = 10) {
     City.Worth = {Worth, Worth};
     People.Invests[kNoble] = People.Invests[kWealthy] = Percent;
+    People.Heads[kUnskilled] = 10;
   }
 };
 }  // namespace
@@ -253,17 +256,17 @@ TEST_CASE("Investment - the best investment earns most over its cost, with "
           "room for a level, and none earns nothing") {
   Investors Town;
   Town.City.Worth = {1000, 2000};
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), 1);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 1);
   // dearer, it earns less for what it costs
   Town.City.Buildings[1].Cost = 300;
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), 0);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 0);
   // the mill is full
-  Town.City.Levels[0] = Town.City.MaxLevels[0];
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), 1);
+  Town.City.MaxLevels[0] = Town.City.Levels[0];
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 1);
   // the camp full, counting a queued level
   Town.City.Levels[1] = Town.City.MaxLevels[1] - 1;
   REQUIRE(FundLevel(&Town.City, 1, Stake{}));
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), -1);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), -1);
 }
 
 TEST_CASE("Investment - a building making a good the city is short of earns "
@@ -273,15 +276,17 @@ TEST_CASE("Investment - a building making a good the city is short of earns "
   // the camp earns more while nothing is short
   Town.City.Buildings[0].PerMinute = Rates({{kWood, 100}});
   CityStockComponent Stock = StartingStock(TestGoods());
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, &Stock), 1);
+  CHECK_EQ(
+      BestInvestment(Town.City, ClassCounts{}, Town.People.Heads, &Stock), 1);
   // short of the mill's wood, it earns half as much again
   Stock.Demand[kWood] = 10;
   Stock.Supply[kWood] = 5;
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, &Stock), 0);
+  CHECK_EQ(
+      BestInvestment(Town.City, ClassCounts{}, Town.People.Heads, &Stock), 0);
   // and no bonus makes a loss a gain
   ClassCounts Wages{};
   Wages[kUnskilled] = 1200;
-  CHECK_EQ(BestInvestment(Town.City, Wages, &Stock), 1);
+  CHECK_EQ(BestInvestment(Town.City, Wages, Town.People.Heads, &Stock), 1);
 }
 
 TEST_CASE("Investment - a building whose wages eat its worth, or that costs "
@@ -289,14 +294,14 @@ TEST_CASE("Investment - a building whose wages eat its worth, or that costs "
   Investors Town;
   ClassCounts Wages{};
   Wages[kUnskilled] = 1000;
-  CHECK_EQ(BestInvestment(Town.City, Wages), -1);
+  CHECK_EQ(BestInvestment(Town.City, Wages, Town.People.Heads), -1);
   Town.City.Buildings[0].Cost = Town.City.Buildings[1].Cost = 0;
-  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), -1);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), -1);
 }
 
 TEST_CASE("Investment - classes put their invests percent of their savings "
           "into the pool a minute, and none past what they have") {
-  Investors Town(0);
+  Investors Town;
   Town.People.Savings[kNoble] = 1000 * kMoneyPerCoin;
   Town.People.Savings[kUnskilled] = 1000 * kMoneyPerCoin;
   for (int i = 0; i < 60; ++i) {
@@ -308,13 +313,55 @@ TEST_CASE("Investment - classes put their invests percent of their savings "
   CHECK_EQ(Town.City.Pool[kNoble] + Town.People.Savings[kNoble],
            1000 * kMoneyPerCoin);
   CHECK_EQ(Town.City.Pool[kUnskilled], 0);
-  // nothing is funded where nothing would earn
+  // not yet the 100 a level costs
   CHECK(Town.City.Queue.empty());
 
   Town.People.Savings[kWealthy] = -50;
   InvestSavings(&Town.City, &Town.People, entt::null, kTicksPerMinute);
   CHECK_EQ(Town.City.Pool[kWealthy], 0);
   CHECK_EQ(Town.People.Savings[kWealthy], -50);
+}
+
+TEST_CASE("Investment - nothing is put by while no level would earn, none "
+          "has hands to staff it, or one is queued") {
+  Investors Town(0);
+  Town.People.Savings[kNoble] = 1000 * kMoneyPerCoin;
+  InvestSavings(&Town.City, &Town.People, entt::null, kTicksPerMinute);
+  CHECK_EQ(Town.City.Pool[kNoble], 0);
+  // worth something, but every unskilled head has a place
+  Town.City.Worth = {1000, 1000};
+  Town.People.Heads[kUnskilled] = 4;
+  InvestSavings(&Town.City, &Town.People, entt::null, kTicksPerMinute);
+  CHECK_EQ(Town.City.Pool[kNoble], 0);
+  // with hands for it, but a level already queued
+  Town.People.Heads[kUnskilled] = 10;
+  REQUIRE(FundLevel(&Town.City, 0, Stake{}));
+  InvestSavings(&Town.City, &Town.People, entt::null, kTicksPerMinute);
+  CHECK_EQ(Town.City.Pool[kNoble], 0);
+  CHECK_EQ(Town.People.Savings[kNoble], 1000 * kMoneyPerCoin);
+}
+
+TEST_CASE("Investment - a level is an investment only while the heads no "
+          "place would employ can staff it, counting queued levels' places") {
+  Investors Town;
+  Town.City.Worth = {1000, 2000};
+  // 4 places, so 2 of 6 heads are without one: enough for a level of 1
+  Town.People.Heads[kUnskilled] = 6;
+  CHECK_EQ(Unplaced(Town.City, Town.People.Heads)[kUnskilled], 2);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 1);
+  REQUIRE(FundLevel(&Town.City, 1, Stake{}));
+  REQUIRE(FundLevel(&Town.City, 0, Stake{}));
+  CHECK_EQ(Unplaced(Town.City, Town.People.Heads)[kUnskilled], 0);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), -1);
+  // a camp wanting two to a level: its 2 levels and the queued one take 6
+  Town.City.Queue.pop_back();
+  Town.City.Buildings[1].Staff[kUnskilled] = 2;
+  CHECK_EQ(Unplaced(Town.City, Town.People.Heads)[kUnskilled], 0);
+  Town.People.Heads[kUnskilled] = 9;
+  CHECK_EQ(Unplaced(Town.City, Town.People.Heads)[kUnskilled], 1);
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 0);
+  Town.People.Heads[kUnskilled] = 10;
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 1);
 }
 
 TEST_CASE("Investment - once the pool holds a level's cost, it funds the "
@@ -442,6 +489,28 @@ TEST_CASE("Investment - the player is sent each building's profit, the "
   // 600 paid, and 10 minutes of three quarters of 5 a minute
   CHECK_EQ(Mill.BuyPrice, 637);
   CHECK_EQ(Sent.back().Wages[kUnskilled], 250);
+  const std::string Named =
+      World.Registry.get<CityNameComponent>(Town).Name;
+  CHECK(Mill.Owners == std::vector<OwnerShare>{{"State", 200},
+                                               {"Nobles of " + Named, 600}});
+  // a holder once, by everything it paid; a city gone leaves its class
+  // unnamed; a stake of nothing is no holder; a class past the list is the
+  // last
+  const entt::entity Gone = World.Registry.create();
+  World.Registry.destroy(Gone);
+  City.Owners[0].push_back({Town, static_cast<int32_t>(kNoble), 100});
+  City.Owners[0].push_back({Gone, static_cast<int32_t>(kNoble), 50});
+  City.Owners[0].push_back({Town, static_cast<int32_t>(kUnskilled), 0});
+  City.Owners[0].push_back({Town, 99, 10});
+  World.Factory.SendCityBuildings();
+  Sent = World.Inbox.TakeBuildings();
+  REQUIRE_FALSE(Sent.empty());
+  CHECK(Sent.back().Buildings[0].Owners ==
+        std::vector<OwnerShare>{{"State", 200},
+                                {"Nobles of " + Named, 700},
+                                {"Nobles", 50},
+                                {"Garrison of " + Named, 10}});
+  City.Owners[0].resize(2);
 
   City.Levels[0] = City.MaxLevels[0];
   World.Factory.SendCityBuildings();

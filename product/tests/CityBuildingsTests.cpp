@@ -1,9 +1,12 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <array>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -16,6 +19,7 @@
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "input/ActionCommand.h"
+#include "input/SharedInputEvent.h"
 #include "net/CommandCodec.h"
 #include "render/RenderSystem.h"
 #include "sim/CityBuildings.h"
@@ -26,6 +30,7 @@
 #include "sim/TransformComponent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
+#include "ui/UiStyle.h"
 
 // a city's buildings: how the land round it caps them, how its people fill
 // their places in order, what the filled ones bring in and the security they
@@ -736,112 +741,367 @@ TEST_CASE("City management tab - a BUILDINGS button sits under PROJECTS, "
   CHECK_FALSE(World.Find("city_tab_buildings").Visible);
 }
 
-TEST_CASE("City management tab - BUILDINGS opens a window in the middle of "
-          "the screen with the city's jobs and each building, and its X "
-          "closes it") {
+TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
+          "in the middle of the screen, a ruled table of each building "
+          "built, and its X closes it") {
   BuildingsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
-  World.Tab.ShowBuildings(Report(20));
+  CityBuildingsEvent Sent = Report(20);
+  BuildingReport Unbuilt{"Mill", 0, 0, 0, "mill", 0, 100, 60};
+  Sent.Buildings.insert(Sent.Buildings.begin() + 1, Unbuilt);
+  Sent.Buildings[0].Revenue = 30;
+  Sent.Buildings[0].StateShare = 75;
+  World.Tab.ShowBuildings(Sent);
   CHECK_FALSE(World.Tab.BuildingsOpen());
   CHECK_FALSE(World.Find("city_buildings_window").Visible);
-  CHECK_FALSE(World.Find("city_buildings_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_0_label").Visible);
 
   World.Press("city_tab_buildings");
   CHECK(World.Tab.BuildingsOpen());
   const UiElement Window = World.Find("city_buildings_window");
   const UiElement Box = World.Find("city_buildings_box");
   CHECK(Window.Visible);
-  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Left + Window.Width * 0.5f ==
+        doctest::Approx(kWindowsCentreX));
   CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
+  CHECK_EQ(World.Find("city_buildings_window_title").Caption, "Buildings");
   CHECK(Box.Visible);
-  CHECK(Box.Bordered);
   CHECK_LT(World.Find("city_buildings_close").Top +
                World.Find("city_buildings_close").Height,
            Box.Top);
 
-  const std::vector<std::pair<std::string, std::string>> Expected = {
-      {"Jobs", "22 / 75"},
-      {"Guard post (level 2)", "10 / 10"},
-      {"Hunting lodge (level 3)", "12 / 15"},
-      {"Mine (level 10)", "0 / 50"},
-      {"UNEMPLOYED", "32"},
-      {"Unskilled", "25"},
-      {"Skilled", "0"},
-      {"Nobles", "7"},
-      {"Wealthy", "0"},
-      {"Garrison", "0"}};
-  float Above = 0.f;
-  for (std::size_t i = 0; i < Expected.size(); ++i) {
-    const std::string Name = "city_buildings_" + std::to_string(i);
-    const UiElement Label = World.Find(Name + "_label");
-    const UiElement Value = World.Find(Name);
-    CHECK(Label.Visible);
-    CHECK(Value.Visible);
-    CHECK_EQ(Label.Caption, Expected[i].first);
-    CHECK_EQ(Value.Caption, Expected[i].second);
-    CHECK_EQ(Label.Parent, Box.Name);
-    CHECK_GE(Label.Top, Above);
-    CHECK(Value.Top == doctest::Approx(Label.Top));
-    CHECK_LE(Label.Left + Label.Width, Value.Left);
-    CHECK_LE(Value.Top + Value.Height, Box.Height);
-    Above = Label.Top + Label.Height;
+  // the headings, left to right, over a band
+  float Right = 0.f;
+  for (const auto& [Key, Heading] :
+       std::vector<std::pair<std::string, std::string>>{
+           {"label", "Building"},
+           {"level", "Level"},
+           {"employment", "Employment"},
+           {"revenue", "Revenue"}}) {
+    const UiElement Cell = World.Find("city_buildings_heading_" + Key);
+    CHECK_EQ(Cell.Caption, Heading);
+    CHECK_EQ(Cell.Parent, Box.Name);
+    CHECK_GE(Cell.Left, Right);
+    Right = Cell.Left + Cell.Width;
   }
+  CHECK(World.Find("city_buildings_rules_heading_band").Visible);
+  CHECK(World.Find("city_buildings_rules_column_4").Visible);
+  CHECK(Overlays().GetModel().Find("city_buildings_heading_ownership_" +
+                                   std::to_string(World.Thread)) == nullptr);
+
+  // a line for each building built, the mill left out, and nothing else
+  const std::vector<std::vector<std::string>> Expected = {
+      {"Guard post", "2", "10 / 10", "+30/min"},
+      {"Hunting lodge", "3", "12 / 15", "0/min"},
+      {"Mine", "10", "0 / 50", "0/min"}};
+  const std::array<std::string, 4> Keys{"label", "level", "employment",
+                                        "revenue"};
+  for (std::size_t i = 0; i < Expected.size(); ++i) {
+    for (std::size_t c = 0; c < Keys.size(); ++c) {
+      const UiElement Cell = World.Find("city_buildings_" + std::to_string(i) +
+                                        "_" + Keys[c]);
+      CHECK(Cell.Visible);
+      CHECK_EQ(Cell.Caption, Expected[i][c]);
+      CHECK_LE(Cell.Top + Cell.Height, Box.Height);
+      CHECK_GT(Cell.Top, World.Find("city_buildings_heading_label").Top);
+    }
+    // and its MANAGE button at the box's right, beside it
+    const UiElement Manage =
+        World.Find("city_buildings_manage_" + std::to_string(i));
+    CHECK(Manage.Visible);
+    CHECK_EQ(Overlays().GetModel().Find(Manage.Children[0])->Caption,
+             "MANAGE");
+    CHECK_LE(Manage.Left + Manage.Width, Box.Left + Box.Width);
+    CHECK_GE(Manage.Left, Box.Left + Right);
+  }
+  CHECK(Overlays().GetModel().Find("city_buildings_3_label_" +
+                                   std::to_string(World.Thread)) == nullptr);
 
   World.Press("city_buildings_close");
   CHECK_FALSE(World.Tab.BuildingsOpen());
   CHECK_FALSE(World.Find("city_buildings_window").Visible);
-  CHECK_FALSE(World.Find("city_buildings_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_0_label").Visible);
+  CHECK_FALSE(World.Find("city_buildings_manage_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_rules_heading_band").Visible);
   CHECK(World.Tab.IsOpen());
 }
 
-TEST_CASE("City management tab - each building's line shows its profit a "
-          "minute and the state's share, each class its wage, and a "
-          "building's button funds a level of it while it has room") {
+TEST_CASE("City management tab - a building's revenue is green while it "
+          "sells something, red at a loss, and plain at none") {
   BuildingsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
-  ClassCounts Wages{};
-  Wages[kUnskilled] = 150;
-  BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100};
-  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0, 40};
-  CityBuildingsEvent Report({Farm, Mine}, ClassCounts{}, 0);
-  Report.Wages = Wages;
-  World.Tab.ShowBuildings(Report);
+  BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100, 0, 30};
+  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0, 40, -5};
+  BuildingReport Post{"Guard post", 1, 4, 4, "post", 0, 100, 0, 0, 0};
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Farm, Mine, Post}, ClassCounts{}, 0));
   World.Press("city_tab_buildings");
-  CHECK_EQ(World.Find("city_buildings_1_detail").Caption, "+12/min, 75% state");
-  CHECK_EQ(World.Find("city_buildings_2_detail").Caption, "-3/min, 100% state");
-  CHECK_EQ(World.Find("city_buildings_4_detail").Caption, "wage 1.50");
-  CHECK_EQ(World.Find("city_buildings_5_detail").Caption, "wage 0.00");
-  CHECK_EQ(World.Find("city_buildings_0_detail").Caption, "");
-  CHECK(World.Find("city_buildings_1_detail").Visible);
+  CHECK_EQ(World.Find("city_buildings_0_revenue").TextColour, "#6FCF6F");
+  CHECK_EQ(World.Find("city_buildings_1_revenue").Caption, "-5/min");
+  CHECK_EQ(World.Find("city_buildings_1_revenue").TextColour, "#E06060");
+  CHECK_EQ(World.Find("city_buildings_2_revenue").TextColour, "");
+  // and changes with it
+  Farm.Revenue = 0;
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Farm, Mine, Post}, ClassCounts{}, 0));
+  CHECK_EQ(World.Find("city_buildings_0_revenue").TextColour, "");
+  // the other figures stay in the style's colour
+  CHECK_EQ(World.Find("city_buildings_1_label").TextColour, "");
+}
 
-  // the farm's button beside its line, and none for the full mine
-  const UiElement Fund = World.Find("city_buildings_fund_0");
-  const UiElement Line = World.Find("city_buildings_1_detail");
+TEST_CASE("City management tab - MANAGE opens a window over the buildings "
+          "window with its building's figures, and buttons funding a level "
+          "and buying out its owners while they can be") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100, 0, 30};
+  Farm.Owners = {{"State", 75}, {"Nobles of Sargot", 25}};
+  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0, 40, 5};
+  World.Tab.ShowBuildings(CityBuildingsEvent({Farm, Mine}, ClassCounts{}, 0));
+  World.Press("city_tab_buildings");
+  CHECK_FALSE(World.Tab.ManageOpen());
+  CHECK_FALSE(World.Find("city_building_manage").Visible);
+
+  World.Press("city_buildings_manage_0");
+  REQUIRE(World.Tab.ManageOpen());
+  const UiElement Manage = World.Find("city_building_manage");
+  CHECK(Manage.Visible);
+  CHECK_EQ(World.Find("city_building_manage_title").Caption, "Farm");
+  CHECK_EQ(World.Find("city_building_manage_level").Caption, "1");
+  CHECK_EQ(World.Find("city_building_manage_employment").Caption, "4 / 4");
+  CHECK_EQ(World.Find("city_building_manage_revenue").Caption, "+30/min");
+  CHECK_EQ(World.Find("city_building_manage_profit").Caption, "+12/min");
+  CHECK(Overlays().GetModel().Find("city_building_manage_ownership_" +
+                                   std::to_string(World.Thread)) == nullptr);
+
+  // who owns it, as a pie in the window's box, round in its viewport
+  const UiElement Pie = World.Find("city_building_manage_pie");
+  const UiElement ManageBox = World.Find("city_building_manage_box");
+  CHECK(Pie.Visible);
+  CHECK_GE(Pie.Left, ManageBox.Left);
+  CHECK_LE(Pie.Left + Pie.Width, ManageBox.Left + ManageBox.Width);
+  CHECK_GE(Pie.Top, ManageBox.Top);
+  CHECK_LE(Pie.Top + Pie.Height, ManageBox.Top + ManageBox.Height);
+  CHECK_GE(Pie.Layer, ManageBox.Layer);
+  std::set<std::string> Colours;
+  for (const std::string& Strip : Pie.Children) {
+    const UiElement* Drawn = Overlays().GetModel().Find(Strip);
+    if (Drawn->Visible) Colours.insert(Drawn->Material);
+  }
+  CHECK(Colours == std::set<std::string>{UiStyle::Game().ChartColour(0),
+                                         UiStyle::Game().ChartColour(1)});
+  // a cursor over a slice names its holder beside it, and nothing off it
+  const std::string Tooltip =
+      "UI_Overlay_" + std::to_string(World.Thread) + "_tooltip";
+  const auto Point = [&World, &Pie, &Tooltip](float AcrossX, float DownY) {
+    Overlays().OverlayCursorCheck(CursorMovementEvent(
+        {0.f, 0.f},
+        {Pie.Left + Pie.Width * (0.5f + 0.5f * AcrossX),
+         Pie.Top + Pie.Height * (0.5f + 0.5f * DownY)},
+        World.Thread, nullptr));
+    const UiElement* Shown = Overlays().GetModel().Find(Tooltip);
+    return Shown != nullptr && Shown->Visible
+               ? Overlays().GetModel().Find(Tooltip + "_text")->Caption
+               : std::string();
+  };
+  CHECK_EQ(Point(0.8f, 0.f), "State (75%)");
+  CHECK_EQ(Point(-0.5f, -0.5f), "Nobles of Sargot (25%)");
+  CHECK_GT(Overlays().GetModel().Find(Tooltip)->Layer, Manage.Layer);
+  CHECK_EQ(Point(0.f, 0.f), "State (75%)");
+  CHECK_EQ(Point(0.9f, -0.9f), "");
+  CHECK_EQ(Point(-0.5f, -0.5f), "Nobles of Sargot (25%)");
+  // drawn over the buildings window, which is drawn over the tab
+  const UiElement Window = World.Find("city_buildings_window");
+  CHECK_GT(Manage.Layer, World.Find("city_buildings_box").Layer);
+  CHECK_GT(Window.Layer, World.Find("city_tab_actions").Layer);
+  CHECK_GT(World.Find("city_buildings_manage_0").Layer,
+           World.Find("city_tab_market").Layer);
+
+  const UiElement Fund = World.Find("city_building_manage_fund");
   CHECK(Fund.Visible);
-  CHECK_FALSE(World.Find("city_buildings_fund_1").Visible);
-  CHECK_GE(Fund.Left, Line.Left + Line.Width);
-  World.Press("city_buildings_fund_0");
+  CHECK_EQ(Overlays().GetModel().Find(Fund.Children[0])->Caption,
+           "FUND LEVEL (100)");
+  CHECK_FALSE(World.Find("city_building_manage_buy").Visible);
+  World.Press("city_building_manage_fund");
   CHECK_EQ(World.Funded, std::vector<std::string>{"farm"});
-  // and the mine's buy button, but none for the farm with no private owner
-  const UiElement Buy = World.Find("city_buildings_buy_1");
+
+  // another line's MANAGE moves it on to that building
+  World.Press("city_buildings_manage_1");
+  CHECK_EQ(World.Find("city_building_manage_title").Caption, "Mine");
+  CHECK_FALSE(World.Find("city_building_manage_fund").Visible);
+  const UiElement Buy = World.Find("city_building_manage_buy");
   CHECK(Buy.Visible);
-  CHECK_FALSE(World.Find("city_buildings_buy_0").Visible);
-  CHECK_EQ(Overlays().GetModel().Find(Buy.Children[0])->Caption, "BUY 40");
-  CHECK_LT(Buy.Left, Fund.Left);
-  World.Press("city_buildings_buy_1");
+  CHECK_EQ(Overlays().GetModel().Find(Buy.Children[0])->Caption,
+           "BUY OUT (40)");
+  World.Press("city_building_manage_buy");
   CHECK_EQ(World.Bought, std::vector<std::string>{"mine"});
 
+  // kept up to date, and closed once its building is gone
+  Mine.Profit = 9;
+  World.Tab.ShowBuildings(CityBuildingsEvent({Farm, Mine}, ClassCounts{}, 0));
+  CHECK_EQ(World.Find("city_building_manage_profit").Caption, "+9/min");
+  World.Tab.ShowBuildings(CityBuildingsEvent({Farm}, ClassCounts{}, 0));
+  CHECK_FALSE(World.Tab.ManageOpen());
+  CHECK_FALSE(World.Find("city_building_manage_buy").Visible);
+
+  // its X closes it alone, and the buildings window closes it too
+  World.Press("city_buildings_manage_0");
+  World.Press("city_building_manage_close");
+  CHECK_FALSE(World.Tab.ManageOpen());
+  CHECK(World.Tab.BuildingsOpen());
+  // its pie's label goes with it
+  CHECK_FALSE(Overlays()
+                  .GetModel()
+                  .Find("UI_Overlay_" + std::to_string(World.Thread) +
+                        "_tooltip")
+                  ->Visible);
+  World.Press("city_buildings_manage_0");
   World.Press("city_buildings_close");
-  CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
-  CHECK_FALSE(World.Find("city_buildings_buy_1").Visible);
-  CHECK_FALSE(World.Find("city_buildings_1_detail").Visible);
-  World.Inbox.Enqueue(CityBuildingBuyPressedCommand{1});
-  // a press already on its way when the window closed funds nothing
-  World.Inbox.Enqueue(CityBuildingFundPressedCommand{0});
-  World.Inbox.Enqueue(CityBuildingFundPressedCommand{5});
+  CHECK_FALSE(World.Tab.ManageOpen());
+  CHECK_FALSE(World.Find("city_building_manage").Visible);
+  CHECK_FALSE(World.Find("city_building_manage_fund").Visible);
+  // a press already on its way when it closed does nothing
+  World.Inbox.Enqueue(CityBuildingFundPressedCommand{});
+  World.Inbox.Enqueue(CityBuildingBuyPressedCommand{});
+  World.Inbox.Enqueue(CityBuildingManagePressedCommand{0});
   World.Inbox.Dispatch();
   CHECK_EQ(World.Funded.size(), 1u);
   CHECK_EQ(World.Bought.size(), 1u);
+  CHECK_FALSE(World.Tab.ManageOpen());
+}
+
+namespace {
+// a held press at X, Y, then at each step on from it, then let go there
+void DragFrom(int Thread, float X, float Y,
+              const std::vector<std::pair<float, float>>& Steps) {
+  OverlayController& Control = Overlays();
+  Control.OverlayPressedCheck(PressActionCommand(
+      ActionContext(X, Y, true, Thread, nullptr), false));
+  for (const auto& [DX, DY] : Steps) {
+    X += DX;
+    Y += DY;
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, true, Thread, nullptr), false));
+  }
+  Control.OverlayPressedCheck(PressActionCommand(
+      ActionContext(X, Y, false, Thread, nullptr), true));
+  Overlays();
+}
+}  // namespace
+
+TEST_CASE("City management tab - a window is dragged by its margin, with "
+          "all it holds, and kept inside the viewport") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100};
+  World.Tab.ShowBuildings(CityBuildingsEvent({Farm}, ClassCounts{}, 0));
+  World.Press("city_tab_buildings");
+  const UiElement Window = World.Find("city_buildings_window");
+  const UiElement Box = World.Find("city_buildings_box");
+  const UiElement Close = World.Find("city_buildings_close");
+  const UiElement Manage = World.Find("city_buildings_manage_0");
+  const UiElement Bar = World.Find("city_buildings_scroll");
+
+  SUBCASE("a press on the margin, in steps, moves it all as far") {
+    DragFrom(World.Thread, 0.5f, Window.Top + Window.Height - 0.004f,
+             {{-0.05f, 0.02f}, {-0.05f, 0.f}});
+    CHECK(World.Find("city_buildings_window").Left ==
+          doctest::Approx(Window.Left - 0.1f));
+    CHECK(World.Find("city_buildings_window").Top ==
+          doctest::Approx(Window.Top + 0.02f));
+    for (const UiElement* Was : {&Box, &Close, &Manage, &Bar}) {
+      const std::string Name = Was->Name.substr(0, Was->Name.rfind('_'));
+      CHECK(World.Find(Name).Left == doctest::Approx(Was->Left - 0.1f));
+      CHECK(World.Find(Name).Top == doctest::Approx(Was->Top + 0.02f));
+    }
+    // a line inside the box moves with it
+    CHECK(World.Find("city_buildings_0_label").Parent == Box.Name);
+
+    // let go, a press that moves does nothing more
+    DragFrom(World.Thread, 0.99f, 0.99f, {{-0.2f, 0.f}});
+    CHECK(World.Find("city_buildings_window").Left ==
+          doctest::Approx(Window.Left - 0.1f));
+
+    // a button made after the move is where its window is
+    BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 80};
+    World.Tab.ShowBuildings(
+        CityBuildingsEvent({Farm, Mine}, ClassCounts{}, 0));
+    const UiElement Second = World.Find("city_buildings_manage_1");
+    CHECK(Second.Left + Second.Width ==
+          doctest::Approx(Manage.Left + Manage.Width - 0.1f));
+    CHECK_GT(Second.Top, World.Find("city_buildings_manage_0").Top);
+    World.Press("city_buildings_manage_1");
+    World.Press("city_building_manage_fund");
+    CHECK_EQ(World.Funded, std::vector<std::string>{"mine"});
+  }
+
+  SUBCASE("it stops at the viewport's edges, holding the same point") {
+    DragFrom(World.Thread, 0.5f, Window.Top + Window.Height - 0.004f,
+             {{-0.5f, -0.5f}, {0.05f, 0.f}});
+    // the cursor went past the edge, and back, still short of its hold
+    CHECK(World.Find("city_buildings_window").Left == doctest::Approx(0.f));
+    CHECK(World.Find("city_buildings_window").Top == doctest::Approx(0.f));
+    CHECK(World.Find("city_buildings_box").Top ==
+          doctest::Approx(Box.Top - Window.Top));
+  }
+
+  SUBCASE("a press on what it holds, or past it, doesn't move it") {
+    DragFrom(World.Thread, Box.Left + 0.1f, Box.Top + 0.1f, {{0.1f, 0.1f}});
+    DragFrom(World.Thread, Bar.Left + Bar.Width * 0.5f, Bar.Top + 0.01f,
+             {{0.1f, 0.1f}});
+    DragFrom(World.Thread, 0.5f, Window.Top + Window.Height + 0.01f,
+             {{0.1f, 0.1f}});
+    CHECK(World.Find("city_buildings_window").Left ==
+          doctest::Approx(Window.Left));
+    CHECK(World.Find("city_buildings_window").Top ==
+          doctest::Approx(Window.Top));
+    // and its X still closes it
+    World.Press("city_buildings_close");
+    CHECK_FALSE(World.Tab.BuildingsOpen());
+  }
+
+  SUBCASE("the window drawn over it is dragged, not it") {
+    World.Press("city_buildings_manage_0");
+    const UiElement Over = World.Find("city_building_manage");
+    DragFrom(World.Thread, Over.Left + Over.Width * 0.5f,
+             Over.Top + Over.Height - 0.003f, {{0.05f, 0.05f}});
+    CHECK(World.Find("city_building_manage").Left ==
+          doctest::Approx(Over.Left + 0.05f));
+    CHECK(World.Find("city_buildings_window").Left ==
+          doctest::Approx(Window.Left));
+  }
+
+  SUBCASE("a closed window isn't dragged") {
+    World.Press("city_buildings_close");
+    DragFrom(World.Thread, 0.5f, Window.Top + Window.Height - 0.004f,
+             {{0.1f, 0.1f}});
+    CHECK(World.Find("city_buildings_window").Left ==
+          doctest::Approx(Window.Left));
+  }
+}
+
+TEST_CASE("City management tab - the windows it opens stand clear of it, "
+          "and a window dragged over it takes the presses there, so what "
+          "it is drawn over isn't pressed through it") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Press("city_tab_buildings");
+  const UiElement Window = World.Find("city_buildings_window");
+  const UiElement Panel = World.Find("city_tab_panel");
+  CHECK_GT(Window.Left, Panel.Left + Panel.Width);
+  const UiElement Market = World.Find("city_tab_market");
+  DragFrom(World.Thread, Window.Left + Window.Width * 0.5f,
+           Window.Top + Window.Height - 0.004f,
+           {{Market.Left - Window.Left, 0.f}});
+  REQUIRE(World.Find("city_buildings_window").Left ==
+          doctest::Approx(Market.Left));
+  World.Press("city_tab_market");
+  CHECK(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Tab.MarketOpen());
+  // once it is closed nothing is in the way
+  World.Press("city_buildings_close");
+  World.Press("city_tab_market");
+  CHECK(World.Tab.MarketOpen());
 }
 
 TEST_CASE("City management tab - the buildings window keeps up while "
@@ -853,18 +1113,19 @@ TEST_CASE("City management tab - the buildings window keeps up while "
   World.Press("city_tab_buildings");
   World.Tab.ShowBuildings(
       CityBuildingsEvent({{"Guard post", 2, 10, 4}}, ClassCounts{}, 8));
-  CHECK_EQ(World.Find("city_buildings_0").Caption, "4 / 10");
-  CHECK_EQ(World.Find("city_buildings_2_label").Caption, "UNEMPLOYED");
-  CHECK(World.Find("city_buildings_7").Visible);
-  CHECK_FALSE(World.Find("city_buildings_8").Visible);
-  CHECK_FALSE(World.Find("city_buildings_9_label").Visible);
+  CHECK_EQ(World.Find("city_buildings_0_employment").Caption, "4 / 10");
+  CHECK(World.Find("city_buildings_0_label").Visible);
+  CHECK_FALSE(World.Find("city_buildings_1_label").Visible);
+  CHECK_FALSE(World.Find("city_buildings_2_employment").Visible);
+  CHECK_FALSE(World.Find("city_buildings_manage_1").Visible);
 
   World.Press("city_buildings_close");
   World.Tab.ShowBuildings(Report(1));
-  CHECK_EQ(World.Find("city_buildings_0").Caption, "22 / 75");
-  CHECK_FALSE(World.Find("city_buildings_9").Visible);
+  CHECK_EQ(World.Find("city_buildings_2_label").Caption, "Mine");
+  CHECK_FALSE(World.Find("city_buildings_2_label").Visible);
   World.Press("city_tab_buildings");
-  CHECK(World.Find("city_buildings_9").Visible);
+  CHECK(World.Find("city_buildings_2_label").Visible);
+  CHECK(World.Find("city_buildings_manage_2").Visible);
 }
 
 TEST_CASE("City management tab - security is the last line of the city's "
@@ -944,7 +1205,8 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   CHECK(World.Tab.PopulationOpen());
   const UiElement Window = World.Find("city_population_window");
   CHECK(Window.Visible);
-  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Left + Window.Width * 0.5f ==
+        doctest::Approx(kWindowsCentreX));
   CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
   const UiElement Box = World.Find("city_population_box");
   CHECK(Box.Bordered);
@@ -964,10 +1226,45 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   CHECK_LE(World.Find("city_population_1_label").Left +
                World.Find("city_population_1_label").Width,
            World.Find("city_population_1_heads").Left);
+  // a whole number of hundredths is written whole
+  People.Income[kUnskilled] = 200;
+  World.Tab.ShowClasses(People);
+  CHECK_EQ(World.Find("city_population_1_income").Caption, "2");
+  CHECK_EQ(World.Find("city_population_2_income").Caption, "0");
+
+  // titled, and a table: a band behind the headings, a rule between each
+  // column, and one under each line
+  CHECK_EQ(World.Find("city_population_window_title").Caption, "Population");
+  const UiElement Band = World.Find("city_population_rules_heading_band");
+  const UiElement Heading = World.Find("city_population_0_heads");
+  CHECK_EQ(Band.Parent, Box.Name);
+  CHECK_GE(Band.Top + Band.Height, Heading.Top + Heading.Height);
+  for (int c = 1; c < 5; ++c) {
+    CHECK(World.Find("city_population_rules_column_" + std::to_string(c))
+              .Visible);
+  }
+  const UiElement Rule = World.Find("city_population_rules_column_1");
+  CHECK_LE(World.Find("city_population_1_label").Left +
+               World.Find("city_population_1_label").Width,
+           Rule.Left);
+  CHECK_LE(Rule.Left, Heading.Left);
+  CHECK_GE(Rule.Top + Rule.Height, Last.Top + Last.Height);
+  for (int r = 0; r < 5; ++r) {
+    const UiElement Under =
+        World.Find("city_population_rules_row_" + std::to_string(r));
+    const UiElement Above = World.Find("city_population_" +
+                                       std::to_string(r) + "_label");
+    const UiElement Below = World.Find("city_population_" +
+                                       std::to_string(r + 1) + "_label");
+    CHECK_GE(Under.Top, Above.Top + Above.Height);
+    CHECK_LE(Under.Top + Under.Height, Below.Top);
+  }
 
   World.Press("city_population_close");
   CHECK_FALSE(World.Tab.PopulationOpen());
   CHECK_FALSE(World.Find("city_population_1_heads").Visible);
+  CHECK_FALSE(World.Find("city_population_rules_row_0").Visible);
+  CHECK_FALSE(World.Find("city_population_window_title").Visible);
 }
 
 TEST_CASE("City management tab - the population window keeps up while "
@@ -996,14 +1293,15 @@ TEST_CASE("City management tab - the population window keeps up while "
   CHECK_FALSE(World.Tab.PopulationOpen());
 }
 
-TEST_CASE("City management tab - the buildings window scrolls its lines, "
-          "and each fund and buy button stays with the building beside it") {
+TEST_CASE("City management tab - the buildings window scrolls its lines "
+          "under its headings, and each MANAGE button stays with the "
+          "building beside it") {
   BuildingsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   std::vector<BuildingReport> Many;
   for (int b = 0; b < 30; ++b) {
     Many.push_back({"B" + std::to_string(b), 1, 4, 4, "b" + std::to_string(b),
-                    0, 100, b % 2 == 0 ? 10 : 0, 5});
+                    0, 100, 10});
   }
   World.Tab.ShowBuildings(CityBuildingsEvent(Many, ClassCounts{}, 0));
   CHECK_FALSE(World.Tab.Scroll(-1.f));
@@ -1011,8 +1309,7 @@ TEST_CASE("City management tab - the buildings window scrolls its lines, "
   const auto Label = [&World](std::size_t i) {
     return World.Find("city_buildings_" + std::to_string(i) + "_label");
   };
-  CHECK_EQ(Label(0).Caption, "Jobs");
-  CHECK_EQ(Label(1).Caption, "B0 (level 1)");
+  CHECK_EQ(Label(0).Caption, "B0");
   const UiElement Bar = World.Find("city_buildings_scroll");
   CHECK(Bar.Visible);
   CHECK_LT(Bar.Left + Bar.Width, World.Find("city_buildings_box").Left);
@@ -1020,16 +1317,13 @@ TEST_CASE("City management tab - the buildings window scrolls its lines, "
 
   CHECK(World.Tab.Scroll(-1.f));
   CHECK_GT(World.Find("city_buildings_scroll_thumb").Top, 0.f);
-  CHECK_EQ(Label(0).Caption, "B0 (level 1)");
-  // the first buttons are now beside B1, which has no room to fund
-  CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
-  CHECK(World.Find("city_buildings_fund_1").Visible);
-  World.Press("city_buildings_buy_0");
-  World.Press("city_buildings_fund_1");
-  CHECK_EQ(World.Bought, std::vector<std::string>{"b1"});
-  CHECK_EQ(World.Funded, std::vector<std::string>{"b2"});
+  CHECK_EQ(Label(0).Caption, "B1");
+  CHECK_EQ(World.Find("city_buildings_heading_label").Caption, "Building");
+  World.Press("city_buildings_manage_0");
+  World.Press("city_building_manage_fund");
+  CHECK_EQ(World.Funded, std::vector<std::string>{"b1"});
+  World.Press("city_building_manage_close");
 
-  // at the bottom, the classes' lines have no buttons beside them
   World.Tab.Scroll(-1000.f);
   std::size_t Last = 0;
   while (const UiElement* Next = Overlays().GetModel().Find(
@@ -1038,24 +1332,18 @@ TEST_CASE("City management tab - the buildings window scrolls its lines, "
     if (!Next->Visible) break;
     ++Last;
   }
-  CHECK_EQ(Label(Last).Caption, "Garrison");
-  CHECK_EQ(Label(Last - kSocialClassCount).Caption, "UNEMPLOYED");
-  CHECK_FALSE(World.Find("city_buildings_buy_" +
-                         std::to_string(Last - kSocialClassCount - 1))
-                  .Visible);
-  CHECK(World.Find("city_buildings_buy_" +
-                   std::to_string(Last - kSocialClassCount - 2))
-            .Visible);
-  // a press on its way to a line with no building buys nothing
-  World.Inbox.Enqueue(CityBuildingBuyPressedCommand{Last - 1});
+  CHECK_EQ(Label(Last).Caption, "B29");
+  CHECK(World.Find("city_buildings_manage_" + std::to_string(Last)).Visible);
+  // a press on its way to a line past the last opens nothing
+  World.Inbox.Enqueue(CityBuildingManagePressedCommand{Last + 1});
   World.Inbox.Dispatch();
-  CHECK_EQ(World.Bought.size(), 1u);
+  CHECK_FALSE(World.Tab.ManageOpen());
 
   const UiElement Thumb = World.Find("city_buildings_scroll_thumb");
   CHECK(Thumb.Top + Thumb.Height == doctest::Approx(Bar.Height));
 
   World.Tab.Scroll(1000.f);
-  CHECK_EQ(Label(0).Caption, "Jobs");
+  CHECK_EQ(Label(0).Caption, "B0");
   CHECK(World.Find("city_buildings_scroll_thumb").Top ==
         doctest::Approx(0.f));
   World.Press("city_buildings_close");

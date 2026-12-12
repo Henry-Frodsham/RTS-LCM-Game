@@ -24,6 +24,7 @@
 #include "sim/TransformComponent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
+#include "ui/UiStyle.h"
 
 // the goods a city keeps: how the catalogue lists them, how its land is
 // counted, how its stock is sent to its player, and the market window on the
@@ -365,7 +366,8 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   const UiElement Window = World.Find("city_market_window");
   const UiElement Box = World.Find("city_market_stock");
   CHECK(Window.Visible);
-  CHECK(Window.Left + Window.Width * 0.5f == doctest::Approx(0.5f));
+  CHECK(Window.Left + Window.Width * 0.5f ==
+        doctest::Approx(kWindowsCentreX));
   CHECK(Window.Top + Window.Height * 0.5f == doctest::Approx(0.5f));
   CHECK(Box.Visible);
   CHECK(Box.Bordered);

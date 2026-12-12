@@ -107,9 +107,11 @@ inline entt::entity BuildCity(entt::registry* Registry,
   Registry->emplace<CityStockComponent>(
       Entity, StartingStock(Command.Resources, Command.Storage,
                             Command.StartingStock));
-  StaggerWork(&Registry->emplace<CityBuildingsComponent>(
-                  Entity, StartingBuildings(Command.Buildings, Land)),
-              Entity);
+  auto& People = Registry->get<CityPopulationComponent>(Entity);
+  auto& Buildings = Registry->emplace<CityBuildingsComponent>(
+      Entity, StartingBuildings(Command.Buildings, Land, &People.Heads));
+  FoundingStakes(&Buildings, &People, Entity);
+  StaggerWork(&Buildings, Entity);
   Registry->emplace<CityProjectsComponent>(Entity).Available =
       Command.Projects;
   if (Command.Zone.Radius > 0.f) {

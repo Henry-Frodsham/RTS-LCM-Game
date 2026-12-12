@@ -5,6 +5,7 @@
 #include <cmath>
 #include <numeric>
 
+#include "sim/CityBuildings.h"
 #include "sim/SimClock.h"
 
 int32_t CityPopulationComponent::Total() const {
@@ -22,7 +23,7 @@ int32_t CityPopulationComponent::MetOverall() const {
   return People == 0 ? kWholeShare : static_cast<int32_t>(Weighed / People);
 }
 
-void CityPopulationComponent::AddPerson() {
+std::size_t CityPopulationComponent::NextClass() const {
   // how far each class would be below its share with one more head, in
   // hundredths of a head: integers, so every simulation picks alike
   const int64_t After = static_cast<int64_t>(Total()) + 1;
@@ -35,8 +36,10 @@ void CityPopulationComponent::AddPerson() {
       Pick = i;
     }
   }
-  ++Heads[Pick];
+  return Pick;
 }
+
+void CityPopulationComponent::AddPerson() { ++Heads[NextClass()]; }
 
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec) {
   CityPopulationComponent Population;
@@ -73,6 +76,11 @@ void GrowCities(entt::registry* Registry) {
     // a full city's clock stops, so with room again it gains its next head
     // a whole interval later
     if (City.TicksPerPerson <= 0 || City.Total() >= City.Capacity) {
+      continue;
+    }
+    const auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
+    if (Buildings != nullptr &&
+        !RoomToGrow(*Buildings, City.Heads, City.NextClass())) {
       continue;
     }
     City.GrowthCredit += City.MetOverall();
