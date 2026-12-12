@@ -231,6 +231,132 @@ TEST_CASE("Investment - a city's work pays its buildings' private owners "
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Earning, 1000);
 }
 
+// ------------------------------------------------------------------- pool
+
+namespace {
+constexpr auto kWealthy = static_cast<std::size_t>(SocialClass::Wealthy);
+constexpr int32_t kTicksPerMinute = 1200;
+
+// a city of Spec() with both buildings worth Worth a worker, its pool
+// empty, and nobles and wealthy who invest Percent a minute
+struct Investors {
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(2));
+  CityPopulationComponent People;
+  explicit Investors(int64_t Worth = 1000, int32_t Percent = 10) {
+    City.Worth = {Worth, Worth};
+    People.Invests[kNoble] = People.Invests[kWealthy] = Percent;
+  }
+};
+}  // namespace
+
+TEST_CASE("Investment - the best investment earns most over its cost, with "
+          "room for a level, and none earns nothing") {
+  Investors Town;
+  Town.City.Worth = {1000, 2000};
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), 1);
+  // dearer, it earns less for what it costs
+  Town.City.Buildings[1].Cost = 300;
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), 0);
+  // the mill is full
+  Town.City.Levels[0] = Town.City.MaxLevels[0];
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), 1);
+  // the camp full, counting a queued level
+  Town.City.Levels[1] = Town.City.MaxLevels[1] - 1;
+  REQUIRE(FundLevel(&Town.City, 1, Stake{}));
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), -1);
+}
+
+TEST_CASE("Investment - a building whose wages eat its worth, or that costs "
+          "nothing, is no investment") {
+  Investors Town;
+  ClassCounts Wages{};
+  Wages[kUnskilled] = 1000;
+  CHECK_EQ(BestInvestment(Town.City, Wages), -1);
+  Town.City.Buildings[0].Cost = Town.City.Buildings[1].Cost = 0;
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), -1);
+}
+
+TEST_CASE("Investment - classes put their invests percent of their savings "
+          "into the pool a minute, and none past what they have") {
+  Investors Town(0);
+  Town.People.Savings[kNoble] = 1000 * kMoneyPerCoin;
+  Town.People.Savings[kUnskilled] = 1000 * kMoneyPerCoin;
+  for (int i = 0; i < 60; ++i) {
+    InvestSavings(&Town.City, &Town.People, entt::null, kTicksPerMinute / 60);
+  }
+  // a tenth a minute of what is left each second, so a little under 100
+  CHECK_GT(Town.City.Pool[kNoble], 95 * kMoneyPerCoin);
+  CHECK_LT(Town.City.Pool[kNoble], 100 * kMoneyPerCoin);
+  CHECK_EQ(Town.City.Pool[kNoble] + Town.People.Savings[kNoble],
+           1000 * kMoneyPerCoin);
+  CHECK_EQ(Town.City.Pool[kUnskilled], 0);
+  // nothing is funded where nothing would earn
+  CHECK(Town.City.Queue.empty());
+
+  Town.People.Savings[kWealthy] = -50;
+  InvestSavings(&Town.City, &Town.People, entt::null, kTicksPerMinute);
+  CHECK_EQ(Town.City.Pool[kWealthy], 0);
+  CHECK_EQ(Town.People.Savings[kWealthy], -50);
+}
+
+TEST_CASE("Investment - once the pool holds a level's cost, it funds the "
+          "best investment, its classes owning it by what each put in") {
+  Investors Town;
+  Town.City.Worth = {1000, 2000};
+  Town.City.Pool[kNoble] = 75 * kMoneyPerCoin;
+  Town.City.Pool[kWealthy] = 24 * kMoneyPerCoin;
+  const entt::entity City = static_cast<entt::entity>(3);
+  InvestSavings(&Town.City, &Town.People, City, 1);
+  CHECK(Town.City.Queue.empty());
+  Town.City.Pool[kWealthy] += kMoneyPerCoin;
+  InvestSavings(&Town.City, &Town.People, City, 1);
+  REQUIRE_EQ(Town.City.Queue.size(), 1u);
+  CHECK_EQ(Town.City.Queue[0].Building, 1);
+  const std::vector<Stake> Funders = Town.City.Queue[0].Funders;
+  REQUIRE_EQ(Funders.size(), 2u);
+  CHECK_EQ(Funders[0].Class, static_cast<int32_t>(kNoble));
+  CHECK_EQ(Funders[0].Paid, 75);
+  CHECK_EQ(Funders[1].Paid, 25);
+  CHECK_EQ(Funders[1].City, City);
+  CHECK_EQ(Town.City.Pool[kNoble] + Town.City.Pool[kWealthy], 0);
+  // nothing more until that level is built
+  Town.City.Pool[kNoble] = 500 * kMoneyPerCoin;
+  InvestSavings(&Town.City, &Town.People, City, 1);
+  CHECK_EQ(Town.City.Queue.size(), 1u);
+}
+
+TEST_CASE("Investment - a population's invests are read, and refused over "
+          "100%") {
+  const auto With = [](const std::string& Invests) {
+    std::string Json = R"({ "destroy_label": "DES", "blueprints": [
+      { "name": "town", "label": "TOWN", "archetype": "city",
+        "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
+        "units_per_minute": 0, "population": { "start": 10,
+        "seconds_per_person": 10, "mix": { "unskilled": 100 },
+        "invests": )" + Invests + " } } ] }";
+    std::string Why;
+    const std::optional<EntityCatalogue> Got =
+        EntityCatalogue::Parse(Json, &Why);
+    return Got.has_value() ? Got->Find("town")->Population.Invests[kNoble]
+                           : -1;
+  };
+  CHECK_EQ(With(R"({ "noble": 15 })"), 15);
+  CHECK_EQ(With(R"({ "noble": 101 })"), -1);
+  CHECK_EQ(With(R"({ "nobody": 1 })"), -1);
+}
+
+TEST_CASE("Investment - the game's nobles and wealthy invest, and its "
+          "workers don't") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const ClassCounts& Invests = Game->Find("city")->Population.Invests;
+  CHECK_GT(Invests[kNoble], 0);
+  CHECK_GT(Invests[kWealthy], 0);
+  CHECK_EQ(Invests[kUnskilled], 0);
+}
+
 // ---------------------------------------------------------------- funding
 
 TEST_CASE("Investment - the player funds a level of a building in their tab "

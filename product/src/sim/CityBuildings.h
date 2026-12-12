@@ -108,6 +108,9 @@ struct CityBuildingsComponent {
   // project is under way, and the construction done towards it
   std::vector<QueuedLevel> Queue;
   int64_t QueueDone = 0;
+  // what each class has put into its investment pool and not yet spent, in
+  // kMoneyPerCoin a coin
+  std::array<int64_t, kSocialClassCount> Pool{};
   // every building's index, those whose work is worth most a worker first
   // (RankBuildings), and the ticks until they are ranked again
   std::vector<int32_t> Order;
@@ -201,6 +204,20 @@ void BuildQueuedLevel(CityBuildingsComponent* City);
 // none, and the state's share, with what rounding leaves over, returned
 int64_t PayOwners(entt::registry* Registry, const std::vector<Stake>& Owners,
                   int64_t Profit);
+
+// the building of City with room for another level, counting those
+// queued, whose level is expected to earn most for what it costs: its work's
+// worth less its wage bill, over its cost. -1 if none would earn anything
+int32_t BestInvestment(const CityBuildingsComponent& City,
+                       const ClassCounts& Wages);
+
+// each class of People puts its Invests percent a minute of its savings
+// into City's pool over Ticks. once the pool holds what the best
+// investment costs, and nothing is queued, it funds a level of it, each
+// class that put in owning a share by what it put in
+void InvestSavings(CityBuildingsComponent* City,
+                   CityPopulationComponent* People, entt::entity Entity,
+                   int32_t Ticks);
 
 // how fast wages move: a percent a second
 inline constexpr int32_t kWageDriftPercent = 1;

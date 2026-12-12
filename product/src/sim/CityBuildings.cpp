@@ -491,6 +491,7 @@ void WorkBuildings(entt::registry* Registry) {
     }
     Stock.Taxes = Saturated(Taxes / Ticks);
     DriftWages(&People, Buildings, Ticks);
+    InvestSavings(&Buildings, &People, Entity, Ticks);
     const auto* Owner = Registry->try_get<OwnershipComponent>(Entity);
     for (std::size_t r = 0; r < Count; ++r) {
       const int64_t Gone = Stock.Used[r] / kWorkPerUnit;
@@ -511,6 +512,75 @@ void WorkBuildings(entt::registry* Registry) {
     if (Paid != 0) AddMoney(Registry, Owner->PlayerID, Paid);
   }
   TradeMarkets(Registry, &Worked);
+}
+
+int32_t BestInvestment(const CityBuildingsComponent& City,
+                       const ClassCounts& Wages) {
+  int32_t Best = -1;
+  int64_t BestReturn = 0;
+  for (std::size_t i = 0; i < City.Buildings.size(); ++i) {
+    const BuildingSpec& Building = City.Buildings[i];
+    const int64_t Queued = std::count_if(
+        City.Queue.begin(), City.Queue.end(), [i](const QueuedLevel& Level) {
+          return Level.Building == static_cast<int32_t>(i);
+        });
+    if (Building.Cost <= 0 || Building.IsService() ||
+        City.Levels[i] + Queued >= City.MaxLevels[i]) {
+      continue;
+    }
+    int64_t Earns = City.Worth[i] * Building.StaffPerLevel();
+    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+      Earns -= int64_t{std::max(Building.Staff[c], 0)} * std::max(Wages[c], 0);
+    }
+    const int64_t Return = Earns * kWhole / Building.Cost;
+    if (Return > BestReturn) {
+      Best = static_cast<int32_t>(i);
+      BestReturn = Return;
+    }
+  }
+  return Best;
+}
+
+void InvestSavings(CityBuildingsComponent* City,
+                   CityPopulationComponent* People, entt::entity Entity,
+                   int32_t Ticks) {
+  static const int64_t kTicksPerMinute =
+      static_cast<int64_t>(std::lround(60.f / kSimTickSeconds));
+  int64_t Total = 0;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    const int64_t Saved = std::max<int64_t>(People->Savings[c], 0);
+    const int64_t Share = std::clamp(People->Invests[c], int32_t{0},
+                                     int32_t{100});
+    // shares of large savings, worked out without overflowing
+    const int64_t Put = Saved / (100 * kTicksPerMinute) * Share * Ticks +
+                        Saved % (100 * kTicksPerMinute) * Share * Ticks /
+                            (100 * kTicksPerMinute);
+    People->Savings[c] -= Put;
+    City->Pool[c] += Put;
+    Total += City->Pool[c];
+  }
+  if (!City->Queue.empty() || Total <= 0) return;
+  const int32_t Best = BestInvestment(*City, People->Wages);
+  if (Best < 0) return;
+  const int64_t Cost = City->Buildings[Best].Cost;
+  if (Total / kMoneyPerCoin < Cost) return;
+  // each class's share of the cost by what it put in
+  std::vector<Stake> Funders;
+  int64_t Left = Cost;
+  int64_t Weighed = Total;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    if (City->Pool[c] <= 0) continue;
+    // the last pays what is left, as far as it has put in
+    const int64_t Paid = Weighed == City->Pool[c]
+                             ? std::min(Left, City->Pool[c] / kMoneyPerCoin)
+                             : Cost * (City->Pool[c] / kMoneyPerCoin) /
+                                   std::max<int64_t>(Total / kMoneyPerCoin, 1);
+    Weighed -= City->Pool[c];
+    Left -= Paid;
+    City->Pool[c] -= Paid * kMoneyPerCoin;
+    if (Paid > 0) Funders.push_back({Entity, static_cast<int32_t>(c), Paid});
+  }
+  City->Queue.push_back({Best, std::move(Funders)});
 }
 
 void StaggerWork(CityBuildingsComponent* City, entt::entity Entity) {

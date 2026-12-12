@@ -55,6 +55,7 @@
         "wages": { "unskilled": 1.5, "skilled": 3, "noble": 4, "wealthy": 4, "garrison": 1.5 },
         "savings": { "unskilled": 5, "skilled": 10, "noble": 200, "wealthy": 200, "garrison": 5 },
         "taxes": { "unskilled": 10, "skilled": 15, "noble": 20, "wealthy": 20, "garrison": 10 },
+        "invests": { "noble": 20, "wealthy": 20 },
         "needs": {
           "unskilled": {
             "basic": { "bread|meat|fish": 0.06, "clothes": 0.01 },

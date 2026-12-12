@@ -181,7 +181,9 @@ bool ReadNeeds(const Json& Table, const std::string& Where,
 // "wages" are by class too: what an employed head is paid a minute to begin
 // with, to the hundredth. and its optional "taxes", by class: the whole
 // percent of its pay its city's owner takes, 0 to 100. and its optional
-// "savings", by class: the whole coins each head starts with
+// "savings", by class: the whole coins each head starts with. and its
+// optional "invests", by class: the percent of its savings it invests a
+// minute, up to 100
 bool ReadPopulation(const Json& Entry, const std::string& Where,
                     const std::vector<ResourceSpec>& Goods,
                     PopulationSpec* Out, std::string* Error) {
@@ -257,6 +259,14 @@ bool ReadPopulation(const Json& Entry, const std::string& Where,
   }
   for (const int32_t Tax : Out->Taxes) {
     if (Tax > 100) return Fail(Error, Inner + "'s taxes are over 100%");
+  }
+  if (Found->contains("invests") &&
+      !ReadTable((*Found)["invests"], Inner + "'s invests", Classes, 1.f,
+                 &Out->Invests, Error)) {
+    return false;
+  }
+  for (const int32_t Share : Out->Invests) {
+    if (Share > 100) return Fail(Error, Inner + "'s invests are over 100%");
   }
   std::vector<std::string> Resources;
   for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);

@@ -85,8 +85,9 @@ inline constexpr int32_t kNoCapacity = std::numeric_limits<int32_t>::max();
 // has no one, and never grows. Needs is what one head of each class buys a
 // minute, by stratum. Wages is what an employed head of each class is paid
 // a minute to begin with, in hundredths of money, Taxes the percent of its
-// pay its city's owner takes, and Savings the whole coins each head of a
-// class starts with
+// pay its city's owner takes, Savings the whole coins each head of a
+// class starts with, and Invests the percent of its savings it puts into
+// its city's investment pool a minute (InvestSavings)
 struct PopulationSpec {
   int32_t Start = 0;
   ClassCounts Mix{};
@@ -96,6 +97,7 @@ struct PopulationSpec {
   ClassCounts Wages{};
   ClassCounts Taxes{};
   ClassCounts Savings{};
+  ClassCounts Invests{};
 };
 
 // money worked towards in a minute's ticks: a whole coin is
@@ -127,6 +129,7 @@ struct CityPopulationComponent {
   // of money or of stock, or kNoGood
   ClassCounts Lacking = NoneLacking();
   ClassCounts Taxes{};
+  ClassCounts Invests{};
   // what an employed head of each class is paid a minute, in hundredths of
   // money (CityBuildings.h), and what each class has saved, in
   // kMoneyPerCoin a coin
