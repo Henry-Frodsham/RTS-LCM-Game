@@ -91,7 +91,8 @@ struct CityProjectsComponent {
 };
 
 // one tick on every city's project: the construction its buildings did
-// since the last goes to it, and is lost with none under way. a project
+// since the last goes to it, or with none under way to its first queued
+// level (BuildQueuedLevel), and is lost with neither. a project
 // that finishes adds its
 // capacity to the city's people (CityPopulationComponent), and its levels
 // to its buildings (AddLevels). returns the cities whose project finished,

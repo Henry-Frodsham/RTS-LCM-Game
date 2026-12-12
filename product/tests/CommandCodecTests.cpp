@@ -41,6 +41,8 @@ SpawnCityCommand GoodsCity() {
   Smelter.Upkeep = {5, 0};
   Smelter.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 2;
   Smelter.HasLevels = true;
+  Smelter.Cost = 9876543210;
+  Smelter.Points = 12;
   Smelter.Land[static_cast<std::size_t>(BiomeType::Forest)] = 150;
   City.Buildings.LandStart = 30;
   City.Buildings.WithoutUpkeep = 40;
@@ -79,6 +81,7 @@ std::vector<QueuedCommand> OneOfEach() {
       Stamped(FaceTowardsCommand(
           4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
       Stamped(StartCityProjectCommand(2, "housing")),
+      Stamped(FundBuildingCommand(3, "farm")),
   };
 }
 

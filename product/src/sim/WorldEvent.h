@@ -89,6 +89,16 @@ struct StartCityProjectCommand {
       : PlayerId(Id), Project(std::move(Name)) {}
 };
 
+// the player's tab city queues a level of its building called Building,
+// paid for from their treasury (FundLevel). nothing happens if they don't
+// own it, can't afford it, or it has no room for another level
+struct FundBuildingCommand {
+  int PlayerId;
+  std::string Building;
+  FundBuildingCommand(int Id, std::string Name)
+      : PlayerId(Id), Building(std::move(Name)) {}
+};
+
 // a unit: owned, fights in melee, faces a direction and walks the globe
 struct SpawnUnitCommand {
   std::string NodeName;

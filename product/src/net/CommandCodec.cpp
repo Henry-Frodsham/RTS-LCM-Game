@@ -212,6 +212,8 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Counts(Building.Upkeep);
     W.Bits<int32_t>(Building.Security);
     W.Bits<int32_t>(Building.Construction);
+    W.Bits<int64_t>(Building.Cost);
+    W.Bits<int32_t>(Building.Points);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -302,6 +304,10 @@ void Write(Writer& W, const StartCityProjectCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Project);
 }
+void Write(Writer& W, const FundBuildingCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Building);
+}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -371,6 +377,8 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Upkeep = R.Counts();
         Building.Security = R.Bits<int32_t>();
         Building.Construction = R.Bits<int32_t>();
+        Building.Cost = R.Bits<int64_t>();
+        Building.Points = R.Bits<int32_t>();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();
@@ -470,6 +478,10 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const int Id = R.Bits<int32_t>();
       return StartCityProjectCommand(Id, R.Text());
     }
+    case 12: {
+      const int Id = R.Bits<int32_t>();
+      return FundBuildingCommand(Id, R.Text());
+    }
     default:
       return std::nullopt;
   }
@@ -479,7 +491,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 12,
+  static_assert(std::variant_size_v<SimCommand> == 13,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

@@ -122,8 +122,12 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
        Registry->view<CityProjectsComponent>().each()) {
     auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
     if (Buildings != nullptr) {
-      if (Projects.Active >= 0) Projects.Done += Buildings->Built;
-      Buildings->Built = 0;
+      if (Projects.Active >= 0) {
+        Projects.Done += Buildings->Built;
+        Buildings->Built = 0;
+      } else {
+        BuildQueuedLevel(Buildings);
+      }
     }
     if (Projects.Active < 0 || Projects.Done < Projects.Needed) {
       continue;

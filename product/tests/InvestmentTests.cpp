@@ -1,0 +1,315 @@
+// Copyright (c) 2026 Henry Frodsham
+#include <doctest/doctest.h>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "DetachedRenderQueue.h"
+#include "TestPlayerInbox.h"
+#include "TestResources.h"
+#include "core/ErrorReporter.h"
+#include "input/ActionCommand.h"
+#include "sim/CityBuildings.h"
+#include "sim/CityHousing.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/ECSHelper.h"
+#include "sim/EntityBlueprints.h"
+#include "sim/StateHash.h"
+#include "sim/TransformComponent.h"
+#include "sim/Treasury.h"
+
+// who owns a city's buildings: the state at founding, and whoever funds a
+// new level, each paid the building's profits by what they paid in
+
+namespace {
+constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kNoble = static_cast<std::size_t>(SocialClass::Noble);
+constexpr auto kForest = static_cast<std::size_t>(BiomeType::Forest);
+
+// a mill of Levels levels costing 100 and 5 points a level, and a lumber
+// camp of up to 2 levels a forest tile, starting at half
+BuildingsSpec Spec(int32_t Levels = 2) {
+  BuildingSpec Mill;
+  Mill.Name = Mill.Label = "mill";
+  Mill.Staff[kUnskilled] = 1;
+  Mill.Levels = Levels;
+  Mill.Cost = 100;
+  Mill.Points = 5;
+  Mill.PerMinute = Rates({{kStone, 100}});
+  Mill.Inputs = Mill.Upkeep = Rates();
+  BuildingSpec Camp = Mill;
+  Camp.Name = Camp.Label = "camp";
+  Camp.Levels = 0;
+  Camp.Land[kForest] = 200;
+  BuildingsSpec Out;
+  Out.Buildings = {Mill, Camp};
+  return Out;
+}
+
+BiomeCounts Forest(int32_t Tiles) {
+  BiomeCounts Land{};
+  Land[kForest] = Tiles;
+  return Land;
+}
+
+// what each holder paid into Owners, the state's first
+std::vector<int64_t> Paid(const std::vector<Stake>& Owners) {
+  std::vector<int64_t> Out;
+  for (const Stake& Each : Owners) Out.push_back(Each.Paid);
+  return Out;
+}
+
+// a catalogue with TestGoods and a town with a mill, as Spec(), for player
+// 1 with 250 to spend
+std::optional<EntityCatalogue> Catalogue(std::string* Why) {
+  return EntityCatalogue::Parse(
+      R"({ "destroy_label": "DES", "starting_money": 250, )" +
+          TestGoodsJson() + R"(
+    "found_without_selection": [ "town" ],
+    "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
+      "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
+      "units_per_minute": 0, "population": { "start": 10,
+      "seconds_per_person": 10, "mix": { "unskilled": 100 } },
+      "buildings": { "rings": 0, "list": [ { "name": "mill",
+        "label": "Mill", "staff": { "unskilled": 1 }, "levels": 2,
+        "cost": 100, "points": 5, "per_minute": { "stone": 1 } } ] } } ] })",
+      Why);
+}
+
+// a simulation founding mill towns, with no globe
+struct TownWorld {
+  entt::registry Registry;
+  ErrorReporter Reporter;
+  DetachedRenderQueue NoRenderer;
+  ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
+  TestPlayerInbox Inbox;
+
+  TownWorld() {
+    std::string Why;
+    const std::optional<EntityCatalogue> Blueprints = Catalogue(&Why);
+    REQUIRE_MESSAGE(Blueprints.has_value(), Why);
+    Factory.SetCatalogue(*Blueprints);
+    Inbox.RegisterWith(&Factory, 1);
+  }
+
+  // founded for Player, and on player 1's tab
+  entt::entity Found(int Player = 1) {
+    SpawnBlueprintCommand Town("town", "n", "e", Vec3(0.f, 1.f, 0.f),
+                               Vec3::UnitY(), BiomeType::Plains, Player);
+    const entt::entity Entity = Factory.SpawnFromBlueprint(Town);
+    const bool Placed = Entity != entt::null;
+    REQUIRE(Placed);
+    NoRenderer.Queue.Dispatch();
+    Factory.Apply(SelectAtCursorCommand(
+        1, SimRay(Vec3(0.f, 2.f, 0.f), -Vec3::UnitY()), false));
+    Inbox.TakeSelectionResults();
+    return Entity;
+  }
+
+  CityBuildingsComponent& Buildings(entt::entity Town) {
+    return Registry.get<CityBuildingsComponent>(Town);
+  }
+};
+}  // namespace
+
+// ------------------------------------------------------------- ownership
+
+TEST_CASE("Investment - the state owns a city's buildings at founding, by "
+          "what their levels cost, and a project's levels are its too") {
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(2));
+  REQUIRE_EQ(City.Owners.size(), 2u);
+  REQUIRE_EQ(City.Owners[0].size(), 1u);
+  CHECK(City.Owners[0][0].IsState());
+  CHECK_EQ(City.Owners[0][0].Paid, 200);
+  CHECK_EQ(City.Owners[1][0].Paid, 200);
+  CHECK_EQ(AddLevels(&City, "mill", 3), 3);
+  CHECK_EQ(Paid(City.Owners[0]), std::vector<int64_t>{500});
+}
+
+TEST_CASE("Investment - a funded level is queued while there is room for "
+          "it, counting those queued already") {
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(2));
+  // the camp's cap is 4, and it starts at 2
+  const Stake Noble{static_cast<entt::entity>(7), 2, 100};
+  CHECK(FundLevel(&City, 1, Noble));
+  CHECK(FundLevel(&City, 1, Stake{entt::null, 0, 100}));
+  CHECK_FALSE(FundLevel(&City, 1, Noble));
+  CHECK_EQ(City.Queue.size(), 2u);
+  CHECK_EQ(City.Queue[0].Building, 1);
+  CHECK_FALSE(FundLevel(&City, 2, Noble));
+  CHECK_EQ(City.Levels[1], 2);
+}
+
+TEST_CASE("Investment - a queued level is built from construction once no "
+          "project is under way, and its funder owns a share") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  auto& City = Registry.emplace<CityBuildingsComponent>(
+      Town, StartingBuildings(Spec(), Forest(2)));
+  auto& Projects = Registry.emplace<CityProjectsComponent>(Town);
+  Projects.Available = {{"hall", "HALL", 1, 0}};
+  const Stake Noble{Town, static_cast<int32_t>(kNoble), 100};
+  REQUIRE(FundLevel(&City, 0, Noble));
+
+  // a project comes first
+  REQUIRE(Projects.Start("hall"));
+  City.Built = 3 * kWorkPerUnit;
+  AdvanceCityProjects(&Registry);
+  CHECK_EQ(Projects.Active, -1);
+  CHECK_EQ(City.QueueDone, 0);
+
+  for (int i = 0; i < 4; ++i) {
+    City.Built = kWorkPerUnit;
+    AdvanceCityProjects(&Registry);
+  }
+  CHECK_EQ(City.Levels[0], 2);
+  City.Built = kWorkPerUnit;
+  AdvanceCityProjects(&Registry);
+  CHECK_EQ(City.Levels[0], 3);
+  CHECK(City.Queue.empty());
+  CHECK_EQ(Paid(City.Owners[0]), std::vector<int64_t>{200, 100});
+  CHECK_EQ(City.Owners[0][1].City, Town);
+}
+
+TEST_CASE("Investment - builders work while a level is queued") {
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(2));
+  City.Buildings[0].Construction = 100;
+  City.Constructing = false;
+  FillBuildings(&City, ClassCounts{5});
+  CHECK_EQ(City.Filled[0], 0);
+  City.Constructing = true;
+  FillBuildings(&City, ClassCounts{5});
+  CHECK_EQ(City.Filled[0], 2);
+}
+
+// ---------------------------------------------------------------- profits
+
+TEST_CASE("Investment - a building's profit is paid out by what each owner "
+          "paid, and a loss taken from savings no lower than none") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  auto& People = Registry.emplace<CityPopulationComponent>(Town);
+  const std::vector<Stake> Owners = {
+      {entt::null, 0, 200}, {Town, static_cast<int32_t>(kNoble), 100}};
+  // a third to the nobles, the rest to the state
+  CHECK_EQ(PayOwners(&Registry, Owners, 900), 600);
+  CHECK_EQ(People.Savings[kNoble], 300);
+  // rounding is the state's
+  CHECK_EQ(PayOwners(&Registry, Owners, 10), 7);
+  CHECK_EQ(People.Savings[kNoble], 303);
+  CHECK_EQ(PayOwners(&Registry, Owners, -3000), -2000);
+  CHECK_EQ(People.Savings[kNoble], 0);
+  // with nothing paid in, all of it is the state's
+  CHECK_EQ(PayOwners(&Registry, {{entt::null, 0, 0}}, 50), 50);
+  // and a holder whose city is gone is passed over
+  const std::vector<Stake> Gone = {{entt::null, 0, 100},
+                                   {static_cast<entt::entity>(99), 2, 100}};
+  CHECK_EQ(PayOwners(&Registry, Gone, 100), 100);
+}
+
+TEST_CASE("Investment - a city's work pays its buildings' private owners "
+          "their share of the profit") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  Registry.emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
+  Registry.emplace<OwnershipComponent>(Town, 1);
+  CityPopulationComponent People;
+  People.Heads[kUnskilled] = 2;
+  Registry.emplace<CityPopulationComponent>(Town, People);
+  Registry.emplace<CityStockComponent>(Town, StartingStock(TestGoods()));
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(0));
+  // the nobles own half the mill, and so half the 2000 its 2 millers' stone
+  // at 10 earns in a tick
+  City.Owners[0].push_back({Town, static_cast<int32_t>(kNoble), 200});
+  Registry.emplace<CityBuildingsComponent>(Town, City);
+  WorkBuildings(&Registry);
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Savings[kNoble], 1000);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Earning, 1000);
+}
+
+// ---------------------------------------------------------------- funding
+
+TEST_CASE("Investment - the player funds a level of a building in their tab "
+          "city from their treasury, if they can afford it and it has room") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Factory.Apply(FundBuildingCommand(1, "mill"));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 150);
+  REQUIRE_EQ(World.Buildings(Town).Queue.size(), 1u);
+  CHECK(World.Buildings(Town).Queue[0].Funders[0].IsState());
+  World.Factory.Apply(FundBuildingCommand(1, "mill"));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 50);
+  // not a third they can't afford, nor a building the city hasn't
+  World.Factory.Apply(FundBuildingCommand(1, "mill"));
+  World.Factory.Apply(FundBuildingCommand(1, "castle"));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 50);
+  CHECK_EQ(World.Buildings(Town).Queue.size(), 2u);
+}
+
+TEST_CASE("Investment - nothing is funded in another player's city") {
+  TownWorld World;
+  const entt::entity Theirs = World.Found(2);
+  World.Factory.Apply(FundBuildingCommand(1, "mill"));
+  CHECK(World.Buildings(Theirs).Queue.empty());
+  CHECK_EQ(MoneyOf(World.Registry, 1), 250);
+}
+
+TEST_CASE("Investment - the state hash sees who owns what, and what is "
+          "queued") {
+  TownWorld A;
+  TownWorld B;
+  A.Found();
+  const entt::entity Town = B.Found();
+  CHECK_EQ(HashSimulation(A.Registry), HashSimulation(B.Registry));
+  B.Buildings(Town).Owners[0][0].Paid += 1;
+  CHECK_NE(HashSimulation(A.Registry), HashSimulation(B.Registry));
+  B.Buildings(Town).Owners[0][0].Paid -= 1;
+  REQUIRE(FundLevel(&B.Buildings(Town), 0, Stake{}));
+  CHECK_NE(HashSimulation(A.Registry), HashSimulation(B.Registry));
+}
+
+// --------------------------------------------------------- the blueprint
+
+TEST_CASE("Investment - a building's cost and points are read, none "
+          "without them, and refused out of range") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Read = Catalogue(&Why);
+  REQUIRE_MESSAGE(Read.has_value(), Why);
+  const BuildingSpec& Mill = Read->Find("town")->Buildings.Buildings[0];
+  CHECK_EQ(Mill.Cost, 100);
+  CHECK_EQ(Mill.Points, 5);
+
+  const auto With = [](const std::string& Fields) {
+    std::string Json = R"({ "destroy_label": "DES", "blueprints": [
+      { "name": "town", "label": "TOWN", "archetype": "city",
+        "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
+        "units_per_minute": 0, "buildings": { "rings": 0, "list": [
+          { "name": "mill", "label": "Mill", "staff": { "unskilled": 1 },
+            "levels": 1)" + Fields + " } ] } } ] }";
+    std::string Why;
+    const std::optional<EntityCatalogue> Got =
+        EntityCatalogue::Parse(Json, &Why);
+    return Got.has_value() ? std::string() : Why;
+  };
+  CHECK_EQ(With(""), "");
+  CHECK_NE(With(R"(, "cost": -1)").find("cost"), std::string::npos);
+  CHECK_NE(With(R"(, "points": -1)").find("points"), std::string::npos);
+  CHECK_NE(With(R"(, "points": "a")").find("wrong type"), std::string::npos);
+}
+
+TEST_CASE("Investment - the game's buildings all cost something to add a "
+          "level to, and take construction") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  for (const BuildingSpec& Building : Game->Find("city")->Buildings.Buildings) {
+    CAPTURE(Building.Name);
+    CHECK_GT(Building.Cost, 0);
+    CHECK_GT(Building.Points, 0);
+  }
+}

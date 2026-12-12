@@ -27,7 +27,8 @@ inline constexpr int32_t kNoLevelCap = 2147483647;
 // each of its workers, of whatever class, brings in PerMinute hundredths of
 // each resource a minute, Construction hundredths of a construction point a
 // minute towards its city's project (CityHousing.h), and adds Security to
-// the city's. its rates are
+// the city's. a new level costs its funder Cost and takes Points of
+// construction (FundLevel). its rates are
 // indexed as its city's goods are (CityResources.h), and a good past the end
 // of one is none of it.
 // it uses up Inputs a minute to do so, and works only as much of the time
@@ -46,6 +47,8 @@ struct BuildingSpec {
   ResourceCounts Upkeep{};
   int32_t Security = 0;
   int32_t Construction = 0;
+  int64_t Cost = 0;
+  int32_t Points = 0;
   bool operator==(const BuildingSpec&) const = default;
   // the heads one level employs
   int32_t StaffPerLevel() const;
@@ -66,6 +69,24 @@ struct BuildingsSpec {
   std::vector<BuildingSpec> Buildings;
 };
 
+// a share of a building: what its holder paid in, its profits and losses
+// paid by what each paid against the rest. a holder is a class of a city,
+// or with no city, the state: its city's owner's treasury
+struct Stake {
+  entt::entity City = entt::null;
+  int32_t Class = 0;
+  int64_t Paid = 0;
+  bool operator==(const Stake&) const = default;
+  bool IsState() const { return City == entt::null; }
+};
+
+// a level being built: its building's index, and who paid for it
+struct QueuedLevel {
+  int32_t Building = 0;
+  std::vector<Stake> Funders;
+  bool operator==(const QueuedLevel&) const = default;
+};
+
 struct CityBuildingsComponent {
   std::vector<BuildingSpec> Buildings;
   // per building, in Buildings' order: its levels, the most it can have,
@@ -81,6 +102,12 @@ struct CityBuildingsComponent {
   std::vector<int64_t> Worth;
   std::vector<int64_t> Profit;
   std::vector<int32_t> Losing;
+  // per building, who owns it. at founding the state, by its levels' cost
+  std::vector<std::vector<Stake>> Owners;
+  // levels funded and waiting to be built, the first being built once no
+  // project is under way, and the construction done towards it
+  std::vector<QueuedLevel> Queue;
+  int64_t QueueDone = 0;
   // every building's index, those whose work is worth most a worker first
   // (RankBuildings), and the ticks until they are ranked again
   std::vector<int32_t> Order;
@@ -94,9 +121,9 @@ struct CityBuildingsComponent {
   ClassCounts Idle{};
   // what the filled guard posts, and any other, keep
   int32_t Security = 0;
-  // whether its city has a project under way, which its construction
-  // buildings work only while it does, and the construction they have done
-  // towards it since it last took it, kWorkPerUnit a point
+  // whether its city has a project under way or a level queued, which its
+  // construction buildings work only while it does, and the construction they
+  // have done towards it since it last took it, kWorkPerUnit a point
   bool Constructing = false;
   int64_t Built = 0;
   // as BuildingsSpec has it
@@ -158,6 +185,22 @@ bool Pays(const CityBuildingsComponent& City, std::size_t i,
 // Constructing. recounts who is idle and its security
 void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads,
                    const ClassCounts& Wages = {});
+
+// queues a level of building i of City, paid for by Funder, if it has room
+// for one more counting those queued already. false, changing nothing,
+// otherwise. the caller charges its cost
+bool FundLevel(CityBuildingsComponent* City, std::size_t i,
+               const Stake& Funder);
+
+// puts what City's construction has done towards its first queued level,
+// building it once done: a level more, owned by its funders as well
+void BuildQueuedLevel(CityBuildingsComponent* City);
+
+// pays Profit (kMoneyPerCoin a coin, a loss if below none) out among
+// Owners by what each paid: a class of a city to its savings, no lower than
+// none, and the state's share, with what rounding leaves over, returned
+int64_t PayOwners(entt::registry* Registry, const std::vector<Stake>& Owners,
+                  int64_t Profit);
 
 // how fast wages move: a percent a second
 inline constexpr int32_t kWageDriftPercent = 1;

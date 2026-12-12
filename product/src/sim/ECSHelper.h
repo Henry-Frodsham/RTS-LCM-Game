@@ -253,4 +253,5 @@ class ECSHelper {
 
   void TryDestroyEntity(const DestroyEntityCommand& Event);
   void StartCityProject(const StartCityProjectCommand& Command);
+  void FundBuilding(const FundBuildingCommand& Command);
 };

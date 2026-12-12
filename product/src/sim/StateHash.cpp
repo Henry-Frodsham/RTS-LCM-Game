@@ -33,6 +33,16 @@ class Fnv1a {
     Add(Values.size());
     for (const T& Value : Values) Add(Value);
   }
+  // field by field: a stake's padding would differ between machines
+  void Add(const Stake& Holder) {
+    Add(Holder.City);
+    Add(Holder.Class);
+    Add(Holder.Paid);
+  }
+  void Add(const QueuedLevel& Level) {
+    Add(Level.Building);
+    Add(Level.Funders);
+  }
   void Add(const Vec3& V) {
     Add(V.x);
     Add(V.y);
@@ -98,6 +108,9 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->TicksToRank);
       Hash.Add(City->Security);
       Hash.Add(City->Built);
+      Hash.Add(City->Owners);
+      Hash.Add(City->Queue);
+      Hash.Add(City->QueueDone);
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);
     }

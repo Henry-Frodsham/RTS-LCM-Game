@@ -32,6 +32,17 @@ int32_t Saturated(int64_t Value) {
   return static_cast<int32_t>(
       std::clamp<int64_t>(Value, 0, std::numeric_limits<int32_t>::max()));
 }
+
+// Holder's stake in Owners raised by what it paid, or added
+void AddStake(std::vector<Stake>* Owners, const Stake& Holder) {
+  for (Stake& Each : *Owners) {
+    if (Each.City == Holder.City && Each.Class == Holder.Class) {
+      Each.Paid += Holder.Paid;
+      return;
+    }
+  }
+  Owners->push_back(Holder);
+}
 }  // namespace
 
 bool BuildingSpec::IsService() const {
@@ -76,6 +87,8 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
                                : (Cap * Start + 99) / 100;
     City.Levels.push_back(
         static_cast<int32_t>(std::min<int64_t>(Levels, Cap)));
+    City.Owners.push_back(
+        {Stake{entt::null, 0, City.Levels.back() * Building.Cost}});
     City.MaxLevels.push_back(Cap);
     City.Order.push_back(static_cast<int32_t>(i));
   }
@@ -97,9 +110,69 @@ int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
         int64_t{City->MaxLevels[i]} - City->Levels[i], 0,
         std::max(Levels, int32_t{0})));
     City->Levels[i] += Added;
+    AddStake(&City->Owners[i],
+             Stake{entt::null, 0, Added * City->Buildings[i].Cost});
     return Added;
   }
   return 0;
+}
+
+bool FundLevel(CityBuildingsComponent* City, std::size_t i,
+               const Stake& Funder) {
+  if (i >= City->Buildings.size()) return false;
+  const int64_t Queued =
+      std::count_if(City->Queue.begin(), City->Queue.end(),
+                    [i](const QueuedLevel& Level) {
+                      return Level.Building == static_cast<int32_t>(i);
+                    });
+  if (City->Levels[i] + Queued >= City->MaxLevels[i]) return false;
+  City->Queue.push_back({static_cast<int32_t>(i), {Funder}});
+  return true;
+}
+
+void BuildQueuedLevel(CityBuildingsComponent* City) {
+  if (City->Queue.empty()) {
+    City->QueueDone = 0;
+    City->Built = 0;
+    return;
+  }
+  City->QueueDone += City->Built;
+  City->Built = 0;
+  const QueuedLevel& Next = City->Queue.front();
+  const std::size_t i = static_cast<std::size_t>(Next.Building);
+  if (City->QueueDone <
+      int64_t{std::max(City->Buildings[i].Points, 0)} * kWorkPerUnit) {
+    return;
+  }
+  City->Levels[i] = std::min(City->Levels[i] + 1, City->MaxLevels[i]);
+  for (const Stake& Funder : Next.Funders) AddStake(&City->Owners[i], Funder);
+  City->Queue.erase(City->Queue.begin());
+  City->QueueDone = 0;
+}
+
+int64_t PayOwners(entt::registry* Registry, const std::vector<Stake>& Owners,
+                  int64_t Profit) {
+  int64_t Total = 0;
+  for (const Stake& Each : Owners) Total += std::max<int64_t>(Each.Paid, 0);
+  if (Total <= 0) return Profit;
+  int64_t State = Profit;
+  for (const Stake& Each : Owners) {
+    if (Each.IsState() || Each.Paid <= 0) continue;
+    auto* People = Registry->valid(Each.City)
+                       ? Registry->try_get<CityPopulationComponent>(Each.City)
+                       : nullptr;
+    if (People == nullptr || Each.Class < 0 ||
+        static_cast<std::size_t>(Each.Class) >= kSocialClassCount) {
+      continue;
+    }
+    // shares of a large profit, worked out without overflowing
+    const int64_t Part = Profit / Total * Each.Paid +
+                         Profit % Total * Each.Paid / Total;
+    int64_t& Savings = People->Savings[Each.Class];
+    Savings = std::max<int64_t>(Savings + Part, 0);
+    State -= Part;
+  }
+  return State;
 }
 
 bool Pays(const CityBuildingsComponent& City, std::size_t i,
@@ -227,7 +300,8 @@ void WorkBuildings(entt::registry* Registry) {
       Buildings.TicksToRank = kTicksBetweenRanks;
     }
     const auto* Projects = Registry->try_get<CityProjectsComponent>(Entity);
-    Buildings.Constructing = Projects != nullptr && Projects->Active >= 0;
+    Buildings.Constructing = (Projects != nullptr && Projects->Active >= 0) ||
+                             !Buildings.Queue.empty();
     FillBuildings(&Buildings, People.Heads, People.Wages);
     const std::size_t Count = Stock.Goods.size();
     // the share of Wanted, out of kWhole, that the stock holds on top of
@@ -308,7 +382,7 @@ void WorkBuildings(entt::registry* Registry) {
         Profit -= Paid;
       }
       Buildings.Profit[i] = Profit / Ticks;
-      Profits += Profit;
+      Profits += PayOwners(Registry, Buildings.Owners[i], Profit);
     }
     // a building with levels that can't pay its workers falls into
     // disrepair, a level at a time

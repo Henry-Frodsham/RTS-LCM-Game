@@ -346,7 +346,8 @@ bool ReadResources(const Json& Root, std::vector<ResourceSpec>* Out,
 // hundredth, "inputs" what one uses up doing so and "upkeep" what one wears
 // out, each naming Goods by key; "security" what one adds, and
 // "construction" the points of construction one makes a minute, to the
-// hundredth
+// hundredth. a new level costs its optional "cost" and takes its optional
+// "points" of construction
 bool ReadBuildings(const Json& Entry, const std::string& Where,
                    const std::vector<ResourceSpec>& Goods, BuildingsSpec* Out,
                    std::string* Error) {
@@ -447,6 +448,14 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
     }
     if (Spec.Security < 0 || Spec.Security > kMaxYield) {
       return Fail(Error, Building + "'s \"security\" is out of range");
+    }
+    if (!ReadMoney(Item, "cost", Building, &Spec.Cost, Error)) return false;
+    if (Item.contains("points") &&
+        !Read(Item, "points", Building, &Spec.Points, Error)) {
+      return false;
+    }
+    if (Spec.Points < 0 || Spec.Points > kMaxYield) {
+      return Fail(Error, Building + "'s \"points\" are out of range");
     }
     if (Item.contains("construction")) {
       float Points = 0.f;

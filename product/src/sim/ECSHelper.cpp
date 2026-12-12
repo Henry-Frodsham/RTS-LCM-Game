@@ -84,6 +84,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
+          [this](const FundBuildingCommand& C) { FundBuilding(C); },
       },
       Command);
 }
@@ -148,6 +149,27 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
   const int64_t Cost = Spec->Cost;
   if (Projects->Start(Command.Project)) {
     Spend(RegistryToUse, Command.PlayerId, Cost);
+  }
+}
+
+void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(Command.PlayerId);
+  if (Tab == Tabs.end()) return;
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
+  auto* City = RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
+  if (Owner == nullptr || Owner->PlayerID != Command.PlayerId ||
+      City == nullptr) {
+    return;
+  }
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    const BuildingSpec& Building = City->Buildings[i];
+    if (Building.Name != Command.Building) continue;
+    if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Building.Cost &&
+        FundLevel(City, i, Stake{entt::null, 0, Building.Cost})) {
+      Spend(RegistryToUse, Command.PlayerId, Building.Cost);
+    }
+    return;
   }
 }
 
