@@ -207,9 +207,13 @@ int64_t PayOwners(entt::registry* Registry, const std::vector<Stake>& Owners,
 
 // the building of City with room for another level, counting those
 // queued, whose level is expected to earn most for what it costs: its work's
-// worth less its wage bill, over its cost. -1 if none would earn anything
+// worth less its wage bill, over its cost, and kShortBonus percent more if
+// it makes a good Stock wants more of than it gets. -1 if none would earn
+// anything
+inline constexpr int64_t kShortBonus = 50;
 int32_t BestInvestment(const CityBuildingsComponent& City,
-                       const ClassCounts& Wages);
+                       const ClassCounts& Wages,
+                       const CityStockComponent* Stock = nullptr);
 
 // each class of People puts its Invests percent a minute of its savings
 // into City's pool over Ticks. once the pool holds what the best
@@ -217,7 +221,19 @@ int32_t BestInvestment(const CityBuildingsComponent& City,
 // class that put in owning a share by what it put in
 void InvestSavings(CityBuildingsComponent* City,
                    CityPopulationComponent* People, entt::entity Entity,
-                   int32_t Ticks);
+                   int32_t Ticks,
+                   const CityStockComponent* Stock = nullptr);
+
+// whole coins the state pays building i of City's private owners to buy
+// them out (BuyOut): what each paid in, and kSharePriceMinutes of its share
+// of the building's profit, if it makes one. none with no private owner
+inline constexpr int64_t kSharePriceMinutes = 10;
+int64_t BuyOutPrice(const CityBuildingsComponent& City, std::size_t i);
+
+// buys out building i of City's private owners: each class is paid its
+// stake's price (BuyOutPrice) into its savings, and the state owns the stake
+void BuyOut(entt::registry* Registry, CityBuildingsComponent* City,
+            std::size_t i);
 
 // how fast wages move: a percent a second
 inline constexpr int32_t kWageDriftPercent = 1;

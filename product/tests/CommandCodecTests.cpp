@@ -83,6 +83,7 @@ std::vector<QueuedCommand> OneOfEach() {
           4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
       Stamped(StartCityProjectCommand(2, "housing")),
       Stamped(FundBuildingCommand(3, "farm")),
+      Stamped(BuySharesCommand(4, "mill")),
   };
 }
 

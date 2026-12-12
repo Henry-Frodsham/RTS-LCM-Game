@@ -494,7 +494,7 @@ void WorkBuildings(entt::registry* Registry) {
     }
     Stock.Taxes = Saturated(Taxes / Ticks);
     DriftWages(&People, Buildings, Ticks);
-    InvestSavings(&Buildings, &People, Entity, Ticks);
+    InvestSavings(&Buildings, &People, Entity, Ticks, &Stock);
     const auto* Owner = Registry->try_get<OwnershipComponent>(Entity);
     for (std::size_t r = 0; r < Count; ++r) {
       const int64_t Gone = Stock.Used[r] / kWorkPerUnit;
@@ -517,8 +517,53 @@ void WorkBuildings(entt::registry* Registry) {
   TradeMarkets(Registry, &Worked);
 }
 
+namespace {
+// what Holder's stake in building i of City is worth, in whole coins
+int64_t StakePrice(const CityBuildingsComponent& City, std::size_t i,
+                   const Stake& Holder) {
+  static const int64_t kTicksPerMinute =
+      static_cast<int64_t>(std::lround(60.f / kSimTickSeconds));
+  int64_t Total = 0;
+  for (const Stake& Each : City.Owners[i]) {
+    Total += std::max<int64_t>(Each.Paid, 0);
+  }
+  const int64_t Paid = std::max<int64_t>(Holder.Paid, 0);
+  if (Total <= 0) return Paid;
+  const int64_t Profit = std::max<int64_t>(City.Profit[i], 0) *
+                         kTicksPerMinute * kSharePriceMinutes / kMoneyPerCoin;
+  return Paid + Profit * Paid / Total;
+}
+}  // namespace
+
+int64_t BuyOutPrice(const CityBuildingsComponent& City, std::size_t i) {
+  int64_t Price = 0;
+  if (i >= City.Owners.size()) return Price;
+  for (const Stake& Each : City.Owners[i]) {
+    if (!Each.IsState()) Price += StakePrice(City, i, Each);
+  }
+  return Price;
+}
+
+void BuyOut(entt::registry* Registry, CityBuildingsComponent* City,
+            std::size_t i) {
+  if (i >= City->Owners.size()) return;
+  std::vector<Stake> Owners = City->Owners[i];
+  Stake State;
+  for (const Stake& Each : Owners) {
+    State.Paid += Each.Paid;
+    if (Each.IsState() || !Registry->valid(Each.City)) continue;
+    auto* People = Registry->try_get<CityPopulationComponent>(Each.City);
+    if (People != nullptr && Each.Class >= 0 &&
+        static_cast<std::size_t>(Each.Class) < kSocialClassCount) {
+      People->Savings[Each.Class] += StakePrice(*City, i, Each) * kMoneyPerCoin;
+    }
+  }
+  City->Owners[i] = {State};
+}
+
 int32_t BestInvestment(const CityBuildingsComponent& City,
-                       const ClassCounts& Wages) {
+                       const ClassCounts& Wages,
+                       const CityStockComponent* Stock) {
   int32_t Best = -1;
   int64_t BestReturn = 0;
   for (std::size_t i = 0; i < City.Buildings.size(); ++i) {
@@ -535,6 +580,14 @@ int32_t BestInvestment(const CityBuildingsComponent& City,
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
       Earns -= int64_t{std::max(Building.Staff[c], 0)} * std::max(Wages[c], 0);
     }
+    bool Short = false;
+    for (std::size_t r = 0;
+         Stock != nullptr && r < Building.PerMinute.size() &&
+         r < Stock->Demand.size() && r < Stock->Supply.size();
+         ++r) {
+      Short |= Building.PerMinute[r] > 0 && Stock->Demand[r] > Stock->Supply[r];
+    }
+    if (Short && Earns > 0) Earns += Earns * kShortBonus / 100;
     const int64_t Return = Earns * kWhole / Building.Cost;
     if (Return > BestReturn) {
       Best = static_cast<int32_t>(i);
@@ -546,7 +599,8 @@ int32_t BestInvestment(const CityBuildingsComponent& City,
 
 void InvestSavings(CityBuildingsComponent* City,
                    CityPopulationComponent* People, entt::entity Entity,
-                   int32_t Ticks) {
+                   int32_t Ticks,
+                   const CityStockComponent* Stock) {
   static const int64_t kTicksPerMinute =
       static_cast<int64_t>(std::lround(60.f / kSimTickSeconds));
   int64_t Total = 0;
@@ -563,7 +617,7 @@ void InvestSavings(CityBuildingsComponent* City,
     Total += City->Pool[c];
   }
   if (!City->Queue.empty() || Total <= 0) return;
-  const int32_t Best = BestInvestment(*City, People->Wages);
+  const int32_t Best = BestInvestment(*City, People->Wages, Stock);
   if (Best < 0) return;
   const int64_t Cost = City->Buildings[Best].Cost;
   if (Total / kMoneyPerCoin < Cost) return;

@@ -99,6 +99,16 @@ struct FundBuildingCommand {
       : PlayerId(Id), Building(std::move(Name)) {}
 };
 
+// the player's tab city's state buys out the private owners of its building
+// called Building, paid for from their treasury (BuyOut). nothing happens
+// if they don't own it, it has no private owner, or they can't afford it
+struct BuySharesCommand {
+  int PlayerId;
+  std::string Building;
+  BuySharesCommand(int Id, std::string Name)
+      : PlayerId(Id), Building(std::move(Name)) {}
+};
+
 // a unit: owned, fights in melee, faces a direction and walks the globe
 struct SpawnUnitCommand {
   std::string NodeName;

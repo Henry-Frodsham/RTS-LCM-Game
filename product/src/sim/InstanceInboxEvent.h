@@ -72,8 +72,9 @@ struct CityResourcesEvent {
 // it employs at that level and how many work it, each class's heads with no
 // job, and the security its workers keep. sent as its people are
 // Profit is in whole coins a minute, StateShare the percent of it its
-// city's owner owns, and Cost what funding a level of it costs: none if it
-// can't be funded
+// city's owner owns, Cost what funding a level of it costs: none if it
+// can't be funded, and BuyPrice what buying out its private owners costs:
+// none with none
 struct BuildingReport {
   std::string Label;
   int32_t Level;
@@ -83,6 +84,7 @@ struct BuildingReport {
   int32_t Profit = 0;
   int32_t StateShare = 100;
   int64_t Cost = 0;
+  int64_t BuyPrice = 0;
   bool operator==(const BuildingReport&) const = default;
 };
 // one of a city's problems (FindProblems), its job or class and its good

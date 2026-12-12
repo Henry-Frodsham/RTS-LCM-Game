@@ -30,6 +30,11 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                      Commands->Enqueue(
                          FundBuildingCommand(SimPlayerId, Building));
                    }
+                 },
+                 [this](const std::string& Building) {
+                   if (Commands) {
+                     Commands->Enqueue(BuySharesCommand(SimPlayerId, Building));
+                   }
                  });
 }
 

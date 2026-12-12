@@ -266,6 +266,24 @@ TEST_CASE("Investment - the best investment earns most over its cost, with "
   CHECK_EQ(BestInvestment(Town.City, ClassCounts{}), -1);
 }
 
+TEST_CASE("Investment - a building making a good the city is short of earns "
+          "a bonus towards being the best investment") {
+  Investors Town;
+  Town.City.Worth = {1000, 1400};
+  // the camp earns more while nothing is short
+  Town.City.Buildings[0].PerMinute = Rates({{kWood, 100}});
+  CityStockComponent Stock = StartingStock(TestGoods());
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, &Stock), 1);
+  // short of the mill's wood, it earns half as much again
+  Stock.Demand[kWood] = 10;
+  Stock.Supply[kWood] = 5;
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, &Stock), 0);
+  // and no bonus makes a loss a gain
+  ClassCounts Wages{};
+  Wages[kUnskilled] = 1200;
+  CHECK_EQ(BestInvestment(Town.City, Wages, &Stock), 1);
+}
+
 TEST_CASE("Investment - a building whose wages eat its worth, or that costs "
           "nothing, is no investment") {
   Investors Town;
@@ -421,6 +439,8 @@ TEST_CASE("Investment - the player is sent each building's profit, the "
   CHECK_EQ(Mill.Profit, 5);
   CHECK_EQ(Mill.StateShare, 25);
   CHECK_EQ(Mill.Cost, 100);
+  // 600 paid, and 10 minutes of three quarters of 5 a minute
+  CHECK_EQ(Mill.BuyPrice, 637);
   CHECK_EQ(Sent.back().Wages[kUnskilled], 250);
 
   City.Levels[0] = City.MaxLevels[0];
@@ -430,11 +450,64 @@ TEST_CASE("Investment - the player is sent each building's profit, the "
   CHECK_EQ(Sent.back().Buildings[0].Cost, 0);
 }
 
+TEST_CASE("Investment - private owners are bought out for what they paid "
+          "and ten minutes of their share of the profit, into their savings") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  auto& People = Registry.emplace<CityPopulationComponent>(Town);
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(0));
+  CHECK_EQ(BuyOutPrice(City, 0), 0);
+  City.Owners[0].push_back({Town, static_cast<int32_t>(kNoble), 200});
+  // no profit: what they paid
+  CHECK_EQ(BuyOutPrice(City, 0), 200);
+  // 1000 a tick is 10 coins a minute, half of it theirs, for 10 minutes
+  City.Profit[0] = 1000;
+  CHECK_EQ(BuyOutPrice(City, 0), 250);
+  // a loss is worth nothing more
+  City.Profit[0] = -1000;
+  CHECK_EQ(BuyOutPrice(City, 0), 200);
+  City.Profit[0] = 1000;
+  BuyOut(&Registry, &City, 0);
+  CHECK_EQ(People.Savings[kNoble], 250 * kMoneyPerCoin);
+  REQUIRE_EQ(City.Owners[0].size(), 1u);
+  CHECK(City.Owners[0][0].IsState());
+  CHECK_EQ(City.Owners[0][0].Paid, 400);
+  CHECK_EQ(BuyOutPrice(City, 0), 0);
+  CHECK_EQ(BuyOutPrice(City, 9), 0);
+}
+
+TEST_CASE("Investment - the player buys out a building's private owners "
+          "from their treasury, if they can afford it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  auto& Owners = World.Buildings(Town).Owners[0];
+  Owners.push_back({Town, static_cast<int32_t>(kNoble), 300});
+  World.Factory.Apply(BuySharesCommand(1, "mill"));
+  // 300 is more than 250
+  CHECK_EQ(Owners.size(), 2u);
+  CHECK_EQ(MoneyOf(World.Registry, 1), 250);
+  Owners[1].Paid = 150;
+  World.Factory.Apply(BuySharesCommand(1, "mill"));
+  CHECK_EQ(Owners.size(), 1u);
+  CHECK_EQ(MoneyOf(World.Registry, 1), 100);
+  CHECK_EQ(
+      World.Registry.get<CityPopulationComponent>(Town).Savings[kNoble] >=
+          150 * kMoneyPerCoin,
+      true);
+  // nothing left to buy
+  World.Factory.Apply(BuySharesCommand(1, "mill"));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 100);
+}
+
 TEST_CASE("Investment - nothing is funded in another player's city") {
   TownWorld World;
   const entt::entity Theirs = World.Found(2);
   World.Factory.Apply(FundBuildingCommand(1, "mill"));
   CHECK(World.Buildings(Theirs).Queue.empty());
+  World.Buildings(Theirs).Owners[0].push_back(
+      {Theirs, static_cast<int32_t>(kNoble), 1});
+  World.Factory.Apply(BuySharesCommand(1, "mill"));
+  CHECK_EQ(World.Buildings(Theirs).Owners[0].size(), 2u);
   CHECK_EQ(MoneyOf(World.Registry, 1), 250);
 }
 

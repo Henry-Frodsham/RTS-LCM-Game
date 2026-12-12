@@ -223,11 +223,13 @@ struct BuildingsWorld {
   CityManagementTab Tab{Thread};
   // the buildings funded, in order
   std::vector<std::string> Funded;
+  std::vector<std::string> Bought;
 
   BuildingsWorld() {
-    Tab.Listen(Bus, &Inbox, nullptr, {}, [this](const std::string& Building) {
-      Funded.push_back(Building);
-    });
+    Tab.Listen(
+        Bus, &Inbox, nullptr, {},
+        [this](const std::string& Building) { Funded.push_back(Building); },
+        [this](const std::string& Building) { Bought.push_back(Building); });
   }
 
   const UiElement& Find(const std::string& Name) const {
@@ -800,7 +802,7 @@ TEST_CASE("City management tab - each building's line shows its profit a "
   ClassCounts Wages{};
   Wages[kUnskilled] = 150;
   BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100};
-  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0};
+  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0, 40};
   CityBuildingsEvent Report({Farm, Mine}, ClassCounts{}, 0);
   Report.Wages = Wages;
   World.Tab.ShowBuildings(Report);
@@ -820,15 +822,26 @@ TEST_CASE("City management tab - each building's line shows its profit a "
   CHECK_GE(Fund.Left, Line.Left + Line.Width);
   World.Press("city_buildings_fund_0");
   CHECK_EQ(World.Funded, std::vector<std::string>{"farm"});
+  // and the mine's buy button, but none for the farm with no private owner
+  const UiElement Buy = World.Find("city_buildings_buy_1");
+  CHECK(Buy.Visible);
+  CHECK_FALSE(World.Find("city_buildings_buy_0").Visible);
+  CHECK_EQ(Overlays().GetModel().Find(Buy.Children[0])->Caption, "BUY 40");
+  CHECK_LT(Buy.Left, Fund.Left);
+  World.Press("city_buildings_buy_1");
+  CHECK_EQ(World.Bought, std::vector<std::string>{"mine"});
 
   World.Press("city_buildings_close");
   CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_buy_1").Visible);
   CHECK_FALSE(World.Find("city_buildings_1_detail").Visible);
+  World.Inbox.Enqueue(CityBuildingBuyPressedCommand{1});
   // a press already on its way when the window closed funds nothing
   World.Inbox.Enqueue(CityBuildingFundPressedCommand{0});
   World.Inbox.Enqueue(CityBuildingFundPressedCommand{5});
   World.Inbox.Dispatch();
   CHECK_EQ(World.Funded.size(), 1u);
+  CHECK_EQ(World.Bought.size(), 1u);
 }
 
 TEST_CASE("City management tab - the buildings window keeps up while "

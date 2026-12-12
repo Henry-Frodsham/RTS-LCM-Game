@@ -309,6 +309,10 @@ void Write(Writer& W, const FundBuildingCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Building);
 }
+void Write(Writer& W, const BuySharesCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Building);
+}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -484,6 +488,10 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const int Id = R.Bits<int32_t>();
       return FundBuildingCommand(Id, R.Text());
     }
+    case 13: {
+      const int Id = R.Bits<int32_t>();
+      return BuySharesCommand(Id, R.Text());
+    }
     default:
       return std::nullopt;
   }
@@ -493,7 +501,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 13,
+  static_assert(std::variant_size_v<SimCommand> == 14,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

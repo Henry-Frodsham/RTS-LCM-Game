@@ -254,4 +254,7 @@ class ECSHelper {
   void TryDestroyEntity(const DestroyEntityCommand& Event);
   void StartCityProject(const StartCityProjectCommand& Command);
   void FundBuilding(const FundBuildingCommand& Command);
+  void BuyShares(const BuySharesCommand& Command);
+  // the buildings of PlayerId's tab city, if they own it
+  CityBuildingsComponent* OwnTabBuildings(int PlayerId);
 };

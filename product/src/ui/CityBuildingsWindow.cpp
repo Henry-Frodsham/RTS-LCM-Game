@@ -13,7 +13,7 @@
 
 namespace {
 // the window's top left and size, centred in the viewport's 0-1 space
-constexpr float kWidth = 0.6f;
+constexpr float kWidth = 0.7f;
 constexpr float kHeight = 0.7f;
 constexpr float kLeft = 0.5f - kWidth * 0.5f;
 constexpr float kTop = 0.5f - kHeight * 0.5f;
@@ -33,7 +33,9 @@ constexpr float kRowSpacing = 1.5f;
 constexpr float kValueLeft = kBoxWidth * 0.42f;
 constexpr float kValueWidth = 0.07f;
 constexpr float kDetailLeft = kValueLeft + kValueWidth + kTextInsetX;
-constexpr float kDetailWidth = 0.16f;
+constexpr float kDetailWidth = 0.15f;
+// the buy button's right edge, in from the fund button's
+constexpr float kBuyInset = 0.075f;
 
 std::string OutOf(int32_t Filled, int32_t Of) {
   return std::to_string(Filled) + " / " + std::to_string(Of);
@@ -121,6 +123,16 @@ CityBuildingsWindow::Fund& CityBuildingsWindow::FundFor(std::size_t Index) {
         },
         Inbox, Thread, 1.f);
     Each.Button->ChangeVisibility(false);
+    Each.Buy = std::make_unique<GenericButton>(
+        "city_buildings_buy_" + std::to_string(At), "",
+        std::vector<float>{
+            kLeft + kWidth - kBoxInsetX - kTextInsetX - kBuyInset, Middle},
+        Device,
+        [At](EventQueue& Queue, float, float) {
+          Queue.Enqueue(CityBuildingBuyPressedCommand{At});
+        },
+        Inbox, Thread, 1.f);
+    Each.Buy->ChangeVisibility(false);
     Funds.push_back(std::move(Each));
   }
   return Funds[Index];
@@ -129,6 +141,12 @@ CityBuildingsWindow::Fund& CityBuildingsWindow::FundFor(std::size_t Index) {
 std::optional<std::string> CityBuildingsWindow::BuildingOn(
     std::size_t Building) const {
   if (Building >= Funding || !Funds[Building].Fundable) return std::nullopt;
+  return Funds[Building].Building;
+}
+
+std::optional<std::string> CityBuildingsWindow::BuildingToBuy(
+    std::size_t Building) const {
+  if (Building >= Funding || !Funds[Building].Buyable) return std::nullopt;
   return Funds[Building].Building;
 }
 
@@ -160,6 +178,12 @@ void CityBuildingsWindow::ShowBuildings(const CityBuildingsEvent& Buildings) {
     if (Each.Caption != Caption) {
       Each.Caption = Caption;
       Each.Button->SetText(Caption);
+    }
+    Each.Buyable = Building.BuyPrice > 0;
+    const std::string BuyCaption = "BUY " + std::to_string(Building.BuyPrice);
+    if (Each.BuyCaption != BuyCaption) {
+      Each.BuyCaption = BuyCaption;
+      Each.Buy->SetText(BuyCaption);
     }
   }
   Funding = Buildings.Buildings.size();
@@ -207,6 +231,7 @@ void CityBuildingsWindow::ShowFunds() const {
   for (std::size_t i = 0; i < Funds.size(); ++i) {
     Funds[i].Button->ChangeVisibility(Shown && i < Funding &&
                                       Funds[i].Fundable);
+    Funds[i].Buy->ChangeVisibility(Shown && i < Funding && Funds[i].Buyable);
   }
 }
 

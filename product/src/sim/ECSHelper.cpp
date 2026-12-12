@@ -87,6 +87,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
           [this](const FundBuildingCommand& C) { FundBuilding(C); },
+          [this](const BuySharesCommand& C) { BuyShares(C); },
       },
       Command);
 }
@@ -154,16 +155,32 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
   }
 }
 
-void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
+CityBuildingsComponent* ECSHelper::OwnTabBuildings(int PlayerId) {
   const auto Tabs = TabCities();
-  const auto Tab = Tabs.find(Command.PlayerId);
-  if (Tab == Tabs.end()) return;
+  const auto Tab = Tabs.find(PlayerId);
+  if (Tab == Tabs.end()) return nullptr;
   const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
-  auto* City = RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
-  if (Owner == nullptr || Owner->PlayerID != Command.PlayerId ||
-      City == nullptr) {
+  if (Owner == nullptr || Owner->PlayerID != PlayerId) return nullptr;
+  return RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
+}
+
+void ECSHelper::BuyShares(const BuySharesCommand& Command) {
+  CityBuildingsComponent* City = OwnTabBuildings(Command.PlayerId);
+  if (City == nullptr) return;
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    if (City->Buildings[i].Name != Command.Building) continue;
+    const int64_t Price = BuyOutPrice(*City, i);
+    if (Price > 0 && MoneyOf(*RegistryToUse, Command.PlayerId) >= Price) {
+      Spend(RegistryToUse, Command.PlayerId, Price);
+      BuyOut(RegistryToUse, City, i);
+    }
     return;
   }
+}
+
+void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
+  CityBuildingsComponent* City = OwnTabBuildings(Command.PlayerId);
+  if (City == nullptr) return;
   for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
     const BuildingSpec& Building = City->Buildings[i];
     if (Building.Name != Command.Building) continue;
@@ -608,6 +625,7 @@ void ECSHelper::SendCityBuildings() {
       if (Buildings->Levels[i] < Buildings->MaxLevels[i]) {
         Report.Cost = Spec.Cost;
       }
+      Report.BuyPrice = BuyOutPrice(*Buildings, i);
       Reports.push_back(std::move(Report));
     }
     CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,

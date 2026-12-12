@@ -39,10 +39,12 @@ class CityManagementTab {
   // builds the PROJECTS, MARKET, BUILDINGS and POPULATION buttons and the
   // windows they open, which press into Inbox and are answered on InstanceBus.
   // the tab has no button until then. a project's button calls Start with the
-  // project's name, and a building's fund button Fund with the building's
+  // project's name, and a building's fund and buy buttons Fund and Buy with
+  // the building's
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
               std::function<void(const std::string&)> Start = {},
-              std::function<void(const std::string&)> Fund = {});
+              std::function<void(const std::string&)> Fund = {},
+              std::function<void(const std::string&)> Buy = {});
 
   // the tab for the city called City, or hidden for none. as the selection
   // result names it (SelectionResult::City)
