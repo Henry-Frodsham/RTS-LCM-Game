@@ -259,38 +259,51 @@ CityBuildingsEvent Report(int32_t Security) {
 // ------------------------------------------------------ the game's city
 
 TEST_CASE("Buildings - the game's city has guard posts and hunting lodges "
-          "for its garrison, makers for its skilled, and camps, mines and "
-          "quarries for its unskilled, capped by the land") {
+          "for its garrison, makers for its skilled, and camps, mines, farms "
+          "and the like for its unskilled, capped by the land") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Game.has_value(), Why);
   const BuildingsSpec& Spec = Game->Find("city")->Buildings;
   CHECK_GT(Spec.Rings, 0);
-  std::vector<std::string> Names;
-  for (const BuildingSpec& Each : Spec.Buildings) Names.push_back(Each.Name);
-  CHECK_EQ(Names, std::vector<std::string>{
-                      "guard_post", "toolmaker", "weaponsmith", "armourer",
-                      "hunting_lodge", "lumber_camp", "mine", "quarry"});
-  const std::vector<std::size_t> Classes = {kGarrison,  kSkilled,  kSkilled,
-                                            kSkilled,   kGarrison, kUnskilled,
-                                            kUnskilled, kUnskilled};
-  for (std::size_t i = 0; i < Spec.Buildings.size(); ++i) {
-    CHECK_GT(Spec.Buildings[i].Staff[Classes[i]], 0);
-    CHECK_EQ(Spec.Buildings[i].IsLand(), i >= 4);
-  }
-  CHECK_GT(Spec.Buildings[0].Security, 0);
-  // the land's buildings each bring in their own goods
-  const auto Good = [&Game](const char* Key) {
-    const std::optional<std::size_t> Index =
-        FindResource(Game->Resources(), Key);
-    REQUIRE_MESSAGE(Index.has_value(), Key);
-    return *Index;
+  const auto Index = [&Spec](const std::string& Name) {
+    for (std::size_t i = 0; i < Spec.Buildings.size(); ++i) {
+      if (Spec.Buildings[i].Name == Name) return i;
+    }
+    FAIL("no " << Name);
+    return std::size_t{0};
   };
-  CHECK_GT(Spec.Buildings[4].PerMinute[Good("meat")], 0);
-  CHECK_GT(Spec.Buildings[5].PerMinute[Good("wood")], 0);
-  CHECK_GT(Spec.Buildings[6].PerMinute[Good("iron")], 0);
-  CHECK_GT(Spec.Buildings[7].PerMinute[Good("stone")], 0);
+  const auto Good = [&Game](const char* Key) {
+    const std::optional<std::size_t> Found =
+        FindResource(Game->Resources(), Key);
+    REQUIRE_MESSAGE(Found.has_value(), Key);
+    return *Found;
+  };
+  struct Expected {
+    const char* Name;
+    std::size_t Class;
+    bool Land;
+    const char* Makes;
+  };
+  for (const Expected& Each : std::vector<Expected>{
+           {"guard_post", kGarrison, false, nullptr},
+           {"hunting_lodge", kGarrison, true, "meat"},
+           {"toolmaker", kSkilled, false, "tools"},
+           {"bakery", kSkilled, false, "bread"},
+           {"lumber_camp", kUnskilled, true, "wood"},
+           {"mine", kUnskilled, true, "iron"},
+           {"quarry", kUnskilled, true, "stone"},
+           {"farm", kUnskilled, true, "grain"}}) {
+    CAPTURE(Each.Name);
+    const BuildingSpec& Building = Spec.Buildings[Index(Each.Name)];
+    CHECK_GT(Building.Staff[Each.Class], 0);
+    CHECK_EQ(Building.IsLand(), Each.Land);
+    if (Each.Makes != nullptr) {
+      CHECK_GT(Building.PerMinute[Good(Each.Makes)], 0);
+    }
+  }
+  CHECK_GT(Spec.Buildings[Index("guard_post")].Security, 0);
 
   // every land a city can stand on but ocean gives it land buildings, and
   // forest more lumber camps than mountain, which gives more mines
@@ -300,15 +313,61 @@ TEST_CASE("Buildings - the game's city has guard posts and hunting lodges "
     All[b] = 19;
     const CityBuildingsComponent City = StartingBuildings(Spec, All);
     int32_t OnLand = 0;
-    for (std::size_t i = 4; i < City.Levels.size(); ++i) {
-      OnLand += City.Levels[i];
+    for (std::size_t i = 0; i < City.Levels.size(); ++i) {
+      if (Spec.Buildings[i].IsLand()) OnLand += City.Levels[i];
     }
     CHECK_MESSAGE(OnLand > 0, b);
   }
   const CityBuildingsComponent Woods = StartingBuildings(Spec, Land(19, 0));
   const CityBuildingsComponent Peaks = StartingBuildings(Spec, Land(0, 19));
-  CHECK_GT(Woods.MaxLevels[5], Peaks.MaxLevels[5]);
-  CHECK_GT(Peaks.MaxLevels[6], Woods.MaxLevels[6]);
+  const std::size_t Camp = Index("lumber_camp");
+  const std::size_t Mine = Index("mine");
+  CHECK_GT(Woods.MaxLevels[Camp], Peaks.MaxLevels[Camp]);
+  CHECK_GT(Peaks.MaxLevels[Mine], Woods.MaxLevels[Mine]);
+}
+
+TEST_CASE("Buildings - the game's chains work through: farms grow grain, "
+          "a mill grinds it and a bakery bakes it, and wool becomes clothes") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const EntityBlueprint& Blueprint = *Game->Find("city");
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  Registry.emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
+  // plenty of hands, on plains, with the game's needs and the money to
+  // buy them, which is what draws workers down each chain
+  CityPopulationComponent People = StartingPopulation(Blueprint.Population);
+  People.Heads[kUnskilled] = 200;
+  People.Heads[kSkilled] = 100;
+  People.Savings.fill(kRich);
+  Registry.emplace<CityPopulationComponent>(Town, People);
+  // with nothing in stock, so what is wanted is dear at once
+  Registry.emplace<CityStockComponent>(
+      Town, StartingStock(Game->Resources(), Blueprint.Storage));
+  BiomeCounts Plains{};
+  Plains[static_cast<std::size_t>(BiomeType::Plains)] = 19;
+  Registry.emplace<CityBuildingsComponent>(
+      Town, StartingBuildings(Blueprint.Buildings, Plains));
+  // each good of the chains made at some point in three minutes
+  const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
+  std::vector<bool> Made(Game->Resources().size(), false);
+  for (int Tick = 0; Tick < 3 * 1200; ++Tick) {
+    WorkBuildings(&Registry);
+    for (std::size_t r = 0; r < Made.size(); ++r) {
+      Made[r] = Made[r] || Stock.Supply[r] > 0;
+    }
+  }
+  for (const char* Key : {"grain", "flour", "bread", "wool", "cloth",
+                          "clothes"}) {
+    const std::string Name = Key;
+    CAPTURE(Name);
+    const std::optional<std::size_t> Good =
+        FindResource(Game->Resources(), Key);
+    REQUIRE(Good.has_value());
+    CHECK(Made[*Good]);
+  }
 }
 
 // ------------------------------------------------------------- filling

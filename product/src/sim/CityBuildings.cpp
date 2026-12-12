@@ -193,6 +193,8 @@ Amounts Times(const ResourceCounts& Rate, int32_t Workers, std::size_t Count) {
 }
 
 constexpr int64_t kWhole = kWholeShare;
+// a substitute's weight is this over its price
+constexpr int64_t kPriceWeight = 1000000;
 
 // Amount's Share of kWhole
 Amounts Scaled(Amounts Amount, int64_t Share) {
@@ -319,7 +321,7 @@ void WorkBuildings(entt::registry* Registry) {
     }
 
     // then each class buys down its strata from what the buildings leave,
-    // as far as its savings go: each need from its cheapest good, and a
+    // as far as its savings go: each need spread over its substitutes, and a
     // stratum it can't wholly afford the last it buys. each good is shared
     // among the classes by what each buys of it
     std::array<Amounts, kSocialClassCount> Wants;
@@ -336,19 +338,28 @@ void WorkBuildings(entt::registry* Registry) {
         Amounts& Stratum = Chosen[c][s];
         int64_t Cost = 0;
         for (const NeedSpec& Need : People.Needs[c][s]) {
-          int32_t Cheapest = kNoGood;
+          // spread over its substitutes by the inverse of their prices, so
+          // the cheaper take more but none is dropped all at once
+          std::vector<std::pair<int32_t, int64_t>> Weights;
+          int64_t Total = 0;
           for (const int32_t Good : Need.Goods) {
             if (Good < 0 || static_cast<std::size_t>(Good) >= Count) continue;
-            if (Cheapest == kNoGood ||
-                Stock.Prices[Good] < Stock.Prices[Cheapest]) {
-              Cheapest = Good;
-            }
+            const int64_t Weight =
+                kPriceWeight / std::max<int64_t>(Stock.Prices[Good], 1);
+            Weights.emplace_back(Good, Weight);
+            Total += Weight;
           }
-          if (Cheapest == kNoGood) continue;
-          const int64_t Amount =
-              int64_t{std::max(Need.Amount, 0)} * Heads * Ticks;
-          Stratum[Cheapest] += Amount;
-          Cost += Amount * Stock.Prices[Cheapest];
+          int64_t Left = int64_t{std::max(Need.Amount, 0)} * Heads * Ticks;
+          for (std::size_t g = 0; g < Weights.size(); ++g) {
+            const auto [Good, Weight] = Weights[g];
+            const int64_t Part = g + 1 == Weights.size()
+                                     ? Left
+                                     : Left * Weight / Total;
+            Left -= Part;
+            Total -= Weight;
+            Stratum[Good] += Part;
+            Cost += Part * Stock.Prices[Good];
+          }
         }
         Afford[c][s] = Cost <= Budget ? kWhole : Budget * kWhole / Cost;
         Budget -= Cost * Afford[c][s] / kWhole;

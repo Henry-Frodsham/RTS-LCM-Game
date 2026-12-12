@@ -17,7 +17,21 @@
     { "key": "fur", "label": "Fur", "base_price": 20 },
     { "key": "tools", "label": "Tools", "base_price": 60 },
     { "key": "weapons", "label": "Weapons", "base_price": 100 },
-    { "key": "armour", "label": "Armour", "base_price": 120 }
+    { "key": "armour", "label": "Armour", "base_price": 120 },
+    { "key": "grain", "label": "Grain", "base_price": 4 },
+    { "key": "flour", "label": "Flour", "base_price": 8 },
+    { "key": "bread", "label": "Bread", "base_price": 12 },
+    { "key": "fish", "label": "Fish", "base_price": 12 },
+    { "key": "wool", "label": "Wool", "base_price": 8 },
+    { "key": "cloth", "label": "Cloth", "base_price": 20 },
+    { "key": "clothes", "label": "Clothes", "base_price": 40 },
+    { "key": "clay", "label": "Clay", "base_price": 4 },
+    { "key": "pottery", "label": "Pottery", "base_price": 25 },
+    { "key": "furniture", "label": "Furniture", "base_price": 50 },
+    { "key": "ale", "label": "Ale", "base_price": 20 },
+    { "key": "gold", "label": "Gold", "base_price": 80 },
+    { "key": "jewellery", "label": "Jewellery", "base_price": 200 },
+    { "key": "spices", "label": "Spices", "base_price": 60 }
   ],
   "blueprints": [
     {
@@ -42,11 +56,26 @@
         "savings": { "unskilled": 5, "skilled": 10, "noble": 200, "wealthy": 200, "garrison": 5 },
         "taxes": { "unskilled": 10, "skilled": 15, "noble": 20, "wealthy": 20, "garrison": 10 },
         "needs": {
-          "unskilled": { "basic": { "meat": 0.06 }, "luxury": { "fur": 0.01 } },
-          "skilled": { "basic": { "meat": 0.06 }, "comfort": { "tools": 0.01 }, "luxury": { "fur": 0.02 } },
-          "noble": { "basic": { "meat": 0.08 }, "luxury": { "fur": 0.05 } },
-          "wealthy": { "basic": { "meat": 0.08 }, "luxury": { "fur": 0.05 } },
-          "garrison": { "basic": { "meat": 0.08 }, "comfort": { "armour|weapons": 0.01 } }
+          "unskilled": {
+            "basic": { "bread|meat|fish": 0.06, "clothes": 0.01 },
+            "comfort": { "pottery": 0.01 },
+            "luxury": { "ale": 0.01 } },
+          "skilled": {
+            "basic": { "bread|meat|fish": 0.06, "clothes": 0.02 },
+            "comfort": { "furniture": 0.01, "pottery": 0.01, "tools": 0.01 },
+            "luxury": { "ale": 0.02, "fur": 0.01 } },
+          "noble": {
+            "basic": { "bread|meat|fish": 0.08, "clothes": 0.03 },
+            "comfort": { "furniture": 0.02, "pottery": 0.02 },
+            "luxury": { "fur": 0.05, "jewellery": 0.02, "spices": 0.01 } },
+          "wealthy": {
+            "basic": { "bread|meat|fish": 0.08, "clothes": 0.03 },
+            "comfort": { "furniture": 0.02, "pottery": 0.02 },
+            "luxury": { "fur": 0.03, "jewellery": 0.01, "spices": 0.02 } },
+          "garrison": {
+            "basic": { "bread|meat|fish": 0.08, "clothes": 0.01 },
+            "comfort": { "armour|weapons": 0.01 },
+            "luxury": { "ale": 0.02 } }
         }
       },
       "buildings": {
@@ -77,7 +106,49 @@
             "per_minute": { "iron": 0.5 }, "upkeep": { "tools": 0.05 } },
           { "name": "quarry", "label": "Quarry", "staff": { "unskilled": 5 },
             "land": { "Plains": 0.6, "Forest": 0.2, "Desert": 0.6, "Tundra": 0.4, "Mountain": 0.4 },
-            "per_minute": { "stone": 0.8 }, "upkeep": { "tools": 0.05 } }
+            "per_minute": { "stone": 0.8 }, "upkeep": { "tools": 0.05 } },
+          { "name": "farm", "label": "Farm", "staff": { "unskilled": 5 },
+            "land": { "Plains": 1.2, "Forest": 0.2, "Tundra": 0.2 },
+            "per_minute": { "grain": 1.0 }, "upkeep": { "tools": 0.01 } },
+          { "name": "ranch", "label": "Ranch", "staff": { "unskilled": 5 },
+            "land": { "Plains": 0.6, "Desert": 0.2, "Tundra": 0.4 },
+            "per_minute": { "meat": 0.4, "wool": 0.4 }, "upkeep": { "tools": 0.01 } },
+          { "name": "fishing_hut", "label": "Fishing hut", "staff": { "unskilled": 5 },
+            "land": { "Ocean": 1.0 },
+            "per_minute": { "fish": 0.6 }, "upkeep": { "tools": 0.01 } },
+          { "name": "clay_pit", "label": "Clay pit", "staff": { "unskilled": 5 },
+            "land": { "Plains": 0.4, "Forest": 0.2, "Desert": 0.2 },
+            "per_minute": { "clay": 1.0 }, "upkeep": { "tools": 0.01 } },
+          { "name": "gold_mine", "label": "Gold mine", "staff": { "unskilled": 5 },
+            "land": { "Desert": 0.1, "Mountain": 0.4 },
+            "per_minute": { "gold": 0.1 }, "upkeep": { "tools": 0.01 } },
+          { "name": "spice_farm", "label": "Spice farm", "staff": { "unskilled": 5 },
+            "land": { "Desert": 0.6 },
+            "per_minute": { "spices": 0.2 }, "upkeep": { "tools": 0.01 } },
+          { "name": "mill", "label": "Mill", "staff": { "unskilled": 3 }, "levels": 1,
+            "inputs": { "grain": 1.0 }, "per_minute": { "flour": 1.0 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "bakery", "label": "Bakery", "staff": { "skilled": 2 }, "levels": 1,
+            "inputs": { "flour": 1.0 }, "per_minute": { "bread": 1.2 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "weaver", "label": "Weaver", "staff": { "skilled": 3 }, "levels": 1,
+            "inputs": { "wool": 0.5 }, "per_minute": { "cloth": 0.5 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "tailor", "label": "Tailor", "staff": { "skilled": 3 }, "levels": 1,
+            "inputs": { "cloth": 0.5 }, "per_minute": { "clothes": 0.4 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "potter", "label": "Potter", "staff": { "skilled": 3 }, "levels": 1,
+            "inputs": { "clay": 0.6 }, "per_minute": { "pottery": 0.4 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "carpenter", "label": "Carpenter", "staff": { "skilled": 3 }, "levels": 1,
+            "inputs": { "wood": 0.6 }, "per_minute": { "furniture": 0.25 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "brewery", "label": "Brewery", "staff": { "skilled": 2 }, "levels": 1,
+            "inputs": { "grain": 0.6 }, "per_minute": { "ale": 0.4 },
+            "upkeep": { "tools": 0.01 } },
+          { "name": "goldsmith", "label": "Goldsmith", "staff": { "skilled": 2 }, "levels": 1,
+            "inputs": { "gold": 0.1 }, "per_minute": { "jewellery": 0.08 },
+            "upkeep": { "tools": 0.01 } }
         ]
       },
       "zone": { "radius": 0.03, "people_per_house": 25, "house_mesh": "house.gltf" },
@@ -86,10 +157,10 @@
           "materials": { "stone": 40, "bones": 10 } },
         { "name": "workshops", "label": "BUILD WORKSHOPS", "seconds": 45, "capacity": 0, "cost": 100,
           "materials": { "stone": 30, "wood": 20 },
-          "levels": { "toolmaker": 2, "weaponsmith": 1, "armourer": 1 } },
+          "levels": { "toolmaker": 2, "weaponsmith": 1, "armourer": 1, "weaver": 1, "tailor": 1, "potter": 1, "carpenter": 1 } },
         { "name": "camps", "label": "BUILD CAMPS", "seconds": 45, "capacity": 0, "cost": 100,
           "materials": { "wood": 30 },
-          "levels": { "hunting_lodge": 1, "lumber_camp": 1, "mine": 1, "quarry": 1 } },
+          "levels": { "hunting_lodge": 1, "lumber_camp": 1, "mine": 1, "quarry": 1, "farm": 1, "ranch": 1, "fishing_hut": 1, "clay_pit": 1 } },
         { "name": "warehouse", "label": "BUILD WAREHOUSE", "seconds": 30, "capacity": 0, "cost": 80,
           "materials": { "stone": 20, "wood": 20 }, "storage": 200 }
       ]

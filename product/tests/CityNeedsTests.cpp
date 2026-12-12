@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -160,8 +162,8 @@ TEST_CASE("Needs - a blueprint's needs are refused when they can't be met") {
   CHECK(Says(Noble(R"({ "basic": { "meat": "lots" } })"), "wrong type"));
 }
 
-TEST_CASE("Needs - the game's people all eat first, and the better off want "
-          "more than food") {
+TEST_CASE("Needs - the game's people all eat first, meat or what stands in "
+          "for it, and the better off want more than food") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
@@ -172,9 +174,11 @@ TEST_CASE("Needs - the game's people all eat first, and the better off want "
   const ClassNeeds& Needs = Game->Find("city")->Population.Needs;
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     CAPTURE(kSocialClassNames[c].Key);
-    REQUIRE_EQ(Needs[c][0].size(), 1u);
-    CHECK_EQ(Needs[c][0][0].Goods,
-             std::vector<int32_t>{static_cast<int32_t>(*Meat)});
+    // food first, of which meat is one
+    REQUIRE_FALSE(Needs[c][0].empty());
+    const std::vector<int32_t>& Food = Needs[c][0][0].Goods;
+    CHECK_NE(std::find(Food.begin(), Food.end(), static_cast<int32_t>(*Meat)),
+             Food.end());
     CHECK_GT(Needs[c][0][0].Amount, 0);
   }
   for (const std::size_t Class : {kSkilled, kNoble}) {
@@ -358,12 +362,14 @@ TEST_CASE("Needs - a class pays only for what the stock had, and a stratum "
   CHECK_EQ(People.Savings[kUnskilled], kRich - 750 - 6000 - 2000);
 }
 
-TEST_CASE("Needs - a need is bought as whichever of its substitutes is "
-          "cheapest, the first listed on a tie") {
+TEST_CASE("Needs - a need is spread over its substitutes by the inverse of "
+          "their prices, so the cheaper take more") {
   ClassNeeds Needs{};
   Needs[kUnskilled][0] = {{{kFur, kMeat}, 100}};
-  for (const auto [MeatPrice, Bought] :
-       {std::pair{15, kMeat}, std::pair{20, kFur}, std::pair{30, kFur}}) {
+  // fur is 20; meat at 15 weighs 1/15 against fur's 1/20, and so on
+  for (const auto [MeatPrice, Fur, Meat] :
+       {std::tuple{15, 42, 58}, std::tuple{20, 50, 50},
+        std::tuple{30, 60, 40}}) {
     CAPTURE(MeatPrice);
     entt::registry Registry;
     const entt::entity Town = City(&Registry, {1, 0, 0, 0, 0}, Needs);
@@ -371,8 +377,8 @@ TEST_CASE("Needs - a need is bought as whichever of its substitutes is "
     Stock.Stock[kMeat] = Stock.Stock[kFur] = 9;
     Stock.Prices[kMeat] = MeatPrice;
     Work(&Registry, 1);
-    CHECK_EQ(Stock.Demand[Bought], 100);
-    CHECK_EQ(Stock.Demand[Bought == kMeat ? kFur : kMeat], 0);
+    CHECK_EQ(Stock.Demand[kFur], Fur);
+    CHECK_EQ(Stock.Demand[kMeat], Meat);
   }
 }
 
