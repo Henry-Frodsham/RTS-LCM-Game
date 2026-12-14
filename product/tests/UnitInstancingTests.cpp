@@ -185,3 +185,30 @@ TEST_CASE("RenderSystem - the tests' window is hidden, so it never takes "
   CHECK_NE((SDL_GetWindowFlags(Window) & SDL_WINDOW_HIDDEN), 0u);
   CHECK_EQ((SDL_GetWindowFlags(Window) & SDL_WINDOW_FULLSCREEN), 0u);
 }
+
+TEST_CASE("CollectUnitInstances - a hidden unit is not drawn, and a mesh's "
+          "own colour is its owner's until it is selected") {
+  LoadedMesh Brown = Box(0.05f);
+  Brown.Tint = Rgba{0.4f, 0.26f, 0.12f, 1.f};
+  const std::unordered_map<std::string, LoadedMesh> Meshes = {
+      {"caravan.gltf", Brown}};
+  UnitRenderObjects Hidden = UnitAt(Vec3::Zero(), "caravan.gltf");
+  Hidden.Hidden = true;
+  UnitRenderObjects Shown = UnitAt(Vec3(0.f, 0.5f, 0.f), "caravan.gltf");
+  std::unordered_map<entt::entity, UnitRenderObjects> Units = {
+      {Id(1), Hidden}, {Id(2), Shown}};
+
+  UnitInstanceBatches Batches;
+  CollectUnitInstances(Units, Meshes, FrustumOf(LookingAtOrigin()), &Batches);
+  REQUIRE_EQ(CountOf(Batches, "caravan.gltf"), 1u);
+  CHECK_EQ(Batches["caravan.gltf"][0].ColourAndOwner[0], 0.4f);
+  CHECK_EQ(Batches["caravan.gltf"][0].ColourAndOwner[2], 0.12f);
+
+  Units.at(Id(2)).Material = "RED_UNIT";
+  Units.at(Id(1)).Hidden = false;
+  CollectUnitInstances(Units, Meshes, FrustumOf(LookingAtOrigin()), &Batches);
+  CHECK_EQ(CountOf(Batches, "caravan.gltf"), 2u);
+  CHECK_EQ(Batches["caravan.gltf"][0].ColourAndOwner[1] +
+               Batches["caravan.gltf"][1].ColourAndOwner[1],
+           doctest::Approx(0.26f));
+}

@@ -28,7 +28,7 @@ struct CityBuildingManagePressedCommand {
 // a city's buildings: a window titled Buildings in the middle of the
 // viewport, closed by the X in its top right corner, holding a ruled table
 // with a line for each building built, at level 1 or more: its level, its
-// employment, its revenue a minute and the state's share of it, and a
+// employment, its profit a minute (green or red by its sign), and a
 // MANAGE button opening its manage window (BuildingManageWindow) over this
 // one. lines past the table's bottom are reached by scrolling
 class CityBuildingsWindow {

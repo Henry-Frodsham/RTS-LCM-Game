@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "sim/Deposits.h"
 #include "sim/Globe.h"
 
 std::optional<std::size_t> FindResource(const std::vector<ResourceSpec>& Goods,
@@ -28,6 +29,7 @@ CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
   Stock.Used.assign(Count, 0);
   Stock.Supply.assign(Count, 0);
   Stock.Demand.assign(Count, 0);
+  Stock.Inbound.assign(Count, 0);
   Stock.Prices.resize(Count);
   for (std::size_t r = 0; r < Count; ++r) Stock.Prices[r] = Goods[r].BasePrice;
   return Stock;
@@ -57,10 +59,10 @@ int32_t DriftPrice(int32_t Price, int32_t Target) {
   return static_cast<int32_t>(Price + (Step != 0 ? Step : (Gap > 0 ? 1 : -1)));
 }
 
-BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings) {
-  BiomeCounts Land{};
+std::vector<uint32_t> TilesAround(const Globe& World, uint32_t Tile,
+                                  int32_t Rings) {
   if (Tile >= World.GetTileCount()) {
-    return Land;
+    return {};
   }
   // a ring at a time out from Tile. the count doesn't depend on the order
   // tiles are found in, so neither does anything gathered from it
@@ -81,8 +83,29 @@ BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings) {
     }
     Ring = std::move(Next);
   }
-  for (const uint32_t Id : Seen) {
+  return Seen;
+}
+
+BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings) {
+  BiomeCounts Land{};
+  for (const uint32_t Id : TilesAround(World, Tile, Rings)) {
     ++Land[static_cast<std::size_t>(World.GetTile(Id).GetBiome())];
   }
   return Land;
+}
+
+int32_t RichnessAround(const Globe& World, const std::vector<uint32_t>& Tiles,
+                       std::size_t Deposit, const BiomeCounts& Weights) {
+  int64_t Weighted = 0;
+  int64_t Total = 0;
+  for (const uint32_t Id : Tiles) {
+    if (Id >= World.GetTileCount()) continue;
+    const int64_t Weight = std::max(
+        Weights[static_cast<std::size_t>(World.GetTile(Id).GetBiome())],
+        int32_t{0});
+    Weighted += Weight * World.GetRichness(Deposit, Id);
+    Total += Weight;
+  }
+  return Total == 0 ? kNeutralRichness : static_cast<int32_t>(
+                                             (Weighted + Total / 2) / Total);
 }

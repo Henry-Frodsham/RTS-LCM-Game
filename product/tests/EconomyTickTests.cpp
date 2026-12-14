@@ -11,7 +11,7 @@
 // all of them, and cities' turns are spread across the second
 
 namespace {
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 
 // a city of 10 lumberjacks, each cutting a wood a minute, working once
 // every Every ticks
@@ -19,14 +19,14 @@ entt::entity Camp(entt::registry* Registry, int32_t Every) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
-  People.Heads[kUnskilled] = 10;
+  People.Heads[kPeasants] = 10;
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
   BuildingsSpec Spec;
   BuildingSpec Lumberjack;
   Lumberjack.Name = Lumberjack.Label = "lumberjack";
   Lumberjack.Levels = 10;
-  Lumberjack.Staff[kUnskilled] = 1;
+  Lumberjack.Staff[kPeasants] = 1;
   Lumberjack.PerMinute = Rates({{kWood, 100}});
   Lumberjack.Inputs = Lumberjack.Upkeep = Rates();
   Spec.Buildings = {Lumberjack};

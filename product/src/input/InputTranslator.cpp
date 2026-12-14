@@ -11,9 +11,7 @@
 #include "render/RenderSystem.h"
 #include "input/SharedInputEvent.h"
 
-#ifdef _DEBUG
 #include "input/InputAnalyser.h"
-#endif
 
 InputTranslator::InputTranslator(InputDevice* Device, float VPWidth,
                                  float VPHeight, int ThreadNum,
@@ -32,9 +30,7 @@ InputTranslator::InputTranslator(InputDevice* Device, float VPWidth,
   BuildPadButtonBindings();
   CreateReconnectPrompt();
 
-#ifdef _DEBUG
   InputAnalyser::GetInstance().RegisterNew(this);
-#endif
 }
 
 void InputTranslator::Listen(EventBus& InstanceBus) {
@@ -465,6 +461,7 @@ void InputTranslator::TranslateRawKB(RawKBEvent Event) {
   if (std::find(AdditiveSelectKeys.begin(), AdditiveSelectKeys.end(), Key) !=
       AdditiveSelectKeys.end()) {
     AdditiveSelectKeyHeld = !Event.KeyUp;
+    PublishAdditive();
   }
 
   // SDL's key codes are lower case, so check the state of shift and capslock
@@ -579,6 +576,13 @@ void InputTranslator::TranslateRawButton(RawButtonEvent Event) {
     ButtonStates.erase(RawIndex);
   } else {
     ButtonStates.insert(RawIndex);
+  }
+  PublishAdditive();
+}
+
+void InputTranslator::PublishAdditive() {
+  if (ManagedDevice != nullptr) {
+    ManagedDevice->AdditiveHeld = HoldingAdditiveSelect();
   }
 }
 

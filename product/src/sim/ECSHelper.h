@@ -105,6 +105,9 @@ class ECSHelper {
   void SendCityProjects();
   // and its jobs and security (CityBuildingsEvent), likewise
   void SendCityBuildings();
+  // each player with an inbox the first of their own caravans they have
+  // selected (CaravanEvent), or none, when it has changed
+  void SendCaravans();
   // each player with an inbox their money (MoneyEvent), when it has changed
   void SendMoney();
 
@@ -215,6 +218,8 @@ class ECSHelper {
   std::unordered_map<int, CityProjectsEvent> SentProjects;
   // and SendCityBuildings
   std::unordered_map<int, CityBuildingsEvent> SentBuildings;
+  // and SendCaravans
+  std::unordered_map<int, CaravanEvent> SentCaravans;
   // and SendMoney
   std::unordered_map<int, MoneyEvent> SentMoney;
 

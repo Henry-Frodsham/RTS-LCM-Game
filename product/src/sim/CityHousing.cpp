@@ -109,6 +109,22 @@ bool CityProjectsComponent::Start(const std::string& Name) {
   return true;
 }
 
+bool CityProjectsComponent::Enqueue(const std::string& Name) {
+  const auto Found = std::find_if(
+      Available.begin(), Available.end(),
+      [&Name](const CityProjectSpec& P) { return P.Name == Name; });
+  if (Found == Available.end()) {
+    return false;
+  }
+  const auto Index = static_cast<int32_t>(Found - Available.begin());
+  if (Index == Active ||
+      std::find(Queued.begin(), Queued.end(), Index) != Queued.end()) {
+    return false;
+  }
+  Queued.push_back(Index);
+  return true;
+}
+
 int32_t CityProjectsComponent::Percent() const {
   if (Active < 0 || Needed <= 0) {
     return 0;
@@ -153,6 +169,12 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
     Projects.Active = -1;
     Projects.Done = 0;
     Projects.Needed = 0;
+    if (!Projects.Queued.empty()) {
+      // its cost was paid when it joined the queue
+      const int32_t Next = Projects.Queued.front();
+      Projects.Queued.erase(Projects.Queued.begin());
+      Projects.Start(Projects.Available[Next].Name);
+    }
     Finished.push_back(Entity);
   }
   std::sort(Finished.begin(), Finished.end());

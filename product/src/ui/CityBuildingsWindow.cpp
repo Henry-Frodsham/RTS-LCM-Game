@@ -42,12 +42,12 @@ struct Column {
   const char* Key;
   float Left;
 };
-enum ColumnIndex { kBuilding, kLevel, kEmployment, kRevenue };
+enum ColumnIndex { kBuilding, kLevel, kEmployment, kProfit };
 constexpr std::array<Column, CityBuildingsWindow::kColumns> kTable = {{
     {"Building", "label", 0.f},
     {"Level", "level", 0.4f},
     {"Employment", "employment", 0.52f},
-    {"Revenue", "revenue", 0.69f},
+    {"Cashflow", "profit", 0.69f},
 }};
 constexpr float kButtonsLeft = 0.86f;
 
@@ -127,7 +127,8 @@ CityBuildingsWindow::Line& CityBuildingsWindow::LineFor(std::size_t Index) {
           BoxName, Row.Cells[c], "", "WHITE", {CellLeft(c), Top},
           {CellWidth(c), Style.TextHeight}));
     }
-    // at the box's right, beside its line
+    // at the box's right, centred on its line with a quarter of the
+    // line's spare height clear above and below
     Row.Button = std::make_unique<GenericButton>(
         "city_buildings_manage_" + std::to_string(At), "MANAGE",
         std::vector<float>{kLeft + kBoxLeft + kBoxWidth - kTextInsetX,
@@ -136,7 +137,8 @@ CityBuildingsWindow::Line& CityBuildingsWindow::LineFor(std::size_t Index) {
         [At](EventQueue& Queue, float, float) {
           Queue.Enqueue(CityBuildingManagePressedCommand{At});
         },
-        Inbox, Thread, 1.f);
+        Inbox, Thread, 1.f,
+        Style.TextHeight * (kRowSpacing - 1.f) * 0.25f);
     Window.Carry(Row.Button->BoundedNames());
     Lines.push_back(std::move(Row));
     ShowLine(Lines.back(), false);
@@ -186,8 +188,8 @@ void CityBuildingsWindow::Refresh() {
     SetText(Row.Cells[kBuilding], Building.Label);
     SetText(Row.Cells[kLevel], std::to_string(Building.Level));
     SetText(Row.Cells[kEmployment], EmploymentText(Building));
-    SetText(Row.Cells[kRevenue], PerMinuteText(Building.Revenue),
-            SignColour(Building.Revenue));
+    SetText(Row.Cells[kProfit], PerMinuteText(Building.Profit),
+            SignColour(Building.Profit));
   }
   Bar.Show(First, Shows, Reports.size());
   const std::size_t Before = Used;

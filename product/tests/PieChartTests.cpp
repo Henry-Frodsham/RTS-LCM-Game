@@ -7,6 +7,7 @@
 
 #include "sim/InstanceInboxEvent.h"
 #include "ui/BuildingManageWindow.h"
+#include "ui/MarketOverviewWindow.h"
 #include "ui/PieChart.h"
 #include "ui/UiStyle.h"
 
@@ -105,4 +106,67 @@ TEST_CASE("OwnershipSlices - a slice for each holder, labelled with its "
   CHECK(OwnershipSlices(Mill).empty());
   Mill.Owners = {{"State", 0}};
   CHECK(OwnershipSlices(Mill).empty());
+}
+
+TEST_CASE("PercentSlices - each part labelled with its percent, in the "
+          "chart colours in turn, and parts of nothing left out") {
+  const std::vector<PieSlice> Slices =
+      PercentSlices({{"Wages", 3}, {"Upkeep", 0}, {"Inputs", 1}, {"Odd", -2}});
+  REQUIRE_EQ(Slices.size(), 2);
+  CHECK_EQ(Slices[0].Label, "Wages (75%)");
+  CHECK_EQ(Slices[1].Label, "Inputs (25%)");
+  CHECK_EQ(Slices[1].Share, 1);
+  CHECK_EQ(Slices[1].Colour, UiStyle::Game().ChartColour(1));
+  CHECK(PercentSlices({}).empty());
+  CHECK(PercentSlices({{"Wages", 0}}).empty());
+}
+
+TEST_CASE("CostSlices - a building's inputs, upkeep and wages, and none "
+          "for one that spends nothing") {
+  BuildingReport Mill{"Mill", 1, 4, 4, "mill"};
+  CHECK(CostSlices(Mill).empty());
+  Mill.InputGoods = {{"Grain", 6}, {"Salt", 4}};
+  Mill.Wages = 30;
+  const std::vector<PieSlice> Slices = CostSlices(Mill);
+  REQUIRE_EQ(Slices.size(), 3);
+  CHECK_EQ(Slices[0].Label, "Grain (15%)");
+  CHECK_EQ(Slices[1].Label, "Salt (10%)");
+  CHECK_EQ(Slices[2].Label, "Wages (75%)");
+}
+
+TEST_CASE("PerMinuteText - a gain is signed unless it is asked not to be") {
+  CHECK_EQ(PerMinuteText(12), "+12/min");
+  CHECK_EQ(PerMinuteText(12, false), "12/min");
+  CHECK_EQ(PerMinuteText(-4), "-4/min");
+  CHECK_EQ(PerMinuteText(-4, false), "-4/min");
+  CHECK_EQ(PerMinuteText(0), "0/min");
+}
+
+TEST_CASE("SourceSlices - what a good's city makes, then each city "
+          "caravans bring it from, as shares of the whole") {
+  MarketReport Market;
+  Market.Supply = {300, 0};
+  Market.Sources = {{"Brindle", {1, 0}}, {"Ashford", {0, 5}}};
+  std::vector<PieSlice> Slices = SourceSlices(Market, 0);
+  // 300 made, and 1 unit on its way counted as 100
+  REQUIRE_EQ(Slices.size(), 2);
+  CHECK_EQ(Slices[0].Label, "Local (75%)");
+  CHECK_EQ(Slices[1].Label, "Brindle (25%)");
+  // a good only another city sends
+  Slices = SourceSlices(Market, 1);
+  REQUIRE_EQ(Slices.size(), 1);
+  CHECK_EQ(Slices[0].Label, "Ashford (100%)");
+  // a good nothing supplies, or one the report doesn't know
+  Market.Sources.clear();
+  CHECK(SourceSlices(Market, 1).empty());
+  CHECK(SourceSlices(Market, 9).empty());
+}
+
+TEST_CASE("StockText - what the market holds of a good, none for one it "
+          "doesn't know") {
+  MarketReport Market;
+  Market.Stock = {12, 0};
+  CHECK_EQ(StockText(Market, 0), "In stock: 12");
+  CHECK_EQ(StockText(Market, 1), "In stock: 0");
+  CHECK_EQ(StockText(Market, 9), "In stock: 0");
 }

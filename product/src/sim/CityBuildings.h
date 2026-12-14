@@ -7,9 +7,13 @@
 
 #include <entt/entt.hpp>
 
+#include "sim/Biome.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/SimClock.h"
+#include "sim/UnitBanners.h"
+
+class Globe;
 
 // a city's buildings: kinds of workplace, each at a level, each level
 // employing some heads of one or more classes, and only filled places bring
@@ -34,10 +38,35 @@ inline constexpr int32_t kNoLevelCap = 2147483647;
 // it uses up Inputs a minute to do so, and works only as much of the time
 // as the city's stock covers them. it wears out Upkeep a minute, and works
 // slower without it (BuildingsSpec::WithoutUpkeep). both are what the city's
-// market sees demand for (CityResources.h)
+// market sees demand for (CityResources.h). a trading building has a
+// Caravan, one for each level it staffs (Caravans.h)
+
+// a trading building's caravans: drawn with Mesh, picked by a click within
+// PickRadius and PickHeight of where one stands, walking Biomes at Speed
+// (world units a second), carrying up to Capacity units of one good and a
+// Purse of coins its owners put in to trade with. it takes no cargo of fewer
+// than MinLoad units, as a trip for less isn't worth the walk. Banner is how
+// its banner shrinks and goes (BannerTier)
+struct CaravanSpec {
+  int32_t Capacity = 0;
+  int64_t Purse = 0;
+  float Speed = 0.f;
+  std::string Mesh;
+  std::vector<BiomeType> Biomes;
+  float PickRadius = 0.f;
+  float PickHeight = 0.f;
+  int32_t MinLoad = 1;
+  BannerTier Banner;
+  bool operator==(const CaravanSpec&) const = default;
+};
+
 struct BuildingSpec {
   std::string Name;
   std::string Label;
+  // the deposit it works (Deposits.h), by key: the ground round its city
+  // scales its PerMinute by that deposit's richness (WithRichness). none
+  // without one
+  std::string Deposit;
   ClassCounts Staff{};
   int32_t Levels = 0;
   bool HasLevels = false;
@@ -49,12 +78,14 @@ struct BuildingSpec {
   int32_t Construction = 0;
   int64_t Cost = 0;
   int32_t Points = 0;
+  CaravanSpec Caravan;
   bool operator==(const BuildingSpec&) const = default;
   // the heads one level employs
   int32_t StaffPerLevel() const;
   bool IsLand() const;
-  // a building that makes nothing, as a guard post, is a service: its owner
-  // pays its workers whatever it earns
+  bool Trades() const { return Caravan.Capacity > 0; }
+  // a building that makes and trades nothing, as a guard post, is a
+  // service: its owner pays its workers whatever it earns
   bool IsService() const;
 };
 
@@ -81,6 +112,16 @@ struct Stake {
 };
 
 // a level being built: its building's index, and who paid for it
+// what a building's turn of work cost, in hundredths of money: the goods its
+// work used up, those it wore, and its workers' wages
+struct BuildingCosts {
+  int64_t Inputs = 0;
+  int64_t Upkeep = 0;
+  int64_t Wages = 0;
+  // Inputs by good, as Inputs is: empty with no turn of work
+  std::vector<int64_t> Goods;
+};
+
 struct QueuedLevel {
   int32_t Building = 0;
   std::vector<Stake> Funders;
@@ -102,15 +143,28 @@ struct CityBuildingsComponent {
   std::vector<int64_t> Worth;
   std::vector<int64_t> Profit;
   std::vector<int64_t> Revenue;
+  // and what that went on, as Profit is
+  std::vector<BuildingCosts> Spent;
   std::vector<int32_t> Losing;
+  // per building, the percent of its places it hires: kStaffingStep more at
+  // each ranking while it pays its workers and kStaffingStep fewer while it
+  // doesn't (AdjustStaffing). a building past its end hires them all
+  std::vector<int32_t> Staffing;
   // per building, who owns it. at founding the state, by its levels' cost
   std::vector<std::vector<Stake>> Owners;
   // levels funded and waiting to be built, the first being built once no
   // project is under way, and the construction done towards it
   std::vector<QueuedLevel> Queue;
   int64_t QueueDone = 0;
-  // what each class has put into its investment pool and not yet spent, in
-  // kMoneyPerCoin a coin
+  // per trading building: what a worker's share of its best trip is worth
+  // a minute, as RankBuildings counts Worth (Caravans.h), what its caravans
+  // have brought in, or cost, since its last turn, in kMoneyPerCoin a coin,
+  // and how many caravans it has
+  std::vector<int64_t> TradeWorth;
+  std::vector<int64_t> Traded;
+  std::vector<int32_t> Caravans;
+  // what each class has put into its player's investment pool and not yet
+  // spent, in kMoneyPerCoin a coin (InvestSavings)
   std::array<int64_t, kSocialClassCount> Pool{};
   // every building's index, those whose work is worth most a worker first
   // (RankBuildings), and the ticks until they are ranked again
@@ -140,6 +194,9 @@ struct CityBuildingsComponent {
   // the heads building i employs at its level, of Class or of all classes
   int32_t Places(std::size_t i) const;
   int32_t Places(std::size_t i, std::size_t Class) const;
+  // the heads of Class building i would hire: its Staffing share of its
+  // places, rounded up
+  int32_t Wanted(std::size_t i, std::size_t Class) const;
 };
 
 // work towards a unit a minute's ticks: a unit, or a construction point, is
@@ -159,6 +216,13 @@ void StaggerWork(CityBuildingsComponent* City, entt::entity Entity);
 // the most levels Building can have on Land: its Land hundredths a tile,
 // rounded down, or kNoLevelCap for a building that isn't a land building
 int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land);
+
+// Spec with each building's PerMinute scaled by the percent of normal output
+// the ground in Tiles gives its Deposit (RichnessAround), rounded, and kept at
+// least 1 where it was above 0. a building with no deposit, or one World has
+// none of, is as it was
+BuildingsSpec WithRichness(const BuildingsSpec& Spec, const Globe& World,
+                           const std::vector<uint32_t>& Tiles);
 
 // a city with Spec's buildings on Land, none filled yet: each at its
 // Levels, or a land building without them at Spec.LandStart percent of its
@@ -213,11 +277,20 @@ bool Pays(const CityBuildingsComponent& City, std::size_t i,
           const ClassCounts& Wages);
 
 // fills City's buildings from Heads: each class into the buildings that
-// employ it and can pay Wages (Pays) in City's Order, each up to its places
-// for that class, but a construction building only while City is
-// Constructing. recounts who is idle and its security
-void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads,
-                   const ClassCounts& Wages = {});
+// employ it in City's Order, each up to the heads of that class it wants
+// (Wanted), but a construction building only while City is Constructing.
+// recounts who is idle and its security
+void FillBuildings(CityBuildingsComponent* City, const ClassCounts& Heads);
+
+// the step a building's Staffing takes at each ranking, a percent of its
+// places: a building hires or lets go gradually, so a chain of buildings
+// settles where each pays rather than all of one hiring or leaving at once
+// and swinging its market's prices
+inline constexpr int32_t kStaffingStep = 25;
+
+// steps each building's Staffing towards all its places while it can pay
+// Wages (Pays), and towards none while it can't
+void AdjustStaffing(CityBuildingsComponent* City, const ClassCounts& Wages);
 
 // queues a level of building i of City, paid for by Funder, if it has room
 // for one more counting those queued already. false, changing nothing,
@@ -231,9 +304,12 @@ void BuildQueuedLevel(CityBuildingsComponent* City);
 
 // pays Profit (kMoneyPerCoin a coin, a loss if below none) out among
 // Owners by what each paid: a class of a city to its savings, no lower than
-// none, and the state's share, with what rounding leaves over, returned
-int64_t PayOwners(entt::registry* Registry, const std::vector<Stake>& Owners,
-                  int64_t Profit);
+// none, and the state's share, with what rounding leaves over, returned.
+// each class of Home's part is also added to Dividends, if given
+int64_t PayOwners(
+    entt::registry* Registry, const std::vector<Stake>& Owners, int64_t Profit,
+    entt::entity Home = entt::null,
+    std::array<int64_t, kSocialClassCount>* Dividends = nullptr);
 
 // each class's heads, of Heads, that none of City's places, nor those of
 // its queued levels, would employ. none below none
@@ -247,21 +323,35 @@ ClassCounts Unplaced(const CityBuildingsComponent& City,
 // work's worth less its wage bill, over its cost, and kShortBonus percent
 // more if it makes a good Stock wants more of than it gets. none that uses
 // up a good Stock wants more of than it gets, as it would stand idle. -1 if
-// none would earn anything
+// none would earn anything. with Return, what it earns for its cost, out of
+// kWhole
 inline constexpr int64_t kShortBonus = 50;
 int32_t BestInvestment(const CityBuildingsComponent& City,
                        const ClassCounts& Wages, const ClassCounts& Heads,
-                       const CityStockComponent* Stock = nullptr);
+                       const CityStockComponent* Stock = nullptr,
+                       int64_t* Return = nullptr);
 
-// while nothing is queued and there is a best investment for People's
-// heads, each class of People puts its Invests percent a minute of its
-// savings into City's pool over Ticks. once the pool holds what that
-// investment costs, it funds a level of it, each class that put in owning a
-// share by what it put in
-void InvestSavings(CityBuildingsComponent* City,
-                   CityPopulationComponent* People, entt::entity Entity,
-                   int32_t Ticks,
-                   const CityStockComponent* Stock = nullptr);
+// a city investing through its player's pool
+struct InvestingCity {
+  entt::entity Entity = entt::null;
+  CityBuildingsComponent* City = nullptr;
+  CityPopulationComponent* People = nullptr;
+  const CityStockComponent* Stock = nullptr;
+};
+
+// one player's investment pool: of Cities with nothing queued, the level
+// that earns most for its cost (BestInvestment), the first city's on a tie.
+// while there is one, each class of each city puts its Invests percent a
+// minute of its savings into its city's Pool over Ticks. once their Pools
+// together hold what the level costs, it is queued in its city, each class
+// of each city that put in owning a share by what it put in
+void InvestSavings(const std::vector<InvestingCity>& Cities, int32_t Ticks);
+
+// InvestSavings for each player's cities, in the order the view has them,
+// and each city with no owner alone. with Due, only the pools whose first
+// city is among them invest, as often as that city works
+void InvestPools(entt::registry* Registry,
+                 const std::vector<entt::entity>* Due = nullptr);
 
 // whole coins the state pays building i of City's private owners to buy
 // them out (BuyOut): what each paid in, and kSharePriceMinutes of its share
@@ -323,26 +413,25 @@ void RankBuildings(CityBuildingsComponent* City, const ResourceCounts& Prices);
 // left is its profit, or loss, its owner's. each class saves its pay, less
 // the taxes its owner takes (PopulationSpec::Taxes). a building with levels
 // that can't pay for kSecondsToDecay loses a level. last, its wages drift
-// (DriftWages), and each player's cities trade as one market (TradeMarkets).
+// (DriftWages), its market trades (TradeMarkets), and each player's
+// cities invest together (InvestPools).
 // a city with no owner pays no one its profits or taxes
 void WorkBuildings(entt::registry* Registry);
 
-// each player's cities as one market: a price for each good from all their
-// supply, demand and stock together, and their stock shared out by what
-// each city wants of it, so one city's surplus meets another's shortage.
-// whatever the market keeps beyond kStockMinutes of what it wants goes out
-// of it, its makers paid already (WorkBuildings). a city with no owner is a
-// market of its own, and lets nothing go. a city whose goods differ from its
-// player's first city's trades alone. with Due, only the markets whose first
-// city is among them trade
+// each city's market: a price for each good from its own supply, demand
+// and stock, and whatever it keeps beyond kStockMinutes of what it wants,
+// or its Reserve, goes out of it, its makers paid already (WorkBuildings).
+// a city with no owner lets nothing go but what it can't store. goods move
+// between cities only on caravans. with Due, only those cities trade
 void TradeMarkets(entt::registry* Registry,
                   const std::vector<entt::entity>* Due = nullptr);
 
 // what a city's tab warns of, worst first: a class short of a good it needs
 // (Subject its class, Good the good, Amount the percent met), a building
 // slowed by a good it lacks (Subject its index, Amount the percent of its
-// work done), a good its stock can hold no more of, its housing full, and a
-// class with places but some heads out of work (Amount the heads)
+// work done), each worse with no caravan bringing the good, a good its
+// stock can hold no more of, its housing full, and a class with places but
+// some heads out of work (Amount the heads)
 enum class ProblemKind : uint8_t {
   Short,
   Slowed,
@@ -355,6 +444,8 @@ struct CityProblem {
   int32_t Subject = -1;
   int32_t Good = kNoGood;
   int32_t Amount = 0;
+  // a good short with no caravan bringing it (CityStockComponent::Inbound)
+  bool NoneComing = false;
   bool operator==(const CityProblem&) const = default;
 };
 

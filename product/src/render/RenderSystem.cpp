@@ -350,13 +350,17 @@ void RenderSystem::Shutdown() {
 // main render loop, run regardless of state to maintain responsiveness
 void RenderSystem::RenderFrame(float TickAlpha) {
   auto FrameStart = std::chrono::steady_clock::now();
+  Timings = RenderTimings();
 
   DeltaTime = std::chrono::duration<float>(FrameStart - LastFrameTime).count();
 
   LastFrameTime = FrameStart;
 
   if (SDLWindow && !WindowClosed) {
-    RenderQueue->Dispatch();
+    {
+      ScopedAddMs Timer(&Timings.QueueMs);
+      RenderQueue->Dispatch();
+    }
     if (OverlayControl) {
       OverlayControl->AdvanceCaret(DeltaTime);
       // text input can bring up an on screen keyboard or an IME, so it is on
@@ -396,6 +400,9 @@ void RenderSystem::RenderFrame(float TickAlpha) {
       bgfx::frame();
     }
     PublishCameraSnapshots();
+    Timings.TotalMs = std::chrono::duration<double, std::milli>(
+                          std::chrono::steady_clock::now() - FrameStart)
+                          .count();
   } else {
     // window closed, shutdown app. Ogre took the window away when its close
     // button was pressed, so it goes from the screen here too
@@ -405,6 +412,20 @@ void RenderSystem::RenderFrame(float TickAlpha) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::RENDER_WINDOW_CLOSED));
   }
+}
+
+void RenderSystem::PaintGlobe() {
+  if (!bgfx::isValid(GlobeVertices)) return;
+  const std::vector<float> Painted =
+      LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
+  const auto Bytes = static_cast<uint32_t>(Painted.size() * sizeof(float));
+  bgfx::update(GlobeVertices, 0, bgfx::copy(Painted.data(), Bytes));
+}
+
+void RenderSystem::SetLens(SetLensEvent Event) {
+  if (Event.Deposit == ActiveLens) return;
+  ActiveLens = Event.Deposit;
+  PaintGlobe();
 }
 
 void RenderSystem::ResizeTo(int Width, int Height) {
@@ -422,16 +443,22 @@ void RenderSystem::UploadWaiting() {
   if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
-    GlobeVertices = bgfx::createVertexBuffer(
-        bgfx::copy(GlobeData.VertexData.data(),
-                   static_cast<uint32_t>(GlobeData.VertexData.size() *
-                                         sizeof(float))),
-        GlobeLayout);
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
                    static_cast<uint32_t>(GlobeData.IndexData.size() *
                                          sizeof(uint32_t))),
         BGFX_BUFFER_INDEX32);
+    GlobeData.IndexData = {};
+    GlobeMesh = std::move(GlobeData);
+    GlobeDeposits = GlobeInt->GetGlobe() != nullptr
+                        ? GlobeInt->GetGlobe()->GetDeposits()
+                        : std::vector<DepositSpec>{};
+    const std::vector<float> Painted =
+        LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
+    GlobeVertices = bgfx::createDynamicVertexBuffer(
+        bgfx::copy(Painted.data(),
+                   static_cast<uint32_t>(Painted.size() * sizeof(float))),
+        GlobeLayout);
   }
 
   for (auto& [Name, Mesh] : Meshes) {
@@ -591,12 +618,17 @@ void RenderSystem::DrawUiContext(Rml::Context* Context,
       Context->SetDimensions(Size);
       if (OverlayControl) OverlayControl->RefitContext(Context);
     }
+    ScopedAddMs Timer(&Timings.UiUpdateMs);
     Context->Update();
   }
   const Rml::Vector2i Layout = Context->GetDimensions();
   RmlRenderer.BeginContext(UiView, Rect.Left, Rect.Top, Rect.Width,
                            Rect.Height, Layout.x, Layout.y);
-  Context->Render();
+  {
+    ScopedAddMs Timer(&Timings.UiRenderMs);
+    Context->Render();
+  }
+  Timings.UiDraws += RmlRenderer.DrawsThisContext();
 }
 
 Rml::Context* RenderSystem::GetUiContext(ViewPortController* Viewport) const {
@@ -854,7 +886,7 @@ ViewPortController* RenderSystem::CreateViewPort() {
 // radius rather than flat literals, so they stay correct however small/large
 // the configured planet size is instead of assuming a unit-radius globe
 void RenderSystem::ConfigureViewPortForGlobe(ViewPortController* Controller) {
-  constexpr float kNearClipRadiusFraction = 0.1f;
+  constexpr float kNearClipRadiusFraction = 0.02f;
   constexpr float kFarClipRadiusFraction = 1000.0f;
 
   const float GlobeRadius = GlobeInt->GetGlobeRadius();
@@ -864,10 +896,10 @@ void RenderSystem::ConfigureViewPortForGlobe(ViewPortController* Controller) {
 
   const float SurfaceRadius = GlobeRadius * (1.f + Globe::kHeightScale);
   Controller->SetOrbitDistanceLimits(
-      SurfaceRadius * 2.f,    // never clip terrain
+      SurfaceRadius * 1.3f,   // close enough to read a region's deposits
       SurfaceRadius * 6.0f);  // arbitrary max zoom-out
   Controller->InitOrbitCamera(GlobeInt->GetGlobeCentre(),
-                              SurfaceRadius * 1.12f);  // low orbit
+                              SurfaceRadius * 1.4f);  // low orbit
 }
 
 // every viewport that existed before the world did was sized against the globe
@@ -917,6 +949,8 @@ void RenderSystem::InitRenderResponsibility() {
       &OverlayController::AddPie, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlaySetPieEvent>(std::bind(
       &OverlayController::SetPie, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayPiePressEvent>(std::bind(
+      &OverlayController::SetPiePress, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
       &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<FocusTextEntryEvent>(std::bind(
@@ -967,8 +1001,12 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::EndUnitTick, this, std::placeholders::_1));
   RenderBus->Subscribe<RotateEntToSurfaceNormalEvent>(std::bind(
       &RenderSystem::RotateEntityToSurfaceNormal, this, std::placeholders::_1));
+  RenderBus->Subscribe<FaceEntityEvent>(
+      std::bind(&RenderSystem::FaceEntity, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeEntMaterialEvent>(std::bind(
       &RenderSystem::ChangeEntityMaterial, this, std::placeholders::_1));
+  RenderBus->Subscribe<ChangeUnitVisibilityEvent>(std::bind(
+      &RenderSystem::ChangeUnitVisibility, this, std::placeholders::_1));
   RenderBus->Subscribe<AddOwnerShipToEntEvent>(
       std::bind(&RenderSystem::AddOwnerShipToEnt, this, std::placeholders::_1));
   RenderBus->Subscribe<DestroyUnitRenderObjectsEvent>(std::bind(
@@ -993,6 +1031,8 @@ void RenderSystem::InitRenderResponsibility() {
   // globe events
   RenderBus->Subscribe<ChangeGlobeVisibilityEvent>(std::bind(
       &GlobeInterface::ChangeGlobeVisibility, Globes, std::placeholders::_1));
+  RenderBus->Subscribe<SetLensEvent>(
+      std::bind(&RenderSystem::SetLens, this, std::placeholders::_1));
   RenderBus->Subscribe<GenerateGlobeEvent>(std::bind(
       &GlobeInterface::BeginGeneration, Globes, std::placeholders::_1));
   RenderBus->Subscribe<GlobeGeneratedEvent>(std::bind(
@@ -1071,6 +1111,10 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
   // height) is where it was
   Mesh.BoundsMin = Mesh.Data.BoundsMin;
   Mesh.BoundsMax = Mesh.Data.BoundsMax;
+  if (Mesh.Data.HasColour) {
+    Mesh.Tint = Rgba{Mesh.Data.Colour[0], Mesh.Data.Colour[1],
+                     Mesh.Data.Colour[2], Mesh.Data.Colour[3]};
+  }
   Meshes.emplace(MeshName, std::move(Mesh));
   return true;
 }
@@ -1127,7 +1171,7 @@ void CollectUnitInstances(
         (*Out)[Objects.Zone.HouseMesh].push_back(Instance);
       }
     }
-    if (!Objects.HasMesh()) continue;
+    if (!Objects.HasMesh() || Objects.Hidden) continue;
     const auto Found = Meshes.find(Objects.MeshName);
     if (Found == Meshes.end()) continue;
     const LoadedMesh* Mesh = &Found->second;
@@ -1141,7 +1185,9 @@ void CollectUnitInstances(
 
     UnitInstance Instance;
     ToBgfx(Transform, Instance.Model);
-    const Rgba Colour = RenderColours::OwnedUnitColour(Objects.Material);
+    const Rgba Colour = Mesh->Tint && Objects.Material == "WHITE"
+                            ? *Mesh->Tint
+                            : RenderColours::OwnedUnitColour(Objects.Material);
     Instance.ColourAndOwner[0] = Colour.R;
     Instance.ColourAndOwner[1] = Colour.G;
     Instance.ColourAndOwner[2] = Colour.B;
@@ -1205,7 +1251,17 @@ void RenderSystem::RotateEntityToSurfaceNormal(
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
   Objects->Orientation =
-      Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal).Normalised();
+      Objects->HasHeading
+          ? ComputeFacingOrientation(Objects->Heading, Event.SurfaceNormal)
+          : Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal)
+                .Normalised();
+}
+void RenderSystem::FaceEntity(FaceEntityEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects) return;
+  Objects->Heading = Event.Forward;
+  Objects->HasHeading = true;
+  Objects->Orientation = ComputeFacingOrientation(Event.Forward, Event.Up);
 }
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
@@ -1285,7 +1341,7 @@ std::vector<UnitBanner> PinBanners(
   Pinned.reserve(Banners.size());
   for (UnitBanner Banner : Banners) {
     const auto Found = Units.find(Banner.Entity);
-    if (Found == Units.end()) continue;
+    if (Found == Units.end() || Found->second.Hidden) continue;
     Banner.Position = Found->second.Position;
     Pinned.push_back(std::move(Banner));
   }
@@ -1368,6 +1424,12 @@ std::vector<float> RenderSystem::GetRenderWindowDimensions() {
   }
   return std::vector<float>{static_cast<float>(Width),
                             static_cast<float>(Height)};
+}
+
+void RenderSystem::ChangeUnitVisibility(ChangeUnitVisibilityEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects) return;
+  Objects->Hidden = !Event.Visible;
 }
 
 void RenderSystem::AddOwnerShipToEnt(AddOwnerShipToEntEvent Event) {

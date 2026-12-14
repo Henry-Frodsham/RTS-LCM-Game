@@ -7,7 +7,8 @@ TEST_CASE("Player - initial state defaults") {
   Player P(1);
   CHECK_EQ(P.Cities, 0);
   CHECK_EQ(P.Units, 0);
-  CHECK_EQ(P.AvailableCities, 1);
+  CHECK_EQ(P.AvailableCities, kStartingCities);
+  CHECK_EQ(kStartingCities, 2);
   CHECK_EQ(P.AvailableUnits, 1);
   CHECK_EQ(P.UnitProduction, 0);
   CHECK(P.UnitProdProg == 0.f);

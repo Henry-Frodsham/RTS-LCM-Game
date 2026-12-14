@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,9 @@ class TestPlayerInbox {
         [this](const CityResourcesEvent& Event) {
           Markets.push_back(Event.Market);
         });
+    Bus.Subscribe<CaravanEvent>([this](const CaravanEvent& Event) {
+      Caravans.push_back(Event.Caravan);
+    });
     Bus.Subscribe<UnitProgressEvent>(
         [this](const UnitProgressEvent& Event) {
           Progress += Event.Progress;
@@ -128,6 +132,12 @@ class TestPlayerInbox {
     return std::exchange(Markets, {});
   }
 
+  // the player's selected caravans sent since the last call, oldest first
+  std::vector<std::optional<CaravanReport>> TakeCaravans() {
+    Queue.Dispatch();
+    return std::exchange(Caravans, {});
+  }
+
   // the queue itself, for a test that registers it by hand
   EventQueue* Inbox() { return &Queue; }
 
@@ -138,6 +148,7 @@ class TestPlayerInbox {
   float Progress = 0.f;
   std::vector<ClassCounts> Populations;
   std::vector<MarketReport> Markets;
+  std::vector<std::optional<CaravanReport>> Caravans;
   std::vector<int32_t> Capacities;
   std::vector<ClassCounts> Met;
   std::vector<CityPopulationEvent> PopulationEvents;

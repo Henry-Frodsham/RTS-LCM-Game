@@ -8,6 +8,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
@@ -31,7 +32,7 @@
 // storage limits that cap a city's hoard
 
 namespace {
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
 constexpr int32_t kOwner = 7;
 
@@ -47,7 +48,7 @@ BuildingSpec Building(const char* Name, SocialClass Class) {
 // a lumberjack's and a smith's jobs, with nobody in them yet
 CityBuildingsComponent TwoBuildings() {
   BuildingsSpec Spec;
-  Spec.Buildings = {Building("lumberjack", SocialClass::Unskilled),
+  Spec.Buildings = {Building("lumberjack", SocialClass::Peasants),
                Building("smith", SocialClass::Skilled)};
   return StartingBuildings(Spec, {});
 }
@@ -61,9 +62,9 @@ entt::entity StoreCity(entt::registry* Registry, int32_t Storage,
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
   if (Owned) Registry->emplace<OwnershipComponent>(Entity, kOwner);
   CityPopulationComponent People;
-  People.Heads[kUnskilled] = Wanting;
+  People.Heads[kPeasants] = Wanting;
   People.Savings.fill(kRich);
-  People.Needs[kUnskilled] = Basic(Rates({{kStone, 100}}));
+  People.Needs[kPeasants] = Basic(Rates({{kStone, 100}}));
   Registry->emplace<CityPopulationComponent>(Entity, People);
   CityStockComponent Stock = StartingStock(TestGoods(), Storage);
   Stock.Stock[kStone] = Stone;
@@ -76,7 +77,7 @@ int32_t StoneIn(const entt::registry& Registry, entt::entity City) {
   return Registry.get<CityStockComponent>(City).Stock[kStone];
 }
 
-// a catalogue with TestGoods and a town of 10 unskilled, housing no more,
+// a catalogue with TestGoods and a town of 10 peasants, housing no more,
 // each eating meat, with Extra (JSON) after its population, or the reason
 // it was refused
 std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
@@ -87,8 +88,8 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "population": { "start": 10, "capacity": 10,
-      "seconds_per_person": 10, "mix": { "unskilled": 100 },
-      "needs": { "unskilled": { "basic": { "meat": 0.06 } } } } )" +
+      "seconds_per_person": 10, "mix": { "peasants": 100 },
+      "needs": { "peasants": { "basic": { "meat": 0.06 } } } } )" +
           Extra + " } ] }",
       Why);
 }
@@ -109,8 +110,7 @@ OverlayController& Overlays() {
 }
 
 int NextThreadNumber() {
-  static int Next = 2100;
-  return Next++;
+  return NextTestThread();
 }
 
 const UiElement& Find(const std::string& Name, int Thread) {
@@ -129,15 +129,15 @@ TEST_CASE("Problems - a job records how much of its work it did and the "
   const entt::entity Town = Registry.create();
   Registry.emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
-  People.Heads[kUnskilled] = 1;
+  People.Heads[kPeasants] = 1;
   People.Savings.fill(kRich);
-  People.Needs[kUnskilled] = Basic(Rates({{kMeat, 6}}));
+  People.Needs[kPeasants] = Basic(Rates({{kMeat, 6}}));
   Registry.emplace<CityPopulationComponent>(Town, People);
   Registry.emplace<CityStockComponent>(Town, StartingStock(TestGoods()));
   // makes wood from iron, wearing tools, at half pace without them
   BuildingsSpec Spec;
   Spec.WithoutUpkeep = 50;
-  BuildingSpec Smelter = Building("smelter", SocialClass::Unskilled);
+  BuildingSpec Smelter = Building("smelter", SocialClass::Peasants);
   Smelter.Levels = 1;
   Smelter.Inputs = Rates({{kIron, 100}});
   Smelter.Upkeep = Rates({{kTools, 10}});
@@ -152,8 +152,8 @@ TEST_CASE("Problems - a job records how much of its work it did and the "
   CHECK_EQ(Buildings.ShortOf, std::vector<int32_t>{kIron});
   // and its one head, with no meat
   const auto& Fed = Registry.get<CityPopulationComponent>(Town);
-  CHECK_EQ(Fed.Met[kUnskilled], 0);
-  CHECK_EQ(Fed.Lacking[kUnskilled], kMeat);
+  CHECK_EQ(Fed.Met[kPeasants], 0);
+  CHECK_EQ(Fed.Lacking[kPeasants], kMeat);
   CHECK_EQ(Fed.Lacking[kSkilled], kNoGood);
 
   Registry.get<CityStockComponent>(Town).Stock[kIron] = 10;
@@ -173,15 +173,15 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
   Buildings.Filled = {2, 2};
   Buildings.Output = {5000, kWholeShare};
   Buildings.ShortOf = {kTools, kNoGood};
-  Buildings.Idle[kUnskilled] = 6;
+  Buildings.Idle[kPeasants] = 6;
   Buildings.Idle[kSkilled] = 3;
   CityPopulationComponent People;
-  People.Heads[kUnskilled] = 8;
+  People.Heads[kPeasants] = 8;
   People.Heads[kSkilled] = 5;
   People.Capacity = 13;
-  People.Met[kUnskilled] = 6000;
+  People.Met[kPeasants] = 6000;
   People.Met[kSkilled] = 3000;
-  People.Lacking[kUnskilled] = kMeat;
+  People.Lacking[kPeasants] = kMeat;
   People.Lacking[kSkilled] = kTools;
   CityStockComponent Stock = StartingStock(TestGoods(), 10);
   Stock.Stock[kWood] = 10;
@@ -189,12 +189,12 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
   using P = CityProblem;
   using K = ProblemKind;
   CHECK_EQ(FindProblems(Buildings, People, Stock),
-           std::vector<P>{{K::Short, 1, kTools, 30},
-                          {K::Short, 0, kMeat, 60},
-                          {K::Slowed, 0, kTools, 50}});
+           std::vector<P>{{K::Short, 1, kTools, 30, true},
+                          {K::Short, 0, kMeat, 60, true},
+                          {K::Slowed, 0, kTools, 50, true}});
   People.Met = AllMet();
   CHECK_EQ(FindProblems(Buildings, People, Stock),
-           std::vector<P>{{K::Slowed, 0, kTools, 50},
+           std::vector<P>{{K::Slowed, 0, kTools, 50, true},
                           {K::StoreFull, -1, kWood, 10},
                           {K::HousingFull}});
   Buildings.Output = {kWholeShare, kWholeShare};
@@ -211,6 +211,44 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
   Buildings.Filled = {0, 0};
   Buildings.Output = {0, 0};
   CHECK(FindProblems(Buildings, People, Stock).empty());
+}
+
+TEST_CASE("Problems - a shortage with a caravan bringing the good is "
+          "marked so, and ranks after those of its kind with none coming") {
+  CityBuildingsComponent Buildings = TwoBuildings();
+  Buildings.Filled = {2, 0};
+  Buildings.Output = {5000, kWholeShare};
+  Buildings.ShortOf = {kTools, kNoGood};
+  constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
+  CityPopulationComponent People;
+  People.Heads[kPeasants] = 8;
+  People.Met[kPeasants] = 2000;
+  People.Lacking[kPeasants] = kMeat;
+  People.Heads[kSkilled] = 3;
+  People.Met[kSkilled] = 6000;
+  People.Lacking[kSkilled] = kIron;
+  CityStockComponent Stock = StartingStock(TestGoods());
+  Stock.Inbound[kMeat] = 5;
+
+  using P = CityProblem;
+  using K = ProblemKind;
+  const int32_t Skilled = static_cast<int32_t>(kSkilled);
+  // the peasants are worse off, but their meat is on its way
+  CHECK_EQ(FindProblems(Buildings, People, Stock),
+           std::vector<P>{{K::Short, Skilled, kIron, 60, true},
+                          {K::Short, 0, kMeat, 20, false},
+                          {K::Slowed, 0, kTools, 50, true}});
+  Stock.Inbound[kIron] = 1;
+  Stock.Inbound[kTools] = 1;
+  CHECK_EQ(FindProblems(Buildings, People, Stock),
+           std::vector<P>{{K::Short, 0, kMeat, 20, false},
+                          {K::Short, Skilled, kIron, 60, false},
+                          {K::Slowed, 0, kTools, 50, false}});
+  // a market too short to count the good has nothing coming
+  Stock.Inbound.clear();
+  for (const CityProblem& Problem : FindProblems(Buildings, People, Stock)) {
+    CHECK(Problem.NoneComing);
+  }
 }
 
 TEST_CASE("Problems - the player is sent their tab city's problems with "
@@ -241,7 +279,7 @@ TEST_CASE("Problems - the player is sent their tab city's problems with "
   REQUIRE_EQ(Sent.size(), 1u);
   CHECK_EQ(Sent[0].Problems,
            std::vector<ProblemReport>{
-               {ProblemKind::Short, "Unskilled", "Meat", 0},
+               {ProblemKind::Short, "Peasants", "Meat", 0, true},
                {ProblemKind::HousingFull, "", "", 0}});
 }
 
@@ -259,15 +297,23 @@ TEST_CASE("City management tab - the tab's last box lists the city's "
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "No problems");
 
   CityBuildingsEvent Buildings({}, ClassCounts{}, 0);
-  Buildings.Problems = {{ProblemKind::Short, "Unskilled", "Meat", 60},
+  Buildings.Problems = {{ProblemKind::Short, "Peasants", "Meat", 60},
                    {ProblemKind::Slowed, "Armourer", "Iron", 40},
                    {ProblemKind::StoreFull, "", "Wood", 200}};
   Tab.ShowBuildings(Buildings);
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption,
-           "Meat short: Unskilled at 60%");
+           "Meat short: Peasants at 60%");
   CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
            "Iron short: Armourer at 40%");
   CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "Wood store full");
+  // and warns of a shortage no caravan is bringing anything for
+  Buildings.Problems = {{ProblemKind::Short, "Peasants", "Meat", 60, true},
+                        {ProblemKind::Slowed, "Armourer", "Iron", 40, true}};
+  Tab.ShowBuildings(Buildings);
+  CHECK_EQ(Find("city_tab_problem_0", Thread).Caption,
+           "Meat short: Peasants at 60%, none coming");
+  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
+           "Iron short: Armourer at 40%, none coming");
 
   Buildings.Problems = {{ProblemKind::HousingFull, "", "", 0},
                    {ProblemKind::Idle, "Skilled", "", 12}};
@@ -327,16 +373,16 @@ TEST_CASE("City management tab - the market shows each good's net a "
 
 // --------------------------------------------------------------- storage
 
-TEST_CASE("Storage - a player's market keeps no more than its cities can "
-          "store between them, lets the rest go, and fills each to its "
-          "limit") {
+TEST_CASE("Storage - an owned city keeps no more than it can store of what "
+          "it wants, and lets the rest go") {
   entt::registry Registry;
-  // 3 stone a minute wanted keeps 30, but the two can store only 20
+  // 3 stone a minute wanted keeps 30, but the town can store only 10, and
+  // the quarry wants none, though the town is short
   const entt::entity Quarry = StoreCity(&Registry, 10, 30, 0);
-  const entt::entity Town = StoreCity(&Registry, 10, 0, 3);
+  const entt::entity Town = StoreCity(&Registry, 10, 30, 3);
   WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Town), 10);
-  CHECK_EQ(StoneIn(Registry, Quarry), 10);
+  CHECK_EQ(StoneIn(Registry, Quarry), 0);
 }
 
 TEST_CASE("Storage - a city with no owner loses what it can't store") {

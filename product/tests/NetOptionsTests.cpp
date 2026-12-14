@@ -27,6 +27,21 @@ TEST_CASE("ParseNetOptions - hosting and joining, with and without a port") {
   CHECK_EQ(Join->Port, 9000);
 }
 
+TEST_CASE("ParseNetOptions - a watcher's file and period, alongside any "
+          "role") {
+  const auto Off = ParseNetOptions({});
+  REQUIRE(Off.has_value());
+  CHECK_EQ(Off->WatchPath, kDefaultWatchPath);
+  CHECK_EQ(Off->WatchEvery, kDefaultWatchEvery);
+
+  const auto Watched = ParseNetOptions(
+      {"--watch", "state.json", "--host", "2", "--watch-every", "5"});
+  REQUIRE(Watched.has_value());
+  CHECK(Watched->Mode == NetOptions::Role::Host);
+  CHECK_EQ(Watched->WatchPath, "state.json");
+  CHECK_EQ(Watched->WatchEvery, 5);
+}
+
 TEST_CASE("ParseNetOptions - anything it can't read is refused, and "
           "reported") {
   const std::vector<std::vector<std::string>> Bad = {
@@ -40,6 +55,9 @@ TEST_CASE("ParseNetOptions - anything it can't read is refused, and "
       {"--host", "2", "--join", "a"},      // both
       {"--join", "a", "--join", "b"},      // twice
       {"--fullscreen"},                    // not an option
+      {"--watch"},                         // no file
+      {"--watch-every", "0"},              // too often
+      {"--watch-every", "72001"},          // too seldom
   };
   for (const auto& Args : Bad) {
     CAPTURE(Args.size());

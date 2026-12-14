@@ -65,6 +65,9 @@ struct CityStockComponent {
   ResourceCounts Supply;
   ResourceCounts Demand;
   ResourceCounts Prices;
+  // what caravans on their way here carry of each good, which its market
+  // counts towards its stock when a caravan weighs a trade (Caravans.h)
+  ResourceCounts Inbound;
   // towards the next whole coin for its owner, of its taxes and its
   // buildings' profits, in kMoneyPerCoin a coin (CityBuildings.h), and as of
   // its last turn, the taxes a minute in hundredths, and those with the
@@ -81,13 +84,25 @@ CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
                                  int32_t Storage = kNoStorageLimit,
                                  int32_t Starting = 0);
 
-// a city's market as its player sees it (CityResourcesEvent)
+// a city's market as its player sees it (CityResourcesEvent): with, of
+// each good, what caravans are bringing in and carrying out (Caravans.h)
+struct MarketSource {
+  std::string City;
+  ResourceCounts Amounts;
+  bool operator==(const MarketSource&) const = default;
+};
+
+// and, of each good, what caravans bringing it in are carrying from each
+// other city (Caravans.h)
 struct MarketReport {
   std::vector<ResourceSpec> Goods;
   ResourceCounts Stock;
   ResourceCounts Supply;
   ResourceCounts Demand;
   ResourceCounts Prices;
+  ResourceCounts Imports{};
+  ResourceCounts Exports{};
+  std::vector<MarketSource> Sources;
   bool operator==(const MarketReport&) const = default;
 };
 
@@ -116,3 +131,14 @@ int32_t DriftPrice(int32_t Price, int32_t Target);
 // the tiles within Rings steps of Tile, Tile among them, by biome. none for
 // an invalid tile
 BiomeCounts LandAround(const Globe& World, uint32_t Tile, int32_t Rings);
+
+// those tiles' ids, Tile first. none for an invalid tile
+std::vector<uint32_t> TilesAround(const Globe& World, uint32_t Tile,
+                                  int32_t Rings);
+
+// the percent of normal output Tiles' ground gives a building working World's
+// Deposit: each tile's richness in it, weighted by Weights (a building's land,
+// hundredths a tile of each biome) for the tile's biome. neutral where no
+// tile has a weight, or World has no such deposit
+int32_t RichnessAround(const Globe& World, const std::vector<uint32_t>& Tiles,
+                       std::size_t Deposit, const BiomeCounts& Weights);

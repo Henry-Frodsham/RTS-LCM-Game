@@ -123,7 +123,13 @@
     <ClCompile Include="src\sim\CityResources.cpp">
       <Filter>sim</Filter>
     </ClCompile>
+    <ClCompile Include="src\sim\Deposits.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
     <ClCompile Include="src\sim\CityBuildings.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sim\Caravans.cpp">
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\CityHousing.cpp">
@@ -150,6 +156,9 @@
     <ClCompile Include="src\sim\StateHash.cpp">
       <Filter>sim</Filter>
     </ClCompile>
+    <ClCompile Include="src\sim\StateDump.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
     <ClCompile Include="src\sim\Tile.cpp">
       <Filter>sim</Filter>
     </ClCompile>
@@ -163,6 +172,12 @@
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityBuildingsWindow.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\CaravanPanel.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\LensBar.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityPopulationWindow.cpp">
@@ -208,6 +223,48 @@
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\UnitSelection.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\core\\DetMath.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\net\\LobbySeats.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\sim\\Treasury.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\CityManagementTab.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\CityNamePrompt.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\CityProjectsWindow.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\MarketOverviewWindow.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UIBackdrop.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UIDropdown.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UIGroupedBoundBox.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UILabel.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UINumberEntry.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UITextEntry.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\\ui\\UiStyle.cpp">
       <Filter>ui</Filter>
     </ClCompile>
   </ItemGroup>
@@ -258,9 +315,6 @@
       <Filter>input</Filter>
     </ClInclude>
     <ClInclude Include="src\input\InputTranslator.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\Metrics.h">
       <Filter>input</Filter>
     </ClInclude>
     <ClInclude Include="src\input\PlayerNumbering.h">
@@ -344,6 +398,9 @@
     <ClInclude Include="src\render\ResizeEvent.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\RenderTimings.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\RmlUiBackend.h">
       <Filter>render</Filter>
     </ClInclude>
@@ -377,7 +434,13 @@
     <ClInclude Include="src\sim\CityResources.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\Deposits.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\CityBuildings.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sim\Caravans.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\CityHousing.h">
@@ -431,6 +494,9 @@
     <ClInclude Include="src\sim\StateHash.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\StateDump.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\Tile.h">
       <Filter>sim</Filter>
     </ClInclude>
@@ -468,6 +534,12 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityBuildingsWindow.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\CaravanPanel.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\LensBar.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityPopulationWindow.h">
@@ -528,6 +600,54 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\UnitSelection.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\core\\DetMath.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\core\\Utf8Text.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\input\\FrameRateAverage.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\net\\LobbySeats.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\sim\\Treasury.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\CityManagementTab.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\CityNamePrompt.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\CityProjectsWindow.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\MarketOverviewWindow.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UIBackdrop.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UIDropdown.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UIGroupedBoundBox.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UILabel.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UINumberEntry.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UITextEntry.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\\ui\\UiStyle.h">
       <Filter>ui</Filter>
     </ClInclude>
   </ItemGroup>

@@ -9,6 +9,7 @@
 #include <unordered_set>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
+#include "sim/Caravans.h"
 #include "sim/CityComponents.h"
 #include "sim/ECSHelper.h"
 #include "sim/Pathfinder.h"
@@ -110,6 +111,9 @@ class WorldManager {
   // there are more than one tick's budget can step
   uint64_t MoveTurn = 0;
   uint64_t PreviewTurn = 0;
+  // the ways between cities caravans weigh trips by, with a budget of their
+  // own so trade can't slow anyone's move (RunCaravans)
+  TripLengths Trips;
 
   // same budget-limited stepping as AdvancePathRequests, but for hold-to-
   // preview drags (MovableComponent::PreviewPath) - stays silent on

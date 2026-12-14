@@ -11,6 +11,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestCatalogue.h"
 #include "TestPlayerInbox.h"
@@ -39,8 +40,7 @@ namespace {
 const Vec3 kSpot(0.f, 1.f, 0.f);
 
 int NextThreadNumber() {
-  static int Next = 830;
-  return Next++;
+  return NextTestThread();
 }
 
 bool IsNull(entt::entity Entity) { return Entity == entt::null; }
@@ -303,7 +303,7 @@ TEST_CASE("City naming - founding a city asks for its name before anything "
   CHECK(World.Wheel.IsNamingCity());
   CHECK_FALSE(World.Wheel.IsOpen());
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, 0);
+  CHECK_EQ(World.Owner.AvailableCities, kStartingCities - 1);
 
   const UiElement* Title = Drawn("city_name_title_text", World.Thread);
   REQUIRE(Title != nullptr);
@@ -344,14 +344,14 @@ TEST_CASE("City naming - cancelling founds nothing and gives the allowance "
   World.RoundTrip();
   CHECK_FALSE(World.Wheel.IsNamingCity());
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, 1);
+  CHECK_EQ(World.Owner.AvailableCities, kStartingCities);
 
   // a confirm or cancel with no city waiting does nothing
   World.InstanceInbox.Enqueue(CityNameConfirmedCommand{});
   World.InstanceInbox.Enqueue(CityNameCancelledCommand{});
   World.RoundTrip();
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, 1);
+  CHECK_EQ(World.Owner.AvailableCities, kStartingCities);
 }
 
 TEST_CASE("City naming - BACK cancels the naming") {
@@ -362,7 +362,7 @@ TEST_CASE("City naming - BACK cancels the naming") {
   World.RoundTrip();
   CHECK_FALSE(World.Wheel.IsNamingCity());
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, 1);
+  CHECK_EQ(World.Owner.AvailableCities, kStartingCities);
 }
 
 TEST_CASE("City naming - while naming, keys type rather than press their "

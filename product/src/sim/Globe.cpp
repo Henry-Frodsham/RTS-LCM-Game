@@ -165,6 +165,40 @@ Climate ClimateAt(const ClimateNoise& Noise, const Vec3& Dir,
   return Climate{Temperature, Biome};
 }
 
+// one noise field per deposit, seeded apart from the climate's and from each
+// other. shared by Generate and BuildVisualMeshData as ClimateNoise is
+struct DepositNoise {
+  std::vector<FastNoiseLite> Fields;
+
+  DepositNoise(unsigned int Seed, const std::vector<DepositSpec>& Deposits) {
+    constexpr unsigned int kSeedOffset = 100;
+    constexpr int kOctaves = 2;
+    for (std::size_t i = 0; i < Deposits.size(); ++i) {
+      Fields.push_back(MakeNoise(Seed + kSeedOffset + static_cast<unsigned>(i),
+                                 Deposits[i].Frequency, kOctaves));
+    }
+  }
+};
+
+// how much of the noise's range a deposit uses: the field rarely reaches its
+// ends, so it is stretched for the richest and poorest ground to be found
+constexpr float kRichnessContrast = 1.6f;
+
+// Deposit's raw richness (kNoDeposit, or a percent) at Dir, whose biome is
+// Biome: its poorest percent to its richest across the field, neutral at its
+// middle
+uint8_t RichnessAt(const DepositSpec& Deposit, const FastNoiseLite& Field,
+                   const Vec3& Dir, BiomeType Biome) {
+  if (!MaskAllows(Deposit.Biomes, Biome)) return kNoDeposit;
+  const float Level = std::clamp(
+      Field.GetNoise(Dir.x, Dir.y, Dir.z) * kRichnessContrast, -1.f, 1.f);
+  const float Reach = static_cast<float>(
+      Level >= 0.f ? Deposit.Rich - kNeutralRichness
+                   : kNeutralRichness - Deposit.Poor);
+  return static_cast<uint8_t>(
+      std::lround(static_cast<float>(kNeutralRichness) + Reach * Level));
+}
+
 float SurfaceScale(float Elevation) {
   return 1.f + std::max(0.f, Elevation) * Globe::kHeightScale;
 }
@@ -276,7 +310,9 @@ constexpr float kSpatialIndexShare = 0.05f;
 Globe::Globe() : Center(Vec3::Zero()), Radius(1.f) {}
 
 void Globe::Generate(unsigned int subdivisionFreq, unsigned int seed,
-                     const ProgressCallback& OnProgress) {
+                     const ProgressCallback& OnProgress,
+                     std::vector<DepositSpec> NewDeposits) {
+  Deposits = std::move(NewDeposits);
   VisualMesh = BuildSubdividedIcosahedron(
       subdivisionFreq, [&OnProgress](float Stage) {
         Report(OnProgress, Stage * kSubdivisionShare);
@@ -289,6 +325,7 @@ void Globe::Generate(unsigned int subdivisionFreq, unsigned int seed,
   Report(OnProgress, kSubdivisionShare + kTilingShare + kSpatialIndexShare);
 
   AssignElevationAndBiome(seed);
+  AssignRichness();
   Report(OnProgress, 1.f);
 }
 
@@ -413,6 +450,30 @@ void Globe::AssignElevationAndBiome(unsigned int seed) {
   }
 }
 
+void Globe::AssignRichness() {
+  const DepositNoise Noise(ElevationSeed, Deposits);
+  TileRichness.assign(Deposits.size(), std::vector<uint8_t>(Tiles.size()));
+  for (std::size_t d = 0; d < Deposits.size(); ++d) {
+    for (std::size_t t = 0; t < Tiles.size(); ++t) {
+      const Tile& Here = Tiles[t];
+      TileRichness[d][t] = RichnessAt(Deposits[d], Noise.Fields[d],
+                                      Here.GetCenter(), Here.GetBiome());
+    }
+  }
+}
+
+uint8_t Globe::GetRawRichness(std::size_t Deposit, uint32_t Tile) const {
+  if (Deposit >= TileRichness.size() || Tile >= Tiles.size()) {
+    return kNoDeposit;
+  }
+  return TileRichness[Deposit][Tile];
+}
+
+int32_t Globe::GetRichness(std::size_t Deposit, uint32_t Tile) const {
+  const uint8_t Raw = GetRawRichness(Deposit, Tile);
+  return Raw == kNoDeposit ? kNeutralRichness : Raw;
+}
+
 uint32_t Globe::FindTileAt(const Vec3& directionFromCenter) const {
   return FindNearestTileFast(directionFromCenter.Normalised());
 }
@@ -425,10 +486,13 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
         Report(OnProgress, F * kRefineShare);
       });
   const ClimateNoise Noise(ElevationSeed);
+  const DepositNoise Fields(ElevationSeed, Deposits);
 
   VisualMeshBufferData Result;
   Result.VertexCount = Fine.Vertices.size();
   Result.VertexData.resize(Result.VertexCount * 9);  // pos3 + normal3 + colour3
+  Result.DepositCount = Deposits.size();
+  Result.Richness.resize(Result.VertexCount * Deposits.size());
   for (size_t i = 0; i < Result.VertexCount; ++i) {
     const Vec3& dir = Fine.Vertices[i];
     // tile vertices keep the tile's own data, so the surface passes exactly
@@ -452,6 +516,12 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
     v[6] = colour.r;
     v[7] = colour.g;
     v[8] = colour.b;
+
+    for (std::size_t d = 0; d < Deposits.size(); ++d) {
+      Result.Richness[i * Deposits.size() + d] =
+          IsTile ? TileRichness[d][i]
+                 : RichnessAt(Deposits[d], Fields.Fields[d], dir, biome);
+    }
   }
 
   Report(OnProgress, 0.9f);
@@ -463,6 +533,27 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
 
   Report(OnProgress, 1.f);
   return Result;
+}
+
+std::vector<float> LensedVertexData(const VisualMeshBufferData& Mesh,
+                                    const std::vector<DepositSpec>& Deposits,
+                                    int32_t Lens) {
+  std::vector<float> Out = Mesh.VertexData;
+  if (Lens < 0 || static_cast<std::size_t>(Lens) >= Deposits.size() ||
+      Mesh.DepositCount != Deposits.size()) {
+    return Out;
+  }
+  const std::size_t Which = static_cast<std::size_t>(Lens);
+  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
+    float* v = &Out[i * 9];
+    const LensColour Lit = LensColourFor(
+        Deposits[Which], Mesh.Richness[i * Mesh.DepositCount + Which],
+        {v[6], v[7], v[8]});
+    v[6] = Lit.r;
+    v[7] = Lit.g;
+    v[8] = Lit.b;
+  }
+  return Out;
 }
 
 Globe::SurfaceSample Globe::SampleSurface(const Vec3& Direction) const {

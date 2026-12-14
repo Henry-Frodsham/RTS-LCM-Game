@@ -101,6 +101,10 @@ class OverlayController {
     std::vector<PieSlice> Slices;
     // the strips made inside it, the first Used of them shown
     std::size_t Strips = 0;
+    // the slice under the cursor, drawn darker, if the pie can be pressed
+    int Hovered = -1;
+    std::function<void(EventQueue&, int32_t)> OnPress;
+    EventQueue* CallQueue = nullptr;
   };
   std::vector<Pie> Pies;
   Pie* FindPie(const std::string& Name);
@@ -110,6 +114,10 @@ class OverlayController {
   // it, or hides it with none there
   void PointAtPies(const std::string& Overlay, float X, float Y);
   void HideTooltip(const std::string& Overlay);
+  // calls the press callback of the slice of a pie in Overlay at the point
+  void PressPie(const std::string& Overlay, float X, float Y);
+  // the pie in Overlay with a slice at the point, and the slice, or null
+  Pie* PieAt(const std::string& Overlay, float X, float Y, int* Slice);
   // a text entry (OverlayAddTextEntryEvent)
   struct TextEntry {
     std::string Box;
@@ -155,6 +163,7 @@ class OverlayController {
   void AddWindow(OverlayWindowEvent Event);
   void AddPie(OverlayAddPieEvent Event);
   void SetPie(OverlaySetPieEvent Event);
+  void SetPiePress(OverlayPiePressEvent Event);
   void AddTextEntry(OverlayAddTextEntryEvent Event);
   void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused

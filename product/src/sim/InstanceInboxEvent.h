@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "sim/CityHousing.h"
+#include "sim/Caravans.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
@@ -38,6 +40,14 @@ struct UnitProgressEvent {
 // end of a tick when they differ from the last the player was sent
 // Living, Income and Savings are as CityPopulationComponent has them, but
 // Savings in whole coins a head
+// one part of a class's spread: a kind of building by its label, and how
+// many heads work in it, or how many coins of it the class owns
+struct SpreadShare {
+  std::string Label;
+  int64_t Amount;
+  bool operator==(const SpreadShare&) const = default;
+};
+
 struct CityPopulationEvent {
   ClassCounts Heads;
   int32_t Capacity;
@@ -45,6 +55,11 @@ struct CityPopulationEvent {
   ClassCounts Living{};
   ClassCounts Income{};
   ClassCounts Savings{};
+  // where each class works, by kind of building, or for a class that invests
+  // (Invests above none), what it has put into each kind of building in any
+  // city: those of its savings that went into buildings
+  ClassCounts Invests{};
+  std::array<std::vector<SpreadShare>, kSocialClassCount> Spread{};
   explicit CityPopulationEvent(const ClassCounts& Counts,
                                int32_t Most = kNoCapacity,
                                const ClassCounts& Shares = AllMet())
@@ -54,13 +69,24 @@ struct CityPopulationEvent {
 
 // the player's money (Treasury.h), sent by the world thread at the end of a
 // tick when it differs from the last they were sent, and Trend: what their
-// cities made them a minute on their last turns, below none for a loss
+// cities made them a minute on their last turns, below none for a loss, and
+// Pool: the whole coins their cities' classes have in the investment pool
 struct MoneyEvent {
   int64_t Money;
   int64_t Trend;
-  explicit MoneyEvent(int64_t Amount, int64_t Gaining = 0)
-      : Money(Amount), Trend(Gaining) {}
+  int64_t Pool;
+  explicit MoneyEvent(int64_t Amount, int64_t Gaining = 0, int64_t Pooled = 0)
+      : Money(Amount), Trend(Gaining), Pool(Pooled) {}
   bool operator==(const MoneyEvent&) const = default;
+};
+
+// the first of the player's own caravans they have selected, or none, sent
+// when it changes
+struct CaravanEvent {
+  std::optional<CaravanReport> Caravan;
+  explicit CaravanEvent(std::optional<CaravanReport> Report)
+      : Caravan(std::move(Report)) {}
+  bool operator==(const CaravanEvent&) const = default;
 };
 
 // the same city's market: its stock, supply, demand and price of each
@@ -86,6 +112,13 @@ struct OwnerShare {
 // city's owner owns, Owners each holder of it, a holder once, Cost what
 // funding a level of it costs: none if it can't be funded, and BuyPrice
 // what buying out its private owners costs: none with none
+// what a building's work used of one good a minute, in whole coins
+struct GoodCost {
+  std::string Good;
+  int32_t Cost;
+  bool operator==(const GoodCost&) const = default;
+};
+
 struct BuildingReport {
   std::string Label;
   int32_t Level;
@@ -98,6 +131,12 @@ struct BuildingReport {
   int64_t BuyPrice = 0;
   // what it sold its goods for a minute, as Profit is
   int32_t Revenue = 0;
+  // what that went on a minute, in whole coins
+  int32_t Inputs = 0;
+  int32_t Upkeep = 0;
+  int32_t Wages = 0;
+  // Inputs by good, those it used
+  std::vector<GoodCost> InputGoods;
   std::vector<OwnerShare> Owners;
   bool operator==(const BuildingReport&) const = default;
 };
@@ -108,6 +147,7 @@ struct ProblemReport {
   std::string Subject;
   std::string Good;
   int32_t Amount;
+  bool NoneComing = false;
   bool operator==(const ProblemReport&) const = default;
 };
 struct CityBuildingsEvent {
@@ -132,6 +172,8 @@ struct CityProjectsEvent {
   int32_t Active;
   int32_t Percent;
   std::vector<ResourceSpec> Goods;
+  // the projects waiting their turn, as indexes into Projects, next first
+  std::vector<int32_t> Queued;
   CityProjectsEvent(std::vector<CityProjectSpec> Available, int32_t Under,
                     int32_t Done)
       : Projects(std::move(Available)), Active(Under), Percent(Done) {}

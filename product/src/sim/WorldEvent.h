@@ -81,12 +81,15 @@ struct SpawnCityCommand {
 
 // the player's tab city (the city they selected first) starts the project
 // its blueprint calls Project. nothing happens if they don't own it, it is
-// building something already, or it can't build that
+// building something already, or it can't build that. with Queue, a project
+// that can't start now joins the city's queue instead, paid for as it joins,
+// and starts when those before it are done
 struct StartCityProjectCommand {
   int PlayerId;
   std::string Project;
-  StartCityProjectCommand(int Id, std::string Name)
-      : PlayerId(Id), Project(std::move(Name)) {}
+  bool Queue;
+  StartCityProjectCommand(int Id, std::string Name, bool Queued = false)
+      : PlayerId(Id), Project(std::move(Name)), Queue(Queued) {}
 };
 
 // the player's tab city queues a level of its building called Building,

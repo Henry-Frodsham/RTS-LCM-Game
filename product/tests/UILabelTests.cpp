@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "core/EventBus.h"
+#include "core/EventQueue.h"
 #include "input/ActionCommand.h"
 #include "input/SharedInputEvent.h"
 #include "render/RenderSystem.h"
@@ -331,5 +333,75 @@ TEST_CASE("OverlayController - a pie is round about its centre, cut into its "
   RS.RenderQueue->Dispatch();
   CHECK_FALSE(Model.Find(Tooltip)->Visible);
   CHECK_EQ(Point(0.5f, 0.4f), "");
+  RS.RenderQueue->Reset();
+}
+
+TEST_CASE("OverlayController - the slice of a pressable pie under the cursor "
+          "is darker, and pressing it calls back with the slice's id") {
+  OverlayController& Control = Controller();
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Reset();
+  const int Thread = 3970;
+  const std::string Overlay = "UI_Overlay_3970";
+  EventBus Bus;
+  EventQueue Queue(&Bus);
+  std::vector<int32_t> Pressed;
+  // makes the thread's overlay, away from the pies
+  UIBackdrop Window("T3970_window", {0.85f, 0.85f}, {0.1f, 0.1f}, Thread);
+  RS.RenderQueue->Enqueue(
+      OverlayAddPieEvent("T3970_pie", Overlay, {0.4f, 0.4f}, 0.1f));
+  RS.RenderQueue->Enqueue(
+      OverlayAddPieEvent("T3970_plain", Overlay, {0.7f, 0.4f}, 0.1f));
+  const std::vector<PieSlice> Slices = {{"Left", 1, "#FF0000", 7},
+                                        {"Right", 1, "#0000FF", 9}};
+  RS.RenderQueue->Enqueue(OverlaySetPieEvent("T3970_pie", Overlay, Slices));
+  RS.RenderQueue->Enqueue(OverlaySetPieEvent("T3970_plain", Overlay, Slices));
+  // a pie that isn't there can't be pressed
+  RS.RenderQueue->Enqueue(OverlayPiePressEvent(
+      "T3970_none", Overlay, [](EventQueue&, int32_t) {}, &Queue));
+  RS.RenderQueue->Enqueue(OverlayPiePressEvent(
+      "T3970_pie", Overlay,
+      [&Pressed](EventQueue&, int32_t Id) { Pressed.push_back(Id); }, &Queue));
+  RS.RenderQueue->Dispatch();
+  const OverlayModel& Model = Control.GetModel();
+  const auto Colours = [&Model](const std::string& Name) {
+    std::set<std::string> Seen;
+    for (const std::string& Strip : Model.Find(Name)->Children) {
+      if (Model.Find(Strip)->Visible) Seen.insert(Model.Find(Strip)->Material);
+    }
+    return Seen;
+  };
+  const auto Point = [&Control](float X, float Y) {
+    Control.OverlayCursorCheck(
+        CursorMovementEvent({0.f, 0.f}, {X, Y}, 3970, nullptr));
+  };
+  const auto Press = [&Control](float X, float Y) {
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, true, 3970, nullptr), false));
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, false, 3970, nullptr), true));
+  };
+  CHECK(Colours("T3970_pie") == std::set<std::string>{"#FF0000", "#0000FF"});
+
+  // the right half is the first slice: darker while the cursor is on it,
+  // and back to its colour once it leaves
+  Point(0.43f, 0.4f);
+  CHECK(Colours("T3970_pie") == std::set<std::string>{"#B30000", "#0000FF"});
+  Point(0.37f, 0.4f);
+  CHECK(Colours("T3970_pie") == std::set<std::string>{"#FF0000", "#0000B3"});
+  Point(0.6f, 0.6f);
+  CHECK(Colours("T3970_pie") == std::set<std::string>{"#FF0000", "#0000FF"});
+
+  // one nothing presses stays as it is under the cursor
+  Point(0.73f, 0.4f);
+  CHECK(Colours("T3970_plain") ==
+        std::set<std::string>{"#FF0000", "#0000FF"});
+  Press(0.73f, 0.4f);
+  Press(0.9f, 0.9f);
+  CHECK(Pressed.empty());
+
+  Press(0.43f, 0.4f);
+  Press(0.37f, 0.4f);
+  CHECK(Pressed == std::vector<int32_t>{7, 9});
   RS.RenderQueue->Reset();
 }

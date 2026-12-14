@@ -262,6 +262,7 @@ class InputTranslator {
   // mask - the mask only arrives with a key event, and the modifier has to be
   // readable at the moment a mouse button goes down
   bool AdditiveSelectKeyHeld = false;
+  void PublishAdditive();
   bool CapturingText = false;
   // the two keycodes KeyBindAddToSelection resolved to. a bind of "Left Shift"
   // deliberately answers to the right one as well, the way every other game

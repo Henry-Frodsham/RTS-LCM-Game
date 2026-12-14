@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -17,18 +18,17 @@
 #include "sim/TransformComponent.h"
 #include "sim/Treasury.h"
 
-// one market per player: their cities' prices set together, their stock
-// shared by what each city wants, and their surplus let go, its makers paid
-// already
+// a market for each city: its prices set by its own supply, demand and
+// stock, and its surplus let go, its makers paid already
 
 namespace {
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 constexpr int32_t kOwner = 7;
 constexpr int32_t kNoOwner = -1;
 
-// a placed city of Unskilled heads, each wanting Needs a minute, owned by
+// a placed city of Peasants heads, each wanting Needs a minute, owned by
 // Owner (or no one, for kNoOwner), with Stone in stock
-entt::entity City(entt::registry* Registry, int32_t Owner, int32_t Unskilled,
+entt::entity City(entt::registry* Registry, int32_t Owner, int32_t Peasants,
                   const ResourceCounts& Needs, int32_t Stone = 0) {
   const entt::entity Entity = Registry->create();
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
@@ -36,9 +36,9 @@ entt::entity City(entt::registry* Registry, int32_t Owner, int32_t Unskilled,
     Registry->emplace<OwnershipComponent>(Entity, Owner);
   }
   CityPopulationComponent People;
-  People.Heads[kUnskilled] = Unskilled;
+  People.Heads[kPeasants] = Peasants;
   People.Savings.fill(kRich);
-  People.Needs[kUnskilled] = Basic(Needs);
+  People.Needs[kPeasants] = Basic(Needs);
   Registry->emplace<CityPopulationComponent>(Entity, People);
   CityStockComponent Stock = StartingStock(TestGoods());
   Stock.Stock[kStone] = Stone;
@@ -51,6 +51,20 @@ int32_t StoneIn(const entt::registry& Registry, entt::entity City) {
   return Registry.get<CityStockComponent>(City).Stock[kStone];
 }
 
+// City's stone price once it has settled, prices drifting a step a turn,
+// with each of Held kept holding its stone as it started, turn after turn
+int32_t SettledPrice(
+    entt::registry* Registry, entt::entity City,
+    const std::vector<std::pair<entt::entity, int32_t>>& Held) {
+  for (int32_t Turn = 0; Turn < 400; ++Turn) {
+    for (const auto& [Holder, Stone] : Held) {
+      Registry->get<CityStockComponent>(Holder).Stock[kStone] = Stone;
+    }
+    WorkBuildings(Registry);
+  }
+  return Registry->get<CityStockComponent>(City).Prices[kStone];
+}
+
 // a catalogue with TestGoods and a town whose population has Extra
 // (JSON), or the reason it was refused
 std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
@@ -61,7 +75,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "population": { "start": 10,
-      "seconds_per_person": 10, "mix": { "unskilled": 100 } )" +
+      "seconds_per_person": 10, "mix": { "peasants": 100 } )" +
           Extra + " } } ] }",
       Why);
 }
@@ -75,100 +89,76 @@ bool RefusedSaying(const std::string& Extra, const char* Part) {
 }
 }  // namespace
 
-// ------------------------------------------------------------ pooling
+// ------------------------------------------------------- local markets
 
-TEST_CASE("Player market - a player's cities share one price for each good, "
-          "set by all their supply, demand and stock together") {
+TEST_CASE("Local market - each city prices its goods alone, though one "
+          "player owns both") {
   entt::registry Registry;
-  // a stone a minute wanted between them, and 30 held: 3 a minute offered
-  // against 1 wanted is a third of stone's base of 10
+  // 30 stone held and none wanted, against a stone a minute wanted and none
+  // held: the least and the most of stone's base of 10
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
   const entt::entity Town = City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
   WorkBuildings(&Registry);
-  CHECK_EQ(Registry.get<CityStockComponent>(Quarry).Prices[kStone], 3);
-  CHECK_EQ(Registry.get<CityStockComponent>(Town).Prices[kStone], 3);
-  // each city's own supply and demand stay its own
+  // a step of the way there a turn
+  CHECK_EQ(Registry.get<CityStockComponent>(Quarry).Prices[kStone], 9);
+  CHECK_GT(Registry.get<CityStockComponent>(Town).Prices[kStone], 10);
   CHECK_EQ(Registry.get<CityStockComponent>(Quarry).Demand[kStone], 0);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Demand[kStone], 100);
+  CHECK_EQ(SettledPrice(&Registry, Quarry, {{Quarry, 30}, {Town, 0}}), 2);
+  CHECK_EQ(Registry.get<CityStockComponent>(Town).Prices[kStone], 40);
 }
 
-TEST_CASE("Player market - stock goes to the cities that want it, the "
-          "surplus goes, paying no one, and a city that wants none keeps "
-          "none") {
+TEST_CASE("Local market - no stock moves between cities, and an owned "
+          "city's surplus goes, paying no one") {
   entt::registry Registry;
   const entt::entity Quarry = City(&Registry, kOwner, 0, Rates(), 30);
-  const entt::entity Town = City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
-  WorkBuildings(&Registry);
-  // ten minutes of the town's stone kept, there; the other 20 gone
-  CHECK_EQ(StoneIn(Registry, Town), 10);
-  CHECK_EQ(StoneIn(Registry, Quarry), 0);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
-}
-
-TEST_CASE("Player market - a shortage is shared by what each city wants, "
-          "and none is lost to rounding") {
-  entt::registry Registry;
-  // 1 and 3 stone a minute wanted, 8 held: a quarter and three quarters
-  const entt::entity Small =
-      City(&Registry, kOwner, 1, Rates({{kStone, 100}}), 8);
-  const entt::entity Large = City(&Registry, kOwner, 3, Rates({{kStone, 100}}));
-  WorkBuildings(&Registry);
-  CHECK_EQ(StoneIn(Registry, Small), 2);
-  CHECK_EQ(StoneIn(Registry, Large), 6);
-  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
-
-  // 7 doesn't share out whole: 1.75 and 5.25, the unit left over to one
-  entt::registry Odd;
-  const entt::entity A = City(&Odd, kOwner, 1, Rates({{kStone, 100}}), 7);
-  const entt::entity B = City(&Odd, kOwner, 3, Rates({{kStone, 100}}));
-  WorkBuildings(&Odd);
-  CHECK_EQ(StoneIn(Odd, A) + StoneIn(Odd, B), 7);
-  CHECK_GE(StoneIn(Odd, A), 1);
-  CHECK_LE(StoneIn(Odd, A), 2);
-  CHECK_GE(StoneIn(Odd, B), 5);
-  CHECK_LE(StoneIn(Odd, B), 6);
-}
-
-TEST_CASE("Player market - different players' cities, and cities with no "
-          "owner, trade apart, and a city with no owner lets nothing go") {
-  entt::registry Registry;
-  const entt::entity Mine = City(&Registry, kOwner, 0, Rates(), 30);
-  const entt::entity Theirs =
-      City(&Registry, kOwner + 1, 2, Rates({{kStone, 50}}));
-  const entt::entity Nobodys = City(&Registry, kNoOwner, 0, Rates(), 30);
+  const entt::entity Town =
+      City(&Registry, kOwner, 2, Rates({{kStone, 50}}), 30);
   const entt::entity Wanting =
-      City(&Registry, kNoOwner, 2, Rates({{kStone, 50}}));
+      City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
   WorkBuildings(&Registry);
-  // nobody of mine wants stone: all of it goes, at a quarter of its base
-  CHECK_EQ(StoneIn(Registry, Mine), 0);
-  CHECK_EQ(Registry.get<CityStockComponent>(Mine).Prices[kStone], 2);
-  CHECK_EQ(StoneIn(Registry, Theirs), 0);
-  // nor shared between ownerless cities
-  CHECK_EQ(StoneIn(Registry, Nobodys), 30);
+  // nothing wants the quarry's stone; ten minutes of the town's kept
+  CHECK_EQ(StoneIn(Registry, Quarry), 0);
+  CHECK_EQ(StoneIn(Registry, Town), 10);
   CHECK_EQ(StoneIn(Registry, Wanting), 0);
+  CHECK_EQ(MoneyOf(Registry, kOwner), 0);
 }
 
-TEST_CASE("Player market - a city whose goods differ from its player's "
-          "others trades alone") {
+TEST_CASE("Local market - a city with no owner lets nothing go but what it "
+          "can't store") {
   entt::registry Registry;
-  const entt::entity Town = City(&Registry, kOwner, 2, Rates({{kStone, 50}}));
-  const entt::entity Odd = City(&Registry, kOwner, 0, Rates(), 30);
-  CityStockComponent& Stock = Registry.get<CityStockComponent>(Odd);
-  Stock.Goods[kStone].BasePrice = 20;
+  const entt::entity Nobodys = City(&Registry, kNoOwner, 0, Rates(), 30);
+  const entt::entity Small = City(&Registry, kNoOwner, 0, Rates(), 30);
+  Registry.get<CityStockComponent>(Small).Storage = 20;
   WorkBuildings(&Registry);
-  CHECK_EQ(StoneIn(Registry, Town), 0);
-  // its 30 stone priced at a quarter of its own base
-  CHECK_EQ(StoneIn(Registry, Odd), 0);
-  CHECK_EQ(Registry.get<CityStockComponent>(Odd).Prices[kStone], 5);
+  CHECK_EQ(StoneIn(Registry, Nobodys), 30);
+  CHECK_EQ(StoneIn(Registry, Small), 20);
 }
 
-TEST_CASE("Player market - two simulations trade alike") {
+TEST_CASE("Local market - only the cities due trade, and a city with no "
+          "goods trades nothing") {
+  entt::registry Registry;
+  const entt::entity Due = City(&Registry, kOwner, 0, Rates(), 30);
+  const entt::entity Waiting = City(&Registry, kOwner, 0, Rates(), 30);
+  const entt::entity Empty = City(&Registry, kOwner, 0, Rates());
+  Registry.get<CityStockComponent>(Empty) = CityStockComponent{};
+  const std::vector<entt::entity> Turn{Due, Empty};
+  TradeMarkets(&Registry, &Turn);
+  CHECK_EQ(StoneIn(Registry, Due), 0);
+  CHECK_EQ(Registry.get<CityStockComponent>(Due).Prices[kStone], 9);
+  CHECK_EQ(StoneIn(Registry, Waiting), 30);
+  CHECK_EQ(Registry.get<CityStockComponent>(Waiting).Prices[kStone], 10);
+  CHECK(Registry.get<CityStockComponent>(Empty).Stock.empty());
+}
+
+TEST_CASE("Local market - two simulations trade alike") {
   entt::registry A;
   entt::registry B;
   for (entt::registry* World : {&A, &B}) {
     City(World, kOwner, 1, Rates({{kStone, 100}}), 7);
     City(World, kOwner, 3, Rates({{kStone, 100}}), 50);
     City(World, kOwner + 1, 5, Rates({{kStone, 30}}), 9);
+    City(World, kNoOwner, 0, Rates(), 40);
   }
   for (int i = 0; i < 600; ++i) {
     WorkBuildings(&A);
@@ -220,8 +210,8 @@ TEST_CASE("Starting stock - a market keeps whichever is more, ten minutes "
   }
 }
 
-TEST_CASE("Starting stock - what nothing wants is shared by what each city "
-          "keeps back") {
+TEST_CASE("Starting stock - each city keeps back only its own stock, "
+          "none shared with another") {
   entt::registry Registry;
   const entt::entity Full = City(&Registry, kOwner, 0, Rates(), 100);
   const entt::entity Empty = City(&Registry, kOwner, 0, Rates());
@@ -229,7 +219,7 @@ TEST_CASE("Starting stock - what nothing wants is shared by what each city "
   Registry.get<CityStockComponent>(Empty).Reserve = 50;
   WorkBuildings(&Registry);
   CHECK_EQ(StoneIn(Registry, Full), 50);
-  CHECK_EQ(StoneIn(Registry, Empty), 50);
+  CHECK_EQ(StoneIn(Registry, Empty), 0);
   CHECK_EQ(MoneyOf(Registry, kOwner), 0);
 }
 

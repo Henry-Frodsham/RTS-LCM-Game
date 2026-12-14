@@ -61,10 +61,12 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
         InstanceUIWheel->ApplySelectionResult(Event.Result);
         PlayerUIOverlay->ApplySelectionResult(Event.Result);
       });
+  LocalBus->Subscribe<CaravanEvent>([this](const CaravanEvent& Event) {
+    PlayerUIOverlay->ApplyCaravan(Event.Caravan);
+  });
   LocalBus->Subscribe<CityPopulationEvent>(
       [this](const CityPopulationEvent& Event) {
-        PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity,
-                                             Event.Met);
+        PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity);
         PlayerUIOverlay->ApplyCityClasses(Event);
       });
   LocalBus->Subscribe<CityProjectsEvent>(
@@ -78,6 +80,7 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
     GamePlayer->Money = Event.Money;
     PlayerUIOverlay->ShowMoney(Event.Money, Event.Trend);
+    PlayerUIOverlay->ShowPool(Event.Pool);
   });
   LocalBus->Subscribe<CityResourcesEvent>(
       [this](const CityResourcesEvent& Event) {

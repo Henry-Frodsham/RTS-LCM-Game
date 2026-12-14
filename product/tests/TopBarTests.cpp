@@ -67,13 +67,21 @@ TEST_CASE("Top bar - a short bar spans the top of the screen, showing the "
   CHECK_EQ(Find(MoneyName)->Caption, "Money: 9 (+3/min)");
   UI.ShowMoney(5, 0);
   CHECK_EQ(Find(MoneyName)->Caption, "Money: 5");
+  // and, beside it, what its classes have pooled to invest
+  const std::string PoolName = "top_bar_pool_" + std::to_string(kThread);
+  REQUIRE(Find(PoolName) != nullptr);
+  CHECK_EQ(Find(PoolName)->Parent, Bar->Name);
+  CHECK_EQ(Find(PoolName)->Caption, "Pool: 0");
+  UI.ShowPool(40);
+  CHECK_EQ(Find(PoolName)->Caption, "Pool: 40");
+  UI.ShowPool(0);
+  CHECK_EQ(Find(PoolName)->Caption, "Pool: 0");
   UI.ShowInGame(false);
   CHECK_FALSE(Find("top_bar_" + std::to_string(kThread))->Visible);
   CHECK_FALSE(Find(MoneyName)->Visible);
+  CHECK_FALSE(Find(PoolName)->Visible);
 }
 
-// the overlay is only made in builds with _DEBUG (InputTranslator), and
-// has nothing in it in any other
 TEST_CASE("Top bar - a device's overlay holds only its frame rate, just "
           "below the bar") {
   InputDevice Device(nullptr, InputDeviceType::KBM);
@@ -91,9 +99,33 @@ TEST_CASE("Top bar - a device's overlay holds only its frame rate, just "
       CHECK_LT(Fps->Top, kTopBarHeight + 0.02f);
     }
   }
-#ifdef _DEBUG
   CHECK_GE(Counters, 1);
-#else
-  CHECK_EQ(Counters, 0);
-#endif
+}
+
+TEST_CASE("Top bar - leaving the game closes the city tab and the caravan "
+          "panel, so a menu has nothing open under it") {
+  constexpr int kThread = 991;
+  Player Owner(1);
+  PlayerUI UI(&Owner, kThread);
+  const std::string Tab = "city_tab_actions_" + std::to_string(kThread);
+  const std::string Caravan = "caravan_panel_box_" + std::to_string(kThread);
+  UI.ShowInGame(true);
+  // nothing open, nothing to close
+  UI.ShowInGame(false);
+  CHECK_FALSE(Find(Tab)->Visible);
+  CHECK_FALSE(Find(Caravan)->Visible);
+
+  UI.ShowInGame(true);
+  SelectionResult Result;
+  Result.City = std::string("Sargot");
+  UI.ApplySelectionResult(Result);
+  CaravanReport Report;
+  Report.Home = "Ashford";
+  UI.ApplyCaravan(Report);
+  CHECK(Find(Tab)->Visible);
+  CHECK(Find(Caravan)->Visible);
+
+  UI.ShowInGame(false);
+  CHECK_FALSE(Find(Tab)->Visible);
+  CHECK_FALSE(Find(Caravan)->Visible);
 }

@@ -7,6 +7,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "core/ErrorReporter.h"
 #include "input/ActionCommand.h"
@@ -25,8 +26,7 @@
 
 namespace {
 int NextThreadNumber() {
-  static int Next = 890;
-  return Next++;
+  return NextTestThread();
 }
 
 OverlayController& Overlays() {

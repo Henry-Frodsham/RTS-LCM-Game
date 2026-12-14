@@ -7,6 +7,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "core/ErrorReporter.h"
@@ -61,7 +62,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Population,
 // the game's city's population, as resources/entities/blueprints.json has it
 std::string GamePopulation() {
   return R"(, "population": { "start": 100, "seconds_per_person": 10, )"
-         R"("mix": { "unskilled": 40, "skilled": 20, "noble": 5, )"
+         R"("mix": { "peasants": 40, "skilled": 20, "noble": 5, )"
          R"("wealthy": 10, "garrison": 25 } })";
 }
 
@@ -132,8 +133,7 @@ const UiElement* Drawn(const std::string& Name, int Thread) {
 }
 
 int NextThreadNumber() {
-  static int Next = 870;
-  return Next++;
+  return NextTestThread();
 }
 
 // a tab wired to an instance's inbox as GameInstance wires it, its buttons
@@ -210,10 +210,10 @@ TEST_CASE("Population - a new head goes to the class furthest below its "
   City.AddPerson();
   CHECK_EQ(City.Heads, ClassCounts{1, 1, 0, 0, 0});
 
-  // 100 at the game's mix: unskilled is furthest below at 101
+  // 100 at the game's mix: peasants is furthest below at 101
   CityPopulationComponent Game = StartingPopulation(GameSpec());
   Game.AddPerson();
-  CHECK_EQ(Heads(Game, SocialClass::Unskilled), 41);
+  CHECK_EQ(Heads(Game, SocialClass::Peasants), 41);
   CHECK_EQ(Game.Total(), 101);
 }
 
@@ -317,12 +317,12 @@ TEST_CASE("Population - a blueprint's population is refused when it can't "
            R"(, "seconds_per_person": )" + Seconds + R"(, "mix": )" + Mix +
            " }";
   };
-  const std::string Mix = R"({ "unskilled": 60, "garrison": 40 })";
+  const std::string Mix = R"({ "peasants": 60, "garrison": 40 })";
 
-  CHECK_NE(Refusal(With("100", "10", R"({ "unskilled": 60 })"))
+  CHECK_NE(Refusal(With("100", "10", R"({ "peasants": 60 })"))
                .find("adds up to 60"),
            std::string::npos);
-  CHECK_NE(Refusal(With("100", "10", R"({ "unskilled": 110, "noble": -10 })"))
+  CHECK_NE(Refusal(With("100", "10", R"({ "peasants": 110, "noble": -10 })"))
                .find("not 0 to 100"),
            std::string::npos);
   CHECK_NE(Refusal(With("100", "10", R"({ "serfs": 100 })")).find("serfs"),
@@ -413,8 +413,9 @@ TEST_CASE("Population - with two cities selected, the player is sent the "
 
 // ----------------------------------------------------------------- the tab
 
-TEST_CASE("City management tab - the population sits in a bordered box of "
-          "its own, under the header and inside the panel") {
+TEST_CASE("City management tab - the population and security sit in a "
+          "bordered box of their own, under the header and inside the "
+          "panel") {
   const int Thread = NextThreadNumber();
   CityManagementTab Tab(Thread);
   Tab.ShowFor(std::string("Sargot"));
@@ -430,10 +431,9 @@ TEST_CASE("City management tab - the population sits in a bordered box of "
   CHECK(Box->Width == doctest::Approx(Header.Width));
   CHECK_LT(Box->Top + Box->Height, Panel.Top + Panel.Height);
 
-  // a line for the total and each class, each inside the box
+  // a line for the total and the security, each inside the box
   float Above = 0.f;
-  for (const char* Key :
-       {"total", "unskilled", "skilled", "noble", "wealthy", "garrison"}) {
+  for (const char* Key : {"total", "security"}) {
     const UiElement* Label =
         Drawn(std::string("city_tab_population_") + Key + "_label", Thread);
     const UiElement* Value =
@@ -449,26 +449,24 @@ TEST_CASE("City management tab - the population sits in a bordered box of "
     CHECK_LE(Value->Top + Value->Height, Box->Height);
     Above = Label->Top + Label->Height;
   }
-  CHECK_EQ(Drawn("city_tab_population_noble_label", Thread)->Caption,
-           "Nobles");
+  CHECK_EQ(Drawn("city_tab_population_security_label", Thread)->Caption,
+           "Security");
+  // the classes have their own window
+  CHECK(Drawn("city_tab_population_noble", Thread) == nullptr);
 }
 
-TEST_CASE("City management tab - shows each class's heads, and the total") {
+TEST_CASE("City management tab - shows the total of the classes' heads") {
   const int Thread = NextThreadNumber();
   CityManagementTab Tab(Thread);
   Tab.ShowFor(std::string("Sargot"));
   Tab.ShowPopulation(kGameMix);
   CHECK_EQ(Drawn("city_tab_population_total", Thread)->Caption, "100");
-  CHECK_EQ(Drawn("city_tab_population_unskilled", Thread)->Caption, "40");
-  CHECK_EQ(Drawn("city_tab_population_noble", Thread)->Caption, "5");
 
   Tab.ShowPopulation({2, 1, 0, 0, 0});
   CHECK_EQ(Drawn("city_tab_population_total", Thread)->Caption, "3");
-  CHECK_EQ(Drawn("city_tab_population_skilled", Thread)->Caption, "1");
 
   Tab.ShowPopulation({0, 0, 0, 0, 0});
   CHECK_EQ(Drawn("city_tab_population_total", Thread)->Caption, "0");
-  CHECK_EQ(Drawn("city_tab_population_garrison", Thread)->Caption, "0");
 }
 
 TEST_CASE("City management tab - the population box hides and shows with "
@@ -476,15 +474,15 @@ TEST_CASE("City management tab - the population box hides and shows with "
   const int Thread = NextThreadNumber();
   CityManagementTab Tab(Thread);
   CHECK_FALSE(Drawn("city_tab_population", Thread)->Visible);
-  CHECK_FALSE(Drawn("city_tab_population_skilled", Thread)->Visible);
+  CHECK_FALSE(Drawn("city_tab_population_security", Thread)->Visible);
 
   Tab.ShowFor(std::string("Sargot"));
   CHECK(Drawn("city_tab_population", Thread)->Visible);
-  CHECK(Drawn("city_tab_population_skilled_label", Thread)->Visible);
+  CHECK(Drawn("city_tab_population_security_label", Thread)->Visible);
 
   Tab.ShowFor(std::nullopt);
   CHECK_FALSE(Drawn("city_tab_population", Thread)->Visible);
-  CHECK_FALSE(Drawn("city_tab_population_skilled", Thread)->Visible);
+  CHECK_FALSE(Drawn("city_tab_population_security", Thread)->Visible);
   CHECK_FALSE(Drawn("city_tab_population_total_label", Thread)->Visible);
 }
 

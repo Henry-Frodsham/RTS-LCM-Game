@@ -12,14 +12,15 @@
 // given a size of its own - it is sized around its caption and centred on the
 // position it was built with, so a longer label widens the button instead of
 // spilling out of it. AnchorX moves what is centred across: 0 puts its left
-// edge on the position, so it grows to the right
+// edge on the position, so it grows to the right. a PaddingY below none
+// is the style's
 class GenericButton : public UIElement {
  public:
   GenericButton(std::string ButtonName, std::string ButtonText,
                 std::vector<float> Position, InputDevice* DeviceToRespondTo,
                 std::function<void(EventQueue&, float, float)> PressCallback,
                 EventQueue* QueueForCallBack, int ThreadId,
-                float AnchorX = 0.5f);
+                float AnchorX = 0.5f, float PaddingY = -1.f, int Layer = 0);
   void ChangeVisibility(bool Visible) override;
   void MaintainScaling() override;
   std::vector<std::string> BoundedNames() const override { return {BoxName}; }
@@ -38,4 +39,5 @@ class GenericButton : public UIElement {
 
   std::vector<float> Centre{0.f, 0.f};
   float AnchorX = 0.5f;
+  float PadY = 0.f;
 };

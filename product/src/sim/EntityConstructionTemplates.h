@@ -11,6 +11,7 @@
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
+#include "sim/Caravans.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "core/EventQueue.h"
 #include "sim/TransformComponent.h"
@@ -159,6 +160,26 @@ inline entt::entity BuildUnit(entt::registry* Registry,
   RenderQueue->Enqueue(CreateFacingArrowEvent(
       Entity, Command.PlayerId, Forward, Command.SurfaceNormal));
 
+  return Entity;
+}
+
+// a trading building's caravan, standing at its home city as Caravan says,
+// walking Spec's biomes at its speed, picked as Spec says, with a banner
+// captioned Caption. Name names its scene node and mesh
+inline entt::entity BuildCaravan(entt::registry* Registry,
+                                 EventQueue* RenderQueue,
+                                 const CaravanComponent& Caravan,
+                                 const CaravanSpec& Spec,
+                                 const std::string& Name, const Vec3& Position,
+                                 const Vec3& Up, int PlayerId,
+                                 const std::string& Caption) {
+  const entt::entity Entity = Detail::BuildGameObject(
+      Registry, RenderQueue,
+      {Name, Spec.Mesh, Name, Position, Up, PlayerId});
+  Detail::AddPickAndBanner(Registry, Entity, Spec.PickRadius, Spec.PickHeight,
+                            BannerSpec{Spec.Banner, Caption});
+  Registry->emplace<MovableComponent>(Entity, Spec.Biomes, Spec.Speed);
+  Registry->emplace<CaravanComponent>(Entity, Caravan);
   return Entity;
 }
 }  // namespace EntityTemplates

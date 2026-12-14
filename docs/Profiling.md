@@ -44,6 +44,8 @@ The frame rate stays locked to the monitor while the graphics driver forces vsyn
 1. Get the Tracy viewer at the same version as vcpkg's client, 0.11.1 at the current baseline (see `vcpkg_installed/*/share/tracy/vcpkg.spdx.json`). On Windows, take `Tracy-0.11.1.7z` from the project's GitHub releases. On Linux, build `profiler/` from the v0.11.1 source.
 2. Run the Debug game, then press Connect in the viewer. Capture is on demand: nothing is recorded or kept until a viewer connects, so a Debug run without one doesn't use any more memory.
 
+`RenderSystem` also times its own frame (`RenderTimings`), and `Application::Loop` plots it after `RenderFrame`: `RenderQueueMs` (the render queue's events, overlay edits included), `UiUpdateMs` (RmlUi layout, all contexts), `UiRenderMs` (RmlUi's draws handed to bgfx), `UiDraws` (how many) and `RenderFrameMs` (the whole of it). Compare them against `RenderFrame` in the timeline to see how much of a frame is the UI: a high `UiDraws` points at batching, a high `UiUpdateMs` at layout being dirtied every frame.
+
 To time something else, add `ZoneScopedN("Name");` from `<tracy/Tracy.hpp>` at the start of a block in `application/`. Code in `src/` is also built into the tests, which run under Valgrind, and so it has no zones.
 
 ## What to look at

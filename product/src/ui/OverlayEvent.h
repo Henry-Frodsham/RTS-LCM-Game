@@ -261,10 +261,16 @@ struct OverlayGroupEvent {
   std::string GroupName;
   std::string OverlayToUse;
   std::vector<std::string> Members;
+  // how far the box is raised (UiElement::Layer), for a page that draws over
+  // everything else
+  int Raise;
 
   OverlayGroupEvent(std::string Group, std::string OverlayName,
-                    std::vector<std::string> Grouped)
-      : GroupName(Group), OverlayToUse(OverlayName), Members(Grouped) {}
+                    std::vector<std::string> Grouped, int Raise = 0)
+      : GroupName(Group),
+        OverlayToUse(OverlayName),
+        Members(Grouped),
+        Raise(Raise) {}
 };
 
 // makes Window, a panel, a window that a held press on its margin drags:
@@ -312,11 +318,32 @@ struct OverlayAddPieEvent {
 
 // a pie's slices, clockwise from the top: each Share of their total, in
 // Colour (a UI colour or hex), labelled for the cursor
+// Id is whatever the slice stands for, handed to a press on it
+// (OverlayPiePressEvent)
 struct PieSlice {
   std::string Label;
   int64_t Share;
   std::string Colour;
+  int32_t Id = -1;
   bool operator==(const PieSlice&) const = default;
+};
+
+// makes the slices of the pie Name pressable: pressing one calls OnPress, with
+// CallQueue, as a press callback is, and the slice's Id. a slice under the
+// cursor is drawn darker, to show it can be
+struct OverlayPiePressEvent {
+  std::string Name;
+  std::string OverlayToUse;
+  std::function<void(EventQueue&, int32_t)> OnPress;
+  EventQueue* CallQueue;
+
+  OverlayPiePressEvent(std::string PieName, std::string OverlayName,
+                       std::function<void(EventQueue&, int32_t)> Call,
+                       EventQueue* Queue)
+      : Name(std::move(PieName)),
+        OverlayToUse(std::move(OverlayName)),
+        OnPress(std::move(Call)),
+        CallQueue(Queue) {}
 };
 struct OverlaySetPieEvent {
   std::string Name;

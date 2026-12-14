@@ -1,13 +1,16 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
 #include "sim/SimCommand.h"
 #include "sim/WorldEvent.h"
+#include "ui/CaravanPanel.h"
 #include "ui/CityManagementTab.h"
+#include "ui/LensBar.h"
 #include "ui/UIBackdrop.h"
 
 class PlayerUI {
@@ -25,8 +28,8 @@ class PlayerUI {
   // selected city's management tab opens, or closes with none selected
   void ApplySelectionResult(const SelectionResult& Result);
   // the selected city's people, shown on its management tab
-  void ApplyCityPopulation(const ClassCounts& Heads, int32_t Capacity,
-                           const ClassCounts& Met = AllMet());
+  void ApplyCityPopulation(const ClassCounts& Heads,
+                           int32_t Capacity = kNoCapacity);
   // what it can build, and how far it is, in its projects window
   void ApplyCityProjects(const CityProjectsEvent& Projects);
   // its classes' heads, living, income and savings, in its population
@@ -37,6 +40,8 @@ class PlayerUI {
   void SetPlayerId(int PlayerId) { SimPlayerId = PlayerId; }
   // and its market, shown in its market window
   void ApplyCityResources(const MarketReport& Market);
+  // the player's selected caravan, or none, on the caravan panel
+  void ApplyCaravan(const std::optional<CaravanReport>& Caravan);
   // scrolls the open window that scrolls (CityManagementTab::Scroll), or
   // returns false for the camera to zoom instead
   bool Scroll(float Notches);
@@ -44,8 +49,11 @@ class PlayerUI {
   // MoneyEvent sends it, followed by its Trend, what it is gaining or
   // losing a minute, unless that is none: "Money: 120 (-1.8/min)"
   void ShowMoney(int64_t Money, int64_t Trend = 0);
+  // the coins in the player's investment pool, beside the money: "Pool: 40"
+  void ShowPool(int64_t Pool);
   // shows the top bar while the player is in the game, and hides it on any
-  // menu. it starts hidden, as the instance is made on the main menu
+  // menu, closing the city tab and caravan panel with it. it starts hidden,
+  // as the instance is made on the main menu
   void ShowInGame(bool InGame);
 
  private:
@@ -63,7 +71,10 @@ class PlayerUI {
   CommandInbox* Commands;
   int SimPlayerId;
   CityManagementTab CityTab;
+  CaravanPanel Caravans;
+  LensBar Lens;
   // the bar spanning the top of the screen, and its money's value
   UIBackdrop TopBar;
   std::string MoneyName;
+  std::string PoolName;
 };

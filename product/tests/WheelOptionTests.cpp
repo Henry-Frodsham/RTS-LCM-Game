@@ -9,6 +9,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "sim/ECSHelper.h"
 #include "core/ErrorReporter.h"
@@ -317,8 +318,7 @@ TEST_CASE("Wheel destroy - only something destroyable goes, and only on its "
 
 namespace {
 int NextThreadNumber() {
-  static int Next = 760;
-  return Next++;
+  return NextTestThread();
 }
 
 // a wheel on its own instance inbox, wired to the simulation as GameInstance
@@ -469,6 +469,8 @@ TEST_CASE("Wheel - an option costing more than the player's money isn't "
 TEST_CASE("Wheel - pressing a spawn button places the blueprint on the "
          "clicked ground and spends the allowance") {
   WheelWorld World;
+  // the last city of the allowance
+  World.Owner->AvailableCities = 1;
   World.ClickGround(BiomeType::Plains);
   World.Toggle();
   REQUIRE(Labels(World.Wheel->ShownOptions()) == Captions{"CITY"});
@@ -492,12 +494,12 @@ TEST_CASE("Wheel - a spawn on ground the blueprint can't stand on, or with "
   World.Toggle();
   World.Press(0);  // nothing clicked yet
   CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
-  CHECK_EQ(World.Owner->AvailableCities, 1);
+  CHECK_EQ(World.Owner->AvailableCities, kStartingCities);
 
   World.ClickGround(BiomeType::Ocean);
   World.Press(0);
   CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
-  CHECK_EQ(World.Owner->AvailableCities, 1);
+  CHECK_EQ(World.Owner->AvailableCities, kStartingCities);
 }
 
 TEST_CASE("Wheel - a press on a slot the wheel isn't showing does nothing") {
@@ -508,7 +510,7 @@ TEST_CASE("Wheel - a press on a slot the wheel isn't showing does nothing") {
   World.Press(1);
   World.Press(-1);
   CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
-  CHECK_EQ(World.Owner->AvailableCities, 1);
+  CHECK_EQ(World.Owner->AvailableCities, kStartingCities);
 }
 
 TEST_CASE("Wheel - a selected city's buttons train from it") {

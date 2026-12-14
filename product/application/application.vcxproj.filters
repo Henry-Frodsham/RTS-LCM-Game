@@ -51,17 +51,11 @@
     <ClInclude Include="AppState.h">
       <Filter>Header Files\States</Filter>
     </ClInclude>
-    <ClInclude Include="..\StateEvent.h">
-      <Filter>Header Files\Event</Filter>
-    </ClInclude>
     <ClInclude Include="BaseState.h">
       <Filter>Header Files\States</Filter>
     </ClInclude>
     <ClInclude Include="BaseOptionState.h">
       <Filter>Header Files\States</Filter>
-    </ClInclude>
-    <ClInclude Include="..\ConfigEvent.h">
-      <Filter>Header Files\Event</Filter>
     </ClInclude>
     <ClInclude Include="MainOptionState.h">
       <Filter>Header Files\States</Filter>
@@ -75,8 +69,14 @@
     <ClInclude Include="LoadingState.h">
       <Filter>Header Files\States</Filter>
     </ClInclude>
-    <ClInclude Include="..\UIElement.h">
-      <Filter>Header Files\UI</Filter>
+    <ClInclude Include="BrowserState.h">
+      <Filter>Header Files\States</Filter>
+    </ClInclude>
+    <ClInclude Include="LobbyState.h">
+      <Filter>Header Files\States</Filter>
+    </ClInclude>
+    <ClInclude Include="StateEvent.h">
+      <Filter>Header Files\Event</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -114,6 +114,12 @@
       <Filter>Source Files\States</Filter>
     </ClCompile>
     <ClCompile Include="LoadingState.cpp">
+      <Filter>Source Files\States</Filter>
+    </ClCompile>
+    <ClCompile Include="BrowserState.cpp">
+      <Filter>Source Files\States</Filter>
+    </ClCompile>
+    <ClCompile Include="LobbyState.cpp">
       <Filter>Source Files\States</Filter>
     </ClCompile>
   </ItemGroup>

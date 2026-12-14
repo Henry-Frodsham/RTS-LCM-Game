@@ -345,6 +345,57 @@ bool ReadResources(const Json& Root, std::vector<ResourceSpec>* Out,
   return true;
 }
 
+using BannerTiers = std::map<std::string, BannerTier>;
+
+// a trading building's "caravan": the "capacity" in units of goods each
+// carries, the "purse" of coins its owners put in, its "speed", the "mesh"
+// it is drawn with, the "pick_radius" and "pick_height" a click picks it by
+// and the "biomes" it walks. an optional "min_load" is the fewest units it
+// takes as cargo (1 without it), and an optional "banner" names the tier of
+// its banner, a banner that never shrinks without it
+bool ReadCaravan(const Json& Item, const std::string& Building,
+                 const BannerTiers& Tiers, CaravanSpec* Out,
+                 std::string* Error) {
+  const std::string Where = Building + "'s caravan";
+  const Json& Found = Item["caravan"];
+  if (!Found.is_object()) return Fail(Error, Where + " is not an object");
+  if (!Read(Found, "capacity", Where, &Out->Capacity, Error) ||
+      !Read(Found, "purse", Where, &Out->Purse, Error) ||
+      !ReadMoney(Found, "purse", Where, &Out->Purse, Error) ||
+      !ReadPositive(Found, "speed", Where, &Out->Speed, Error) ||
+      !Read(Found, "mesh", Where, &Out->Mesh, Error) ||
+      !ReadPositive(Found, "pick_radius", Where, &Out->PickRadius, Error) ||
+      !ReadPositive(Found, "pick_height", Where, &Out->PickHeight, Error) ||
+      !ReadBiomes(Found, Where, &Out->Biomes, Error)) {
+    return false;
+  }
+  if (Out->Capacity <= 0 || Out->Capacity > kMaxYield) {
+    return Fail(Error, Where + "'s \"capacity\" is out of range");
+  }
+  if (Out->Purse <= 0) {
+    return Fail(Error, Where + "'s \"purse\" must be above zero");
+  }
+  if (Out->Mesh.empty()) return Fail(Error, Where + " has an empty \"mesh\"");
+  if (Found.contains("min_load") &&
+      !Read(Found, "min_load", Where, &Out->MinLoad, Error)) {
+    return false;
+  }
+  if (Out->MinLoad < 1 || Out->MinLoad > Out->Capacity) {
+    return Fail(Error, Where + "'s \"min_load\" is out of range");
+  }
+  if (Found.contains("banner")) {
+    std::string TierName;
+    if (!Read(Found, "banner", Where, &TierName, Error)) return false;
+    const auto Tier = Tiers.find(TierName);
+    if (Tier == Tiers.end()) {
+      return Fail(Error, Where + " names a banner tier there is none of: " +
+                             TierName);
+    }
+    Out->Banner = Tier->second;
+  }
+  return true;
+}
+
 // a city's "buildings": the "rings" of tiles round it that are its land,
 // an optional "without_upkeep" percent of its pace a worker keeps with no
 // upkeep (100 without it), an optional "land_start" percent of its cap a
@@ -356,10 +407,12 @@ bool ReadResources(const Json& Root, std::vector<ResourceSpec>* Out,
 // hundredth, "inputs" what one uses up doing so and "upkeep" what one wears
 // out, each naming Goods by key; "security" what one adds, and
 // "construction" the points of construction one makes a minute, to the
-// hundredth. a new level costs its optional "cost" and takes its optional
-// "points" of construction
+// hundredth. an optional "deposit" names the deposit it works (Deposits.h).
+// a new level costs its optional "cost" and takes its optional
+// "points" of construction. a trading building has a "caravan" (ReadCaravan)
 bool ReadBuildings(const Json& Entry, const std::string& Where,
-                   const std::vector<ResourceSpec>& Goods, BuildingsSpec* Out,
+                   const std::vector<ResourceSpec>& Goods,
+                   const BannerTiers& Tiers, BuildingsSpec* Out,
                    std::string* Error) {
   const auto Found = Entry.find("buildings");
   if (!Found->is_object()) {
@@ -412,6 +465,10 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
     }
     if (Spec.Name.empty() || Spec.Label.empty()) {
       return Fail(Error, Building + " has an empty name or label");
+    }
+    if (Item.contains("deposit") &&
+        !Read(Item, "deposit", Building, &Spec.Deposit, Error)) {
+      return false;
     }
     if (!Item.contains("staff")) {
       return Fail(Error, Building + " needs \"staff\" by class");
@@ -474,6 +531,10 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
         return Fail(Error, Building + "'s \"construction\" is out of range");
       }
       Spec.Construction = static_cast<int32_t>(std::lround(Points * 100.f));
+    }
+    if (Item.contains("caravan") &&
+        !ReadCaravan(Item, Building, Tiers, &Spec.Caravan, Error)) {
+      return false;
     }
     for (const BuildingSpec& Earlier : Out->Buildings) {
       if (Earlier.Name == Spec.Name) {
@@ -585,8 +646,6 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
   }
   return true;
 }
-
-using BannerTiers = std::map<std::string, BannerTier>;
 
 // the catalogue's "banner_tiers": each a name for when its banners shrink and
 // go (BannerTier). optional, as is either distance in a tier, but a tier that
@@ -703,7 +762,7 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return false;
     }
     if (Entry.contains("buildings") &&
-        !ReadBuildings(Entry, Where, Goods, &Out->Buildings, Error)) {
+        !ReadBuildings(Entry, Where, Goods, Tiers, &Out->Buildings, Error)) {
       return false;
     }
     if (Entry.contains("zone") &&

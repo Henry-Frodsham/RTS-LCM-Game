@@ -4,6 +4,9 @@
 
 #include "instance/PlayerConstructionInfo.h"
 
+// the cities a player may found from the interaction wheel at the start
+inline constexpr int kStartingCities = 2;
+
 // stores and handles player information, unique to a game instance thread
 class Player {
  public:
@@ -22,7 +25,7 @@ class Player {
 
   int Cities = 0;
   int Units = 0;
-  int AvailableCities = 1;
+  int AvailableCities = kStartingCities;
   int AvailableUnits = 1;
   // the simulation's last word on this player's money (MoneyEvent). the
   // simulation spends it, and checks it again (Treasury.h)

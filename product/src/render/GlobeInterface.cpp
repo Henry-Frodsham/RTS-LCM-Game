@@ -4,7 +4,9 @@
 #include <chrono>  // NOLINT(build/c++11)
 #include <future>  // NOLINT(build/c++11)
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "render/RenderSystem.h"
 
@@ -71,6 +73,16 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
   const unsigned int VisualRefinement =
       GlobeConfig->GetValueOrDefault<unsigned int>("VisualRefinement");
 
+  // without them the world has no patches, and says why
+  std::string Why;
+  std::vector<DepositSpec> Deposits;
+  if (auto Loaded = LoadDeposits(DefaultDepositsPath(), &Why)) {
+    Deposits = std::move(*Loaded);
+  } else {
+    GlobeReporter->Report(
+        ErrorDetail::CreateError(ErrorCode::DEPOSITS_FAILED_LOAD, Why));
+  }
+
   PendingGlobe = std::make_unique<Globe>();
   PendingGlobe->SetTransform(Vec3::Zero(), PlanetRadius);
 
@@ -79,12 +91,15 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
 
   GenerationTask = std::async(
       std::launch::async,
-      [this, NumSubdivisions, CreationSeed, VisualRefinement]() {
+      [this, NumSubdivisions, CreationSeed, VisualRefinement,
+       Deposits = std::move(Deposits)]() mutable {
         PendingGlobe->Generate(
-            NumSubdivisions, CreationSeed, [this](float Fraction) {
+            NumSubdivisions, CreationSeed,
+            [this](float Fraction) {
               GenerationProgress.store(Fraction * kTileGenerationShare,
                                        std::memory_order_relaxed);
-            });
+            },
+            std::move(Deposits));
 
         PendingMeshData = PendingGlobe->BuildVisualMeshData(
             VisualRefinement, [this](float Fraction) {

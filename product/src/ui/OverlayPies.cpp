@@ -6,22 +6,36 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "render/RenderColours.h"
 #include "ui/OverlayController.h"
 #include "ui/PieChart.h"
 #include "ui/UiStyle.h"
 
 namespace {
 // how many strips a pie is cut into down its height
-constexpr std::size_t kPieRows = 64;
+constexpr std::size_t kPieRows = 128;
 // over everything else in its overlay, windows included
 constexpr int kTooltipLayer = std::numeric_limits<int>::max() / 2;
 // the label's left edge, and its middle, from the cursor
 constexpr float kTooltipOffsetX = 0.012f;
 constexpr float kTooltipOffsetY = -0.03f;
+
+// a hovered slice's colour: its own, darker
+std::string Darker(const std::string& Colour) {
+  constexpr float kDarker = 0.7f;
+  Rgba Rgb;
+  if (!RenderColours::FlatColour(Colour, &Rgb)) return Colour;
+  const auto Channel = [](float Value) {
+    return static_cast<int>(Value * kDarker * 255.f + 0.5f);
+  };
+  return fmt::format("#{:02X}{:02X}{:02X}", Channel(Rgb.R), Channel(Rgb.G),
+                     Channel(Rgb.B));
+}
 
 std::string StripName(const std::string& Pie, std::size_t Strip) {
   return Pie + "_strip_" + std::to_string(Strip);
@@ -61,6 +75,9 @@ void OverlayController::AddPie(OverlayAddPieEvent Event) {
                     Event.OverlayToUse)));
     return;
   }
+  // decorative, like a box: no press, nothing to recolour
+  OverlayInfos.try_emplace(Event.Name, std::make_unique<OverlayInfo>(
+                                           false, false, Event.OverlayToUse));
   Pies.push_back({Event.Name, Event.OverlayToUse, Event.Radius, {}, 0});
   LayoutPie(&Pies.back());
 }
@@ -80,7 +97,22 @@ void OverlayController::SetPie(OverlaySetPieEvent Event) {
     }
   }
   Chart->Slices = std::move(Event.Slices);
+  if (Chart->Hovered >= static_cast<int>(Chart->Slices.size())) {
+    Chart->Hovered = -1;
+  }
   LayoutPie(Chart);
+}
+
+void OverlayController::SetPiePress(OverlayPiePressEvent Event) {
+  Pie* Chart = FindPie(Event.Name);
+  if (Chart == nullptr) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("there is no pie {} to press", Event.Name)));
+    return;
+  }
+  Chart->OnPress = std::move(Event.OnPress);
+  Chart->CallQueue = Event.CallQueue;
 }
 
 void OverlayController::LayoutPie(Pie* Chart) {
@@ -109,6 +141,8 @@ void OverlayController::LayoutPie(Pie* Chart) {
       Strip.Parent = Chart->Name;
       Strip.Material = UiStyle::Game().GroupColour(0);
       AddPanel(Strip);
+      OverlayInfos.try_emplace(
+          Name, std::make_unique<OverlayInfo>(false, false, Chart->Overlay));
       ++Chart->Strips;
     }
     UiElement* Strip = Model.Find(Name);
@@ -120,7 +154,10 @@ void OverlayController::LayoutPie(Pie* Chart) {
       Strip->Width = (Span.Right - Span.Left) * Panel->Width;
       Strip->Top = static_cast<float>(Span.Row) * RowHeight;
       Strip->Height = RowHeight;
-      Strip->Material = Chart->Slices[Span.Slice].Colour;
+      const std::string& Colour = Chart->Slices[Span.Slice].Colour;
+      Strip->Material = static_cast<int>(Span.Slice) == Chart->Hovered
+                            ? Darker(Colour)
+                            : Colour;
     }
     Redraw(Name);
   }
@@ -133,12 +170,10 @@ void OverlayController::HideTooltip(const std::string& Overlay) {
   Redraw(Tooltip->Name);
 }
 
-void OverlayController::PointAtPies(const std::string& Overlay, float X,
-                                    float Y) {
+OverlayController::Pie* OverlayController::PieAt(const std::string& Overlay,
+                                                float X, float Y, int* Slice) {
   const UiOverlay* Owner = Model.FindOverlay(Overlay);
-  const Pie* Over = nullptr;
-  int Slice = -1;
-  for (const Pie& Chart : Pies) {
+  for (Pie& Chart : Pies) {
     const UiElement* Panel = Model.Find(Chart.Name);
     if (Chart.Overlay != Overlay || Owner == nullptr || Panel == nullptr ||
         !Model.Contains(Chart.Name, X, Y) ||
@@ -148,11 +183,34 @@ void OverlayController::PointAtPies(const std::string& Overlay, float X,
     std::vector<int64_t> Shares;
     for (const PieSlice& Each : Chart.Slices) Shares.push_back(Each.Share);
     // in radii from its centre
-    Slice = PieSliceAt(Shares, (X - Panel->Left) / Panel->Width * 2.f - 1.f,
-                       (Y - Panel->Top) / Panel->Height * 2.f - 1.f);
-    if (Slice >= 0) {
-      Over = &Chart;
-      break;
+    *Slice = PieSliceAt(Shares, (X - Panel->Left) / Panel->Width * 2.f - 1.f,
+                        (Y - Panel->Top) / Panel->Height * 2.f - 1.f);
+    if (*Slice >= 0) return &Chart;
+  }
+  *Slice = -1;
+  return nullptr;
+}
+
+void OverlayController::PressPie(const std::string& Overlay, float X,
+                                 float Y) {
+  int Slice = -1;
+  const Pie* Over = PieAt(Overlay, X, Y, &Slice);
+  if (Over != nullptr && Over->OnPress && Over->CallQueue != nullptr) {
+    Over->OnPress(*Over->CallQueue,
+                  Over->Slices[static_cast<std::size_t>(Slice)].Id);
+  }
+}
+
+void OverlayController::PointAtPies(const std::string& Overlay, float X,
+                                    float Y) {
+  int Slice = -1;
+  const Pie* Over = PieAt(Overlay, X, Y, &Slice);
+  // a pie that can be pressed darkens the slice under the cursor
+  for (Pie& Chart : Pies) {
+    const int Now = &Chart == Over && Chart.OnPress ? Slice : -1;
+    if (Chart.Overlay == Overlay && Chart.Hovered != Now) {
+      Chart.Hovered = Now;
+      LayoutPie(&Chart);
     }
   }
   if (Over == nullptr) {
@@ -177,6 +235,10 @@ void OverlayController::PointAtPies(const std::string& Overlay, float X,
     Caption.Parent = Name;
     Caption.CharHeight = Style.TextHeight;
     if (!AddPanel(Box) || !AddCaption(Caption)) return;
+    for (const std::string& Part : {Name, Text}) {
+      OverlayInfos.try_emplace(
+          Part, std::make_unique<OverlayInfo>(false, false, Overlay));
+    }
   }
   UiElement* Box = Model.Find(Name);
   UiElement* Caption = Model.Find(Text);

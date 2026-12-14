@@ -45,6 +45,7 @@ Application::Application(const NetOptions& Net)
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
   RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+  Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
 }
 
 std::vector<BaseState*> Application::AllStates() {
@@ -467,12 +468,15 @@ void Application::Loop() {
             Due,
             [this]() {
               ZoneScopedN("SimTick");
+              bool Ran = true;
               if (!Match) {
                 WM.Step();
-                return true;
+              } else {
+                // false while waiting on another machine: the frame goes on
+                Ran = Match->TryStep(&WM);
               }
-              // false while waiting on another machine: the frame goes on
-              return Match->TryStep(&WM);
+              if (Ran) Watch->OnTick(WM.GetRegistry());
+              return Ran;
             });
       });
     } else if (!Match && !Paused && !WM.CompFactory->CommandQueue->Empty()) {
@@ -503,6 +507,12 @@ void Application::Loop() {
       RenderSingleton.RenderFrame(TicksRun.valid() && TicksSubmitted > 0
                                       ? 1.f
                                       : SimTicks.Alpha());
+      const RenderTimings& Timings = RenderSingleton.GetTimings();
+      TracyPlot("RenderQueueMs", Timings.QueueMs);
+      TracyPlot("UiUpdateMs", Timings.UiUpdateMs);
+      TracyPlot("UiRenderMs", Timings.UiRenderMs);
+      TracyPlot("UiDraws", static_cast<int64_t>(Timings.UiDraws));
+      TracyPlot("RenderFrameMs", Timings.TotalMs);
     }
 
     Futures.push_back(

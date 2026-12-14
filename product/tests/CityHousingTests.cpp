@@ -12,6 +12,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
@@ -63,7 +64,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
   const std::string Stats =
       std::string(Archetype) == "city"
           ? R"("units_per_minute": 0, "population": { "start": 100,
-      "seconds_per_person": 10, "capacity": 500, "mix": { "unskilled": 40,
+      "seconds_per_person": 10, "capacity": 500, "mix": { "peasants": 40,
       "skilled": 20, "noble": 5, "wealthy": 10, "garrison": 25 } })"
           : R"("mesh": "unit.gltf", "health": 1, "range": 0, "power": 0,
       "speed": 1)";
@@ -167,8 +168,7 @@ OverlayController& Overlays() {
 }
 
 int NextThreadNumber() {
-  static int Next = 960;
-  return Next++;
+  return NextTestThread();
 }
 
 // a tab wired to an instance's inbox as PlayerUI wires it, with the
@@ -179,11 +179,14 @@ struct ProjectsWorld {
   EventQueue Inbox{&Bus};
   CityManagementTab Tab{Thread};
   std::vector<std::string> Started;
+  std::vector<bool> Queued;
 
   ProjectsWorld() {
-    Tab.Listen(Bus, &Inbox, nullptr, [this](const std::string& Project) {
-      Started.push_back(Project);
-    });
+    Tab.Listen(Bus, &Inbox, nullptr,
+               [this](const std::string& Project, bool Queue) {
+                 Started.push_back(Project);
+                 Queued.push_back(Queue);
+               });
     Tab.ShowFor(std::string("Sargot"));
   }
 
@@ -578,7 +581,7 @@ TEST_CASE("Housing - a population can't start above its capacity, and a "
       "label": "T", "archetype": "city", "biomes": [ "Plains" ],
       "pick_radius": 0.02, "pick_height": 0.03, "units_per_minute": 0,
       "population": { "start": 100, "seconds_per_person": 10,
-      "capacity": 50, "mix": { "unskilled": 100 } } } ] })";
+      "capacity": 50, "mix": { "peasants": 100 } } } ] })";
   CHECK_FALSE(EntityCatalogue::Parse(Over, &Why).has_value());
   CHECK_NE(Why.find("above its \"capacity\""), std::string::npos);
 
@@ -660,6 +663,61 @@ TEST_CASE("Housing - the player builds housing in the city on their tab, "
            doctest::Approx(Grown));
   CHECK_EQ(World.Registry.get<SelectableComponent>(Town).Radius,
            doctest::Approx(Grown));
+}
+
+TEST_CASE("Housing - a queued project waits for the one under way, is paid "
+          "for as it joins, and starts as the one before it finishes") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Select(Town);
+  World.Projects(Town).Available.push_back({"walls", "BUILD WALLS", 10, 0, 0});
+
+  // nothing under way: queueing starts it at once
+  World.Factory.Apply(StartCityProjectCommand(1, "housing", true));
+  CHECK_EQ(World.Projects(Town).Active, 0);
+  CHECK(World.Projects(Town).Queued.empty());
+
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  // neither the one under way nor one already waiting joins again
+  World.Factory.Apply(StartCityProjectCommand(1, "housing", true));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  // an unqueued press while one is under way does nothing
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(World.Projects(Town).Active, 0);
+
+  World.Build(kHousingPoints);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  CHECK(World.Projects(Town).Queued.empty());
+  World.Build(10);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+}
+
+TEST_CASE("Housing - a queued project the player can't afford, or the city "
+          "can't build, joins no queue") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Select(Town);
+  World.Projects(Town).Available.push_back(
+      {"palace", "BUILD PALACE", 10, 0, int64_t{1} << 40});
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  World.Factory.Apply(StartCityProjectCommand(1, "palace", true));
+  World.Factory.Apply(StartCityProjectCommand(1, "castle", true));
+  CHECK(World.Projects(Town).Queued.empty());
+}
+
+TEST_CASE("Housing - the player is sent their city's queue") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Select(Town);
+  World.Projects(Town).Available.push_back({"walls", "BUILD WALLS", 10, 0, 0});
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  World.Factory.SendCityProjects();
+  const std::vector<CityProjectsEvent> Sent = World.Inbox.TakeProjects();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK_EQ(Sent[0].Queued, std::vector<int32_t>{1});
 }
 
 TEST_CASE("Housing - nothing is built for a player with no city on their "
@@ -875,6 +933,51 @@ TEST_CASE("City management tab - the projects window has a line for each "
   World.Tab.ShowFor(std::nullopt);
   CHECK_FALSE(World.Find("city_project_0")->Visible);
   CHECK_FALSE(World.Find("city_project_bar_0")->Visible);
+}
+
+TEST_CASE("City management tab - a queued project shows an empty bar with "
+          "its place in the queue to the right") {
+  ProjectsWorld World;
+  World.Press("city_tab_projects");
+  const CityProjectSpec Walls{"walls", "BUILD WALLS", 60, 0};
+  CityProjectsEvent City({Housing(), Walls, {"keep", "BUILD KEEP", 80, 0}}, 0,
+                         30);
+  City.Queued = {2, 1};
+  World.Tab.ShowProjects(City);
+  CHECK_FALSE(World.Find("city_project_1")->Visible);
+  CHECK(World.Find("city_project_bar_1")->Visible);
+  CHECK_EQ(World.Find("city_project_bar_1_fill")->Width, doctest::Approx(0.f));
+  const UiElement* Second = World.Find("city_project_number_1");
+  const UiElement* First = World.Find("city_project_number_2");
+  REQUIRE(Second != nullptr);
+  REQUIRE(First != nullptr);
+  CHECK(Second->Visible);
+  CHECK_EQ(Second->Caption, "#2");
+  CHECK_EQ(First->Caption, "#1");
+  const UiElement* Bar = World.Find("city_project_bar_1");
+  // the text's left is across the box it is on
+  const UiElement* Box = World.Find("city_projects_box");
+  REQUIRE(Box != nullptr);
+  CHECK_GE(Second->Left + Box->Left, Bar->Left + Bar->Width - 1e-4f);
+  // the one under way has no place in the queue
+  CHECK_FALSE(World.Find("city_project_number_0")->Visible);
+
+  // out of the queue: the button back
+  City.Queued = {};
+  World.Tab.ShowProjects(City);
+  CHECK(World.Find("city_project_1")->Visible);
+  CHECK_FALSE(World.Find("city_project_bar_1")->Visible);
+  CHECK_FALSE(World.Find("city_project_number_1")->Visible);
+}
+
+TEST_CASE("City management tab - a project pressed with shift is queued") {
+  ProjectsWorld World;
+  World.Press("city_tab_projects");
+  World.Tab.ShowProjects(CityProjectsEvent({Housing()}, -1, 0));
+  World.Inbox.Enqueue(CityProjectPressedCommand{0, true});
+  World.Inbox.Dispatch();
+  CHECK_EQ(World.Started, std::vector<std::string>{"housing"});
+  CHECK_EQ(World.Queued, std::vector<bool>{true});
 }
 
 TEST_CASE("City management tab - a city with fewer projects hides the "

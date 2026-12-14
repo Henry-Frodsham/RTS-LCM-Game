@@ -30,10 +30,17 @@ std::optional<NetOptions> ParseNetOptions(
     const std::string& Option = Args[Index];
     const bool HasValue = Index + 1 < Args.size();
     const std::string Value = HasValue ? Args[Index + 1] : "";
-    if (Option != "--host" && Option != "--join" && Option != "--port") {
+    if (Option != "--host" && Option != "--join" && Option != "--port" &&
+        Option != "--watch" && Option != "--watch-every") {
       Problem = fmt::format("{} isn't an option", Option);
     } else if (!HasValue) {
       Problem = fmt::format("{} needs a value", Option);
+    } else if (Option == "--watch") {
+      Options.WatchPath = Value;
+    } else if (Option == "--watch-every") {
+      const std::optional<int> Every = Number(Value, 1, 72000);
+      if (!Every) Problem = fmt::format("--watch-every {}: 1 to 72000", Value);
+      Options.WatchEvery = Every.value_or(kDefaultWatchEvery);
     } else if (Option == "--port") {
       const std::optional<int> Port = Number(Value, 1, 65535);
       if (!Port) Problem = fmt::format("{} isn't a port", Value);

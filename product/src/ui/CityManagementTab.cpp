@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "ui/CityManagementTab.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -29,8 +28,8 @@ constexpr float kTitleInsetY = 0.012f;
 // value column starts
 constexpr float kRowSpacing = 1.3f;
 constexpr float kValueColumn = 0.55f;
-// the population box's lines: a total, a line per class, and security
-constexpr std::size_t kPopulationRows = kSocialClassCount + 2;
+// the population box's lines: a total, and security
+constexpr std::size_t kPopulationRows = 2;
 }  // namespace
 
 CityManagementTab::CityManagementTab(int ThreadId)
@@ -59,7 +58,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
   RS.RenderQueue->Enqueue(std::move(Title));
   Parts = {HeaderName, TitleName, PopulationName, ActionsName, ProblemsName};
 
-  // the population box: a total, a line per class, then security
+  // the population box: a total, then security
   const float RowHeight = Style.TextHeight * kRowSpacing;
   const float PopulationTop = kTop + 2.f * kHeaderInsetY + HeaderHeight;
   const float PopulationHeight =
@@ -68,13 +67,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
       {kLeft + kHeaderInsetX, PopulationTop}, {HeaderWidth, PopulationHeight},
       PopulationName, Style.GroupColour(0), OverlayName, true));
   TotalName = AddPopulationRow(0, "Population", "total");
-  for (std::size_t i = 0; i < kSocialClassCount; ++i) {
-    CountNames[i] = AddPopulationRow(static_cast<int>(i) + 1,
-                                     kSocialClassNames[i].Label,
-                                     kSocialClassNames[i].Key);
-  }
-  SecurityName = AddPopulationRow(static_cast<int>(kPopulationRows) - 1,
-                                  "Security", "security");
+  SecurityName = AddPopulationRow(1, "Security", "security");
 
   // the actions box, as tall as a button with the name's clearance round it
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
@@ -104,7 +97,7 @@ CityManagementTab::CityManagementTab(int ThreadId)
 
 void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-    std::function<void(const std::string&)> Start,
+    std::function<void(const std::string&, bool)> Start,
     std::function<void(const std::string&)> Fund,
     std::function<void(const std::string&)> Buy) {
   // at the box's left, clear of its edge as a population label is
@@ -186,13 +179,19 @@ void CityManagementTab::Listen(
       });
   InstanceBus.Subscribe<CloseCityPopulationCommand>(
       [this](const CloseCityPopulationCommand&) { People->Close(); });
+  InstanceBus.Subscribe<CityPopulationClassPressedCommand>(
+      [this](const CityPopulationClassPressedCommand& Press) {
+        if (Open && People->IsOpen()) People->SelectClass(Press.Class);
+      });
   InstanceBus.Subscribe<CloseCityBuildingsCommand>(
       [this](const CloseCityBuildingsCommand&) { Buildings->Close(); });
   InstanceBus.Subscribe<CityProjectPressedCommand>(
       [this, Start = std::move(Start)](const CityProjectPressedCommand& Press) {
         const std::optional<std::string> Project =
             Projects->ProjectOn(Press.Line);
-        if (Open && Projects->IsOpen() && Project && Start) Start(*Project);
+        if (Open && Projects->IsOpen() && Project && Start) {
+          Start(*Project, Press.Queue);
+        }
       });
   InstanceBus.Subscribe<CityBuildingFundPressedCommand>(
       [this, Fund = std::move(Fund)](const CityBuildingFundPressedCommand&) {
@@ -211,6 +210,14 @@ void CityManagementTab::Listen(
   InstanceBus.Subscribe<CloseCityBuildingManageCommand>(
       [this](const CloseCityBuildingManageCommand&) {
         Buildings->CloseManage();
+      });
+  InstanceBus.Subscribe<CityMarketOverviewPressedCommand>(
+      [this](const CityMarketOverviewPressedCommand& Press) {
+        if (Open && Market->IsOpen()) Market->Overview(Press.Slot);
+      });
+  InstanceBus.Subscribe<CloseCityMarketOverviewCommand>(
+      [this](const CloseCityMarketOverviewCommand&) {
+        Market->CloseOverview();
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });
@@ -281,8 +288,7 @@ void CityManagementTab::ShowFor(const std::optional<std::string>& City) {
 }
 
 void CityManagementTab::ShowPopulation(const ClassCounts& Heads,
-                                       int32_t Capacity,
-                                       const ClassCounts& Met) {
+                                       int32_t Capacity) {
   int32_t Total = 0;
   for (const int32_t Count : Heads) {
     Total += Count;
@@ -291,33 +297,24 @@ void CityManagementTab::ShowPopulation(const ClassCounts& Heads,
                          ? std::to_string(Total)
                          : std::to_string(Total) + " / " +
                                std::to_string(Capacity));
-  for (std::size_t i = 0; i < kSocialClassCount; ++i) {
-    std::string Text = std::to_string(Heads[i]);
-    // a whole percent, rounded down so a class short of anything never
-    // shows 100
-    if (Met[i] < kWholeShare && Heads[i] > 0) {
-      Text += " (" + std::to_string(std::max(Met[i], 0) * 100 / kWholeShare) +
-              "% met)";
-    }
-    SetText(CountNames[i], Text);
-  }
 }
 
 void CityManagementTab::ShowProjects(const CityProjectsEvent& City) {
   if (Projects) {
     Projects->ShowProjects(City.Projects, City.Active, City.Percent,
-                           City.Goods);
+                           City.Goods, City.Queued);
   }
 }
 
 namespace {
-// a problem as its tab line says it: "Meat short: Unskilled at 60%"
+// a problem as its tab line says it: "Meat short: Peasants at 60%"
 std::string Describe(const ProblemReport& Problem) {
   const std::string Percent = " at " + std::to_string(Problem.Amount) + "%";
   switch (Problem.Kind) {
     case ProblemKind::Short:
     case ProblemKind::Slowed:
-      return Problem.Good + " short: " + Problem.Subject + Percent;
+      return Problem.Good + " short: " + Problem.Subject + Percent +
+             (Problem.NoneComing ? ", none coming" : "");
     case ProblemKind::StoreFull:
       return Problem.Good + " store full";
     case ProblemKind::HousingFull:

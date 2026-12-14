@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <set>
@@ -11,6 +12,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
@@ -39,7 +41,7 @@
 namespace {
 constexpr std::size_t kForest = static_cast<std::size_t>(BiomeType::Forest);
 constexpr auto kMountain = static_cast<std::size_t>(BiomeType::Mountain);
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
 constexpr auto kGarrison = static_cast<std::size_t>(SocialClass::Garrison);
 // a minute of 0.05 second ticks
@@ -66,10 +68,10 @@ BuildingsSpec TestSpec() {
   BuildingSpec Guard = Building("guard", kGarrison);
   Guard.Levels = 4;
   Guard.Security = 3;
-  BuildingSpec Lumberjack = Building("lumberjack", kUnskilled);
+  BuildingSpec Lumberjack = Building("lumberjack", kPeasants);
   Lumberjack.Land[kForest] = 800;
   Lumberjack.PerMinute = Rates({{kWood, 100}});
-  BuildingSpec Miner = Building("miner", kUnskilled);
+  BuildingSpec Miner = Building("miner", kPeasants);
   Miner.Land[kMountain] = 800;
   Miner.PerMinute = Rates({{kIron, 50}});
   Spec.Buildings = {Guard, Lumberjack, Miner};
@@ -83,21 +85,21 @@ BiomeCounts Land(int32_t Forest, int32_t Mountain) {
   return Counts;
 }
 
-ClassCounts Heads(int32_t Unskilled, int32_t Garrison) {
+ClassCounts Heads(int32_t Peasants, int32_t Garrison) {
   ClassCounts Counts{};
-  Counts[kUnskilled] = Unskilled;
+  Counts[kPeasants] = Peasants;
   Counts[kGarrison] = Garrison;
   return Counts;
 }
 
-// a city of Unskilled and Garrison heads with TestSpec's buildings on Tiles
-entt::entity City(entt::registry* Registry, int32_t Unskilled,
+// a city of Peasants and Garrison heads with TestSpec's buildings on Tiles
+entt::entity City(entt::registry* Registry, int32_t Peasants,
                   int32_t Garrison, const BiomeCounts& Tiles) {
   // placed, as every city is, so the state hash sees it
   const entt::entity Entity = Registry->create();
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
-  People.Heads = Heads(Unskilled, Garrison);
+  People.Heads = Heads(Peasants, Garrison);
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
   Registry->emplace<CityBuildingsComponent>(
@@ -117,9 +119,9 @@ std::string TestBuildings() {
       { "name": "guard", "label": "guard", "staff": { "garrison": 1 },
         "levels": 4, "security": 3 },
       { "name": "lumberjack", "label": "lumberjack",
-        "staff": { "unskilled": 1 }, "land": { "Forest": 8 },
+        "staff": { "peasants": 1 }, "land": { "Forest": 8 },
         "per_minute": { "wood": 1 } },
-      { "name": "miner", "label": "miner", "staff": { "unskilled": 1 },
+      { "name": "miner", "label": "miner", "staff": { "peasants": 1 },
         "land": { "Mountain": 8 }, "per_minute": { "iron": 0.5 } } ] })";
 }
 
@@ -131,7 +133,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Buildings,
   const std::string Stats =
       std::string(Archetype) == "city"
           ? R"("units_per_minute": 0, "population": { "start": 100,
-      "seconds_per_person": 10, "mix": { "unskilled": 75,
+      "seconds_per_person": 10, "mix": { "peasants": 75,
       "garrison": 25 } })"
           : R"("mesh": "unit.gltf", "health": 1, "range": 0, "power": 0,
       "speed": 1)";
@@ -215,8 +217,7 @@ OverlayController& Overlays() {
 }
 
 int NextThreadNumber() {
-  static int Next = 960;
-  return Next++;
+  return NextTestThread();
 }
 
 // a tab wired to an instance's inbox as GameInstance wires it, its buttons
@@ -257,10 +258,10 @@ struct BuildingsWorld {
   }
 };
 
-// three buildings, and 25 unskilled and 7 nobles out of work
+// three buildings, and 25 peasants and 7 nobles out of work
 CityBuildingsEvent Report(int32_t Security) {
   ClassCounts Idle{};
-  Idle[kUnskilled] = 25;
+  Idle[kPeasants] = 25;
   Idle[static_cast<std::size_t>(SocialClass::Noble)] = 7;
   return CityBuildingsEvent({{"Guard post", 2, 10, 10},
                              {"Hunting lodge", 3, 15, 12},
@@ -273,7 +274,7 @@ CityBuildingsEvent Report(int32_t Security) {
 
 TEST_CASE("Buildings - the game's city has guard posts and hunting lodges "
           "for its garrison, makers for its skilled, and camps, mines, farms "
-          "and the like for its unskilled, capped by the land") {
+          "and the like for its peasants, capped by the land") {
   std::string Why;
   const std::optional<EntityCatalogue> Game =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
@@ -304,10 +305,10 @@ TEST_CASE("Buildings - the game's city has guard posts and hunting lodges "
            {"hunting_lodge", kGarrison, true, "meat"},
            {"toolmaker", kSkilled, false, "tools"},
            {"bakery", kSkilled, false, "bread"},
-           {"lumber_camp", kUnskilled, true, "wood"},
-           {"mine", kUnskilled, true, "iron"},
-           {"quarry", kUnskilled, true, "stone"},
-           {"farm", kUnskilled, true, "grain"}}) {
+           {"lumber_camp", kPeasants, true, "wood"},
+           {"mine", kPeasants, true, "iron"},
+           {"quarry", kPeasants, true, "stone"},
+           {"farm", kPeasants, true, "grain"}}) {
     CAPTURE(Each.Name);
     const BuildingSpec& Building = Spec.Buildings[Index(Each.Name)];
     CHECK_GT(Building.Staff[Each.Class], 0);
@@ -352,7 +353,7 @@ TEST_CASE("Buildings - the game's chains work through: farms grow grain, "
   // plenty of hands, on plains, with the game's needs and the money to
   // buy them, which is what draws workers down each chain
   CityPopulationComponent People = StartingPopulation(Blueprint.Population);
-  People.Heads[kUnskilled] = 200;
+  People.Heads[kPeasants] = 200;
   People.Heads[kSkilled] = 100;
   People.Savings.fill(kRich);
   Registry.emplace<CityPopulationComponent>(Town, People);
@@ -411,20 +412,20 @@ TEST_CASE("Buildings - each class fills the places its buildings have for "
 TEST_CASE("Buildings - a level employing several classes takes each from "
           "its own, and works with whoever it gets") {
   BuildingsSpec Spec;
-  BuildingSpec Smithy = Building("smithy", kUnskilled);
-  Smithy.Staff[kUnskilled] = 2;
+  BuildingSpec Smithy = Building("smithy", kPeasants);
+  Smithy.Staff[kPeasants] = 2;
   Smithy.Staff[kSkilled] = 1;
   Smithy.Levels = 3;
   Spec.Buildings = {Smithy};
   CityBuildingsComponent City = StartingBuildings(Spec, {});
   CHECK_EQ(City.Places(0), 9);
-  CHECK_EQ(City.Places(0, kUnskilled), 6);
+  CHECK_EQ(City.Places(0, kPeasants), 6);
   CHECK_EQ(City.Places(0, kSkilled), 3);
   ClassCounts People = Heads(10, 0);
   People[kSkilled] = 1;
   FillBuildings(&City, People);
   CHECK_EQ(City.Filled[0], 7);
-  CHECK_EQ(City.Idle[kUnskilled], 4);
+  CHECK_EQ(City.Idle[kPeasants], 4);
   CHECK_EQ(City.Idle[kSkilled], 0);
 }
 
@@ -459,7 +460,7 @@ TEST_CASE("Buildings - workers fill buildings in order of what a worker's "
   // less its half an iron 250, and a lumberjack's wood at 3 is 300 - but at
   // 2 only 200
   BuildingsSpec Spec = TestSpec();
-  BuildingSpec Smith = Building("smith", kUnskilled);
+  BuildingSpec Smith = Building("smith", kPeasants);
   Smith.Levels = 2;
   Smith.Inputs = Rates({{kIron, 50}});
   Smith.PerMinute = Rates({{kTools, 25}});
@@ -516,7 +517,7 @@ TEST_CASE("Buildings - workers bring in goods only from the places they "
   const ResourceCounts& Stock = Registry.get<CityStockComponent>(Town).Stock;
   CHECK_EQ(Stock[kWood], 24);
   CHECK_EQ(Stock[kIron], 0);
-  CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Idle[kUnskilled], 8);
+  CHECK_EQ(Registry.get<CityBuildingsComponent>(Town).Idle[kPeasants], 8);
   CHECK_EQ(Stock[kMeat], 0);
 }
 
@@ -705,7 +706,7 @@ TEST_CASE("Buildings - the player is sent their selected city's buildings "
   Sent = Towns.Inbox.TakeBuildings();
   REQUIRE_EQ(Sent.size(), 1);
   CHECK_EQ(Sent[0].Buildings[0].Filled, 2);
-  CHECK_EQ(Sent[0].Idle[kUnskilled], 3);
+  CHECK_EQ(Sent[0].Idle[kPeasants], 3);
   CHECK_EQ(Sent[0].Security, 6);
 
   Towns.Factory.Apply(ClearSelectionCommand(1));
@@ -749,7 +750,7 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
   CityBuildingsEvent Sent = Report(20);
   BuildingReport Unbuilt{"Mill", 0, 0, 0, "mill", 0, 100, 60};
   Sent.Buildings.insert(Sent.Buildings.begin() + 1, Unbuilt);
-  Sent.Buildings[0].Revenue = 30;
+  Sent.Buildings[0].Profit = 30;
   Sent.Buildings[0].StateShare = 75;
   World.Tab.ShowBuildings(Sent);
   CHECK_FALSE(World.Tab.BuildingsOpen());
@@ -777,7 +778,7 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
            {"label", "Building"},
            {"level", "Level"},
            {"employment", "Employment"},
-           {"revenue", "Revenue"}}) {
+           {"profit", "Cashflow"}}) {
     const UiElement Cell = World.Find("city_buildings_heading_" + Key);
     CHECK_EQ(Cell.Caption, Heading);
     CHECK_EQ(Cell.Parent, Box.Name);
@@ -795,7 +796,7 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
       {"Hunting lodge", "3", "12 / 15", "0/min"},
       {"Mine", "10", "0 / 50", "0/min"}};
   const std::array<std::string, 4> Keys{"label", "level", "employment",
-                                        "revenue"};
+                                        "profit"};
   for (std::size_t i = 0; i < Expected.size(); ++i) {
     for (std::size_t c = 0; c < Keys.size(); ++c) {
       const UiElement Cell = World.Find("city_buildings_" + std::to_string(i) +
@@ -826,25 +827,26 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
   CHECK(World.Tab.IsOpen());
 }
 
-TEST_CASE("City management tab - a building's revenue is green while it "
-          "sells something, red at a loss, and plain at none") {
+TEST_CASE("City management tab - a building's profit is green while it "
+          "gains, red at a loss, and plain at none") {
   BuildingsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 75, 100, 0, 30};
-  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -3, 100, 0, 40, -5};
+  BuildingReport Mine{"Mine", 2, 8, 3, "mine", -5, 100, 0, 40, 5};
   BuildingReport Post{"Guard post", 1, 4, 4, "post", 0, 100, 0, 0, 0};
   World.Tab.ShowBuildings(
       CityBuildingsEvent({Farm, Mine, Post}, ClassCounts{}, 0));
   World.Press("city_tab_buildings");
-  CHECK_EQ(World.Find("city_buildings_0_revenue").TextColour, "#6FCF6F");
-  CHECK_EQ(World.Find("city_buildings_1_revenue").Caption, "-5/min");
-  CHECK_EQ(World.Find("city_buildings_1_revenue").TextColour, "#E06060");
-  CHECK_EQ(World.Find("city_buildings_2_revenue").TextColour, "");
+  CHECK_EQ(World.Find("city_buildings_0_profit").Caption, "+12/min");
+  CHECK_EQ(World.Find("city_buildings_0_profit").TextColour, "#6FCF6F");
+  CHECK_EQ(World.Find("city_buildings_1_profit").Caption, "-5/min");
+  CHECK_EQ(World.Find("city_buildings_1_profit").TextColour, "#E06060");
+  CHECK_EQ(World.Find("city_buildings_2_profit").TextColour, "");
   // and changes with it
-  Farm.Revenue = 0;
+  Farm.Profit = 0;
   World.Tab.ShowBuildings(
       CityBuildingsEvent({Farm, Mine, Post}, ClassCounts{}, 0));
-  CHECK_EQ(World.Find("city_buildings_0_revenue").TextColour, "");
+  CHECK_EQ(World.Find("city_buildings_0_profit").TextColour, "");
   // the other figures stay in the style's colour
   CHECK_EQ(World.Find("city_buildings_1_label").TextColour, "");
 }
@@ -869,13 +871,19 @@ TEST_CASE("City management tab - MANAGE opens a window over the buildings "
   CHECK_EQ(World.Find("city_building_manage_title").Caption, "Farm");
   CHECK_EQ(World.Find("city_building_manage_level").Caption, "1");
   CHECK_EQ(World.Find("city_building_manage_employment").Caption, "4 / 4");
-  CHECK_EQ(World.Find("city_building_manage_revenue").Caption, "+30/min");
+  // revenue is never a loss, so it carries no sign; profit does, in colour
+  CHECK_EQ(World.Find("city_building_manage_revenue").Caption, "30/min");
   CHECK_EQ(World.Find("city_building_manage_profit").Caption, "+12/min");
+  CHECK_EQ(World.Find("city_building_manage_profit").TextColour, "#6FCF6F");
+  CHECK_EQ(World.Find("city_building_manage_ownership_title").Caption,
+           "Ownership");
+  CHECK_EQ(World.Find("city_building_manage_costs_title").Caption,
+           "Costs");
   CHECK(Overlays().GetModel().Find("city_building_manage_ownership_" +
                                    std::to_string(World.Thread)) == nullptr);
 
   // who owns it, as a pie in the window's box, round in its viewport
-  const UiElement Pie = World.Find("city_building_manage_pie");
+  const UiElement Pie = World.Find("city_building_manage_ownership_pie");
   const UiElement ManageBox = World.Find("city_building_manage_box");
   CHECK(Pie.Visible);
   CHECK_GE(Pie.Left, ManageBox.Left);
@@ -1128,18 +1136,18 @@ TEST_CASE("City management tab - the buildings window keeps up while "
   CHECK(World.Find("city_buildings_manage_2").Visible);
 }
 
-TEST_CASE("City management tab - security is the last line of the city's "
+TEST_CASE("City management tab - security is under the total in the city's "
           "population box, kept up to date") {
   BuildingsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   const UiElement Security = World.Find("city_tab_population_security");
   const UiElement Label = World.Find("city_tab_population_security_label");
-  const UiElement Garrison = World.Find("city_tab_population_garrison");
+  const UiElement Total = World.Find("city_tab_population_total");
   const UiElement Box = World.Find("city_tab_population");
   CHECK(Security.Visible);
   CHECK_EQ(Label.Caption, "Security");
   CHECK_EQ(Security.Parent, Box.Name);
-  CHECK_GT(Security.Top, Garrison.Top);
+  CHECK_GT(Security.Top, Total.Top);
   CHECK_LE(Security.Top + Security.Height, Box.Height);
   CHECK_LT(Box.Top + Box.Height, World.Find("city_tab_actions").Top);
   World.Tab.ShowBuildings(Report(20));
@@ -1183,11 +1191,11 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   BuildingsWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   ClassCounts Heads{};
-  Heads[kUnskilled] = 40;
+  Heads[kPeasants] = 40;
   CityPopulationEvent People(Heads);
-  People.Living[kUnskilled] = 14000;
-  People.Income[kUnskilled] = 135;
-  People.Savings[kUnskilled] = 12;
+  People.Living[kPeasants] = 14000;
+  People.Income[kPeasants] = 135;
+  People.Savings[kPeasants] = 12;
   People.Income[static_cast<std::size_t>(SocialClass::Noble)] = -5;
   World.Tab.ShowClasses(People);
   CHECK_FALSE(World.Find("city_population_window").Visible);
@@ -1211,14 +1219,14 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   const UiElement Box = World.Find("city_population_box");
   CHECK(Box.Bordered);
   CHECK_EQ(World.Find("city_population_0_living").Caption, "LIVING");
-  CHECK_EQ(World.Find("city_population_1_label").Caption, "Unskilled");
+  CHECK_EQ(World.Find("city_population_1_label").Caption, "Peasants");
   CHECK_EQ(World.Find("city_population_1_heads").Caption, "40");
   // a whole stratum is 100
   CHECK_EQ(World.Find("city_population_1_living").Caption, "140");
   CHECK_EQ(World.Find("city_population_1_income").Caption, "1.35");
   CHECK_EQ(World.Find("city_population_1_savings").Caption, "12");
   CHECK_EQ(World.Find("city_population_3_income").Caption, "-0.05");
-  const UiElement Last = World.Find("city_population_5_savings");
+  const UiElement Last = World.Find("city_population_5_met");
   CHECK(Last.Visible);
   CHECK_LE(Last.Top + Last.Height, Box.Height);
   CHECK_LE(Last.Left + Last.Width, Box.Width);
@@ -1227,7 +1235,7 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
                World.Find("city_population_1_label").Width,
            World.Find("city_population_1_heads").Left);
   // a whole number of hundredths is written whole
-  People.Income[kUnskilled] = 200;
+  People.Income[kPeasants] = 200;
   World.Tab.ShowClasses(People);
   CHECK_EQ(World.Find("city_population_1_income").Caption, "2");
   CHECK_EQ(World.Find("city_population_2_income").Caption, "0");
@@ -1265,6 +1273,54 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   CHECK_FALSE(World.Find("city_population_1_heads").Visible);
   CHECK_FALSE(World.Find("city_population_rules_row_0").Visible);
   CHECK_FALSE(World.Find("city_population_window_title").Visible);
+}
+
+TEST_CASE("City management tab - the population window shows the percent of "
+          "each class's needs met, rounded down, and a dash for no heads") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  ClassCounts Heads{40, 20, 5, 0, 25};
+  ClassCounts Met = AllMet();
+  Met[kPeasants] = 7350;
+  Met[kPeasants + 1] = kWholeShare - 1;
+  Met[static_cast<std::size_t>(SocialClass::Noble)] = -3;
+  World.Tab.ShowClasses(CityPopulationEvent(Heads, kNoCapacity, Met));
+  CHECK_EQ(World.Find("city_population_0_met").Caption, "NEEDS MET");
+  CHECK_EQ(World.Find("city_population_1_met").Caption, "73%");
+  // short by a hair is still short
+  CHECK_EQ(World.Find("city_population_2_met").Caption, "99%");
+  CHECK_EQ(World.Find("city_population_3_met").Caption, "0%");
+  CHECK_EQ(World.Find("city_population_4_met").Caption, "-");
+  CHECK_EQ(World.Find("city_population_5_met").Caption, "100%");
+}
+
+TEST_CASE("City management tab - the population window's pie sits under its "
+          "table, and shows with the window") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Tab.ShowClasses(CityPopulationEvent(ClassCounts{40, 20, 5, 0, 35}));
+  CHECK_FALSE(World.Find("city_population_pie").Visible);
+
+  World.Press("city_tab_classes");
+  const UiElement Pie = World.Find("city_population_pie");
+  const UiElement Last = World.Find("city_population_5_met");
+  const UiElement Window = World.Find("city_population_window");
+  CHECK(Pie.Visible);
+  CHECK_GE(Pie.Top, Last.Top + Last.Height);
+  CHECK_LE(Pie.Top + Pie.Height, Window.Top + Window.Height);
+  CHECK_GE(Pie.Left, Window.Left);
+  CHECK_LE(Pie.Left + Pie.Width, Window.Left + Window.Width);
+  const std::string Strip = "city_population_pie_" +
+                            std::to_string(World.Thread) + "_strip_0";
+  CHECK(Overlays().GetModel().Find(Strip)->Visible);
+
+  World.Press("city_population_close");
+  CHECK_FALSE(World.Find("city_population_pie").Visible);
+
+  // no one at all draws no pie, rather than failing
+  World.Tab.ShowClasses(CityPopulationEvent(ClassCounts{}));
+  World.Press("city_tab_classes");
+  CHECK_FALSE(Overlays().GetModel().Find(Strip)->Visible);
 }
 
 TEST_CASE("City management tab - the population window keeps up while "
@@ -1348,4 +1404,80 @@ TEST_CASE("City management tab - the buildings window scrolls its lines "
         doctest::Approx(0.f));
   World.Press("city_buildings_close");
   CHECK_FALSE(World.Find("city_buildings_scroll").Visible);
+}
+
+TEST_CASE("Buildings - what a building's turn costs is kept by kind, and "
+          "its wages are what its workers are paid") {
+  entt::registry Registry;
+  const entt::entity Town = City(&Registry, 8, 0, Land(1, 0));
+  Registry.get<CityPopulationComponent>(Town).Wages[kPeasants] = 50;
+  Work(&Registry, kTicksPerMinute);
+  const CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE_EQ(Buildings.Spent.size(), Buildings.Buildings.size());
+  // 8 lumberjacks at 50 a tick, and no inputs or upkeep
+  CHECK_EQ(Buildings.Spent[1].Wages, 400);
+  CHECK_EQ(Buildings.Spent[1].Inputs, 0);
+  CHECK_EQ(Buildings.Spent[1].Upkeep, 0);
+  // what is not worked spends nothing
+  CHECK_EQ(Buildings.Spent[2].Wages, 0);
+  // and revenue less the costs is the profit
+  CHECK_EQ(Buildings.Revenue[1] - Buildings.Spent[1].Wages,
+           Buildings.Profit[1]);
+}
+
+TEST_CASE("City management tab - pressing a class's slice of the population "
+          "window's Types pie shows where it works, or what it has invested "
+          "in") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityPopulationEvent People(ClassCounts{40, 20, 5, 0, 35});
+  People.Invests[static_cast<std::size_t>(SocialClass::Noble)] = 20;
+  People.Spread[0] = {{"Farm", 30}, {"Mill", 10}};
+  People.Spread[static_cast<std::size_t>(SocialClass::Noble)] = {{"Bar", 300}};
+  World.Tab.ShowClasses(People);
+  World.Press("city_tab_classes");
+  CHECK_EQ(World.Find("city_population_types_title").Caption, "Types");
+  // nothing is picked, so nothing is shown beside it
+  CHECK_EQ(World.Find("city_population_spread_title").Caption, "");
+  const std::string Strip = "city_population_spread_" +
+                            std::to_string(World.Thread) + "_strip_0";
+  const auto StripShown = [&Strip]() {
+    const UiElement* Found = Overlays().GetModel().Find(Strip);
+    return Found != nullptr && Found->Visible;
+  };
+  CHECK_FALSE(StripShown());
+
+  // a point in the types pie, Degrees clockwise from the top, half way out
+  const auto PressAt = [&World](float Degrees) {
+    const UiElement Pie = World.Find("city_population_pie");
+    const float Radians = Degrees * 3.14159265f / 180.f;
+    const float X = Pie.Left + Pie.Width * (0.5f + 0.25f * std::sin(Radians));
+    const float Y = Pie.Top + Pie.Height * (0.5f - 0.25f * std::cos(Radians));
+    OverlayController& Control = Overlays();
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, true, World.Thread, nullptr), false));
+    Control.OverlayPressedCheck(PressActionCommand(
+        ActionContext(X, Y, false, World.Thread, nullptr), true));
+    World.Inbox.Dispatch();
+  };
+  PressAt(30.f);
+  CHECK_EQ(World.Find("city_population_spread_title").Caption,
+           "Peasants employment");
+  CHECK(StripShown());
+  // the nobles are 60 to 65 percent of the way round, the wealthy having no
+  // heads and so no slice
+  PressAt(225.f);
+  CHECK_EQ(World.Find("city_population_spread_title").Caption,
+           "Nobles investments");
+  // a class with nothing to show draws no slices
+  PressAt(340.f);
+  CHECK_EQ(World.Find("city_population_spread_title").Caption,
+           "Garrison employment");
+  CHECK_FALSE(StripShown());
+
+  // closed, it takes both pies and their titles with it
+  World.Press("city_population_close");
+  CHECK_FALSE(World.Find("city_population_spread").Visible);
+  CHECK_FALSE(World.Find("city_population_types_title").Visible);
 }

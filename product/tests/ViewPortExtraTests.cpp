@@ -77,3 +77,18 @@ TEST_CASE("ViewPortController - GetActualDimensions returns non-negative "
   CHECK_GE(Dims[0], 0);
   CHECK_GE(Dims[1], 0);
 }
+
+TEST_CASE("ViewPortController - the game's camera zooms out no further than "
+          "6 surface radii, and in no closer than 1.3") {
+  RenderSystem* RS = &RenderSystem::GetInstance();
+  RS->Init();
+  ViewPortController* Obj = RS->CreateViewPort();
+
+  Obj->InitOrbitCamera(Vec3::Zero(), 1000000.f);
+  const float Farthest = Obj->GetCamera().Distance();
+  Obj->InitOrbitCamera(Vec3::Zero(), 0.f);
+  const float Closest = Obj->GetCamera().Distance();
+
+  CHECK_GT(Closest, 0.f);
+  CHECK_EQ(Farthest / Closest, doctest::Approx(6.f / 1.3f));
+}

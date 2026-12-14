@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,7 +16,7 @@
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred
 // right of the city management tab
-constexpr float kWidth = 0.55f;
+constexpr float kWidth = 0.65f;
 constexpr float kHeight = 0.6f;
 constexpr float kLeft = kWindowsCentreX - kWidth * 0.5f;
 constexpr float kTop = 0.5f - kHeight * 0.5f;
@@ -42,20 +43,32 @@ struct Column {
   const char* Suffix;
   float Left;
 };
-enum ColumnIndex { kGood, kSupply, kDemand, kPrice, kNet, kStock };
-constexpr std::array<Column, 6> kColumns = {{
+enum ColumnIndex { kGood, kSupply, kDemand, kPrice, kNet };
+constexpr std::array<Column, CityMarketWindow::kColumns> kTable = {{
     {"Good", "_label", 0.f},
-    {"Supply", "_supply", 0.27f},
-    {"Demand", "_demand", 0.42f},
-    {"Price", "_price", 0.57f},
-    {"Net", "_net", 0.7f},
-    {"Stock", "", 0.85f},
+    {"Supply", "_supply", 0.3f},
+    {"Demand", "_demand", 0.43f},
+    {"Price", "_price", 0.56f},
+    {"Net", "_net", 0.68f},
 }};
+// where across the box the OVERVIEW buttons' column starts
+constexpr float kButtonsLeft = 0.8f;
+
+// where column c's text starts across the box, and where it ends
+float CellLeft(std::size_t c) {
+  return kBoxWidth * kTable[c].Left + kTextInsetX;
+}
+float CellRight(std::size_t c) {
+  return kBoxWidth *
+         (c + 1 < kTable.size() ? kTable[c + 1].Left : kButtonsLeft);
+}
 }  // namespace
 
 CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
                                    int ThreadId)
-    : Window("city_market_window", {kLeft, kTop}, {kWidth, kHeight},
+    : Device(Device),
+      Inbox(Inbox),
+      Window("city_market_window", {kLeft, kTop}, {kWidth, kHeight},
              ThreadId, "Market", 1),
       CloseButton(
           "city_market_close", "X",
@@ -66,6 +79,7 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
           Inbox, ThreadId),
       Bar("city_market_scroll", {kLeft + kBoxInsetX, kTop + kBoxTop},
           {kBarWidth, kBoxHeight}, ThreadId),
+      Viewing(Device, Inbox, ThreadId),
       OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
       StockName("city_market_stock_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
@@ -78,23 +92,22 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
   // a rule under every line that fits, drawn before the text so the
   // heading band is behind it
   std::vector<float> Lefts;
-  for (const Column& Each : kColumns) Lefts.push_back(kBoxWidth * Each.Left);
+  for (const Column& Each : kTable) Lefts.push_back(kBoxWidth * Each.Left);
+  Lefts.push_back(kBoxWidth * kButtonsLeft);
   for (std::string& Rule : DrawTableRules(
            {StockName, "city_market_rules", "_" + std::to_string(ThreadId),
             Lefts, kBoxWidth, kBoxHeight, kTextInsetY,
             Style.TextHeight * kRowSpacing, Fit() + 1})) {
     Parts.push_back(std::move(Rule));
   }
-  for (std::size_t c = 0; c < kColumns.size(); ++c) {
-    const float Left = kBoxWidth * kColumns[c].Left + kTextInsetX;
-    const float Right = c + 1 < kColumns.size()
-                            ? kBoxWidth * kColumns[c + 1].Left
-                            : kBoxWidth - kTextInsetX;
+  for (std::size_t c = 0; c < kTable.size(); ++c) {
+    const float Left = CellLeft(c);
+    const float Right = CellRight(c);
     const std::string Name = std::string("city_market_heading") +
-                             kColumns[c].Suffix + "_" +
+                             kTable[c].Suffix + "_" +
                              std::to_string(ThreadId);
     RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
-        StockName, Name, kColumns[c].Heading, "WHITE", {Left, kTextInsetY},
+        StockName, Name, kTable[c].Heading, "WHITE", {Left, kTextInsetY},
         {Right - Left - kTextInsetX, Style.TextHeight}));
     Parts.push_back(Name);
   }
@@ -112,26 +125,52 @@ const CityMarketWindow::Line& CityMarketWindow::LineFor(std::size_t Index) {
     // below the heading line
     const float Top = kTextInsetY + Style.TextHeight * kRowSpacing *
                                         static_cast<float>(Lines.size() + 1);
+    const std::size_t At = Lines.size();
     Line Row;
-    for (std::size_t c = 0; c < kColumns.size(); ++c) {
-      const float Left = kBoxWidth * kColumns[c].Left + kTextInsetX;
-      const float Right = c + 1 < kColumns.size()
-                              ? kBoxWidth * kColumns[c + 1].Left
-                              : kBoxWidth - kTextInsetX;
-      Row.push_back("city_market_" + std::to_string(Lines.size()) +
-                    kColumns[c].Suffix + "_" + std::to_string(Thread));
+    for (std::size_t c = 0; c < kTable.size(); ++c) {
+      Row.Cells[c] = "city_market_" + std::to_string(At) + kTable[c].Suffix +
+                     "_" + std::to_string(Thread);
       RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
-          StockName, Row.back(), "", "WHITE", {Left, Top},
-          {Right - Left - kTextInsetX, Style.TextHeight}));
+          StockName, Row.Cells[c], "", "WHITE", {CellLeft(c), Top},
+          {CellRight(c) - CellLeft(c) - kTextInsetX, Style.TextHeight}));
     }
+    // at the box's right, centred on its line with a quarter of the
+    // line's spare height clear above and below
+    Row.Button = std::make_unique<GenericButton>(
+        "city_market_overview_" + std::to_string(At), "OVERVIEW",
+        std::vector<float>{kLeft + kBoxLeft + kBoxWidth - kTextInsetX,
+                           kTop + kBoxTop + Top + Style.TextHeight * 0.5f},
+        Device,
+        [At](EventQueue& Queue, float, float) {
+          Queue.Enqueue(CityMarketOverviewPressedCommand{At});
+        },
+        Inbox, Thread, 1.f,
+        Style.TextHeight * (kRowSpacing - 1.f) * 0.25f);
+    Window.Carry(Row.Button->BoundedNames());
     Lines.push_back(std::move(Row));
     ShowLine(Lines.back(), false);
   }
   return Lines[Index];
 }
 
+void CityMarketWindow::Overview(std::size_t Slot) {
+  const std::size_t Good = FirstShown() + Slot;
+  if (Slot >= Used || Good >= Market.Goods.size()) return;
+  Viewed = Good;
+  Viewing.Open(Market.Goods[Good].Label, SourceSlices(Market, Good),
+               StockText(Market, Good));
+}
+
 void CityMarketWindow::ShowMarket(const MarketReport& Report) {
   Market = Report;
+  if (Viewing.IsOpen()) {
+    if (Viewed < Market.Goods.size()) {
+      Viewing.Update(SourceSlices(Market, Viewed),
+                     StockText(Market, Viewed));
+    } else {
+      Viewing.Close();
+    }
+  }
   Refresh();
 }
 
@@ -164,14 +203,13 @@ void CityMarketWindow::Refresh() {
     const auto At = [r](const ResourceCounts& Counts) {
       return r < Counts.size() ? Counts[r] : 0;
     };
-    SetText(Row[kGood], Market.Goods[r].Label);
-    SetText(Row[kSupply], HundredthsText(At(Market.Supply)));
-    SetText(Row[kDemand], HundredthsText(At(Market.Demand)));
-    SetText(Row[kPrice], std::to_string(At(Market.Prices)));
+    SetText(Row.Cells[kGood], Market.Goods[r].Label);
+    SetText(Row.Cells[kSupply], HundredthsText(At(Market.Supply)));
+    SetText(Row.Cells[kDemand], HundredthsText(At(Market.Demand)));
+    SetText(Row.Cells[kPrice], std::to_string(At(Market.Prices)));
     const int64_t Net = int64_t{At(Market.Supply)} - At(Market.Demand);
-    SetText(Row[kNet], (Net > 0 ? "+" : "") + HundredthsText(Net),
+    SetText(Row.Cells[kNet], (Net > 0 ? "+" : "") + HundredthsText(Net),
             SignColour(Net));
-    SetText(Row[kStock], std::to_string(At(Market.Stock)));
   }
   Bar.Show(First, Rows, Market.Goods.size());
   const std::size_t Before = Used;
@@ -184,10 +222,11 @@ void CityMarketWindow::Refresh() {
 
 void CityMarketWindow::ShowLine(const Line& Row, bool Visible) const {
   RenderSystem& RS = RenderSystem::GetInstance();
-  for (const std::string& Cell : Row) {
+  for (const std::string& Cell : Row.Cells) {
     RS.RenderQueue->Enqueue(
         ChangeOverlayVisibilityEvent(OverlayName, Cell, Visible));
   }
+  Row.Button->ChangeVisibility(Visible);
 }
 
 void CityMarketWindow::SetText(const std::string& Name,
@@ -211,5 +250,6 @@ void CityMarketWindow::Show(bool Visible) {
   for (std::size_t i = 0; i < Used; ++i) {
     ShowLine(Lines[i], Visible);
   }
+  if (!Visible) Viewing.Close();
   Shown = Visible;
 }

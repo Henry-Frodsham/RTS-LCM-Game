@@ -11,11 +11,12 @@
 
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
+#include "ui/UiTable.h"
 
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred
 // right of the city management tab
-constexpr float kWidth = 0.36f;
+constexpr float kWidth = 0.5f;
 constexpr float kHeight = 0.33f;
 constexpr float kLeft = kWindowsCentreX - kWidth * 0.5f;
 constexpr float kTop = 0.5f - kHeight * 0.5f;
@@ -32,13 +33,19 @@ constexpr float kBoxHeight = kHeight - kBoxTop - kButtonRow - kInset;
 constexpr float kTextInsetX = 0.008f;
 constexpr float kTextInsetY = 0.012f;
 // a line's height, in text heights, where across the box values start, and
-// where they end, left of the ownership pie
+// where across the box values start, and
+// where they end, left of the pies
 constexpr float kRowSpacing = 1.5f;
-constexpr float kValueLeft = kBoxWidth * 0.3f;
-constexpr float kValueRight = kBoxWidth * 0.6f;
-// the pie's centre across the box and its radius, in viewport heights
-constexpr float kPieAcross = kBoxWidth * 0.8f;
-constexpr float kPieRadius = 0.08f;
+constexpr float kValueLeft = kBoxWidth * 0.24f;
+constexpr float kValueRight = kBoxWidth * 0.44f;
+// the pies' centres across the box and down it, and their radius, in
+// viewport heights. each has its title above it, from just left of its edge
+constexpr float kOwnershipAcross = kBoxWidth * 0.58f;
+constexpr float kCostsAcross = kBoxWidth * 0.84f;
+constexpr float kPieDown = kBoxHeight * 0.6f;
+constexpr float kPieRadius = 0.07f;
+constexpr float kTitleLeftOfPie = 0.035f;
+constexpr float kTitleWidth = 0.12f;
 // each line's label, and the name its value goes by
 struct Figure {
   const char* Label;
@@ -48,7 +55,7 @@ constexpr std::array<Figure, BuildingManageWindow::kLines> kFigures = {{
     {"Level", "level"},
     {"Employment", "employment"},
     {"Revenue", "revenue"},
-    {"Profit", "profit"},
+    {"Cashflow", "profit"},
 }};
 
 // the middle of the buttons' row
@@ -60,25 +67,41 @@ std::string EmploymentText(const BuildingReport& Building) {
          std::to_string(Building.Places);
 }
 
-std::string PerMinuteText(int32_t Coins) {
-  return (Coins > 0 ? "+" : "") + std::to_string(Coins) + "/min";
+std::string PerMinuteText(int32_t Coins, bool Sign) {
+  return (Sign && Coins > 0 ? "+" : "") + std::to_string(Coins) + "/min";
 }
 
-std::vector<PieSlice> OwnershipSlices(const BuildingReport& Building) {
+std::vector<PieSlice> PercentSlices(
+    const std::vector<std::pair<std::string, int64_t>>& Parts) {
   int64_t Total = 0;
-  for (const OwnerShare& Owner : Building.Owners) {
-    Total += std::max<int64_t>(Owner.Paid, 0);
-  }
+  for (const auto& Part : Parts) Total += std::max<int64_t>(Part.second, 0);
   std::vector<PieSlice> Slices;
   if (Total <= 0) return Slices;
-  for (const OwnerShare& Owner : Building.Owners) {
-    if (Owner.Paid <= 0) continue;
-    const int64_t Percent = (Owner.Paid * 100 + Total / 2) / Total;
-    Slices.push_back({Owner.Holder + " (" + std::to_string(Percent) + "%)",
-                      Owner.Paid,
+  for (const auto& [Name, Amount] : Parts) {
+    if (Amount <= 0) continue;
+    const int64_t Percent = (Amount * 100 + Total / 2) / Total;
+    Slices.push_back({Name + " (" + std::to_string(Percent) + "%)", Amount,
                       UiStyle::Game().ChartColour(Slices.size())});
   }
   return Slices;
+}
+
+std::vector<PieSlice> OwnershipSlices(const BuildingReport& Building) {
+  std::vector<std::pair<std::string, int64_t>> Parts;
+  for (const OwnerShare& Owner : Building.Owners) {
+    Parts.emplace_back(Owner.Holder, Owner.Paid);
+  }
+  return PercentSlices(Parts);
+}
+
+std::vector<PieSlice> CostSlices(const BuildingReport& Building) {
+  std::vector<std::pair<std::string, int64_t>> Parts;
+  for (const GoodCost& Good : Building.InputGoods) {
+    Parts.emplace_back(Good.Good, Good.Cost);
+  }
+  Parts.emplace_back("Upkeep", Building.Upkeep);
+  Parts.emplace_back("Wages", Building.Wages);
+  return PercentSlices(Parts);
 }
 
 BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
@@ -108,7 +131,9 @@ BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
           Inbox, ThreadId, 1.f),
       OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
       BoxName("city_building_manage_box_" + std::to_string(ThreadId)),
-      PieName("city_building_manage_pie_" + std::to_string(ThreadId)) {
+      OwnershipName("city_building_manage_ownership_pie_" +
+                    std::to_string(ThreadId)),
+      CostsName("city_building_manage_costs_pie_" + std::to_string(ThreadId)) {
   const UiStyle& Style = UiStyle::Game();
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
@@ -127,13 +152,26 @@ BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
         BoxName, Lines[i][1], "", "WHITE", {kValueLeft, Top},
         {kValueRight - kValueLeft - kTextInsetX, Style.TextHeight}));
   }
-  RS.RenderQueue->Enqueue(OverlayAddPieEvent(
-      PieName, OverlayName,
-      {kLeft + kInset + kPieAcross, kTop + kBoxTop + kBoxHeight * 0.5f},
-      kPieRadius));
+  const std::array<std::pair<const std::string*, float>, 2> Pies = {{
+      {&OwnershipName, kOwnershipAcross}, {&CostsName, kCostsAcross}}};
+  const std::array<const char*, 2> Titles = {"Ownership", "Costs"};
+  const std::array<const char*, 2> Keys = {"ownership", "costs"};
+  for (std::size_t i = 0; i < Pies.size(); ++i) {
+    RS.RenderQueue->Enqueue(OverlayAddPieEvent(
+        *Pies[i].first, OverlayName,
+        {kLeft + kInset + Pies[i].second, kTop + kBoxTop + kPieDown},
+        kPieRadius));
+    TitleNames[i] = std::string("city_building_manage_") + Keys[i] +
+                    "_title" + Suffix;
+    RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
+        BoxName, TitleNames[i], Titles[i], "WHITE",
+        {Pies[i].second - kTitleLeftOfPie, kTextInsetY},
+        {kTitleWidth, Style.TextHeight}));
+  }
   Window.Carry({CloseButton.BoundedNames().front(),
                 FundButton.BoundedNames().front(),
-                BuyButton.BoundedNames().front(), BoxName, PieName});
+                BuyButton.BoundedNames().front(), BoxName, OwnershipName,
+                CostsName});
   Show(false);
 }
 
@@ -170,14 +208,11 @@ void BuildingManageWindow::Refresh() {
   Window.SetTitle(Managed.Label);
   SetText(Lines[0][1], std::to_string(Managed.Level));
   SetText(Lines[1][1], EmploymentText(Managed));
-  SetText(Lines[2][1], PerMinuteText(Managed.Revenue));
-  SetText(Lines[3][1], PerMinuteText(Managed.Profit));
-  std::vector<PieSlice> Slices = OwnershipSlices(Managed);
-  if (Slices != PieSlices) {
-    PieSlices = Slices;
-    RenderSystem::GetInstance().RenderQueue->Enqueue(
-        OverlaySetPieEvent(PieName, OverlayName, std::move(Slices)));
-  }
+  SetText(Lines[2][1], PerMinuteText(Managed.Revenue, false));
+  SetText(Lines[3][1], PerMinuteText(Managed.Profit),
+          SignColour(Managed.Profit));
+  SetPie(OwnershipName, OwnershipSlices(Managed), &OwnershipShown);
+  SetPie(CostsName, CostSlices(Managed), &CostsShown);
   const std::string Fund = "FUND LEVEL (" + std::to_string(Managed.Cost) + ")";
   if (Fund != FundCaption) {
     FundCaption = Fund;
@@ -193,9 +228,21 @@ void BuildingManageWindow::Refresh() {
 }
 
 void BuildingManageWindow::SetText(const std::string& Name,
-                                   const std::string& Text) const {
-  RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
-      Name, OverlayName, {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD", Text));
+                                   const std::string& Text,
+                                   const std::string& Colour) const {
+  OverlayEditTextEvent Edit(Name, OverlayName, {-1.f, -1.f}, {-1.f, -1.f},
+                            "USE_OLD", Text);
+  Edit.NewTextColour = Colour;
+  RenderSystem::GetInstance().RenderQueue->Enqueue(std::move(Edit));
+}
+
+void BuildingManageWindow::SetPie(const std::string& Pie,
+                                  std::vector<PieSlice> Slices,
+                                  std::vector<PieSlice>* Last) const {
+  if (Slices == *Last) return;
+  *Last = Slices;
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      OverlaySetPieEvent(Pie, OverlayName, std::move(Slices)));
 }
 
 void BuildingManageWindow::Show(bool Visible) {
@@ -204,8 +251,14 @@ void BuildingManageWindow::Show(bool Visible) {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(
       ChangeOverlayVisibilityEvent(OverlayName, BoxName, Visible));
-  RS.RenderQueue->Enqueue(
-      ChangeOverlayVisibilityEvent(OverlayName, PieName, Visible));
+  for (const std::string* Name : {&OwnershipName, &CostsName}) {
+    RS.RenderQueue->Enqueue(
+        ChangeOverlayVisibilityEvent(OverlayName, *Name, Visible));
+  }
+  for (const std::string& Name : TitleNames) {
+    RS.RenderQueue->Enqueue(
+        ChangeOverlayVisibilityEvent(OverlayName, Name, Visible));
+  }
   for (const auto& Line : Lines) {
     for (const std::string& Name : Line) {
       RS.RenderQueue->Enqueue(

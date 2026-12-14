@@ -23,7 +23,7 @@
 // size down the left of their viewport, with a header box across its top
 // holding the city's name, centred. a name too long for the header ends in
 // "...". below it a box of the city's people: their total out of the most
-// its housing holds, then each class's heads. below that a box of actions:
+// its housing holds, then its security. below that a box of actions:
 // PROJECTS at its left opens the city's projects window
 // (CityProjectsWindow), MARKET at its right its market window
 // (CityMarketWindow), BUILDINGS below PROJECTS its buildings window
@@ -39,10 +39,10 @@ class CityManagementTab {
   // builds the PROJECTS, MARKET, BUILDINGS and POPULATION buttons and the
   // windows they open, which press into Inbox and are answered on InstanceBus.
   // the tab has no button until then. a project's button calls Start with the
-  // project's name, and a building's fund and buy buttons Fund and Buy with
-  // the building's
+  // project's name, and whether it was pressed to queue it, and a building's
+  // fund and buy buttons Fund and Buy with the building's
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
-              std::function<void(const std::string&)> Start = {},
+              std::function<void(const std::string&, bool)> Start = {},
               std::function<void(const std::string&)> Fund = {},
               std::function<void(const std::string&)> Buy = {});
 
@@ -50,13 +50,11 @@ class CityManagementTab {
   // result names it (SelectionResult::City)
   void ShowFor(const std::optional<std::string>& City);
   // the tab's city's people, as CityPopulationEvent sends them, out of
-  // Capacity unless it has no limit. a class with its needs short of Met
-  // shows the percent of them met beside its heads
+  // Capacity unless it has no limit
   void ShowPopulation(const ClassCounts& Heads,
-                      int32_t Capacity = kNoCapacity,
-                      const ClassCounts& Met = AllMet());
-  // each class's heads, living, income and savings, for its population
-  // window
+                      int32_t Capacity = kNoCapacity);
+  // each class's heads, needs met, living, income and savings, for its
+  // population window
   void ShowClasses(const CityPopulationEvent& Classes);
   // what it can build, for its projects window
   void ShowProjects(const CityProjectsEvent& Projects);
@@ -71,6 +69,7 @@ class CityManagementTab {
   bool IsOpen() const { return Open; }
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }
   bool MarketOpen() const { return Market && Market->IsOpen(); }
+  bool OverviewOpen() const { return Market && Market->OverviewOpen(); }
   bool BuildingsOpen() const { return Buildings && Buildings->IsOpen(); }
   bool ManageOpen() const { return Buildings && Buildings->ManageOpen(); }
   bool PopulationOpen() const { return People && People->IsOpen(); }
@@ -110,7 +109,6 @@ class CityManagementTab {
   std::unique_ptr<CityPopulationWindow> People;
   std::string TotalName;
   std::string SecurityName;
-  std::array<std::string, kSocialClassCount> CountNames;
   // everything on the panel, shown and hidden with it
   std::vector<std::string> Parts;
   int Thread;

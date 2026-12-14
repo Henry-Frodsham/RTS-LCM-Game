@@ -27,6 +27,7 @@
 struct BannerTier {
   float ShrinkFrom = std::numeric_limits<float>::max();
   float HideFrom = std::numeric_limits<float>::max();
+  bool operator==(const BannerTier&) const = default;
 };
 
 // what a blueprint gives an entity's banner

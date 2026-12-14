@@ -82,10 +82,16 @@ struct CityProjectsComponent {
   // the construction done towards it, and needed, kWorkPerUnit a point
   int64_t Done = 0;
   int64_t Needed = 0;
+  // indexes into Available of the projects waiting their turn, paid for,
+  // first in line first. each starts as the one before it finishes
+  std::vector<int32_t> Queued;
 
   // starts the project called Name. false, changing nothing, while another
   // is under way or for a project the city can't build
   bool Start(const std::string& Name);
+  // puts the project called Name last in line. false, changing nothing,
+  // for a project the city can't build, or one already under way or waiting
+  bool Enqueue(const std::string& Name);
   // how far the project under way is, 0 to 100. 0 with none
   int32_t Percent() const;
 };

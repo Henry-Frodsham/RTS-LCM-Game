@@ -18,6 +18,7 @@
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
+#include "sim/Caravans.h"
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
 #include "instance/Player.h"
@@ -212,6 +213,8 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   EvaluateTickerComponents(DT);
   GrowCities(&Registry);
   WorkBuildings(&Registry);
+  RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
+              &CompFactory->PathRegions(), &Trips);
   for (const entt::entity Built : AdvanceCityProjects(&Registry)) {
     CompFactory->RefreshCityZone(Built);
   }
@@ -226,6 +229,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   CompFactory->SendCityResources();
   CompFactory->SendCityProjects();
   CompFactory->SendCityBuildings();
+  CompFactory->SendCaravans();
   CompFactory->SendMoney();
 }
 
@@ -316,16 +320,22 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       const float Cost =
           BiomeTravelCost(WorldGlobe->GetTile(NextTile).GetBiome());
 
-      if (Facing && DistSq > kArrivalEpsilonSq) {
+      if (DistSq > kArrivalEpsilonSq) {
         // ComputeSurfaceFacing projects onto the tangent plane of the surface
         // the unit is standing on, so Forward stays a unit-length tangent
         // vector usable for the front-arc attack check, rather than a raw
-        // chord direction
+        // chord direction. a mover with no FacingComponent still has its
+        // mesh turned to face the way it goes
+        Vec3 Heading;
+        Vec3* Forward = Facing ? &Facing->Forward : &Heading;
         if (ComputeSurfaceFacing(Transform.Position, TargetPos, Transform.Up,
-                                 &Facing->Forward) &&
-            Arrow) {
-          Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-              Entity, Facing->Forward, Transform.Up));
+                                 Forward)) {
+          if (Arrow) {
+            Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+                Entity, *Forward, Transform.Up));
+          }
+          Links.RenderQueue->Enqueue(
+              FaceEntityEvent(Entity, *Forward, Transform.Up));
         }
       }
 

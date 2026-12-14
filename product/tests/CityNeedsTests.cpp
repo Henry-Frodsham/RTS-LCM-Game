@@ -10,6 +10,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
@@ -31,7 +32,7 @@
 // shown a class going short
 
 namespace {
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
 constexpr auto kNoble = static_cast<std::size_t>(SocialClass::Noble);
 constexpr auto kWealthy = static_cast<std::size_t>(SocialClass::Wealthy);
@@ -66,9 +67,9 @@ ClassNeeds Needing(
   return Needs;
 }
 
-// the unskilled each eating Meat hundredths a minute, and no other needs
+// the peasants each eating Meat hundredths a minute, and no other needs
 ClassNeeds Eating(int32_t Meat) {
-  return Needing({{kUnskilled, Rates({{kMeat, Meat}})}});
+  return Needing({{kPeasants, Rates({{kMeat, Meat}})}});
 }
 
 void Work(entt::registry* Registry, int Ticks) {
@@ -85,7 +86,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Needs,
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "population": { "start": 10,
-      "seconds_per_person": 10, "mix": { "unskilled": 100 } )" +
+      "seconds_per_person": 10, "mix": { "peasants": 100 } )" +
           Needs + " } } ] }",
       Why);
 }
@@ -104,8 +105,7 @@ OverlayController& Overlays() {
 }
 
 int NextThreadNumber() {
-  static int Next = 1530;
-  return Next++;
+  return NextTestThread();
 }
 
 std::string Caption(const std::string& Name, int Thread) {
@@ -123,13 +123,13 @@ TEST_CASE("Needs - a blueprint's needs are read by class and stratum to the "
           "needs nothing") {
   std::string Why;
   const std::optional<EntityCatalogue> Catalogue = CatalogueWith(
-      R"(, "needs": { "unskilled": { "basic": { "meat": 0.06 } },
+      R"(, "needs": { "peasants": { "basic": { "meat": 0.06 } },
           "noble": { "basic": { "meat|fur": 0.08 },
                      "luxury": { "fur": 0.05, "tools": 0.01 } } })",
       &Why);
   REQUIRE_MESSAGE(Catalogue.has_value(), Why);
   const ClassNeeds& Needs = Catalogue->Find("town")->Population.Needs;
-  CHECK_EQ(Needs[kUnskilled], Basic(Rates({{kMeat, 6}})));
+  CHECK_EQ(Needs[kPeasants], Basic(Rates({{kMeat, 6}})));
   CHECK_EQ(Needs[kNoble][0], std::vector<NeedSpec>{{{kMeat, kFur}, 8}});
   CHECK(Needs[kNoble][1].empty());
   CHECK_EQ(Needs[kNoble][2],
@@ -200,7 +200,7 @@ TEST_CASE("Needs - people use up their needs from the stock a minute, and "
   Stock.Stock[kMeat] = 3;
   Work(&Registry, kTicksPerMinute);
   CHECK_EQ(Stock.Stock[kMeat], 1);
-  CHECK_EQ(People.Met[kUnskilled], kWholeShare);
+  CHECK_EQ(People.Met[kPeasants], kWholeShare);
   CHECK_EQ(Stock.Demand[kMeat], 200);
   // a class that needs nothing has all it needs
   CHECK_EQ(People.Met[kNoble], kWholeShare);
@@ -208,7 +208,7 @@ TEST_CASE("Needs - people use up their needs from the stock a minute, and "
   // the last meat lasts half a minute, then none is eaten, but all wanted
   Work(&Registry, kTicksPerMinute);
   CHECK_EQ(Stock.Stock[kMeat], 0);
-  CHECK_EQ(People.Met[kUnskilled], 0);
+  CHECK_EQ(People.Met[kPeasants], 0);
   CHECK_EQ(Stock.Demand[kMeat], 200);
   CHECK_EQ(Stock.Prices[kMeat], TestGoods()[kMeat].BasePrice * kPriceSwing);
 }
@@ -216,11 +216,11 @@ TEST_CASE("Needs - people use up their needs from the stock a minute, and "
 TEST_CASE("Needs - a scarce good is shared among the classes by what each "
           "wants, and a class is as well off as its scarcest good") {
   entt::registry Registry;
-  // a tick wants 100 meat of the unskilled, 100 of the nobles, and 100 fur
+  // a tick wants 100 meat of the peasants, 100 of the nobles, and 100 fur
   // of the nobles
   const entt::entity Town = City(
       &Registry, {1, 0, 1, 0, 0},
-      Needing({{kUnskilled, Rates({{kMeat, 100}})},
+      Needing({{kPeasants, Rates({{kMeat, 100}})},
                {kNoble, Rates({{kMeat, 100}, {kFur, 100}})}}));
   CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
   // a tick's worth of meat for one of them, and half of the fur
@@ -231,7 +231,7 @@ TEST_CASE("Needs - a scarce good is shared among the classes by what each "
   Work(&Registry, 1);
   const CityPopulationComponent& People =
       Registry.get<CityPopulationComponent>(Town);
-  CHECK_EQ(People.Met[kUnskilled], kHalf);
+  CHECK_EQ(People.Met[kPeasants], kHalf);
   CHECK_EQ(People.Met[kNoble], kHalf);
   CHECK_EQ(Stock.Stock[kMeat], 0);
   CHECK_EQ(Stock.Stock[kFur], 0);
@@ -242,13 +242,13 @@ TEST_CASE("Needs - a scarce good is shared among the classes by what each "
   Stock.Stock[kFur] = 1;
   Stock.Used[kFur] = int64_t{100} * kTicksPerMinute - 50;
   Work(&Registry, 1);
-  CHECK_EQ(People.Met[kUnskilled], kWholeShare);
+  CHECK_EQ(People.Met[kPeasants], kWholeShare);
   CHECK_EQ(People.Met[kNoble], kHalf);
 }
 
 TEST_CASE("Needs - jobs take from the stock before the people do") {
   entt::registry Registry;
-  // 2 skilled makers using half a meat a minute each, and 2 unskilled
+  // 2 skilled makers using half a meat a minute each, and 2 peasants
   // eating a meat a minute each
   BuildingSpec Cook;
   Cook.Name = Cook.Label = "cook";
@@ -268,7 +268,7 @@ TEST_CASE("Needs - jobs take from the stock before the people do") {
   CHECK_EQ(Stock.Stock[kMeat], 0);
   CHECK_EQ(Stock.Supply[kBones], 100);
   CHECK_EQ(Stock.Demand[kMeat], 300);
-  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Met[kUnskilled],
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Met[kPeasants],
            kHalf);
 }
 
@@ -289,34 +289,48 @@ TEST_CASE("Needs - the state hash sees how well each class is met") {
 // ----------------------------------------------------------------- strata
 
 namespace {
-// one unskilled head needing a meat, then tools, then fur a minute, its
+// one peasants head needing a meat, then tools, then fur a minute, its
 // stock full of each and its savings Saved
 entt::entity Climber(entt::registry* Registry, int64_t Saved) {
   ClassNeeds Needs{};
-  Needs[kUnskilled][0] = {{{kMeat}, 100}};
-  Needs[kUnskilled][1] = {{{kTools}, 100}};
-  Needs[kUnskilled][2] = {{{kFur}, 100}};
+  Needs[kPeasants][0] = {{{kMeat}, 100}};
+  Needs[kPeasants][1] = {{{kTools}, 100}};
+  Needs[kPeasants][2] = {{{kFur}, 100}};
   const entt::entity Town = City(Registry, {1, 0, 0, 0, 0}, Needs);
-  Registry->get<CityPopulationComponent>(Town).Savings[kUnskilled] = Saved;
+  Registry->get<CityPopulationComponent>(Town).Savings[kPeasants] = Saved;
   CityStockComponent& Stock = Registry->get<CityStockComponent>(Town);
   for (const std::size_t Good : {kMeat, kTools, kFur}) Stock.Stock[Good] = 9;
   return Town;
 }
 }  // namespace
 
-TEST_CASE("Needs - a class buys down its strata as far as its savings go, "
+TEST_CASE("Needs - a class buys its basics as far as its savings go, past "
+          "them spends no more than kSpendPercent of its savings a minute, "
           "pays for what it buys, and lives as well as how far it gets") {
-  // a tick of meat at 15 is 1500, of tools at 60 6000: enough for the
-  // meat and half the tools
+  // a tick of meat at 15 is 1500, of tools at 60 6000. half the meat
+  entt::registry Poor;
+  const entt::entity Hungry = Climber(&Poor, 750);
+  Work(&Poor, 1);
+  const CityPopulationComponent& Little =
+      Poor.get<CityPopulationComponent>(Hungry);
+  CHECK_EQ(Little.Savings[kPeasants], 0);
+  CHECK_EQ(Little.Met[kPeasants], kHalf);
+  CHECK_EQ(Little.Living[kPeasants], kHalf);
+  CHECK_EQ(Poor.get<CityStockComponent>(Hungry).Demand[kMeat], 50);
+  CHECK_EQ(Poor.get<CityStockComponent>(Hungry).Demand[kTools], 0);
+
+  // saved so that a tick's share of a minute's spending is 3000, enough
+  // for half the tools
+  const int64_t kSaved = int64_t{3000} * kTicksPerMinute * 100 / kSpendPercent;
   entt::registry Registry;
-  const entt::entity Town = Climber(&Registry, 1500 + 3000);
+  const entt::entity Town = Climber(&Registry, kSaved);
   Work(&Registry, 1);
   const CityPopulationComponent& People =
       Registry.get<CityPopulationComponent>(Town);
   const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
-  CHECK_EQ(People.Savings[kUnskilled], 0);
-  CHECK_EQ(People.Met[kUnskilled], kWholeShare);
-  CHECK_EQ(People.Living[kUnskilled], kWholeShare + kHalf);
+  CHECK_EQ(People.Savings[kPeasants], kSaved - 1500 - 3000);
+  CHECK_EQ(People.Met[kPeasants], kWholeShare);
+  CHECK_EQ(People.Living[kPeasants], kWholeShare + kHalf);
   CHECK_EQ(Stock.Demand[kMeat], 100);
   CHECK_EQ(Stock.Demand[kTools], 50);
   CHECK_EQ(Stock.Demand[kFur], 0);
@@ -327,8 +341,8 @@ TEST_CASE("Needs - a class buys down its strata as far as its savings go, "
   Work(&Rich, 1);
   const CityPopulationComponent& Well =
       Rich.get<CityPopulationComponent>(Wealthy);
-  CHECK_EQ(Well.Living[kUnskilled], 3 * kWholeShare);
-  CHECK_EQ(Well.Savings[kUnskilled], kRich - 1500 - 6000 - 2000);
+  CHECK_EQ(Well.Living[kPeasants], 3 * kWholeShare);
+  CHECK_EQ(Well.Savings[kPeasants], kRich - 1500 - 6000 - 2000);
 }
 
 TEST_CASE("Needs - a class with nothing saved buys nothing, and lacks its "
@@ -338,9 +352,9 @@ TEST_CASE("Needs - a class with nothing saved buys nothing, and lacks its "
   Work(&Registry, 1);
   const CityPopulationComponent& People =
       Registry.get<CityPopulationComponent>(Town);
-  CHECK_EQ(People.Met[kUnskilled], 0);
-  CHECK_EQ(People.Living[kUnskilled], 0);
-  CHECK_EQ(People.Lacking[kUnskilled], static_cast<int32_t>(kMeat));
+  CHECK_EQ(People.Met[kPeasants], 0);
+  CHECK_EQ(People.Living[kPeasants], 0);
+  CHECK_EQ(People.Lacking[kPeasants], static_cast<int32_t>(kMeat));
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Demand[kMeat], 0);
   CHECK_EQ(Registry.get<CityStockComponent>(Town).Used[kMeat], 0);
 }
@@ -356,16 +370,16 @@ TEST_CASE("Needs - a class pays only for what the stock had, and a stratum "
   Work(&Registry, 1);
   const CityPopulationComponent& People =
       Registry.get<CityPopulationComponent>(Town);
-  CHECK_EQ(People.Met[kUnskilled], kHalf);
-  CHECK_EQ(People.Lacking[kUnskilled], static_cast<int32_t>(kMeat));
-  CHECK_EQ(People.Living[kUnskilled], kHalf + 2 * kWholeShare);
-  CHECK_EQ(People.Savings[kUnskilled], kRich - 750 - 6000 - 2000);
+  CHECK_EQ(People.Met[kPeasants], kHalf);
+  CHECK_EQ(People.Lacking[kPeasants], static_cast<int32_t>(kMeat));
+  CHECK_EQ(People.Living[kPeasants], kHalf + 2 * kWholeShare);
+  CHECK_EQ(People.Savings[kPeasants], kRich - 750 - 6000 - 2000);
 }
 
 TEST_CASE("Needs - a need is spread over its substitutes by the inverse of "
           "their prices, so the cheaper take more") {
   ClassNeeds Needs{};
-  Needs[kUnskilled][0] = {{{kFur, kMeat}, 100}};
+  Needs[kPeasants][0] = {{{kFur, kMeat}, 100}};
   // fur is 20; meat at 15 weighs 1/15 against fur's 1/20, and so on
   for (const auto [MeatPrice, Fur, Meat] :
        {std::tuple{15, 42, 58}, std::tuple{20, 50, 50},
@@ -389,7 +403,7 @@ TEST_CASE("Needs - the share met weighs each class by its heads, and is "
   CityPopulationComponent People;
   CHECK_EQ(People.MetOverall(), kWholeShare);
   People.Heads = {3, 1, 0, 0, 0};
-  People.Met[kUnskilled] = 0;
+  People.Met[kPeasants] = 0;
   CHECK_EQ(People.MetOverall(), kWholeShare / 4);
   // a class with no heads counts for nothing, however short it is
   People.Met[kNoble] = 0;
@@ -409,7 +423,7 @@ TEST_CASE("Needs - a city grows as fast as its needs are met, and not at "
     CityPopulationComponent& People =
         Registry.emplace<CityPopulationComponent>(Town,
                                                   StartingPopulation(Spec));
-    People.Met[kUnskilled] = Met;
+    People.Met[kPeasants] = Met;
     for (int Tick = 1; Tick <= 1000; ++Tick) {
       GrowCities(&Registry);
       if (People.Total() > Spec.Start) return Tick;
@@ -433,7 +447,7 @@ TEST_CASE("Needs - the player is sent how well each class of their city "
   TestPlayerInbox Inbox;
   std::string Why;
   const std::optional<EntityCatalogue> Catalogue = CatalogueWith(
-      R"(, "needs": { "unskilled": { "basic": { "meat": 1 } } })", &Why);
+      R"(, "needs": { "peasants": { "basic": { "meat": 1 } } })", &Why);
   REQUIRE_MESSAGE(Catalogue.has_value(), Why);
   Factory.SetCatalogue(*Catalogue);
   Inbox.RegisterWith(&Factory, 1);
@@ -447,38 +461,12 @@ TEST_CASE("Needs - the player is sent how well each class of their city "
   Inbox.TakeSelectionResults();
 
   // with nothing saved, they can buy none of it
-  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Needs[kUnskilled],
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Needs[kPeasants],
            Basic(Rates({{kMeat, 100}})));
   Work(&Registry, 1);
   Factory.SendCityPopulations();
   const std::vector<ClassCounts> Met = Inbox.TakeMet();
   REQUIRE_EQ(Met.size(), 1u);
-  CHECK_EQ(Met[0][kUnskilled], 0);
+  CHECK_EQ(Met[0][kPeasants], 0);
   CHECK_EQ(Met[0][kSkilled], kWholeShare);
-}
-
-TEST_CASE("City management tab - a class short of its needs shows the "
-          "percent of them met, and a class with all of them shows none") {
-  const int Thread = NextThreadNumber();
-  CityManagementTab Tab(Thread);
-  Tab.ShowFor(std::string("Sargot"));
-  ClassCounts Met = AllMet();
-  Met[kUnskilled] = 7350;
-  Met[kSkilled] = kWholeShare - 1;
-  Met[kNoble] = 0;
-  Tab.ShowPopulation({40, 20, 5, 0, 25}, 500, Met);
-  CHECK_EQ(Caption("city_tab_population_unskilled", Thread), "40 (73% met)");
-  // short by a hair is still short
-  CHECK_EQ(Caption("city_tab_population_skilled", Thread), "20 (99% met)");
-  CHECK_EQ(Caption("city_tab_population_noble", Thread), "5 (0% met)");
-  CHECK_EQ(Caption("city_tab_population_garrison", Thread), "25");
-  CHECK_EQ(Caption("city_tab_population_total", Thread), "90 / 500");
-
-  // nobody to go short
-  Met[kWealthy] = 0;
-  Tab.ShowPopulation({40, 20, 5, 0, 25}, 500, Met);
-  CHECK_EQ(Caption("city_tab_population_wealthy", Thread), "0");
-
-  Tab.ShowPopulation({40, 20, 5, 0, 25});
-  CHECK_EQ(Caption("city_tab_population_unskilled", Thread), "40");
 }

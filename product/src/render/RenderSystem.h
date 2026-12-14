@@ -7,6 +7,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -22,8 +23,10 @@
 #include "render/GlobeInterface.h"
 #include "render/MeshAsset.h"
 #include "render/OrbitCamera.h"
+#include "render/RenderColours.h"
 #include "ui/OverlayController.h"
 #include "ui/OverlayEvent.h"
+#include "render/RenderTimings.h"
 #include "render/RmlUiBackend.h"
 #include "render/RenderEvent.h"
 #include "render/ShaderLibrary.h"
@@ -78,7 +81,14 @@ struct UnitRenderObjects {
   // was: scaled, then turned, then moved
   Vec3 Position;
   Quat Orientation;
+  // the way it was last told to face (FaceEntityEvent), kept as it is turned
+  // to the surface. unused until HasHeading
+  Vec3 Heading;
+  bool HasHeading = false;
   float Scale = 1.f;
+
+  // a unit waiting inside a settlement is neither drawn nor bannered
+  bool Hidden = false;
 
   // WHITE, or RED_UNIT while selected (RenderColours::OwnedUnitColour), and
   // the player who owns it, which vs_unit compares with the viewing player
@@ -106,6 +116,8 @@ struct UnitRenderObjects {
 struct LoadedMesh {
   Vec3 BoundsMin;
   Vec3 BoundsMax;
+  // the colour its file gives it, which its owner sees in place of white
+  std::optional<Rgba> Tint;
   MeshData Data;
   bgfx::VertexBufferHandle Vertices = BGFX_INVALID_HANDLE;
   bgfx::IndexBufferHandle Indices = BGFX_INVALID_HANDLE;
@@ -238,6 +250,8 @@ class RenderSystem {
   RmlUiSystem RmlSystem;
   RmlUiRenderer RmlRenderer;
   bool RmlStarted = false;
+  // built up through a frame, and kept as it ends
+  RenderTimings Timings;
   std::unordered_map<ViewPortController*, Rml::Context*> UiContexts;
   // the overlays drawn over every viewport
   Rml::Context* SharedUiContext = nullptr;
@@ -249,7 +263,15 @@ class RenderSystem {
   UnitInstanceBatches InstanceScratch;
   // this frame's facing arrows, gathered once and drawn in every view
   FacingArrowBatches ArrowScratch;
-  bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  // dynamic, so the lens can recolour it
+  bgfx::DynamicVertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  // what the lens recolours it from: the globe's vertices as the biomes
+  // coloured them, with each one's richness, and the deposits they are of
+  VisualMeshBufferData GlobeMesh;
+  std::vector<DepositSpec> GlobeDeposits;
+  int32_t ActiveLens = -1;
+  // paints the globe's buffer for ActiveLens
+  void PaintGlobe();
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
 
   // every mesh a unit has asked for, by name
@@ -297,6 +319,8 @@ class RenderSystem {
   void ConfigureViewPortForGlobe(ViewPortController* Controller);
 
   void ConfigureViewPortsForGlobe(GlobeGeneratedEvent Event);
+  // switches the lens (SetLensEvent)
+  void SetLens(SetLensEvent Event);
 
   void CreateSceneNodeFromEvent(CreateSceneNodeEvent Event);
 
@@ -310,8 +334,11 @@ class RenderSystem {
   void ScaleEntityFromEvent(ScaleEntityEvent Event);
 
   void RotateEntityToSurfaceNormal(RotateEntToSurfaceNormalEvent Event);
+  void FaceEntity(FaceEntityEvent Event);
 
   void ChangeEntityMaterial(ChangeEntMaterialEvent Event);
+
+  void ChangeUnitVisibility(ChangeUnitVisibilityEvent Event);
 
   void AddOwnerShipToEnt(AddOwnerShipToEntEvent Event);
 
@@ -444,6 +471,9 @@ class RenderSystem {
   // the context of the overlays drawn over every viewport
   Rml::Context* GetSharedUiContext() const { return SharedUiContext; }
   RmlUiRenderer& GetRmlRenderer() { return RmlRenderer; }
+
+  // where the last frame's render time went. main thread only
+  const RenderTimings& GetTimings() const { return Timings; }
 
   // what the simulation is handed to reach the render side: this system's
   // render queue, and the globe if one is built already. a later one is sent

@@ -78,11 +78,29 @@ struct RotateEntToSurfaceNormalEvent {
       : Unit(U), SurfaceNormal(Normal) {}
 };
 
+// turns a unit's mesh to face Forward, along the ground it stands on (Up),
+// and keeps it facing that way as it is later turned to the surface
+struct FaceEntityEvent {
+  entt::entity Unit;
+  Vec3 Forward;
+  Vec3 Up;
+  FaceEntityEvent(entt::entity U, Vec3 Facing, Vec3 Normal)
+      : Unit(U), Forward(Facing), Up(Normal) {}
+};
+
 struct ChangeEntMaterialEvent {
   entt::entity Unit;
   std::string MatName;
   ChangeEntMaterialEvent(entt::entity U, std::string Material)
       : Unit(U), MatName(Material) {}
+};
+
+// hides a unit's mesh and banner while it waits inside a settlement, or shows
+// them again
+struct ChangeUnitVisibilityEvent {
+  entt::entity Unit;
+  bool Visible;
+  ChangeUnitVisibilityEvent(entt::entity U, bool Vis) : Unit(U), Visible(Vis) {}
 };
 
 struct AddOwnerShipToEntEvent {

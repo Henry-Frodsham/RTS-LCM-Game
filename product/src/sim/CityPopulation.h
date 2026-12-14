@@ -14,7 +14,7 @@
 // who lives in a city, by social class. counted in whole heads, never as
 // fractions, so every lockstep simulation agrees on them (StateHash.cpp)
 enum class SocialClass : uint8_t {
-  Unskilled,
+  Peasants,
   Skilled,
   Noble,
   Wealthy,
@@ -33,7 +33,7 @@ struct SocialClassName {
 };
 inline constexpr std::array<SocialClassName, kSocialClassCount>
     kSocialClassNames = {{
-        {"unskilled", "Unskilled"},
+        {"peasants", "Peasants"},
         {"skilled", "Skilled"},
         {"noble", "Nobles"},
         {"wealthy", "Wealthy"},
@@ -87,7 +87,7 @@ inline constexpr int32_t kNoCapacity = std::numeric_limits<int32_t>::max();
 // a minute to begin with, in hundredths of money, Taxes the percent of its
 // pay its city's owner takes, Savings the whole coins each head of a
 // class starts with, and Invests the percent of its savings it puts into
-// its city's investment pool a minute (InvestSavings)
+// its player's investment pool a minute (InvestSavings)
 struct PopulationSpec {
   int32_t Start = 0;
   ClassCounts Mix{};

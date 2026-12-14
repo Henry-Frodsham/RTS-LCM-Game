@@ -77,3 +77,21 @@ TEST_CASE("MeshAsset - the renderer loads the unit mesh from its glTF "
   CHECK_FALSE(Rs.EnsureMeshLoaded("no_such_mesh.gltf"));
   CHECK(Rs.FindMesh("no_such_mesh.gltf") == nullptr);
 }
+
+TEST_CASE("MeshAsset - the caravan is a small brown box, smaller than a "
+          "unit, and a mesh with no material has no colour") {
+  MeshData Caravan;
+  std::string Why;
+  REQUIRE(LoadGltfMesh(MeshAssetPath("caravan.gltf"), &Caravan, &Why));
+  CHECK_EQ(Caravan.VertexCount(), 24);
+  CHECK(Caravan.HasColour);
+  CHECK_GT(Caravan.Colour[0], Caravan.Colour[2]);
+  CHECK_GT(Caravan.Colour[1], Caravan.Colour[2]);
+  // a rectangle: longer than wide, and lower than a unit
+  CHECK_GT(Caravan.BoundsMax.z - Caravan.BoundsMin.z,
+           Caravan.BoundsMax.x - Caravan.BoundsMin.x);
+  MeshData Unit;
+  REQUIRE(LoadGltfMesh(MeshAssetPath("unit.gltf"), &Unit, &Why));
+  CHECK_FALSE(Unit.HasColour);
+  CHECK_LT(Caravan.BoundsMax.y, Unit.BoundsMax.y);
+}

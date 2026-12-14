@@ -648,7 +648,7 @@ void OverlayController::GroupElements(OverlayGroupEvent Event) {
   Box.Overlay = Event.OverlayToUse;
   Box.Material = UiStyle::Game().GroupColour(Made.Depth);
   Box.Bordered = true;
-  Box.Layer = -(Made.Depth + 1);
+  Box.Layer = Event.Raise - (Made.Depth + 1);
   if (Model.AddElement(Box) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ILLEGAL_OVERLAY_COMMAND,
@@ -1170,6 +1170,9 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   }
 
   if (DragWindow(SpecificOverlay->Name, Cmd)) return;
+  if (!Cmd.Released) {
+    PressPie(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY);
+  }
 
   // a press on an entry focuses it, and one anywhere else, or on something
   // drawn over it, unfocuses it

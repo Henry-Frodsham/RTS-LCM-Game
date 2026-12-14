@@ -9,6 +9,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
@@ -18,10 +19,13 @@
 #include "core/EventQueue.h"
 #include "input/ActionCommand.h"
 #include "render/RenderSystem.h"
+#include "sim/Caravans.h"
+#include "sim/CityComponents.h"
 #include "sim/CityResources.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 #include "ui/UiStyle.h"
@@ -40,7 +44,7 @@ std::optional<EntityCatalogue> TownCatalogue(std::string* Why) {
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "population": { "start": 100,
-      "seconds_per_person": 10, "mix": { "unskilled": 100 } } } ] })",
+      "seconds_per_person": 10, "mix": { "peasants": 100 } } } ] })",
                                 Why);
 }
 
@@ -84,9 +88,14 @@ struct TownWorld {
   }
 };
 
+// TestGoods with Prices, and no stock, supply or demand
+MarketReport Priced(const ResourceCounts& Prices) {
+  return {TestGoods(), Rates(), Rates(), Rates(), Prices, Rates(), Rates()};
+}
+
 // TestGoods with Stock of each, and no supply, demand or prices
 MarketReport Report(const ResourceCounts& Stock) {
-  return {TestGoods(), Stock, Rates(), Rates(), Rates()};
+  return {TestGoods(), Stock, Rates(), Rates(), Rates(), Rates(), Rates()};
 }
 
 // the reason a catalogue with Resources (a "resources" entry, with its
@@ -114,8 +123,7 @@ OverlayController& Overlays() {
 }
 
 int NextThreadNumber() {
-  static int Next = 930;
-  return Next++;
+  return NextTestThread();
 }
 
 // a tab wired to an instance's inbox as GameInstance wires it, its buttons
@@ -388,7 +396,7 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   for (std::size_t i = 0; i < TestGoods().size(); ++i) {
     const std::string Line = "city_market_" + std::to_string(i);
     const UiElement Label = World.Find(Line + "_label");
-    const UiElement Amount = World.Find(Line);
+    const UiElement Amount = World.Find(Line + "_supply");
     CHECK(Label.Visible);
     CHECK_EQ(Label.Caption, TestGoods()[i].Label);
     CHECK_EQ(Label.Parent, Box.Name);
@@ -404,26 +412,26 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   World.Press("city_market_close");
   CHECK_FALSE(World.Tab.MarketOpen());
   CHECK_FALSE(World.Find("city_market_window").Visible);
-  CHECK_FALSE(World.Find("city_market_0").Visible);
+  CHECK_FALSE(World.Find("city_market_0_label").Visible);
   CHECK(World.Tab.IsOpen());
 }
 
-TEST_CASE("City management tab - the market shows the city's stock, kept "
+TEST_CASE("City management tab - the market shows the city's prices, kept "
           "up to date while closed") {
   MarketWorld World;
   World.Tab.ShowFor(std::string("Sargot"));
   World.Tab.ShowResources(
-      Report(Rates({{kWood, 12}, {kIron, 3}, {kMeat, 40}, {kBones, 7}})));
-  CHECK_EQ(World.Find("city_market_0").Caption, "12");
-  CHECK_EQ(World.Find("city_market_3").Caption, "40");
-  CHECK_EQ(World.Find("city_market_5").Caption, "0");
+      Priced(Rates({{kWood, 12}, {kIron, 3}, {kMeat, 40}, {kBones, 7}})));
+  CHECK_EQ(World.Find("city_market_0_price").Caption, "12");
+  CHECK_EQ(World.Find("city_market_3_price").Caption, "40");
+  CHECK_EQ(World.Find("city_market_5_price").Caption, "0");
 
   World.Press("city_tab_market");
-  World.Tab.ShowResources(Report(Rates(
+  World.Tab.ShowResources(Priced(Rates(
       {{kWood, 13}, {kStone, 1}, {kIron, 3}, {kMeat, 40}, {kBones, 7},
        {kFur, 2}})));
-  CHECK_EQ(World.Find("city_market_0").Caption, "13");
-  CHECK_EQ(World.Find("city_market_5").Caption, "2");
+  CHECK_EQ(World.Find("city_market_0_price").Caption, "13");
+  CHECK_EQ(World.Find("city_market_5_price").Caption, "2");
 }
 
 TEST_CASE("City management tab - the market shows only the goods its last "
@@ -436,24 +444,24 @@ TEST_CASE("City management tab - the market shows only the goods its last "
 
   MarketReport Fewer;
   Fewer.Goods = {TestGoods()[kWood], TestGoods()[kStone]};
-  Fewer.Stock = {5, 6};
+  Fewer.Prices = {5, 6};
   World.Tab.ShowResources(Fewer);
-  CHECK(World.Find("city_market_0").Visible);
-  CHECK_EQ(World.Find("city_market_1").Caption, "6");
-  CHECK_FALSE(World.Find("city_market_2").Visible);
+  CHECK(World.Find("city_market_0_label").Visible);
+  CHECK_EQ(World.Find("city_market_1_price").Caption, "6");
+  CHECK_FALSE(World.Find("city_market_2_label").Visible);
   CHECK_FALSE(World.Find("city_market_8_label").Visible);
   // counts shorter than the goods show as none
-  CHECK_EQ(World.Find("city_market_0_price").Caption, "0");
+  CHECK_EQ(World.Find("city_market_0_supply").Caption, "0");
 
   World.Tab.ShowResources(MarketReport{});
-  CHECK_FALSE(World.Find("city_market_0").Visible);
+  CHECK_FALSE(World.Find("city_market_0_label").Visible);
 
   // lines come back with the goods, but not while the window is closed
   World.Press("city_market_close");
   World.Tab.ShowResources(Report(Rates()));
-  CHECK_FALSE(World.Find("city_market_8").Visible);
+  CHECK_FALSE(World.Find("city_market_8_label").Visible);
   World.Press("city_tab_market");
-  CHECK(World.Find("city_market_8").Visible);
+  CHECK(World.Find("city_market_8_label").Visible);
 }
 
 TEST_CASE("City management tab - the market and projects windows are never "
@@ -489,4 +497,119 @@ TEST_CASE("City management tab - the market closes with the tab, and can't "
   World.Inbox.Enqueue(OpenCityMarketCommand{});
   World.Inbox.Dispatch();
   CHECK_FALSE(World.Tab.MarketOpen());
+}
+
+// ------------------------------------------------------------ caravans
+
+namespace {
+// a caravan of player Owner's, from Home, Leg of its trip to Market,
+// carrying Cargo of Good
+entt::entity PlaceCaravan(TownWorld* Towns, int Owner, entt::entity Home,
+                          CaravanLeg Leg, entt::entity Market, int32_t Good,
+                          int32_t Cargo) {
+  const entt::entity Entity = Towns->Registry.create();
+  Towns->Registry.emplace<OwnershipComponent>(Entity, Owner);
+  Towns->Registry.emplace<TransformComponent>(Entity, Vec3(1.f, 0.f, 0.f),
+                                              Vec3::UnitX());
+  CaravanComponent Caravan;
+  Caravan.Home = Home;
+  Caravan.Leg = Leg;
+  Caravan.Market = Market;
+  Caravan.Good = Good;
+  Caravan.Cargo = Cargo;
+  Towns->Registry.emplace<CaravanComponent>(Entity, Caravan);
+  return Entity;
+}
+}  // namespace
+
+TEST_CASE("Resources - the market sent counts what caravans are bringing "
+          "in and carrying out") {
+  TownWorld Towns;
+  const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
+  const entt::entity Other = Towns.Found(Vec3(0.f, -1.f, 0.f));
+  Towns.Stock(Town).Inbound[kStone] = 7;
+  // bought here on the way out, and bought here on the way back home
+  PlaceCaravan(&Towns, 1, Town, CaravanLeg::Out, Other, kIron, 4);
+  PlaceCaravan(&Towns, 1, Other, CaravanLeg::Back, Town, kWood, 3);
+  // waiting at home, carrying nothing out
+  PlaceCaravan(&Towns, 1, Town, CaravanLeg::Home, entt::null, kMeat, 9);
+  Towns.Select(Town);
+  Towns.Factory.SendCityResources();
+  const std::vector<MarketReport> Sent = Towns.Inbox.TakeMarkets();
+  REQUIRE_EQ(Sent.size(), 1);
+  CHECK_EQ(Sent[0].Imports, Rates({{kStone, 7}}));
+  CHECK_EQ(Sent[0].Exports, Rates({{kIron, 4}, {kWood, 3}}));
+}
+
+TEST_CASE("Resources - the player is sent their first selected caravan of "
+          "their own, again only once it changes, and then none") {
+  TownWorld Towns;
+  const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
+  Towns.Registry.get<CityNameComponent>(Town).Name = "Ashford";
+  Towns.Factory.SendCaravans();
+  // none selected: the panel starts hidden, so none is news once
+  std::vector<std::optional<CaravanReport>> Sent = Towns.Inbox.TakeCaravans();
+  REQUIRE_EQ(Sent.size(), 1);
+  CHECK_FALSE(Sent[0].has_value());
+
+  const entt::entity Later =
+      PlaceCaravan(&Towns, 1, Town, CaravanLeg::Home, entt::null, kNoGood, 0);
+  const entt::entity First =
+      PlaceCaravan(&Towns, 1, Town, CaravanLeg::Home, entt::null, kNoGood, 0);
+  const entt::entity Theirs =
+      PlaceCaravan(&Towns, 2, Town, CaravanLeg::Home, entt::null, kNoGood, 0);
+  Towns.Registry.emplace<SelectedComponent>(Theirs, 1, 0u);
+  Towns.Registry.emplace<SelectedComponent>(Later, 1, 5u);
+  Towns.Registry.emplace<SelectedComponent>(First, 1, 2u);
+  Towns.Registry.get<CaravanComponent>(First).Cargo = 6;
+  Towns.Factory.SendCaravans();
+  Sent = Towns.Inbox.TakeCaravans();
+  REQUIRE_EQ(Sent.size(), 1);
+  REQUIRE(Sent[0].has_value());
+  CHECK_EQ(Sent[0]->Home, "Ashford");
+  CHECK_EQ(Sent[0]->Cargo, 6);
+
+  Towns.Factory.SendCaravans();
+  CHECK(Towns.Inbox.TakeCaravans().empty());
+
+  Towns.Registry.remove<SelectedComponent>(First);
+  Towns.Registry.remove<SelectedComponent>(Later);
+  Towns.Factory.SendCaravans();
+  Sent = Towns.Inbox.TakeCaravans();
+  REQUIRE_EQ(Sent.size(), 1);
+  CHECK_FALSE(Sent[0].has_value());
+}
+
+TEST_CASE("Resources - a caravan can't be ordered to move or preview a "
+          "path: it goes where its trade takes it") {
+  TownWorld Towns(&TestGlobe());
+  const Globe& G = TestGlobe();
+  uint32_t Plains = 0;
+  while (G.GetTile(Plains).GetBiome() != BiomeType::Plains) ++Plains;
+  const uint32_t Goal = G.GetTile(Plains).GetNeighbor(0);
+  const auto Walker = [&](bool Trades) {
+    const entt::entity Entity = Towns.Registry.create();
+    Towns.Registry.emplace<OwnershipComponent>(Entity, 1);
+    Towns.Registry.emplace<TransformComponent>(
+        Entity, G.GetTileSurfacePosition(Plains),
+        G.GetTileSurfaceNormal(Plains));
+    Towns.Registry.emplace<MovableComponent>(
+        Entity,
+        std::vector<BiomeType>{BiomeType::Plains, G.GetTile(Goal).GetBiome()},
+        1.f);
+    if (Trades) Towns.Registry.emplace<CaravanComponent>(Entity);
+    Towns.Factory.Apply(MoveUnitCommand(Entity, G.GetTileSurfacePosition(Goal),
+                                        G.GetTileSurfaceNormal(Goal),
+                                        G.GetTile(Goal).GetBiome(), 1));
+    Towns.Factory.Apply(PreviewPathCommand(Entity,
+                                           G.GetTileSurfacePosition(Goal),
+                                           G.GetTile(Goal).GetBiome(), 1));
+    return Entity;
+  };
+  const entt::entity Unit = Walker(false);
+  const entt::entity Caravan = Walker(true);
+  CHECK(Towns.Registry.all_of<PathRequestComponent>(Unit));
+  CHECK(Towns.Registry.all_of<PathPreviewRequestComponent>(Unit));
+  CHECK_FALSE(Towns.Registry.all_of<PathRequestComponent>(Caravan));
+  CHECK_FALSE(Towns.Registry.all_of<PathPreviewRequestComponent>(Caravan));
 }

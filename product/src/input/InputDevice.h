@@ -2,6 +2,8 @@
 #pragma once
 #include <SDL3/SDL.h>
 
+#include <atomic>
+
 #include "instance/Player.h"
 
 // stores which input device it is to control how the input should be read
@@ -14,6 +16,10 @@ struct InputDevice {
   SDL_Gamepad* Controller;
 
   InputDeviceType InputType;
+
+  // the additive modifier (shift, or Y on a pad) is held, kept up to date by
+  // the device's InputTranslator for UI that reads it from another thread
+  std::atomic<bool> AdditiveHeld{false};
 
   InputDevice(SDL_Gamepad* Pad, InputDeviceType Type)
       : Controller(Pad), InputType(Type) {}

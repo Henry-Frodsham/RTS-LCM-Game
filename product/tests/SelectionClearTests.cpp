@@ -6,6 +6,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "sim/ECSHelper.h"
 #include "core/ErrorReporter.h"
@@ -29,8 +30,7 @@ namespace {
 // name. starting well clear of the numbers real instances and other tests use
 // keeps these from colliding with anything
 int NextThreadNumber() {
-  static int Next = 720;
-  return Next++;
+  return NextTestThread();
 }
 
 struct WheelFixture {

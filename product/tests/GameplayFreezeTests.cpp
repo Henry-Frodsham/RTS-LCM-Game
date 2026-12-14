@@ -8,6 +8,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "core/ErrorReporter.h"
 #include "input/InputEvent.h"
@@ -96,8 +97,7 @@ namespace {
 // overlay names carry the thread number, and the render side refuses a name
 // twice, so each instance gets one of its own
 int NextThread() {
-  static int Next = 960;
-  return Next++;
+  return NextTestThread();
 }
 
 // a keyboard and mouse instance, built as the overseer builds one, with the

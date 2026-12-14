@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/EventQueue.h"
@@ -24,17 +25,29 @@ struct CityBuildingBuyPressedCommand {};
 // a building's figures as the buildings window and its manage window write
 // them: "3 / 8", "+12/min"
 std::string EmploymentText(const BuildingReport& Building);
-std::string PerMinuteText(int32_t Coins);
+// Sign puts a + before a gain: revenue, which is never a loss, goes without
+std::string PerMinuteText(int32_t Coins, bool Sign = true);
+
+// pie slices of Parts, each in the next of the style's chart colours and
+// labelled with its name and percent of the total: "Wages (25%)". parts of
+// nothing or below are left out
+std::vector<PieSlice> PercentSlices(
+    const std::vector<std::pair<std::string, int64_t>>& Parts);
 
 // a building's owners as its ownership pie's slices, each in the next of the
 // style's chart colours and labelled with its holder and share of it:
 // "Nobles of Sargot (25%)"
 std::vector<PieSlice> OwnershipSlices(const BuildingReport& Building);
 
+// what a building's revenue is spent on as slices: its inputs, its upkeep
+// and its wages. the profit is what is left of it
+std::vector<PieSlice> CostSlices(const BuildingReport& Building);
+
 // one building of a city, opened from its line of the buildings window and
 // drawn over it: a small window titled with the building, closed by the X
 // in its top right corner, with its level, employment, revenue and profit,
-// a pie of who owns it, and buttons funding a level of it and buying out
+// a pie of who owns it and one of what its revenue is spent on, and buttons
+// funding a level of it and buying out
 // its private owners, each shown only while it can be done
 class BuildingManageWindow {
  public:
@@ -58,7 +71,11 @@ class BuildingManageWindow {
  private:
   void Show(bool Visible);
   void Refresh();
-  void SetText(const std::string& Name, const std::string& Text) const;
+  void SetText(const std::string& Name, const std::string& Text,
+               const std::string& Colour = "USE_OLD") const;
+  // sets Pie to Slices if they aren't its slices already, Last
+  void SetPie(const std::string& Pie, std::vector<PieSlice> Slices,
+              std::vector<PieSlice>* Last) const;
 
   UIBackdrop Window;
   GenericButton CloseButton;
@@ -66,12 +83,16 @@ class BuildingManageWindow {
   GenericButton BuyButton;
   std::string OverlayName;
   std::string BoxName;
-  std::string PieName;
+  std::string OwnershipName;
+  std::string CostsName;
+  // each pie's title, in the box
+  std::array<std::string, 2> TitleNames;
   // each line's label and value
   std::array<std::array<std::string, 2>, kLines> Lines;
   BuildingReport Managed{"", 0, 0, 0, ""};
-  // the pie's slices and the buttons' captions, as last set
-  std::vector<PieSlice> PieSlices;
+  // the pies' slices and the buttons' captions, as last set
+  std::vector<PieSlice> OwnershipShown;
+  std::vector<PieSlice> CostsShown;
   std::string FundCaption;
   std::string BuyCaption;
   bool Shown = false;

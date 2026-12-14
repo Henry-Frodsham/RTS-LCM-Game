@@ -36,6 +36,7 @@ SpawnCityCommand GoodsCity() {
   BuildingSpec Smelter;
   Smelter.Name = "smelter";
   Smelter.Label = "Smelter";
+  Smelter.Deposit = "iron";
   Smelter.Levels = 2;
   Smelter.Inputs = {50, 0};
   Smelter.PerMinute = {0, 25};

@@ -8,6 +8,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestThreadIds.h"
 #include "TestResources.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
@@ -27,7 +28,7 @@
 
 namespace {
 constexpr auto kSkilled = static_cast<std::size_t>(SocialClass::Skilled);
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 // a minute of 0.05 second ticks, and the work in a unit of a good: 100
 // hundredths a minute for a minute (CityBuildings.cpp)
 constexpr int kTicksPerMinute = 1200;
@@ -53,13 +54,13 @@ BuildingSpec Toolmakers() {
 
 // 2 lumberjacks, each cutting a wood a minute and wearing out half a tool
 BuildingSpec Lumberjacks() {
-  BuildingSpec Cutter = Building("lumberjack", SocialClass::Unskilled, 2);
+  BuildingSpec Cutter = Building("lumberjack", SocialClass::Peasants, 2);
   Cutter.PerMinute = Rates({{kWood, 100}});
   Cutter.Upkeep = Rates({{kTools, 50}});
   return Cutter;
 }
 
-// a placed city, so the state hash sees it, with 2 skilled and 2 unskilled
+// a placed city, so the state hash sees it, with 2 skilled and 2 peasants
 // heads working Buildings, keeping WithoutUpkeep percent of their pace with
 // none of their upkeep
 entt::entity City(entt::registry* Registry,
@@ -69,7 +70,7 @@ entt::entity City(entt::registry* Registry,
   Registry->emplace<TransformComponent>(Entity, Vec3::UnitY(), Vec3::UnitY());
   CityPopulationComponent People;
   People.Heads[kSkilled] = 2;
-  People.Heads[kUnskilled] = 2;
+  People.Heads[kPeasants] = 2;
   Registry->emplace<CityPopulationComponent>(Entity, People);
   Registry->emplace<CityStockComponent>(Entity, StartingStock(TestGoods()));
   BuildingsSpec Spec;
@@ -110,8 +111,7 @@ OverlayController& Overlays() {
 }
 
 int NextThreadNumber() {
-  static int Next = 1130;
-  return Next++;
+  return NextTestThread();
 }
 
 struct MarketTab {
@@ -394,7 +394,7 @@ TEST_CASE("Market - the game's skilled make tools from wood and iron, "
   CHECK_GT(Weapons->PerMinute[Weapon], 0);
   CHECK_GT(Armour->PerMinute[Armours], 0);
   for (const BuildingSpec& Each : Spec.Buildings) {
-    if (Each.Staff[static_cast<std::size_t>(SocialClass::Unskilled)] > 0) {
+    if (Each.Staff[static_cast<std::size_t>(SocialClass::Peasants)] > 0) {
       CHECK_GT(Each.Upkeep[Tool], 0);
     }
     if (Each.Staff[static_cast<std::size_t>(SocialClass::Garrison)] > 0) {
@@ -512,7 +512,7 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   float Right = 0.f;
   for (const char* Heading :
        {"heading_label", "heading_supply", "heading_demand", "heading_price",
-        "heading_net", "heading"}) {
+        "heading_net"}) {
     const UiElement Cell = World.Find(std::string("city_market_") + Heading);
     CHECK_EQ(Cell.Parent, Box.Name);
     CHECK_GE(Cell.Left, Right);
@@ -520,9 +520,16 @@ TEST_CASE("City management tab - the market window heads its columns, and "
     Right = Cell.Left + Cell.Width;
   }
   CHECK_EQ(World.Find("city_market_heading_price").Caption, "Price");
-  CHECK_EQ(World.Find("city_market_heading").Caption, "Stock");
-  CHECK_LT(World.Find("city_market_heading").Top,
-           World.Find("city_market_0").Top);
+  CHECK_LT(World.Find("city_market_heading_label").Top,
+           World.Find("city_market_0_label").Top);
+  // stock, in and out have gone from the table
+  for (const char* Gone : {"city_market_heading", "city_market_heading_in",
+                           "city_market_heading_out", "city_market_0",
+                           "city_market_0_in", "city_market_0_out"}) {
+    CHECK(Overlays().GetModel().Find(std::string(Gone) + "_" +
+                                     std::to_string(World.Thread)) ==
+          nullptr);
+  }
   CHECK_EQ(World.Find("city_market_8_label").Caption, "Armour");
 
   Report.Stock[kTools] = 7;
@@ -530,12 +537,61 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   Report.Demand[kTools] = 5;
   Report.Prices[kTools] = 75;
   World.Tab.ShowResources(Report);
-  CHECK_EQ(World.Find("city_market_6").Caption, "7");
   CHECK_EQ(World.Find("city_market_6_supply").Caption, "2.4");
   CHECK_EQ(World.Find("city_market_6_demand").Caption, "0.05");
   CHECK_EQ(World.Find("city_market_6_net").Caption, "+2.35");
   CHECK_EQ(World.Find("city_market_6_price").Caption, "75");
   CHECK_EQ(World.Find("city_market_0_supply").Caption, "0");
+}
+
+TEST_CASE("City management tab - OVERVIEW opens a pie of where a good "
+          "comes from, over the market window, kept up to date and closed "
+          "with it") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  MarketReport Report;
+  Report.Goods = TestGoods();
+  Report.Stock = Report.Supply = Report.Demand = Report.Prices = Rates();
+  Report.Supply[0] = 300;
+  Report.Sources = {{"Brindle", Rates({{0, 1}})}};
+  World.Tab.ShowResources(Report);
+  CHECK_FALSE(World.Find("city_market_overview_0").Visible);
+  World.Inbox.Enqueue(OpenCityMarketCommand{});
+  World.Inbox.Dispatch();
+  CHECK(World.Find("city_market_overview_0").Visible);
+  CHECK_FALSE(World.Tab.OverviewOpen());
+  CHECK_FALSE(World.Find("city_market_overview").Visible);
+
+  World.Inbox.Enqueue(CityMarketOverviewPressedCommand{0});
+  World.Inbox.Dispatch();
+  REQUIRE(World.Tab.OverviewOpen());
+  CHECK(World.Find("city_market_overview").Visible);
+  CHECK_EQ(World.Find("city_market_overview_title").Caption,
+           TestGoods()[0].Label);
+  CHECK(World.Find("city_market_overview_pie").Visible);
+  // over the market window
+  CHECK_GT(World.Find("city_market_overview").Layer,
+           World.Find("city_market_window").Layer);
+
+  // a new report changes the pie without closing it
+  Report.Supply[0] = 100;
+  World.Tab.ShowResources(Report);
+  CHECK(World.Tab.OverviewOpen());
+
+  World.Inbox.Enqueue(CloseCityMarketOverviewCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Tab.OverviewOpen());
+  CHECK(World.Tab.MarketOpen());
+  // a line with no good, as when scrolled past the end, opens nothing
+  World.Inbox.Enqueue(CityMarketOverviewPressedCommand{999});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Tab.OverviewOpen());
+  // and closing the market closes it
+  World.Inbox.Enqueue(CityMarketOverviewPressedCommand{0});
+  World.Inbox.Enqueue(CloseCityMarketCommand{});
+  World.Inbox.Dispatch();
+  CHECK_FALSE(World.Tab.OverviewOpen());
+  CHECK_FALSE(World.Find("city_market_overview").Visible);
 }
 
 TEST_CASE("City management tab - the market window is titled, and its "
@@ -553,7 +609,7 @@ TEST_CASE("City management tab - the market window is titled, and its "
   CHECK(World.Find("city_market_window_title").Visible);
   const UiElement Box = World.Find("city_market_stock");
   const UiElement Band = World.Find("city_market_rules_heading_band");
-  const UiElement Heading = World.Find("city_market_heading");
+  const UiElement Heading = World.Find("city_market_heading_net");
   CHECK(Band.Visible);
   CHECK_EQ(Band.Parent, Box.Name);
   CHECK_LE(Band.Top, Heading.Top);
@@ -566,13 +622,14 @@ TEST_CASE("City management tab - the market window is titled, and its "
     CHECK_LE(Rule.Top + Rule.Height, Box.Height);
     CHECK_GT(Rule.Height, Box.Height * 0.5f);
   }
-  CHECK_LT(World.Find("city_market_rules_column_5").Left, Heading.Left);
-  CHECK_GT(World.Find("city_market_rules_column_5").Left,
-           World.Find("city_market_heading_net").Left);
+  CHECK_LT(World.Find("city_market_rules_column_4").Left, Heading.Left);
+  CHECK_GT(World.Find("city_market_rules_column_4").Left,
+           World.Find("city_market_heading_price").Left);
   // the first line's rule between the headings and the first good
   const UiElement Under = World.Find("city_market_rules_row_0");
   CHECK_GE(Under.Top, Heading.Top + Heading.Height);
-  CHECK_LE(Under.Top + Under.Height, World.Find("city_market_0").Top);
+  CHECK_LE(Under.Top + Under.Height,
+           World.Find("city_market_0_label").Top);
 
   World.Inbox.Enqueue(CloseCityMarketCommand{});
   World.Inbox.Dispatch();
@@ -629,7 +686,6 @@ TEST_CASE("City management tab - the market scrolls goods past its box's "
 
   CHECK(World.Tab.Scroll(-1.f));
   CHECK_EQ(World.Find(Line(0)).Caption, "Good 1");
-  CHECK_EQ(World.Find("city_market_0").Caption, "1");
   // a shoulder held for part of a line moves nothing until it makes one
   World.Tab.Scroll(-0.6f);
   CHECK_EQ(World.Find(Line(0)).Caption, "Good 1");

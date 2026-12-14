@@ -26,7 +26,7 @@
 // used by something
 
 namespace {
-constexpr auto kUnskilled = static_cast<std::size_t>(SocialClass::Unskilled);
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 constexpr auto kForest = static_cast<std::size_t>(BiomeType::Forest);
 
 // 2 levels of guard post, then a lumber camp allowing 3 levels a forest
@@ -39,7 +39,7 @@ BuildingsSpec Camps() {
   Guard.Levels = 2;
   BuildingSpec Lumberjack;
   Lumberjack.Name = Lumberjack.Label = "lumberjack";
-  Lumberjack.Staff[static_cast<std::size_t>(SocialClass::Unskilled)] = 1;
+  Lumberjack.Staff[static_cast<std::size_t>(SocialClass::Peasants)] = 1;
   Lumberjack.Land[kForest] = 300;
   Spec.Buildings = {Guard, Lumberjack};
   return Spec;
@@ -70,7 +70,7 @@ void Build(entt::registry* Registry, entt::entity City, int32_t Points) {
 BuildingsSpec Yard() {
   BuildingSpec Builder;
   Builder.Name = Builder.Label = "yard";
-  Builder.Staff[static_cast<std::size_t>(SocialClass::Unskilled)] = 1;
+  Builder.Staff[static_cast<std::size_t>(SocialClass::Peasants)] = 1;
   Builder.Levels = 2;
   Builder.Construction = 150;
   Builder.PerMinute = Builder.Upkeep = Rates();
@@ -80,14 +80,14 @@ BuildingsSpec Yard() {
   return Spec;
 }
 
-// a placed town of 2 unskilled with a builders' yard, Stone in stock, and
+// a placed town of 2 peasants with a builders' yard, Stone in stock, and
 // a 3 point project to build, owned by player 1
 entt::entity YardTown(entt::registry* Registry, int32_t Stone) {
   const entt::entity Town = Registry->create();
   Registry->emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
   Registry->emplace<OwnershipComponent>(Town, 1);
   CityPopulationComponent People;
-  People.Heads[kUnskilled] = 2;
+  People.Heads[kPeasants] = 2;
   Registry->emplace<CityPopulationComponent>(Town, People);
   // kept back, so the market doesn't let it go before it is wanted
   CityStockComponent Stock = StartingStock(TestGoods(), kNoStorageLimit, Stone);
@@ -116,7 +116,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
     "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
       "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
       "units_per_minute": 0, "population": { "start": 10,
-      "seconds_per_person": 10, "mix": { "unskilled": 100 } } )" +
+      "seconds_per_person": 10, "mix": { "peasants": 100 } } )" +
           Extra + " } ] }",
       Why);
 }
@@ -125,7 +125,7 @@ std::optional<EntityCatalogue> CatalogueWith(const std::string& Extra,
 std::string TestBuildings(const std::string& Extra = "") {
   return R"(, "buildings": { "rings": 0, )" + Extra + R"("list": [
       { "name": "lumberjack", "label": "lumberjack",
-        "staff": { "unskilled": 1 }, "land": { "Forest": 3 } } ] })";
+        "staff": { "peasants": 1 }, "land": { "Forest": 3 } } ] })";
 }
 
 // Workshop() as a blueprint's projects, with the buildings it adds to
@@ -194,7 +194,7 @@ TEST_CASE("Construction - a land building's levels are capped by its land, "
   CHECK_EQ(City.Levels, std::vector<int32_t>{2, 8});
   CHECK_EQ(City.MaxLevels, std::vector<int32_t>{kNoLevelCap, 15});
   CHECK_EQ(City.Places(1), 8);
-  CHECK_EQ(City.Places(1, kUnskilled), 8);
+  CHECK_EQ(City.Places(1, kPeasants), 8);
   CHECK_EQ(City.Places(1, static_cast<std::size_t>(SocialClass::Skilled)), 0);
   // with no land at all it has none, and starts at none
   CHECK_EQ(StartingBuildings(Spec, {}).Levels, std::vector<int32_t>{2, 0});
@@ -236,7 +236,7 @@ TEST_CASE("Construction - a city's work fills its buildings' places, and "
     const entt::entity Town = World->create();
     World->emplace<TransformComponent>(Town, Vec3::UnitY(), Vec3::UnitY());
     CityPopulationComponent People;
-    People.Heads[kUnskilled] = 50;
+    People.Heads[kPeasants] = 50;
     World->emplace<CityPopulationComponent>(Town, People);
     World->emplace<CityStockComponent>(Town, StartingStock(TestGoods()));
     World->emplace<CityBuildingsComponent>(
@@ -246,7 +246,7 @@ TEST_CASE("Construction - a city's work fills its buildings' places, and "
   const entt::entity Town = A.view<CityBuildingsComponent>().front();
   // 18 of 36 levels, a head each
   CHECK_EQ(A.get<CityBuildingsComponent>(Town).Filled[1], 18);
-  CHECK_EQ(A.get<CityBuildingsComponent>(Town).Idle[kUnskilled], 32);
+  CHECK_EQ(A.get<CityBuildingsComponent>(Town).Idle[kPeasants], 32);
   CHECK_NE(HashSimulation(A), HashSimulation(B));
   WorkBuildings(&B);
   CHECK_EQ(HashSimulation(A), HashSimulation(B));
@@ -310,7 +310,7 @@ TEST_CASE("Construction - builders without their materials build nothing, "
           "and their owner still pays them") {
   entt::registry Registry;
   const entt::entity Town = YardTown(&Registry, 0);
-  Registry.get<CityPopulationComponent>(Town).Wages[kUnskilled] = 100;
+  Registry.get<CityPopulationComponent>(Town).Wages[kPeasants] = 100;
   REQUIRE(Registry.get<CityProjectsComponent>(Town).Start("hall"));
   for (int i = 0; i < 1200; ++i) Tick(&Registry);
   CHECK_EQ(Registry.get<CityProjectsComponent>(Town).Percent(), 0);
@@ -341,7 +341,7 @@ TEST_CASE("Construction - a blueprint's buildings, their construction and "
   CHECK(Town->Projects[0] == Workshop());
   const BuildingSpec& Lumberjack = Town->Buildings.Buildings[0];
   CHECK_EQ(Lumberjack.Land[kForest], 300);
-  CHECK_EQ(Lumberjack.Staff[kUnskilled], 1);
+  CHECK_EQ(Lumberjack.Staff[kPeasants], 1);
   CHECK_FALSE(Lumberjack.HasLevels);
   CHECK_EQ(Lumberjack.Construction, 0);
   CHECK_EQ(Town->Buildings.LandStart, 50);
@@ -356,7 +356,7 @@ TEST_CASE("Construction - a blueprint's buildings, their construction and "
 
   const std::optional<EntityCatalogue> Yard = CatalogueWith(
       R"(, "buildings": { "rings": 0, "list": [ { "name": "yard",
-      "label": "YARD", "staff": { "unskilled": 1 }, "levels": 1,
+      "label": "YARD", "staff": { "peasants": 1 }, "levels": 1,
       "construction": 1.25, "inputs": { "stone": 0.5 } } ] })",
       &Why);
   REQUIRE_MESSAGE(Yard.has_value(), Why);
@@ -379,19 +379,19 @@ TEST_CASE("Construction - a blueprint's buildings, construction and levels "
   const std::string Building =
       R"(, "buildings": { "rings": 0, "list": [ { "name": "b", "label": "B", )";
   CHECK(RefusedSaying(Building + R"("levels": 1 } ] })", "staff"));
-  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 0 }, "levels": 1 } ] })",
+  CHECK(RefusedSaying(Building + R"("staff": { "peasants": 0 }, "levels": 1 } ] })",
                       "employ no one"));
   CHECK(RefusedSaying(Building + R"("staff": { "serfs": 1 }, "levels": 1 } ] })",
                       "serfs"));
-  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 } } ] })",
+  CHECK(RefusedSaying(Building + R"("staff": { "peasants": 1 } } ] })",
                       "\"levels\", \"land\" or both"));
-  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+  CHECK(RefusedSaying(Building + R"("staff": { "peasants": 1 },
       "land": { "Lava": 1 } } ] })", "Lava"));
-  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+  CHECK(RefusedSaying(Building + R"("staff": { "peasants": 1 },
       "levels": -1 } ] })", "out of range"));
-  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+  CHECK(RefusedSaying(Building + R"("staff": { "peasants": 1 },
       "levels": 1, "construction": -1 } ] })", "construction"));
-  CHECK(RefusedSaying(Building + R"("staff": { "unskilled": 1 },
+  CHECK(RefusedSaying(Building + R"("staff": { "peasants": 1 },
       "levels": 1, "construction": "lots" } ] })", "wrong type"));
 }
 
@@ -438,7 +438,7 @@ TEST_CASE("Construction - a catalogue is held to every good being made by a "
   }
   const std::string Buildings =
       R"(, "buildings": { "rings": 0, "list": [ { "name": "all",
-      "label": "ALL", "staff": { "unskilled": 1 }, "levels": 1,
+      "label": "ALL", "staff": { "peasants": 1 }, "levels": 1,
       "per_minute": { )" +
       Makes + " }, \"inputs\": { " + Uses + " } } ] }";
   const std::optional<EntityCatalogue> Unused = CatalogueWith(Buildings, &Why);

@@ -31,6 +31,7 @@
 #include "PausedState.h"
 #include "render/RenderSystem.h"
 #include "sim/SimClock.h"
+#include "sim/StateDump.h"
 #include "StateEvent.h"
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
@@ -80,6 +81,8 @@ class Application {
   std::unique_ptr<NetSession> Session;
   // the match the simulation steps in, or null offline (NetMatch.h)
   std::unique_ptr<NetMatch> Match;
+  // writes the game state while a watcher is open. world thread only
+  std::unique_ptr<StateWatch> Watch;
   NetOptions StartupNet;
   // whether this machine is the lobby's host, for what the lobby shows
   bool Hosting = false;

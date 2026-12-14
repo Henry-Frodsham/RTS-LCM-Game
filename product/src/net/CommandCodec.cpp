@@ -204,6 +204,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
   for (const BuildingSpec& Building : C.Buildings.Buildings) {
     W.Text(Building.Name);
     W.Text(Building.Label);
+    W.Text(Building.Deposit);
     for (const int32_t Staff : Building.Staff) W.Bits<int32_t>(Staff);
     W.Bits<int32_t>(Building.Levels);
     W.Bits(Building.HasLevels);
@@ -215,6 +216,13 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits<int32_t>(Building.Construction);
     W.Bits<int64_t>(Building.Cost);
     W.Bits<int32_t>(Building.Points);
+    W.Bits<int32_t>(Building.Caravan.Capacity);
+    W.Bits<int64_t>(Building.Caravan.Purse);
+    W.Bits(Building.Caravan.Speed);
+    W.Text(Building.Caravan.Mesh);
+    W.Biomes(Building.Caravan.Biomes);
+    W.Bits(Building.Caravan.PickRadius);
+    W.Bits(Building.Caravan.PickHeight);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -304,6 +312,7 @@ void Write(Writer& W, const DestroyEntityCommand& C) {
 void Write(Writer& W, const StartCityProjectCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Project);
+  W.Bits<uint8_t>(C.Queue ? 1 : 0);
 }
 void Write(Writer& W, const FundBuildingCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
@@ -374,6 +383,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         BuildingSpec Building;
         Building.Name = R.Text();
         Building.Label = R.Text();
+        Building.Deposit = R.Text();
         for (int32_t& Staff : Building.Staff) Staff = R.Bits<int32_t>();
         Building.Levels = R.Bits<int32_t>();
         Building.HasLevels = R.Bits<bool>();
@@ -385,6 +395,13 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Construction = R.Bits<int32_t>();
         Building.Cost = R.Bits<int64_t>();
         Building.Points = R.Bits<int32_t>();
+        Building.Caravan.Capacity = R.Bits<int32_t>();
+        Building.Caravan.Purse = R.Bits<int64_t>();
+        Building.Caravan.Speed = R.Bits<float>();
+        Building.Caravan.Mesh = R.Text();
+        Building.Caravan.Biomes = R.Biomes();
+        Building.Caravan.PickRadius = R.Bits<float>();
+        Building.Caravan.PickHeight = R.Bits<float>();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();
@@ -482,7 +499,9 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
     }
     case 11: {
       const int Id = R.Bits<int32_t>();
-      return StartCityProjectCommand(Id, R.Text());
+      std::string Project = R.Text();
+      const bool Queue = R.Bits<uint8_t>() != 0;
+      return StartCityProjectCommand(Id, std::move(Project), Queue);
     }
     case 12: {
       const int Id = R.Bits<int32_t>();

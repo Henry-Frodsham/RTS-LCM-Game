@@ -9,6 +9,7 @@
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
+#include "sim/Caravans.h"
 #include "sim/Treasury.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
@@ -95,6 +96,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     }
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);
+      for (const int32_t Waiting : City->Queued) Hash.Add(Waiting);
       Hash.Add(City->Done);
     }
     if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
@@ -114,6 +116,9 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Queue);
       Hash.Add(City->QueueDone);
       Hash.Add(City->Pool);
+      Hash.Add(City->TradeWorth);
+      Hash.Add(City->Traded);
+      Hash.Add(City->Caravans);
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);
     }
@@ -124,7 +129,18 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Progress);
       Hash.Add(City->Used);
       Hash.Add(City->Prices);
+      Hash.Add(City->Inbound);
       Hash.Add(City->Earning);
+    }
+    if (const auto* Caravan = Registry.try_get<CaravanComponent>(Entity)) {
+      Hash.Add(Caravan->Home);
+      Hash.Add(Caravan->Building);
+      Hash.Add(Caravan->Market);
+      Hash.Add(Caravan->Leg);
+      Hash.Add(Caravan->Good);
+      Hash.Add(Caravan->Cargo);
+      Hash.Add(Caravan->Purse);
+      Hash.Add(Caravan->Expected);
     }
   }
   // every player's money, in player order (std::map)
