@@ -171,32 +171,64 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
   return City;
 }
 
-void FoundingStakes(CityBuildingsComponent* City,
-                    CityPopulationComponent* People, entt::entity Entity) {
-  // what the state paid for each building that makes something
+// the classes that invest bid their savings for the state's founding
+// stakes: each buys a share of every building by its bid against the whole
+// bid, at what the state paid for it, and the treasury is paid what they
+// spend. what their savings can't cover the state keeps
+void FoundingStakes(entt::registry* Registry, CityBuildingsComponent* City,
+                    CityPopulationComponent* People, entt::entity Entity,
+                    int32_t PlayerId) {
+  // what the state paid for each building
   std::vector<int64_t> State(City->Buildings.size(), 0);
   int64_t Total = 0;
   for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
-    if (City->Buildings[i].IsService()) continue;
     for (const Stake& Each : City->Owners[i]) {
       if (Each.IsState()) State[i] += std::max<int64_t>(Each.Paid, 0);
     }
     Total += State[i];
   }
-  if (Total <= 0) return;
+  // each class that invests bids all its savings
+  std::array<int64_t, kSocialClassCount> Bid{};
+  int64_t Bids = 0;
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     if (People->Invests[c] <= 0) continue;
-    const int64_t Put = std::max<int64_t>(People->Savings[c], 0) /
-                        kMoneyPerCoin * kFoundingStakePercent / 100;
-    int64_t Spent = 0;
-    for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
-      const int64_t Part = Put * State[i] / Total;
+    Bid[c] = std::max<int64_t>(People->Savings[c], 0) / kMoneyPerCoin;
+    Bids += Bid[c];
+  }
+  if (Total <= 0 || Bids <= 0) return;
+  // a class pays its bid, capped at its share of what the state was paid
+  // for, spread over every building by what the state paid for it
+  std::array<int64_t, kSocialClassCount> Budget{};
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    Budget[c] = std::min(Bid[c] * Total / Bids, Bid[c]);
+  }
+  std::array<int64_t, kSocialClassCount> Spent{};
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    int64_t Sold = 0;
+    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+      const int64_t Part = Budget[c] * State[i] / Total;
       if (Part <= 0) continue;
       City->Owners[i].push_back({Entity, static_cast<int32_t>(c), Part});
-      Spent += Part;
+      Spent[c] += Part;
+      Sold += Part;
     }
-    People->Savings[c] -= Spent * kMoneyPerCoin;
+    if (Sold <= 0) continue;
+    // the state's stake shrinks by what it sold, as one stake
+    auto& Owners = City->Owners[i];
+    const auto Last = std::remove_if(
+        Owners.begin(), Owners.end(),
+        [](const Stake& Each) { return Each.IsState(); });
+    Owners.erase(Last, Owners.end());
+    if (State[i] - Sold > 0) {
+      Owners.push_back({entt::null, 0, State[i] - Sold});
+    }
   }
+  int64_t Paid = 0;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    People->Savings[c] -= Spent[c] * kMoneyPerCoin;
+    Paid += Spent[c];
+  }
+  AddMoney(Registry, PlayerId, Paid * kMoneyPerCoin);
 }
 
 int32_t LargestStaff(const CityBuildingsComponent& City, std::size_t Class) {

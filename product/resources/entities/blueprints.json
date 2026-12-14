@@ -83,7 +83,7 @@
         "without_upkeep": 50,
         "land_start": 50,
         "list": [
-          { "name": "guard_post", "label": "Guard post", "cost": 100, "points": 10, "staff": { "garrison": 5 }, "levels": 2, "security": 2,
+          { "name": "guard_post", "label": "Guard post", "cost": 100, "points": 10, "staff": { "garrison": 5 }, "levels": 0, "security": 2,
             "upkeep": { "weapons": 0.01, "armour": 0.01 } },
           { "name": "builders_yard", "label": "Builders' yard", "cost": 100, "points": 10, "staff": { "peasants": 4, "skilled": 1 }, "levels": 2,
             "construction": 2, "inputs": { "stone": 0.3, "wood": 0.15, "bones": 0.05 },

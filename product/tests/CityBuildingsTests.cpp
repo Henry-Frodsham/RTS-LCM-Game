@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -30,6 +31,7 @@
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
+#include "sim/Treasury.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 #include "ui/UiStyle.h"
@@ -1424,6 +1426,98 @@ TEST_CASE("Buildings - what a building's turn costs is kept by kind, and "
   // and revenue less the costs is the profit
   CHECK_EQ(Buildings.Revenue[1] - Buildings.Spent[1].Wages,
            Buildings.Profit[1]);
+}
+
+namespace {
+constexpr auto kNoble = static_cast<std::size_t>(SocialClass::Noble);
+constexpr auto kWealthy = static_cast<std::size_t>(SocialClass::Wealthy);
+
+// a founded city, each of whose buildings carries the state a StateCoins
+// stake, with a player 1 owning it
+entt::entity FoundedCity(entt::registry* Registry, int64_t StateCoins) {
+  const entt::entity Town = City(Registry, 5, 4, Land(1, 0));
+  CityBuildingsComponent& Buildings =
+      Registry->get<CityBuildingsComponent>(Town);
+  for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+    Buildings.Owners[i] = {{entt::null, 0, StateCoins}};
+  }
+  Registry->emplace<OwnershipComponent>(Town, 1);
+  return Town;
+}
+
+// the stake Class holds in the city's i'th building, 0 without one
+int64_t StakeOf(const CityBuildingsComponent& Buildings, std::size_t i,
+                std::size_t Class) {
+  for (const Stake& Each : Buildings.Owners[i]) {
+    if (!Each.IsState() && static_cast<std::size_t>(Each.Class) == Class) {
+      return Each.Paid;
+    }
+  }
+  return 0;
+}
+
+// what the state still holds of the city's i'th building
+int64_t StateStakeOf(const CityBuildingsComponent& Buildings, std::size_t i) {
+  int64_t Total = 0;
+  for (const Stake& Each : Buildings.Owners[i]) {
+    if (Each.IsState()) Total += std::max<int64_t>(Each.Paid, 0);
+  }
+  return Total;
+}
+}  // namespace
+
+TEST_CASE("Founding stakes - the classes that invest buy every building the "
+          "state founded, at what it paid, and the treasury is paid") {
+  entt::registry Registry;
+  SetStartingMoney(&Registry, 200 * kMoneyPerCoin);
+  const entt::entity Town = FoundedCity(&Registry, 100);
+  CityPopulationComponent& People =
+      Registry.get<CityPopulationComponent>(Town);
+  CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  // three buildings, 300 of state stakes, bids of 100 and 200 cover them
+  People.Invests[kNoble] = 20;
+  People.Savings[kNoble] = 100 * kMoneyPerCoin;
+  People.Invests[kWealthy] = 20;
+  People.Savings[kWealthy] = 200 * kMoneyPerCoin;
+  FoundingStakes(&Registry, &Buildings, &People, Town, 1);
+  // each class owns every building, services included, by its bid against
+  // the whole bid: 33 and 66 of each 100, with the rounding to the state
+  for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+    CHECK_EQ(StakeOf(Buildings, i, kNoble), 33);
+    CHECK_EQ(StakeOf(Buildings, i, kWealthy), 66);
+    CHECK_EQ(StateStakeOf(Buildings, i), 1);
+  }
+  // the treasury is paid the 297 the classes spent, and their savings fall
+  // by what they spent
+  CHECK_EQ(MoneyOf(Registry, 1), (200 + 297) * kMoneyPerCoin);
+  CHECK_EQ(People.Savings[kNoble], 1 * kMoneyPerCoin);
+  CHECK_EQ(People.Savings[kWealthy], 2 * kMoneyPerCoin);
+}
+
+TEST_CASE("Founding stakes - what the classes' savings can't cover the "
+          "state keeps, and nothing to bid buys nothing") {
+  entt::registry Registry;
+  SetStartingMoney(&Registry, 200 * kMoneyPerCoin);
+  const entt::entity Town = FoundedCity(&Registry, 100);
+  CityPopulationComponent& People =
+      Registry.get<CityPopulationComponent>(Town);
+  CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  // a bid of 30 covers a tenth of the 300 of state stakes
+  People.Invests[kNoble] = 20;
+  People.Savings[kNoble] = 30 * kMoneyPerCoin;
+  FoundingStakes(&Registry, &Buildings, &People, Town, 1);
+  for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+    CHECK_EQ(StakeOf(Buildings, i, kNoble), 10);
+    CHECK_EQ(StateStakeOf(Buildings, i), 90);
+  }
+  CHECK_EQ(MoneyOf(Registry, 1), (200 + 30) * kMoneyPerCoin);
+  CHECK_EQ(People.Savings[kNoble], 0);
+
+  // with no savings to bid nothing more is sold and nothing is paid
+  FoundingStakes(&Registry, &Buildings, &People, Town, 1);
+  CHECK_EQ(MoneyOf(Registry, 1), (200 + 30) * kMoneyPerCoin);
 }
 
 TEST_CASE("City management tab - pressing a class's slice of the population "
