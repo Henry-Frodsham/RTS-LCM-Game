@@ -106,12 +106,14 @@ struct MarketReport {
   bool operator==(const MarketReport&) const = default;
 };
 
-// a price moves from Base with demand over supply, no lower than a quarter
-// of it and no higher than four times it. a stock counts towards supply as
-// though it were sold off over kStockMinutes, and what the market keeps
-// back towards demand as though it were bought over the same: so a market
-// holding just its reserve prices by its flows alone, damped by its
-// reserve, and its price climbs as its stock runs down below it
+// a price moves from Base with the square root of demand over supply, no
+// lower than a quarter of it and no higher than four times it, so 4 times
+// short reads twice dear and 4 times glut half price. a stock counts
+// towards supply as though it were sold off over kStockMinutes, and a
+// shortfall of the kStockMinutes of demand the market wants kept, its
+// reserve at least, counts towards demand the same way: so a market
+// holding its target prices by its flows alone, its price climbs as its
+// stock runs below that, and sags while it holds beyond it
 inline constexpr int32_t kPriceSwing = 4;
 inline constexpr int32_t kStockMinutes = 10;
 

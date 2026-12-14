@@ -35,21 +35,53 @@ CityStockComponent StartingStock(const std::vector<ResourceSpec>& Goods,
   return Stock;
 }
 
+namespace {
+
+// the integer square root, by Newton's method, so a price can dampen
+// demand over supply without floats, which lockstep peers must not
+// diverge on
+int64_t IntegerSqrt(int64_t N) {
+  if (N <= 0) return 0;
+  int64_t X = N;
+  int64_t Y = (X + 1) / 2;
+  while (Y < X) {
+    X = Y;
+    Y = (X + N / X) / 2;
+  }
+  return X;
+}
+
+// how much of the market wants a minute: its demand, and each unit its
+// stock falls short of the kStockMinutes of demand it wants kept, its
+// reserve at least, as if bought over the same. negatives count as none
+int64_t Wanted(int32_t Demand, int32_t Stock, int32_t Reserve) {
+  const int64_t Target =
+      std::max<int64_t>(std::max<int64_t>(Demand, 0) * kStockMinutes / 100,
+                        std::max<int64_t>(Reserve, 0));
+  const int64_t Short = std::max<int64_t>(Target - std::max<int64_t>(Stock, 0),
+                                          0);
+  return std::max<int64_t>(Demand, 0) + Short * 100 / kStockMinutes;
+}
+}  // namespace
+
 int32_t MarketPrice(int32_t Base, int32_t Supply, int32_t Demand,
                     int32_t Stock, int32_t Reserve) {
   const int64_t Least = std::max<int64_t>(Base / kPriceSwing, 1);
   const int64_t Most = int64_t{Base} * kPriceSwing;
-  const int64_t Wanted = std::max(Demand, int32_t{0}) +
-                         int64_t{std::max(Reserve, int32_t{0})} * 100 /
-                             kStockMinutes;
-  const int64_t Offered = int64_t{std::max(Supply, int32_t{0})} +
-                          int64_t{std::max(Stock, int32_t{0})} * 100 /
-                              kStockMinutes;
-  if (Offered == 0) {
-    return static_cast<int32_t>(Wanted == 0 ? Base : Most);
-  }
-  return static_cast<int32_t>(
-      std::clamp(int64_t{Base} * Wanted / Offered, Least, Most));
+  // the stock backs the price as though sold off over kStockMinutes
+  const int64_t Offered =
+      std::max<int64_t>(Supply, 0) +
+      std::max<int64_t>(Stock, 0) * 100 / kStockMinutes;
+  const int64_t WantedBy = Wanted(Demand, Stock, Reserve);
+  if (Offered == 0 && WantedBy == 0) return Base;
+  if (Offered == 0) return static_cast<int32_t>(Most);
+  // the square root of the ratio: 4 times short reads twice dear, 4 times
+  // glut half price, so producers keep nearer their tuning across swings
+  constexpr int64_t kScale = 1000000;
+  const int64_t Price =
+      int64_t{Base} * IntegerSqrt(WantedBy * kScale) /
+      IntegerSqrt(Offered * kScale);
+  return static_cast<int32_t>(std::clamp(Price, Least, Most));
 }
 
 int32_t DriftPrice(int32_t Price, int32_t Target) {

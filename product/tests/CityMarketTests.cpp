@@ -133,12 +133,23 @@ struct MarketTab {
 
 // ---------------------------------------------------------------- prices
 
-TEST_CASE("Market - a price is its base when supply meets demand, and "
-          "moves with demand over supply") {
-  CHECK_EQ(MarketPrice(60, 200, 200, 0), 60);
+TEST_CASE("Market - a price is its base when a market holds its target and "
+          "its flows balance, and moves with the square root of what is "
+          "wanted over offered") {
+  // the target kept backs the offered side with what it holds, so a market
+  // holding its 10 minutes of demand prices its flows alone
+  CHECK_EQ(MarketPrice(60, 200, 200, 20), 42);
+  CHECK_EQ(MarketPrice(60, 100, 200, 20), 48);
+  CHECK_EQ(MarketPrice(60, 200, 100, 10), 34);
+  CHECK_EQ(MarketPrice(60, 300, 200, 20), 37);
+}
+
+TEST_CASE("Market - a market kept nothing wants its coverage back, so what "
+          "it wants doubles, and the square root halves the swings") {
   CHECK_EQ(MarketPrice(60, 100, 200, 0), 120);
-  CHECK_EQ(MarketPrice(60, 200, 100, 0), 30);
-  CHECK_EQ(MarketPrice(60, 300, 200, 0), 40);
+  CHECK_EQ(MarketPrice(60, 200, 100, 0), 60);
+  CHECK_EQ(MarketPrice(60, 100, 400, 0), 169);
+  CHECK_EQ(MarketPrice(60, 400, 100, 0), 42);
 }
 
 TEST_CASE("Market - a price stays between a quarter of its base and four "
@@ -153,10 +164,13 @@ TEST_CASE("Market - a price stays between a quarter of its base and four "
 }
 
 TEST_CASE("Market - a stock counts towards supply as though sold over ten "
-          "minutes, and negatives count as none") {
-  // 20 kept is 2 a minute, 200 hundredths
+          "minutes, its shortfall against what it wants kept towards demand "
+          "the same way, and negatives count as none") {
+  // 20 kept is 2 a minute, 200 hundredths, and 2 wanted a minute wants 20
   CHECK_EQ(MarketPrice(60, 0, 200, 20), 60);
-  CHECK_EQ(MarketPrice(60, 100, 200, 10), 60);
+  CHECK_EQ(MarketPrice(60, 100, 200, 10), 73);
+  // 10 short of the 20 it wants kept is a unit a minute more wanted
+  CHECK_EQ(MarketPrice(60, 0, 200, 10), 103);
   CHECK_EQ(MarketPrice(60, 0, 0, 20), 15);
   CHECK_EQ(MarketPrice(60, -100, 200, -5), 240);
   CHECK_EQ(MarketPrice(60, 100, -200, 0), 15);
@@ -312,13 +326,14 @@ TEST_CASE("Market - what one job makes, the next one uses, and the prices "
   CHECK_EQ(Stock.Demand[kTools], 100);
   CHECK_EQ(Stock.Supply[kWood], 200);
   CHECK_EQ(Stock.Demand[kWood], 100);
-  // supply meets demand, and the one tool kept is a tenth more offered
-  CHECK_EQ(Stock.Prices[kTools], 60 * 100 / 110);
+  // supply meets demand, and the one tool kept, 9 short of the 10 the
+  // market wants, is a shade dear
+  CHECK_EQ(Stock.Prices[kTools], 78);
   // wood made twice as fast as it is wanted, with 11 kept, is cheap, iron
-  // kept for 91 minutes as cheap as it gets, and fur, which nothing makes
-  // or wants, stays at its base
-  CHECK_EQ(Stock.Prices[kWood], 10 * 100 / (200 + 110));
-  CHECK_EQ(Stock.Prices[kIron], TestGoods()[kIron].BasePrice / kPriceSwing);
+  // kept for 91 minutes a third off, its glut damped like any other swing,
+  // and fur, which nothing makes or wants, stays at its base
+  CHECK_EQ(Stock.Prices[kWood], 5);
+  CHECK_EQ(Stock.Prices[kIron], 8);
   CHECK_EQ(Stock.Prices[kFur], TestGoods()[kFur].BasePrice);
 }
 
