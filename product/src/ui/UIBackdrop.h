@@ -12,6 +12,8 @@ class UIBackdrop : public UIElement {
  public:
   // below the deepest group a page could have
   static constexpr int kLayer = -100;
+  // a title's top, in from the backdrop's top
+  static constexpr float kTitleInsetY = 0.018f;
 
   // Title, if any, is written across the middle of its top. Depth is the
   // window it makes once it Carries something (OverlayWindowEvent::Depth)

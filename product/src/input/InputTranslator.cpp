@@ -622,12 +622,14 @@ void InputTranslator::TranslateRawCursor(RawCursorEvent Event) {
   // while the button is held, re-run the overlay hit test at the new
   // position on every move so a held UI element (e.g. a slider being
   // dragged) keeps updating instead of only reacting to the initial press.
+  // flagged as a hold repeat: the UI must not treat it as the press
+  // firing again, or one click would act on every element it wobbles over.
   // deliberately RenderQueue-only, not an InstanceAction - nothing on the world
   // side wants a press repeated on every move frame. the world side of a
   // held drag is the select gesture below, which is a different command
   // precisely so the two can never be confused for one another
   if (MouseButtonStates[SDL_BUTTON_LEFT]) {
-    RS.RenderQueue->Enqueue(PressActionCommand(Normalised, false));
+    RS.RenderQueue->Enqueue(PressActionCommand(Normalised, false, true));
   }
 
   UpdateSelectDrag();
@@ -764,9 +766,10 @@ void InputTranslator::Update(float DeltaTime) {
           CursorPos, RelativeCoordinates, ThreadNumber, ManagedDevice));
 
       // same continuous-update rationale as TranslateRawCursor's mouse path,
-      // for a held right trigger dragging the stick across a UI element
+      // for a held right trigger dragging the stick across a UI element.
+      // a hold repeat, so the UI never reads it as the press firing again
       if (TriggerStates[RightTriggerSlot]) {
-        RS.RenderQueue->Enqueue(PressActionCommand(Normalised, false));
+        RS.RenderQueue->Enqueue(PressActionCommand(Normalised, false, true));
       }
 
       UpdateSelectDrag();

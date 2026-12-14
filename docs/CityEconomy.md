@@ -159,7 +159,7 @@ Patches of the map are richer or poorer in a resource, from `resources/globe/dep
 
 - **Placement**: each deposit has its own seeded noise field over the globe (`Globe::Generate`), so every machine in a match has the same patches. A tile in a biome the deposit isn't found in has none (`kNoDeposit`) and counts as normal.
 - **Effect**: when a city is founded, each building with a deposit has its `per_minute` scaled by the mean richness of the tiles in the city's rings, each weighted by the building's `land` for the tile's biome (`WithRichness`, `RichnessAround`). A building on rich ground brings in more per worker, one on poor ground less (never to nothing). Buildings that process goods are unaffected.
-- **Lens**: the bar at the bottom middle of the screen has a button for each deposit (`LensBar`). It recolours the globe from nearly black (poorest) to the deposit's colour (richest), with ground that has none dimmed; pressing it again turns it off. For now it shows every deposit from the start. Once players pick a starting region, only what is known of that region will show.
+- **Lens**: the panel in the very bottom left of the screen (`LensBar`) has an "enable lens" checkbox and a drop down of every deposit. Checked, it recolours the globe from nearly black (poorest) to the chosen deposit's colour (richest), with ground that has none dimmed; the drop down moves the lens between deposits and turns it on with the one chosen, and unchecking turns it off. For now it shows every deposit from the start. Once players pick a starting region, only what is known of that region will show.
 
 ## Review (December 2026)
 

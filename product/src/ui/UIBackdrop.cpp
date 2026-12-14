@@ -9,9 +9,8 @@
 #include "ui/UiStyle.h"
 
 namespace {
-// a title's top, in from the backdrop's, and its clearance from the sides
+// a title's clearance from the sides
 constexpr float kTitleInsetX = 0.012f;
-constexpr float kTitleInsetY = 0.018f;
 }  // namespace
 
 UIBackdrop::UIBackdrop(std::string BackdropName, std::vector<float> TopLeft,

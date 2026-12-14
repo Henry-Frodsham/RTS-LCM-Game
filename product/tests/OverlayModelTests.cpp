@@ -295,6 +295,73 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
   CHECK_EQ(Presses, 3);
 }
 
+// the input side reports a press once on the button going down, then again
+// on each cursor move while it stays down (a hold repeat, for held drags).
+// the UI must answer the press itself once - a wobble over other elements
+// while held is not a press on them
+TEST_CASE("OverlayController - a hold repeat fires nothing and a release "
+          "fires nothing, so one press acts once") {
+  OverlayController& Control = Controller();
+  const int Thread = 905;
+  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  REQUIRE(Control.GetModel().FindOverlay(Overlay) != nullptr);
+
+  Control.AddBox(OverlayAddBoxEvent({0.1f, 0.1f}, {0.2f, 0.1f}, "T905_Button",
+                                    "RED", Overlay, true));
+  Control.AddBox(OverlayAddBoxEvent({0.6f, 0.1f}, {0.2f, 0.1f}, "T905_Other",
+                                    "RED", Overlay, true));
+
+  int Presses = 0;
+  int OtherPresses = 0;
+  EventQueue Queue;
+  Control.RegisterOnPressCallBack(RegisterOnPressCallBackEvent(
+      Overlay, "T905_Button",
+      [&](EventQueue&, float, float) { ++Presses; }, &Queue));
+  Control.RegisterOnPressCallBack(RegisterOnPressCallBackEvent(
+      Overlay, "T905_Other",
+      [&](EventQueue&, float, float) { ++OtherPresses; }, &Queue));
+
+  // the cursor rests on the button before it clicks, as a real one does
+  Control.OverlayCursorCheck(CursorMovementEvent({0, 0}, {0.15f, 0.15f},
+                                                 Thread, nullptr));
+
+  // the press itself, then the cursor wobbling while the button is still
+  // down: over the same button, across the other one, and over empty space
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.15f, 0.15f, Thread), false));
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.2f, 0.12f, Thread), false, true));
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.7f, 0.15f, Thread), false, true));
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.45f, 0.5f, Thread), false, true));
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.7f, 0.15f, Thread), false, true));
+  CHECK_EQ(Presses, 1);
+  CHECK_EQ(OtherPresses, 0);
+  // the button held keeps its pressed look, wherever the cursor wobbled
+  CHECK_EQ(Control.GetModel().Find("T905_Button")->Material,
+           UiStyle::Game().PressedColour);
+
+  // the release ends the press without firing, and a fresh press after it
+  // fires once more
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.15f, 0.15f, Thread), true));
+  CHECK_EQ(Presses, 1);
+  // let go over it, it reads as hovered again, pressed state gone
+  CHECK_EQ(Control.GetModel().Find("T905_Button")->Material,
+           UiStyle::Game().HoverColour);
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.15f, 0.15f, Thread), false));
+  CHECK_EQ(Presses, 2);
+
+  // a repeat from another player's cursor never presses this overlay either
+  Control.OverlayPressedCheck(
+      PressActionCommand(At(0.15f, 0.15f, 906), false, true));
+  CHECK_EQ(Presses, 2);
+}
+
 TEST_CASE("OverlayController - text keeps its caption and its own panel in "
           "step, and a panel fits around its text") {
   OverlayController& Control = Controller();

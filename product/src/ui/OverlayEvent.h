@@ -233,19 +233,23 @@ struct OverlayFitPanelToTextEvent {
   std::vector<float> Padding;
   float AnchorX = 0.5f;
   float MinWidth = 0.f;
+  // both sides made the longer of the two, for a box that is a square
+  bool Square = false;
 
   OverlayFitPanelToTextEvent(std::string Panel, std::string Text,
                              std::string OverlayToUse,
                              std::vector<float> CentredOn,
                              std::vector<float> EdgePadding,
-                             float Anchor = 0.5f, float Narrowest = 0.f)
+                             float Anchor = 0.5f, float Narrowest = 0.f,
+                             bool MakeSquare = false)
       : PanelName(Panel),
         TextName(Text),
         OverlayToFindIn(OverlayToUse),
         Centre(CentredOn),
         Padding(EdgePadding),
         AnchorX(Anchor),
-        MinWidth(Narrowest) {}
+        MinWidth(Narrowest),
+        Square(MakeSquare) {}
 };
 
 

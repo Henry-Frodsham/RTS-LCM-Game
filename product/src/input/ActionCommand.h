@@ -44,8 +44,15 @@ struct TypedTextCommand {
 struct PressActionCommand {
   ActionContext Context;
   bool Released;
-  explicit PressActionCommand(ActionContext Cntx, bool Release)
-      : Context(Cntx), Released(Release) {}
+
+  // a hold repeat, not a new press: the button was already down and this
+  // only carries the cursor's new position (a slider drag, a window drag).
+  // consumers must not treat it as the press firing again
+  bool Repeat;
+
+  explicit PressActionCommand(ActionContext Cntx, bool Release,
+                              bool Repeated = false)
+      : Context(Cntx), Released(Release), Repeat(Repeated) {}
 };
 
 // where a select gesture is in its life. the three edges a mouse drag has, so

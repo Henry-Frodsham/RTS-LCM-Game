@@ -15,25 +15,27 @@ constexpr char kOpener[] = " \xE2\x96\xBE";
 constexpr char kClear[] = "#00000000";
 
 std::string TextOf(const std::string& Box) { return Box + "_text"; }
+}  // namespace
 
-// fits Box round its caption, Row rows under Position
-void Fit(const std::string& Box, const std::string& Overlay,
-         const std::vector<float>& Position, float Width, size_t Row) {
+void UIDropdown::Fit(const std::string& Box, const DropdownState& Shared,
+                     size_t Row) {
   const UiStyle& Style = UiStyle::Game();
   const float RowHeight = Style.TextHeight + Style.ButtonPaddingY * 2.f;
+  const float Offset =
+      RowHeight * static_cast<float>(Row) * (Shared.Up ? -1.f : 1.f);
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayFitPanelToTextEvent(
-      Box, TextOf(Box), Overlay,
-      {Position[0], Position[1] + RowHeight * static_cast<float>(Row)},
-      {Style.ButtonPaddingX, Style.ButtonPaddingY}, 0.f, Width));
+      Box, TextOf(Box), Shared.Overlay,
+      {Shared.Position[0], Shared.Position[1] + Offset},
+      {Style.ButtonPaddingX, Style.ButtonPaddingY}, 0.f, Shared.Width));
 }
-}  // namespace
 
 UIDropdown::UIDropdown(std::string DropdownName,
                        std::vector<std::string> Options,
                        std::vector<float> Position, float Width,
                        InputDevice* DeviceToRespondTo,
                        std::function<void(EventQueue&, size_t)> OnChoose,
-                       EventQueue* QueueForCallback, int ThreadId)
+                       EventQueue* QueueForCallback, int ThreadId,
+                       bool OpensUpward)
     : State(std::make_shared<DropdownState>()) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
   State->Options = std::move(Options);
@@ -42,6 +44,7 @@ UIDropdown::UIDropdown(std::string DropdownName,
   State->Catcher = DropdownName + "_catch" + Suffix;
   State->Position = Position.size() >= 2 ? Position : std::vector<float>{0, 0};
   State->Width = Width;
+  State->Up = OpensUpward;
   if (State->Options.empty()) {
     State->Options.push_back("");
   }
@@ -98,8 +101,7 @@ UIDropdown::UIDropdown(std::string DropdownName,
                if (OnChoose) OnChoose(Queue, Index);
              }
            });
-    Fit(State->Rows.back(), State->Overlay, State->Position, State->Width,
-        Index + 1);
+    Fit(State->Rows.back(), *State, Index + 1);
   }
   ShowList(*State, false);
 }
@@ -141,5 +143,5 @@ void UIDropdown::ShowChosen(const DropdownState& Shared) {
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
       TextOf(Shared.Button), Shared.Overlay, {-1.f, -1.f}, {-1.f, -1.f},
       "USE_OLD", Shared.Options[Shared.Chosen] + kOpener));
-  Fit(Shared.Button, Shared.Overlay, Shared.Position, Shared.Width, 0);
+  Fit(Shared.Button, Shared, 0);
 }

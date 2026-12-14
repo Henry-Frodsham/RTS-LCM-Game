@@ -40,6 +40,9 @@ struct UiStyle {
   // clear space between a button's caption and its edges
   float ButtonPaddingX = 0.0075f;
   float ButtonPaddingY = 0.004f;
+  // the clear a grouped bound box keeps round its members, each way, in
+  // viewport heights (twice a button's side padding)
+  float GroupPad() const { return 2.f * ButtonPaddingX; }
   // a grouped bound box's background by its depth: the first for a group of
   // controls, the next for a group of groups, and so on. deeper than the list
   // goes takes the last

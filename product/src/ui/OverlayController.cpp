@@ -453,9 +453,14 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
   // around the caption however wide the viewport is
   const float PadX = Fit.Padding[0] * Mirror.HeightToWidth(Model, Fit.TextName);
   const float PadY = Fit.Padding[1];
-  const float PanelWidth = std::max(
+  float PanelWidth = std::max(
       Mirror.MeasureCaption(Model, Fit.TextName) + (PadX * 2.f), Fit.MinWidth);
-  const float PanelHeight = Text->CharHeight + (PadY * 2.f);
+  float PanelHeight = Text->CharHeight + (PadY * 2.f);
+  // a square takes the longer side for both
+  if (Fit.Square) {
+    PanelWidth = std::max(PanelWidth, PanelHeight);
+    PanelHeight = PanelWidth;
+  }
 
   Panel->Width = PanelWidth;
   Panel->Height = PanelHeight;
@@ -601,7 +606,7 @@ bool OverlayController::DragWindow(const std::string& Overlay,
     RefitGroups(Overlay);
     return true;
   }
-  if (Cmd.Released) return false;
+  if (Cmd.Released || Cmd.Repeat) return false;
   const UiOverlay* Owner = Model.FindOverlay(Overlay);
   const Window* Top = WindowAt(Overlay, X, Y);
   // nothing pressable over it, nor anything it holds at the point
@@ -950,10 +955,10 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
     if (Any) {
       // in viewport heights, as a button's padding is, so the gap is the
       // same few pixels each way whatever the viewport's shape
-      const float PadX = 2.f * Style.ButtonPaddingX *
-                         Mirror.HeightToWidth(Model, Fitted.Name);
+      const float PadX =
+          Style.GroupPad() * Mirror.HeightToWidth(Model, Fitted.Name);
       // the same clear space above and below as either side
-      const float PadY = 2.f * Style.ButtonPaddingX;
+      const float PadY = Style.GroupPad();
       Box->Left = Bounds.Left - PadX;
       Box->Top = Bounds.Top - PadY;
       Box->Width = Bounds.Width + (PadX * 2.f);
@@ -1153,6 +1158,16 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     return;
   }
 
+  // a hold repeat (the button was already down, this carries its new
+  // position) only serves what that press already holds: a grabbed element
+  // or a dragged window. it never starts a new press, so pie, focus and the
+  // element hit test below are skipped and one physical press fires a
+  // callback exactly once
+  if (Cmd.Repeat && !Grabbed.count(SpecificOverlay->Name) &&
+      !Dragging.count(SpecificOverlay->Name)) {
+    return;
+  }
+
   // a held drag goes to what it grabbed, wherever the cursor is, until the
   // release or until what it grabbed is hidden
   const auto Grab = Grabbed.find(SpecificOverlay->Name);
@@ -1170,6 +1185,14 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   }
 
   if (DragWindow(SpecificOverlay->Name, Cmd)) return;
+
+  // a repeat that survives this far holds nothing new: pie, focus and the
+  // element states below were all settled on the press edge, and re-running
+  // them would fire a callback again or unpress a button still held
+  if (Cmd.Repeat) {
+    return;
+  }
+
   if (!Cmd.Released) {
     PressPie(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY);
   }
