@@ -3,14 +3,20 @@
 #include "sim/Biome.h"
 
 #include <entt/entt.hpp>
+#include <optional>  // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <utility>        // NOLINT(build/include_order)
 #include <vector>         // NOLINT(build/include_order)
 
+#include "sim/CityHousing.h"
+#include "sim/CityBuildings.h"
+#include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "core/SimMath.h"
+#include "sim/UnitBanners.h"
 #include "sim/WheelOption.h"
 
 // commands asking the simulation for a new entity. each is sent once, from
@@ -39,6 +45,26 @@ struct SpawnCityCommand {
   bool Destroyable = true;
   float PickRadius = 0.0225f;
   float PickHeight = 0.027f;
+  // its banner, standing on top of its pick cylinder. none by default
+  std::optional<BannerSpec> Banner;
+  // what its founder named it, which its banner shows in place of the
+  // blueprint's caption. none (empty) keeps the caption
+  std::string Name;
+  // who lives there to begin with, and how fast it grows. no one by default
+  PopulationSpec Population;
+  // the goods its market knows (EntityCatalogue::Resources), which its
+  // buildings' rates are indexed by, and its buildings, capped by its land.
+  // none of either by default
+  std::vector<ResourceSpec> Resources;
+  BuildingsSpec Buildings;
+  // the most of each good it stores (CityStockComponent::Storage), and how
+  // much of each it starts with, and keeps back
+  int32_t Storage = kNoStorageLimit;
+  int32_t StartingStock = 0;
+  // the ground it stands on, which grows with its capacity, and what it can
+  // build. no zone, and nothing to build, by default
+  ZoneSpec Zone;
+  std::vector<CityProjectSpec> Projects;
 
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -51,6 +77,39 @@ struct SpawnCityCommand {
         AllowedBiomes(std::move(Biomes)),
         UnitProdPerM(UPM),
         PlayerId(Id) {}
+};
+
+// the player's tab city (the city they selected first) starts the project
+// its blueprint calls Project. nothing happens if they don't own it, it is
+// building something already, or it can't build that. with Queue, a project
+// that can't start now joins the city's queue instead, paid for as it joins,
+// and starts when those before it are done
+struct StartCityProjectCommand {
+  int PlayerId;
+  std::string Project;
+  bool Queue;
+  StartCityProjectCommand(int Id, std::string Name, bool Queued = false)
+      : PlayerId(Id), Project(std::move(Name)), Queue(Queued) {}
+};
+
+// the player's tab city queues a level of its building called Building,
+// paid for from their treasury (FundLevel). nothing happens if they don't
+// own it, can't afford it, or it has no room for another level
+struct FundBuildingCommand {
+  int PlayerId;
+  std::string Building;
+  FundBuildingCommand(int Id, std::string Name)
+      : PlayerId(Id), Building(std::move(Name)) {}
+};
+
+// the player's tab city's state buys out the private owners of its building
+// called Building, paid for from their treasury (BuyOut). nothing happens
+// if they don't own it, it has no private owner, or they can't afford it
+struct BuySharesCommand {
+  int PlayerId;
+  std::string Building;
+  BuySharesCommand(int Id, std::string Name)
+      : PlayerId(Id), Building(std::move(Name)) {}
 };
 
 // a unit: owned, fights in melee, faces a direction and walks the globe
@@ -72,6 +131,7 @@ struct SpawnUnitCommand {
   bool Destroyable = true;
   float PickRadius = 0.0125f;
   float PickHeight = 0.1f;
+  std::optional<BannerSpec> Banner;
 
   SpawnUnitCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -104,6 +164,9 @@ struct SpawnBlueprintCommand {
   Vec3 SurfaceNormal;
   BiomeType Biome;
   int PlayerId;
+  // a city's name, as its founder typed it (CleanCityName tidies it). empty
+  // for a unit, or a city left to its blueprint's caption
+  std::string Name;
   SpawnBlueprintCommand(std::string Name, std::string NodeN, std::string EntN,
                         Vec3 Pos, Vec3 Sn, BiomeType On, int Id)
       : Blueprint(std::move(Name)),
@@ -129,12 +192,30 @@ struct SpawnBlueprintCommand {
 //   joins the selection, or leaves it if it was already in it
 // - anything else, somebody else's unit or open ground: the player's
 //   selection turns to face where the ray met the ground
+//
+// a click from a viewport carries the camera and the point on it as well
+// (Screen), and a banner there (UnitBanners.h) is what it lands on, ahead of
+// anything the ray meets. a bare ray has no screen to have drawn banners on
 struct SelectAtCursorCommand {
+  // a point on a viewport, in the 0-1 space of CameraSnapshot::RayThrough
+  struct ScreenPoint {
+    CameraSnapshot Camera;
+    float X;
+    float Y;
+  };
+
   int PlayerId;
   SimRay Ray;
   bool Additive;
+  std::optional<ScreenPoint> Screen;
   SelectAtCursorCommand(int Id, SimRay CursorRay, bool Add)
       : PlayerId(Id), Ray(CursorRay), Additive(Add) {}
+  SelectAtCursorCommand(int Id, const CameraSnapshot& Camera, float X,
+                        float Y, bool Add)
+      : PlayerId(Id),
+        Ray(Camera.RayThrough(X, Y)),
+        Additive(Add),
+        Screen(ScreenPoint{Camera, X, Y}) {}
 };
 
 // a finished box drag: the rectangle it swept on the player's viewport, in
@@ -193,4 +274,8 @@ struct SelectionResult {
   // the buttons the player's interaction wheel shows for this selection,
   // in the order it shows them (ECSHelper::WheelOptionsFor)
   std::vector<WheelOption> Options;
+
+  // the name of the city the player's management tab is for: the longest
+  // selected city in the selection. none while no city is selected
+  std::optional<std::string> City;
 };

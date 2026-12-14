@@ -2,9 +2,12 @@
 #include "sim/ECSHelper.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -12,6 +15,8 @@
 #include "sim/CursorRay.h"
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/InstanceInboxEvent.h"
+#include "sim/SimClock.h"
+#include "sim/UnitBanners.h"
 #include "sim/UnitPicking.h"
 #include "sim/UnitRenderEvent.h"
 
@@ -24,6 +29,7 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
       ParentReporter(Reporter),
       Links(std::move(WorldLinks)) {
   CommandQueue = std::make_unique<CommandInbox>();
+  LocalQueue = std::make_unique<CommandInbox>();
   LinkBus = std::make_unique<EventBus>();
   LinkInbox = std::make_unique<EventQueue>(LinkBus.get());
   LinkBus->Subscribe<GlobeBuiltEvent>(
@@ -54,6 +60,13 @@ void ECSHelper::ApplyCommands(const std::vector<QueuedCommand>& Commands) {
   for (const QueuedCommand& Queued : Commands) {
     Apply(Queued.Command);
   }
+  ApplyLocalCommands();
+}
+
+void ECSHelper::ApplyLocalCommands() {
+  for (const QueuedCommand& Queued : LocalQueue->Take()) {
+    Apply(Queued.Command);
+  }
 }
 
 void ECSHelper::Apply(const SimCommand& Command) {
@@ -71,13 +84,125 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const CancelPathPreviewCommand& C) { CancelPathPreview(C); },
           [this](const MoveUnitCommand& C) { MoveUnit(C); },
           [this](const PreviewPathCommand& C) { PreviewPath(C); },
+          [this](const FaceTowardsCommand& C) { FaceTowards(C); },
           [this](const DestroyEntityCommand& C) { TryDestroyEntity(C); },
+          [this](const StartCityProjectCommand& C) { StartCityProject(C); },
+          [this](const FundBuildingCommand& C) { FundBuilding(C); },
+          [this](const BuySharesCommand& C) { BuyShares(C); },
       },
       Command);
 }
 
 entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
-  return EntityTemplates::BuildCity(RegistryToUse, Links.RenderQueue, Command);
+  // the land it gathers from, as it stands when founded. none without a globe
+  BiomeCounts Land{};
+  SpawnCityCommand Founded = Command;
+  if (const Globe* WorldGlobe = CurrentGlobe()) {
+    const std::vector<uint32_t> Tiles = TilesAround(
+        *WorldGlobe,
+        WorldGlobe->FindTileAt(Command.InitialPosition -
+                               WorldGlobe->GetCenter()),
+        Command.Buildings.Rings);
+    for (const uint32_t Id : Tiles) {
+      ++Land[static_cast<std::size_t>(WorldGlobe->GetTile(Id).GetBiome())];
+    }
+    // richer or poorer ground, richer or poorer buildings
+    Founded.Buildings = WithRichness(Command.Buildings, *WorldGlobe, Tiles);
+  }
+  const entt::entity City = EntityTemplates::BuildCity(
+      RegistryToUse, Links.RenderQueue, Founded, Land);
+  RefreshCityZone(City);
+  return City;
+}
+
+void ECSHelper::RefreshCityZone(entt::entity City) {
+  auto* Zone = RegistryToUse->try_get<CityZoneComponent>(City);
+  if (Zone == nullptr) {
+    return;
+  }
+  const int32_t Capacity =
+      RegistryToUse->get<CityPopulationComponent>(City).Capacity;
+  Zone->Radius = ZoneRadius(Zone->Spec, Zone->BaseCapacity, Capacity);
+  // a click anywhere on its ground picks it
+  auto& Pick = RegistryToUse->get<SelectableComponent>(City);
+  Pick.Radius = std::max(Pick.Radius, Zone->Radius);
+  const auto& At = RegistryToUse->get<TransformComponent>(City);
+  CityLayout Layout =
+      LayOutCity(At.Position, At.Up, Zone->Radius,
+                 HousesFor(Zone->Spec, Capacity), CurrentGlobe());
+  Links.RenderQueue->Enqueue(UpdateCityZoneEvent(
+      City, std::move(Layout.Outline), std::move(Layout.Houses),
+      Zone->Spec.HouseMesh));
+}
+
+void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(Command.PlayerId);
+  if (Tab == Tabs.end()) {
+    return;
+  }
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
+  auto* Projects = RegistryToUse->try_get<CityProjectsComponent>(Tab->second);
+  if (Owner == nullptr || Owner->PlayerID != Command.PlayerId ||
+      Projects == nullptr) {
+    return;
+  }
+  // a project the player can't afford isn't started
+  const auto Spec = std::find_if(
+      Projects->Available.begin(), Projects->Available.end(),
+      [&Command](const CityProjectSpec& P) {
+        return P.Name == Command.Project;
+      });
+  if (Spec == Projects->Available.end() ||
+      MoneyOf(*RegistryToUse, Command.PlayerId) < Spec->Cost) {
+    return;
+  }
+  const int64_t Cost = Spec->Cost;
+  // a queued project waits behind the one under way, or starts at once with
+  // nothing to wait for
+  const bool Waits = Command.Queue && (Projects->Active >= 0 ||
+                                       !Projects->Queued.empty());
+  if (Waits ? Projects->Enqueue(Command.Project)
+            : Projects->Start(Command.Project)) {
+    Spend(RegistryToUse, Command.PlayerId, Cost);
+  }
+}
+
+CityBuildingsComponent* ECSHelper::OwnTabBuildings(int PlayerId) {
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(PlayerId);
+  if (Tab == Tabs.end()) return nullptr;
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Tab->second);
+  if (Owner == nullptr || Owner->PlayerID != PlayerId) return nullptr;
+  return RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
+}
+
+void ECSHelper::BuyShares(const BuySharesCommand& Command) {
+  CityBuildingsComponent* City = OwnTabBuildings(Command.PlayerId);
+  if (City == nullptr) return;
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    if (City->Buildings[i].Name != Command.Building) continue;
+    const int64_t Price = BuyOutPrice(*City, i);
+    if (Price > 0 && MoneyOf(*RegistryToUse, Command.PlayerId) >= Price) {
+      Spend(RegistryToUse, Command.PlayerId, Price);
+      BuyOut(RegistryToUse, City, i);
+    }
+    return;
+  }
+}
+
+void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
+  CityBuildingsComponent* City = OwnTabBuildings(Command.PlayerId);
+  if (City == nullptr) return;
+  for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
+    const BuildingSpec& Building = City->Buildings[i];
+    if (Building.Name != Command.Building) continue;
+    if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Building.Cost &&
+        FundLevel(City, i, Stake{entt::null, 0, Building.Cost})) {
+      Spend(RegistryToUse, Command.PlayerId, Building.Cost);
+    }
+    return;
+  }
 }
 
 entt::entity ECSHelper::SpawnUnit(const SpawnUnitCommand& Command) {
@@ -111,10 +236,12 @@ entt::entity ECSHelper::SpawnFromBlueprint(
                     return Option.Kind == WheelActionKind::Spawn &&
                            Option.Blueprint == Command.Blueprint;
                   });
-  if (!Offered) {
+  if (!Offered ||
+      MoneyOf(*RegistryToUse, Command.PlayerId) < Blueprint->Cost) {
     return entt::null;
   }
 
+  entt::entity Placed = entt::null;
   switch (Blueprint->Archetype) {
     case EntityArchetype::City: {
       SpawnCityCommand City(Command.NodeName, Blueprint->Mesh,
@@ -125,7 +252,17 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.Destroyable = Blueprint->Destroyable;
       City.PickRadius = Blueprint->PickRadius;
       City.PickHeight = Blueprint->PickHeight;
-      return SpawnCity(City);
+      City.Banner = Blueprint->Banner;
+      City.Name = CleanCityName(Command.Name);
+      City.Population = Blueprint->Population;
+      City.Resources = Catalogue.Resources();
+      City.Buildings = Blueprint->Buildings;
+      City.Storage = Blueprint->Storage;
+      City.StartingStock = Blueprint->StartingStock;
+      City.Zone = Blueprint->Zone;
+      City.Projects = Blueprint->Projects;
+      Placed = SpawnCity(City);
+      break;
     }
     case EntityArchetype::Unit: {
       SpawnUnitCommand Unit(Command.NodeName, Blueprint->Mesh,
@@ -137,10 +274,15 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       Unit.Destroyable = Blueprint->Destroyable;
       Unit.PickRadius = Blueprint->PickRadius;
       Unit.PickHeight = Blueprint->PickHeight;
-      return SpawnUnit(Unit);
+      Unit.Banner = Blueprint->Banner;
+      Placed = SpawnUnit(Unit);
+      break;
     }
   }
-  return entt::null;
+  if (Placed != entt::null) {
+    Spend(RegistryToUse, Command.PlayerId, Blueprint->Cost);
+  }
+  return Placed;
 }
 
 std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
@@ -161,6 +303,7 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
     Option.Label = Blueprint->Label;
     Option.Blueprint = Blueprint->Name;
     Option.Archetype = Blueprint->Archetype;
+    Option.Cost = Blueprint->Cost;
     Option.Biomes = Blueprint->Biomes;
     Options.push_back(std::move(Option));
   };
@@ -204,8 +347,13 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
   }
   const float Reach =
       Ground.DidHit ? Ground.Distance : std::numeric_limits<float>::max();
-  const SelectablePick Pick =
-      PickSelectable(*RegistryToUse, Command.Ray, Reach);
+  SelectablePick Pick;
+  if (Command.Screen) {
+    Pick.Entity = BannerUnder(*Command.Screen);
+  }
+  if (!Pick.HasEntity()) {
+    Pick = PickSelectable(*RegistryToUse, Command.Ray, Reach);
+  }
 
   SelectionResult Result;
   const OwnershipComponent* Owner =
@@ -233,18 +381,33 @@ void ECSHelper::SelectAtCursor(const SelectAtCursorCommand& Command) {
     // itself rather than the ground the ray meets behind it, which at a low
     // camera angle can be well off to one side. it never empties the
     // selection: that is BACK's job
-    FaceSelectionTowards(
+    OrderSelectionToFace(
         Command.PlayerId,
         RegistryToUse->get<TransformComponent>(Pick.Entity).Position);
   } else if (Ground.DidHit) {
     // open ground: an order to face that way, and where the wheel places
     // new cities and units
-    FaceSelectionTowards(Command.PlayerId, Ground.HitPoint);
+    OrderSelectionToFace(Command.PlayerId, Ground.HitPoint);
     Result.Ground = Ground;
   }
 
   Result.Selection = SelectionOf(Command.PlayerId);
   PostSelectionResult(Command.PlayerId, std::move(Result));
+}
+
+// the banner drawn at the click, laid out as the player's viewport lays it
+// out (UnitBanners.h). there are no banners without a globe to stand on
+entt::entity ECSHelper::BannerUnder(
+    const SelectAtCursorCommand::ScreenPoint& Screen) const {
+  const Globe* WorldGlobe = CurrentGlobe();
+  if (!WorldGlobe) {
+    return entt::null;
+  }
+  const std::vector<UnitBanner> Banners = BannersIn(*RegistryToUse);
+  const std::vector<PlacedBanner> Placed =
+      LayOutBanners(Banners, Screen.Camera, WorldGlobe->GetCenter(),
+                    WorldGlobe->GetRadius());
+  return BannerAt(Banners, Placed, Screen.X, Screen.Y);
 }
 
 void ECSHelper::SelectInBox(const SelectInBoxCommand& Command) {
@@ -311,6 +474,7 @@ void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
 
 void ECSHelper::OnGlobeBuilt(const GlobeBuiltEvent& Event) {
   Links.World = Event.World;
+  Regions.Clear();
 }
 
 void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
@@ -340,6 +504,13 @@ void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
 
 void ECSHelper::PostSelectionResult(int PlayerId, SelectionResult Result) {
   Result.Options = WheelOptionsFor(PlayerId);
+  for (const entt::entity Entity : Result.Selection) {
+    if (const CityNameComponent* City =
+            RegistryToUse->try_get<CityNameComponent>(Entity)) {
+      Result.City = City->Name;
+      break;
+    }
+  }
   const auto Inbox = PlayerInboxes.find(PlayerId);
   if (Inbox != PlayerInboxes.end()) {
     Inbox->second->Enqueue(SelectionResultEvent(std::move(Result)));
@@ -366,6 +537,274 @@ void ECSHelper::SendUnitProgress() {
     }
     Inbox->second->Enqueue(UnitProgressEvent(Pending->second));
     Pending = PendingUnitProgress.erase(Pending);
+  }
+}
+
+std::unordered_map<int, entt::entity> ECSHelper::TabCities() const {
+  // each player's first selected city: the one their tab is for
+  // (PostSelectionResult)
+  std::unordered_map<int, std::pair<uint64_t, entt::entity>> Firsts;
+  for (auto [Entity, Selected, Name] :
+       RegistryToUse->view<SelectedComponent, CityNameComponent>().each()) {
+    const auto [First, New] = Firsts.try_emplace(
+        Selected.PlayerID, std::make_pair(Selected.Order, Entity));
+    if (!New && Selected.Order < First->second.first) {
+      First->second = {Selected.Order, Entity};
+    }
+  }
+  std::unordered_map<int, entt::entity> Tabs;
+  for (const auto& [PlayerId, First] : Firsts) {
+    Tabs.emplace(PlayerId, First.second);
+  }
+  return Tabs;
+}
+
+template <typename Event>
+void ECSHelper::SendIfChanged(int PlayerId, const Event& Now,
+                              std::unordered_map<int, Event>* Sent) {
+  const auto Inbox = PlayerInboxes.find(PlayerId);
+  if (Inbox == PlayerInboxes.end()) {
+    return;
+  }
+  const auto Last = Sent->find(PlayerId);
+  if (Last != Sent->end() && Last->second == Now) {
+    return;
+  }
+  Sent->insert_or_assign(PlayerId, Now);
+  Inbox->second->Enqueue(Now);
+}
+
+namespace {
+// where each class of City's people works, by kind of building, or for a
+// class that invests, what it owns of each kind of building across every city
+void FillSpread(const entt::registry& Registry, entt::entity City,
+                const CityPopulationComponent& People,
+                CityPopulationEvent* Event) {
+  Event->Invests = People.Invests;
+  std::array<std::map<std::string, int64_t>, kSocialClassCount> Owned;
+  for (const auto [Entity, Buildings] :
+       Registry.view<const CityBuildingsComponent>().each()) {
+    for (std::size_t i = 0; i < Buildings.Owners.size(); ++i) {
+      for (const Stake& Owner : Buildings.Owners[i]) {
+        if (Owner.IsState() || Owner.City != City || Owner.Paid <= 0) continue;
+        const auto Class = static_cast<std::size_t>(Owner.Class);
+        if (Class < kSocialClassCount) {
+          Owned[Class][Buildings.Buildings[i].Label] += Owner.Paid;
+        }
+      }
+    }
+  }
+  const auto* Here = Registry.try_get<CityBuildingsComponent>(City);
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    std::vector<SpreadShare>& Spread = Event->Spread[c];
+    if (People.Invests[c] > 0) {
+      for (const auto& [Label, Paid] : Owned[c]) {
+        Spread.push_back({Label, Paid});
+      }
+    } else if (Here != nullptr) {
+      for (std::size_t i = 0; i < Here->Staffed.size(); ++i) {
+        if (Here->Staffed[i][c] > 0) {
+          Spread.push_back({Here->Buildings[i].Label, Here->Staffed[i][c]});
+        }
+      }
+    }
+  }
+}
+}  // namespace
+
+void ECSHelper::SendCityPopulations() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    if (const auto* People =
+            RegistryToUse->try_get<CityPopulationComponent>(City)) {
+      CityPopulationEvent Event(People->Heads, People->Capacity, People->Met);
+      Event.Living = People->Living;
+      Event.Income = People->Income;
+      for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+        Event.Savings[c] = static_cast<int32_t>(std::clamp<int64_t>(
+            People->Savings[c] / kMoneyPerCoin /
+                std::max<int64_t>(People->Heads[c], 1),
+            std::numeric_limits<int32_t>::min(),
+            std::numeric_limits<int32_t>::max()));
+      }
+      FillSpread(*RegistryToUse, City, *People, &Event);
+      SendIfChanged(PlayerId, Event, &SentPopulations);
+    }
+  }
+}
+
+void ECSHelper::SendCityResources() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    if (const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City)) {
+      SendIfChanged(PlayerId,
+                    CityResourcesEvent({Stock->Goods, Stock->Stock,
+                                        Stock->Supply, Stock->Demand,
+                                        Stock->Prices, Stock->Inbound,
+                                        Outgoing(*RegistryToUse, City),
+                                        Sources(*RegistryToUse, City)}),
+                    &SentStocks);
+    }
+  }
+}
+
+void ECSHelper::SendCaravans() {
+  // each player's earliest selected caravan of their own
+  std::unordered_map<int, std::pair<uint64_t, entt::entity>> Firsts;
+  for (auto [Entity, Selected, Caravan, Owner] :
+       RegistryToUse
+           ->view<SelectedComponent, CaravanComponent, OwnershipComponent>()
+           .each()) {
+    if (Owner.PlayerID != Selected.PlayerID) continue;
+    const auto [First, New] = Firsts.try_emplace(
+        Selected.PlayerID, std::make_pair(Selected.Order, Entity));
+    if (!New && Selected.Order < First->second.first) {
+      First->second = {Selected.Order, Entity};
+    }
+  }
+  for (const auto& [PlayerId, Inbox] : PlayerInboxes) {
+    const auto First = Firsts.find(PlayerId);
+    SendIfChanged(PlayerId,
+                  First == Firsts.end()
+                      ? CaravanEvent(std::nullopt)
+                      : CaravanEvent(ReportCaravan(*RegistryToUse,
+                                                   First->second.second)),
+                  &SentCaravans);
+  }
+}
+
+void ECSHelper::SendMoney() {
+  std::unordered_map<int32_t, int64_t> Trends;
+  std::unordered_map<int32_t, int64_t> Pools;
+  const auto Cities =
+      RegistryToUse->view<const CityStockComponent, const OwnershipComponent>();
+  for (const auto [City, Stock, Owner] : Cities.each()) {
+    Trends[Owner.PlayerID] += Stock.Earned;
+    if (const auto* Buildings =
+            RegistryToUse->try_get<CityBuildingsComponent>(City)) {
+      for (const int64_t Put : Buildings->Pool) Pools[Owner.PlayerID] += Put;
+    }
+  }
+  for (const auto& [PlayerId, Inbox] : PlayerInboxes) {
+    SendIfChanged(PlayerId,
+                  MoneyEvent(MoneyOf(*RegistryToUse, PlayerId),
+                             Trends[PlayerId],
+                             Pools[PlayerId] / kMoneyPerCoin),
+                  &SentMoney);
+  }
+}
+
+void ECSHelper::SendCityBuildings() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    const auto* Buildings =
+        RegistryToUse->try_get<CityBuildingsComponent>(City);
+    if (Buildings == nullptr) continue;
+    static const int64_t kTicksPerMinute =
+        static_cast<int64_t>(std::lround(60.f / kSimTickSeconds));
+    std::vector<BuildingReport> Reports;
+    for (std::size_t i = 0; i < Buildings->Buildings.size(); ++i) {
+      const BuildingSpec& Spec = Buildings->Buildings[i];
+      BuildingReport Report{Spec.Label, Buildings->Levels[i],
+                            Buildings->Places(i), Buildings->Filled[i],
+                            Spec.Name};
+      Report.Profit = static_cast<int32_t>(Buildings->Profit[i] *
+                                           kTicksPerMinute / kMoneyPerCoin);
+      Report.Revenue = static_cast<int32_t>(Buildings->Revenue[i] *
+                                            kTicksPerMinute / kMoneyPerCoin);
+      if (i < Buildings->Spent.size()) {
+        const auto PerMinute = [](int64_t Money) {
+          return static_cast<int32_t>(Money * kTicksPerMinute / kMoneyPerCoin);
+        };
+        Report.Inputs = PerMinute(Buildings->Spent[i].Inputs);
+        Report.Upkeep = PerMinute(Buildings->Spent[i].Upkeep);
+        Report.Wages = PerMinute(Buildings->Spent[i].Wages);
+        const auto* Market = RegistryToUse->try_get<CityStockComponent>(City);
+        const auto& Goods = Buildings->Spent[i].Goods;
+        for (std::size_t r = 0; Market != nullptr && r < Goods.size() &&
+                                r < Market->Goods.size();
+             ++r) {
+          if (Goods[r] > 0) {
+            Report.InputGoods.push_back(
+                {Market->Goods[r].Label, PerMinute(Goods[r])});
+          }
+        }
+      }
+      int64_t State = 0;
+      int64_t Total = 0;
+      for (const Stake& Owner : Buildings->Owners[i]) {
+        Total += Owner.Paid;
+        if (Owner.IsState()) State += Owner.Paid;
+        if (Owner.Paid <= 0) continue;
+        std::string Holder = "State";
+        if (!Owner.IsState()) {
+          const auto Class = static_cast<std::size_t>(std::clamp<int32_t>(
+              Owner.Class, 0, static_cast<int32_t>(kSocialClassCount) - 1));
+          Holder = kSocialClassNames[Class].Label;
+          const auto* Named =
+              RegistryToUse->valid(Owner.City)
+                  ? RegistryToUse->try_get<CityNameComponent>(Owner.City)
+                  : nullptr;
+          if (Named != nullptr) Holder += " of " + Named->Name;
+        }
+        const auto Same = std::find_if(
+            Report.Owners.begin(), Report.Owners.end(),
+            [&Holder](const OwnerShare& Each) {
+              return Each.Holder == Holder;
+            });
+        if (Same != Report.Owners.end()) {
+          Same->Paid += Owner.Paid;
+        } else {
+          Report.Owners.push_back({Holder, Owner.Paid});
+        }
+      }
+      Report.StateShare =
+          Total > 0 ? static_cast<int32_t>(State * 100 / Total) : 100;
+      if (Buildings->Levels[i] < Buildings->MaxLevels[i]) {
+        Report.Cost = Spec.Cost;
+      }
+      Report.BuyPrice = BuyOutPrice(*Buildings, i);
+      Reports.push_back(std::move(Report));
+    }
+    CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,
+                             Buildings->Security);
+    const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);
+    if (People != nullptr) Event.Wages = People->Wages;
+    const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City);
+    if (People != nullptr && Stock != nullptr) {
+      // named as the player sees them
+      const auto GoodLabel = [Stock](int32_t Good) {
+        return Good >= 0 && static_cast<std::size_t>(Good) < Stock->Goods.size()
+                   ? Stock->Goods[Good].Label
+                   : std::string();
+      };
+      for (const CityProblem& Problem :
+           FindProblems(*Buildings, *People, *Stock)) {
+        std::string Subject;
+        if (Problem.Kind == ProblemKind::Slowed) {
+          Subject = Buildings->Buildings[Problem.Subject].Label;
+        } else if (Problem.Subject >= 0) {
+          Subject = kSocialClassNames[Problem.Subject].Label;
+        }
+        Event.Problems.push_back({Problem.Kind, Subject,
+                                  GoodLabel(Problem.Good), Problem.Amount,
+                                  Problem.NoneComing});
+      }
+    }
+    SendIfChanged(PlayerId, Event, &SentBuildings);
+  }
+}
+
+void ECSHelper::SendCityProjects() {
+  for (const auto& [PlayerId, City] : TabCities()) {
+    if (const auto* Projects =
+            RegistryToUse->try_get<CityProjectsComponent>(City)) {
+      CityProjectsEvent Event(Projects->Available, Projects->Active,
+                              Projects->Percent());
+      Event.Queued = Projects->Queued;
+      if (const auto* Stock =
+              RegistryToUse->try_get<CityStockComponent>(City)) {
+        Event.Goods = Stock->Goods;
+      }
+      SendIfChanged(PlayerId, Event, &SentProjects);
+    }
   }
 }
 
@@ -420,8 +859,27 @@ std::vector<entt::entity> ECSHelper::SelectionOf(int PlayerId) const {
 // position or its path changes - only which way it is pointing, which is what
 // decides whether IsTargetWithinFrontArc will let its attacks land. anything
 // selected with nothing to turn (a city) is left alone
-void ECSHelper::FaceSelectionTowards(int PlayerId, const Vec3& Point) {
-  for (const entt::entity Entity : SelectionOf(PlayerId)) {
+void ECSHelper::OrderSelectionToFace(int PlayerId, const Vec3& Point) {
+  std::vector<entt::entity> Units = SelectionOf(PlayerId);
+  if (!Units.empty()) {
+    CommandQueue->Enqueue(
+        FaceTowardsCommand(PlayerId, std::move(Units), Point));
+  }
+}
+
+void ECSHelper::FaceTowards(const FaceTowardsCommand& Command) {
+  for (const entt::entity Entity : Command.Units) {
+    // only the player's own, still alive: a unit can die or change hands
+    // between the click and the order being carried out
+    if (!RegistryToUse->valid(Entity)) {
+      continue;
+    }
+    const OwnershipComponent* Owner =
+        RegistryToUse->try_get<OwnershipComponent>(Entity);
+    if (!Owner || Owner->PlayerID != Command.PlayerId) {
+      continue;
+    }
+    const Vec3& Point = Command.Point;
     TransformComponent* Transform =
         RegistryToUse->try_get<TransformComponent>(Entity);
     FacingComponent* Facing = RegistryToUse->try_get<FacingComponent>(Entity);
@@ -454,7 +912,9 @@ void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
   if (!OComp || !Transform || !MovComp) {
     return;
   }
-  if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
+  // a caravan goes where its trade takes it (Caravans.h)
+  if (!MovComp->CanMoveOn(Event.SelectedBiome) ||
+      RegistryToUse->all_of<CaravanComponent>(Event.Entity)) {
     return;
   }
   if (OComp->PlayerID == Event.PlayerId) {
@@ -481,8 +941,7 @@ void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
         UpdatePathPreviewEvent({}, false, OComp->PlayerID));
 
     RegistryToUse->emplace_or_replace<PathRequestComponent>(
-        Event.Entity, GoalTile,
-        Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
+        Event.Entity, GoalTile, StartTile);
   }
 }
 
@@ -499,7 +958,8 @@ void ECSHelper::PreviewPath(const PreviewPathCommand& Event) {
   if (!OComp || !Transform || !MovComp) {
     return;
   }
-  if (!MovComp->CanMoveOn(Event.SelectedBiome)) {
+  if (!MovComp->CanMoveOn(Event.SelectedBiome) ||
+      RegistryToUse->all_of<CaravanComponent>(Event.Entity)) {
     return;
   }
   if (OComp->PlayerID != Event.PlayerId) {
@@ -515,8 +975,7 @@ void ECSHelper::PreviewPath(const PreviewPathCommand& Event) {
   const auto [StartTile, GoalTile] = *Tiles;
 
   RegistryToUse->emplace_or_replace<PathPreviewRequestComponent>(
-      Event.Entity, GoalTile,
-      Pathfinder::BeginSearch(*CurrentGlobe(), StartTile, GoalTile));
+      Event.Entity, GoalTile, StartTile);
 }
 
 std::optional<std::pair<uint32_t, uint32_t>> ECSHelper::ResolveMoveTiles(

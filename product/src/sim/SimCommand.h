@@ -21,7 +21,9 @@ using SimCommand =
     std::variant<SpawnCityCommand, SpawnUnitCommand, SpawnBlueprintCommand,
                  SelectAtCursorCommand, SelectInBoxCommand,
                  ClearSelectionCommand, CancelPathPreviewCommand,
-                 MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand>;
+                 MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand,
+                 FaceTowardsCommand, StartCityProjectCommand,
+                 FundBuildingCommand, BuySharesCommand>;
 
 // the player a command is from. every command names one
 inline int PlayerOf(const SimCommand& Command) {
@@ -64,6 +66,12 @@ class CommandInbox {
     Pending.push_back(QueuedCommand{OpenTick, PlayerId,
                                     NextSequence[PlayerId]++,
                                     std::move(Command)});
+  }
+
+  // whether anything is waiting to be taken
+  bool Empty() {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    return Pending.empty();
   }
 
   // closes the open tick and hands over its commands, sorted by (tick,

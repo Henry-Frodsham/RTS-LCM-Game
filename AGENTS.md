@@ -15,5 +15,5 @@ All Agent written code must be compliant with these rules
 14. all game logic must be renderer agnostic, platform agnostic (unless unavoidable) and input device agnostic
 15. Write concise and clear code comments only where code function is not clear.
 16. Avoid over engineering, use the most concise and readable solution to a given problem.
-
+17. Any and all c++ source files must remain editable in visual studio 2022.
 

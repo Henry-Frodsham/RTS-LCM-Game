@@ -18,6 +18,40 @@ QueuedCommand Stamped(SimCommand Command, uint64_t Tick = 42,
   return QueuedCommand{Tick, PlayerOf(Command), Sequence, std::move(Command)};
 }
 
+// a city with two goods and a job making one from the other, so every
+// list a city carries has something in it
+SpawnCityCommand GoodsCity() {
+  SpawnCityCommand City("node", "city.gltf", "city", Vec3(1, 2, 3),
+                        Vec3(0, 1, 0), {BiomeType::Plains, BiomeType::Forest},
+                        6, 2);
+  City.Resources = {{"ore", "Ore", 7}, {"bar", "Bar", 30}};
+  City.Population.Needs[static_cast<std::size_t>(SocialClass::Noble)][2] = {
+      {{0, 1}, 12}, {{1}, 3}};
+  City.Population.Savings[static_cast<std::size_t>(SocialClass::Noble)] = 40;
+  City.Population.Invests[static_cast<std::size_t>(SocialClass::Noble)] = 15;
+  City.Population.Taxes[static_cast<std::size_t>(SocialClass::Skilled)] = 75;
+  City.Population.Wages[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
+  City.Projects = {{"house", "HOUSE", 25, 10, 1234567890123}};
+  City.Projects[0].Levels = {{"smelter", 2}, {"mine", 1}};
+  BuildingSpec Smelter;
+  Smelter.Name = "smelter";
+  Smelter.Label = "Smelter";
+  Smelter.Deposit = "iron";
+  Smelter.Levels = 2;
+  Smelter.Inputs = {50, 0};
+  Smelter.PerMinute = {0, 25};
+  Smelter.Upkeep = {5, 0};
+  Smelter.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 2;
+  Smelter.HasLevels = true;
+  Smelter.Cost = 9876543210;
+  Smelter.Points = 12;
+  Smelter.Land[static_cast<std::size_t>(BiomeType::Forest)] = 150;
+  City.Buildings.LandStart = 30;
+  City.Buildings.WithoutUpkeep = 40;
+  City.Buildings.Buildings = {Smelter};
+  return City;
+}
+
 // one of every command, each field set to something other than its default
 std::vector<QueuedCommand> OneOfEach() {
   CameraSnapshot Camera;
@@ -32,9 +66,7 @@ std::vector<QueuedCommand> OneOfEach() {
   Ray.Direction = Vec3(0.f, -1.f, 0.f);
   const auto Unit = static_cast<entt::entity>(0x00120034u);
   return {
-      Stamped(SpawnCityCommand("node", "city.gltf", "city", Vec3(1, 2, 3),
-                               Vec3(0, 1, 0),
-                               {BiomeType::Plains, BiomeType::Forest}, 6, 2)),
+      Stamped(GoodsCity()),
       Stamped(SpawnUnitCommand("u", "unit.gltf", "unit", Vec3(-1, 0, 2),
                                Vec3(0, 0, 1), {BiomeType::Ocean}, 100.f, 2.5f,
                                10.f, 3, 0.75f)),
@@ -48,6 +80,11 @@ std::vector<QueuedCommand> OneOfEach() {
                               BiomeType::Plains, 1)),
       Stamped(PreviewPathCommand(Unit, Vec3(-7, 8, -9), BiomeType::Ocean, 2)),
       Stamped(DestroyEntityCommand(Unit, 3)),
+      Stamped(FaceTowardsCommand(
+          4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
+      Stamped(StartCityProjectCommand(2, "housing")),
+      Stamped(FundBuildingCommand(3, "farm")),
+      Stamped(BuySharesCommand(4, "mill")),
   };
 }
 
@@ -107,6 +144,26 @@ TEST_CASE("CommandCodec - the fields come back exactly, floats bit for bit") {
   CHECK_EQ(Unit.PlayerId, 9);
 }
 
+TEST_CASE("CommandCodec - a city's goods, its people's needs and its jobs' "
+          "rates come back exactly") {
+  const SpawnCityCommand Sent = GoodsCity();
+  const std::vector<uint8_t> Wire = Bytes(Stamped(Sent));
+  size_t Offset = 0;
+  const auto Got = CommandCodec::Decode(Wire, &Offset);
+  REQUIRE(Got.has_value());
+  const auto& City = std::get<SpawnCityCommand>(Got->Command);
+  CHECK_EQ(City.Resources, Sent.Resources);
+  CHECK(City.Population.Needs == Sent.Population.Needs);
+  CHECK(City.Population.Savings == Sent.Population.Savings);
+  CHECK(City.Population.Invests == Sent.Population.Invests);
+  CHECK(City.Population.Taxes == Sent.Population.Taxes);
+  CHECK(City.Population.Wages == Sent.Population.Wages);
+  CHECK(City.Projects == Sent.Projects);
+  CHECK_EQ(City.Buildings.WithoutUpkeep, 40);
+  REQUIRE_EQ(City.Buildings.Buildings.size(), 1u);
+  CHECK_EQ(City.Buildings.Buildings[0], Sent.Buildings.Buildings[0]);
+}
+
 TEST_CASE("CommandCodec - bytes that end early or name no command decode to "
           "nothing and read nothing") {
   for (const QueuedCommand& Command : OneOfEach()) {
@@ -127,6 +184,13 @@ TEST_CASE("CommandCodec - bytes that end early or name no command decode to "
   Unknown[8 + 4 + 4] = 200;
   size_t Offset = 0;
   CHECK_FALSE(CommandCodec::Decode(Unknown, &Offset).has_value());
+
+  // a list of units claiming more than are left
+  std::vector<uint8_t> Crowd = Bytes(Stamped(FaceTowardsCommand(
+      1, {static_cast<entt::entity>(3)}, Vec3())));
+  const uint32_t Many = 0x10000000u;
+  std::memcpy(Crowd.data() + 17 + 4, &Many, sizeof(Many));
+  CHECK_FALSE(CommandCodec::Decode(Crowd, &Offset).has_value());
 
   // a string claiming more bytes than are left
   std::vector<uint8_t> Lying = Bytes(Stamped(SpawnBlueprintCommand(

@@ -94,6 +94,13 @@ bool LoadGltfMesh(const std::filesystem::path& Path, MeshData* Out,
                           std::max(Mesh.BoundsMax.z, Vertex[2]));
   }
 
+  if (Primitive.material != nullptr &&
+      Primitive.material->has_pbr_metallic_roughness) {
+    Mesh.HasColour = true;
+    std::copy_n(Primitive.material->pbr_metallic_roughness.base_color_factor,
+                4, Mesh.Colour);
+  }
+
   // a primitive without indices draws its vertices in order
   if (Primitive.indices != nullptr) {
     Mesh.Indices.resize(Primitive.indices->count);

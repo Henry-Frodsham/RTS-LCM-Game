@@ -134,6 +134,9 @@
     <ClCompile Include="ClickSelectionTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="UnitBannerTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="SpatialIndexTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -158,6 +161,9 @@
     <ClCompile Include="OrbitCameraTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="RenderTimingsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="RmlUiBackendTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -176,6 +182,9 @@
     <ClCompile Include="StateHashTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="StateDumpTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="LockstepTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -188,10 +197,115 @@
     <ClCompile Include="TickInterpolationTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="ApplyNowTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="FacingArrowBatchTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GroupPathTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="UnitRangeTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="UnitRenderObjectTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CaravanPanelTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CaravansTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityBuildingsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityHousingTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityMarketTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityNamingTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityNeedsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityPopulationTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityProblemsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="CityResourcesTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="ConstructionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="DetMathTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="DeterminismTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="EconomyTickTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="FrameRateAverageTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GameplayFreezeTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="InvestmentTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="LobbySeatsTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="MoneyTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PathfinderRegionTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PauseInputTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PieChartTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PlayerMarketTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="TopBarTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UIDropdownTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UIGroupedBoundBoxTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UILabelTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UITextEntryTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UiCoverTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UiStyleTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="UiTableTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="WagesTests.cpp">
       <Filter>Source</Filter>
     </ClCompile>
   </ItemGroup>
@@ -202,5 +316,31 @@
     <Filter Include="Source">
       <UniqueIdentifier>{ac339bdc-b3a4-4a5c-8e81-fb0a51238d6b}</UniqueIdentifier>
     </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="DetachedRenderQueue.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="OgreReference.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="TestCamera.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="TestCatalogue.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="TestGlobe.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="TestPlayerInbox.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="TestThreadIds.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="TestResources.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

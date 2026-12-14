@@ -10,15 +10,19 @@
 
 #include "sim/BaseComponents.h"
 #include "sim/CityComponents.h"
+#include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSFactoryEvent.h"
 #include "sim/EntityBlueprints.h"
+#include "sim/InstanceInboxEvent.h"
 #include "core/ErrorReporter.h"
 #include "sim/SimCommand.h"
 #include "sim/SimulationLinks.h"
 #include "core/SimMath.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
+#include "sim/Treasury.h"
 #include "sim/UnitComponents.h"
 #include "sim/WorldEvent.h"
 
@@ -55,8 +59,10 @@ class ECSHelper {
   // hands it the one from resources/entities before the world thread
   // starts; until then there are none, so no wheel offers to place anything.
   // world thread only once the simulation is running
+  // every player starts with its starting money (Treasury.h)
   void SetCatalogue(EntityCatalogue Blueprints) {
     Catalogue = std::move(Blueprints);
+    SetStartingMoney(RegistryToUse, Catalogue.StartingMoney());
   }
   const EntityCatalogue& GetCatalogue() const { return Catalogue; }
 
@@ -89,10 +95,35 @@ class ECSHelper {
   void PostUnitProgress(int PlayerId, float Progress);
   void SendUnitProgress();
 
+  // sends each player the population of the city on their management tab,
+  // the one they selected first (CityPopulationEvent), when it has changed
+  // since the last they were sent. world thread only
+  void SendCityPopulations();
+  // and its market (CityResourcesEvent), likewise
+  void SendCityResources();
+  // and what it can build, and how far it is (CityProjectsEvent), likewise
+  void SendCityProjects();
+  // and its jobs and security (CityBuildingsEvent), likewise
+  void SendCityBuildings();
+  // each player with an inbox the first of their own caravans they have
+  // selected (CaravanEvent), or none, when it has changed
+  void SendCaravans();
+  // each player with an inbox their money (MoneyEvent), when it has changed
+  void SendMoney();
+
+  // sizes City's zone to its capacity, picks it by the whole zone, and sends
+  // the render side its line and houses (UpdateCityZoneEvent). nothing for
+  // a city with no zone. world thread only
+  void RefreshCityZone(entt::entity City);
+
   // the globe the simulation works on: SimulationLinks::World until a
   // GlobeBuiltEvent arrives on LinkInbox. null before there is one. world
   // thread only
   const Globe* CurrentGlobe() const { return Links.World; }
+
+  // connected regions of CurrentGlobe() per movement mask, dropped whenever
+  // a new globe arrives. world thread only
+  Pathfinder::RegionCache& PathRegions() { return Regions; }
 
   // PlayerId's selection as the simulation holds it, the longest selected
   // first. world thread only, like everything else that reads the registry
@@ -104,19 +135,30 @@ class ECSHelper {
   // world thread calls the handlers' public counterparts directly instead
   std::unique_ptr<CommandInbox> CommandQueue;
 
+  // the commands that only change what this machine shows its own players:
+  // selecting, clearing a selection, and path previews. never sent to the
+  // other machines of a match, so they needn't wait for lockstep: the main
+  // loop applies them between ticks (WorldManager::ApplyLocalCommands) as
+  // well as at the start of each. what a click orders for everyone, turning
+  // the selection, goes back on CommandQueue as a FaceTowardsCommand
+  std::unique_ptr<CommandInbox> LocalQueue;
+
+  // applies everything queued on LocalQueue so far. world thread only
+  void ApplyLocalCommands();
+
   // how the simulation is wired to the rest of the game (SimulationLinks.h):
   // the built globe, and each player's inbox. any thread may queue here;
   // ApplyQueuedCommands dispatches it first, on the world thread
   std::unique_ptr<EventQueue> LinkInbox;
 
   // dispatches LinkInbox, then takes everything queued on CommandQueue so far
-  // and applies it, sorted by (tick, player, sequence) - see CommandInbox.
-  // world thread only
+  // and applies it, sorted by (tick, player, sequence) - see CommandInbox,
+  // then LocalQueue's. world thread only
   void ApplyQueuedCommands();
 
-  // dispatches LinkInbox, then applies Commands in the order given. how a
-  // tick runs in lockstep, where the commands are every peer's (Lockstep.h)
-  // rather than this inbox's. world thread only
+  // dispatches LinkInbox, then applies Commands in the order given, then
+  // LocalQueue's. how a tick runs in lockstep, where the commands are every
+  // peer's (Lockstep.h) rather than this inbox's. world thread only
   void ApplyCommands(const std::vector<QueuedCommand>& Commands);
 
   // applies one command now, on this thread. world thread only
@@ -125,6 +167,8 @@ class ECSHelper {
  private:
   // the render queue and globe this factory was handed (SimulationLinks.h)
   SimulationLinks Links;
+
+  Pathfinder::RegionCache Regions;
 
   EntityCatalogue Catalogue;
 
@@ -137,6 +181,9 @@ class ECSHelper {
   void SelectAtCursor(const SelectAtCursorCommand& Command);
   void SelectInBox(const SelectInBoxCommand& Command);
   void ClearSelection(const ClearSelectionCommand& Command);
+  // the entity whose banner a click on a viewport lands on, or null
+  entt::entity BannerUnder(
+      const SelectAtCursorCommand::ScreenPoint& Screen) const;
 
   // drops PlayerId's preview searches and hides their preview line
   void CancelPathPreview(const CancelPathPreviewCommand& Command);
@@ -163,6 +210,26 @@ class ECSHelper {
   // no inbox yet keeps theirs summed here, one float however long it waits
   std::unordered_map<int, float> PendingUnitProgress;
 
+  // what SendCityPopulations last sent each player
+  std::unordered_map<int, CityPopulationEvent> SentPopulations;
+  // and SendCityResources
+  std::unordered_map<int, CityResourcesEvent> SentStocks;
+  // and SendCityProjects
+  std::unordered_map<int, CityProjectsEvent> SentProjects;
+  // and SendCityBuildings
+  std::unordered_map<int, CityBuildingsEvent> SentBuildings;
+  // and SendCaravans
+  std::unordered_map<int, CaravanEvent> SentCaravans;
+  // and SendMoney
+  std::unordered_map<int, MoneyEvent> SentMoney;
+
+  // each player's city on their management tab: the one they selected first
+  std::unordered_map<int, entt::entity> TabCities() const;
+  // Now to PlayerId, unless Sent says it is what they were last sent
+  template <typename Event>
+  void SendIfChanged(int PlayerId, const Event& Now,
+                     std::unordered_map<int, Event>* Sent);
+
   // hands out SelectedComponent::Order
   uint64_t NextSelectionOrder = 0;
 
@@ -172,9 +239,11 @@ class ECSHelper {
   void Unselect(entt::entity Entity);
   void UnselectAllOf(int PlayerId);
 
-  // turns each of PlayerId's selected units to look at a world point: what a
-  // click that didn't land on one of their own means
-  void FaceSelectionTowards(int PlayerId, const Vec3& Point);
+  // orders PlayerId's selected units to look at a world point: what a click
+  // that didn't land on one of their own means. queued on CommandQueue, as
+  // an order every machine of a match carries out (FaceTowardsCommand)
+  void OrderSelectionToFace(int PlayerId, const Vec3& Point);
+  void FaceTowards(const FaceTowardsCommand& Command);
 
   void MoveUnit(const MoveUnitCommand& Event);
 
@@ -188,4 +257,9 @@ class ECSHelper {
       const Vec3& StartWorldPos, const Vec3& DestinationWorldPos);
 
   void TryDestroyEntity(const DestroyEntityCommand& Event);
+  void StartCityProject(const StartCityProjectCommand& Command);
+  void FundBuilding(const FundBuildingCommand& Command);
+  void BuyShares(const BuySharesCommand& Command);
+  // the buildings of PlayerId's tab city, if they own it
+  CityBuildingsComponent* OwnTabBuildings(int PlayerId);
 };

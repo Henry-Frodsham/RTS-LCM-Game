@@ -43,11 +43,16 @@ struct UiElement {
 
   // text only
   std::string Caption;
+  // a material name or #RRGGBB, empty for the style's text colour
+  std::string TextColour;
   float CharHeight = 0.025f;
   // centred text grows either side of Left, otherwise to its right
   bool Centred = false;
   // cut off at its box rather than running past it
   bool Clipped = false;
+  // a caption too wide for its box is drawn cut short, ending in "...".
+  // Caption stays whole
+  bool Ellipsis = false;
 };
 
 struct UiOverlay {
@@ -59,6 +64,13 @@ struct UiOverlay {
   ViewPortController* Viewport = nullptr;
   // its own elements, in the order they were added (drawn in that order)
   std::vector<std::string> Elements;
+  // where it is drawn among its viewport's overlays: a higher layer draws
+  // over a lower one, whichever was made first
+  int Layer = 0;
+
+  // what is pinned to the globe (unit banners, health bars), drawn under
+  // every overlay of the UI
+  static constexpr int kWorldLayer = -1;
 };
 
 // a box in the viewport's relative space

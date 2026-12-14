@@ -19,7 +19,7 @@ class UIGroupedBoundBox : public UIElement {
  public:
   UIGroupedBoundBox(std::string GroupName,
                     const std::vector<const UIElement*>& Members,
-                    int ThreadId);
+                    int ThreadId, int Raise = 0);
 
   void ChangeVisibility(bool Visible) override;
   // refitted on the render side whenever its members change

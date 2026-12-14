@@ -21,6 +21,10 @@ struct MeshData {
   Vec3 BoundsMin;
   Vec3 BoundsMax;
 
+  // the material's base colour, if the file gives one
+  bool HasColour = false;
+  float Colour[4] = {1.f, 1.f, 1.f, 1.f};
+
   size_t VertexCount() const { return Vertices.size() / kFloatsPerVertex; }
 };
 
@@ -30,7 +34,7 @@ std::filesystem::path MeshAssetPath(const std::string& MeshName);
 
 // reads the first mesh's first primitive from a .gltf or .glb file: a
 // triangle list with POSITION and NORMAL, TEXCOORD_0 if it has one (zero
-// otherwise). false, with a reason in Error, for anything else or a file that
-// can't be read
+// otherwise) and its material's base colour if it has one. false, with a
+// reason in Error, for anything else or a file that can't be read
 bool LoadGltfMesh(const std::filesystem::path& Path, MeshData* Out,
                   std::string* Error);

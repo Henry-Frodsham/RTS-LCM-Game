@@ -4,7 +4,9 @@
 #include <chrono>  // NOLINT(build/c++11)
 #include <future>  // NOLINT(build/c++11)
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "render/RenderSystem.h"
 
@@ -12,7 +14,7 @@ namespace {
 // the share of the build the tile work is worth, the rest being the vertex
 // and index buffers. the two run back to back on the worker, so the bar has
 // to be told which part of its travel each of them covers
-constexpr float kTileGenerationShare = 0.9f;
+constexpr float kTileGenerationShare = 0.7f;
 
 }  // namespace
 
@@ -67,6 +69,19 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
   const float PlanetRadius =
       Fixed ? Fixed->Radius
             : GlobeConfig->GetValueOrDefault<float>("PlanetRadius");
+  // render-only, so a networked match need not agree on it
+  const unsigned int VisualRefinement =
+      GlobeConfig->GetValueOrDefault<unsigned int>("VisualRefinement");
+
+  // without them the world has no patches, and says why
+  std::string Why;
+  std::vector<DepositSpec> Deposits;
+  if (auto Loaded = LoadDeposits(DefaultDepositsPath(), &Why)) {
+    Deposits = std::move(*Loaded);
+  } else {
+    GlobeReporter->Report(
+        ErrorDetail::CreateError(ErrorCode::DEPOSITS_FAILED_LOAD, Why));
+  }
 
   PendingGlobe = std::make_unique<Globe>();
   PendingGlobe->SetTransform(Vec3::Zero(), PlanetRadius);
@@ -75,15 +90,19 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
   GenerationState.store(GlobeGenerationState::Building);
 
   GenerationTask = std::async(
-      std::launch::async, [this, NumSubdivisions, CreationSeed]() {
+      std::launch::async,
+      [this, NumSubdivisions, CreationSeed, VisualRefinement,
+       Deposits = std::move(Deposits)]() mutable {
         PendingGlobe->Generate(
-            NumSubdivisions, CreationSeed, [this](float Fraction) {
+            NumSubdivisions, CreationSeed,
+            [this](float Fraction) {
               GenerationProgress.store(Fraction * kTileGenerationShare,
                                        std::memory_order_relaxed);
-            });
+            },
+            std::move(Deposits));
 
-        PendingMeshData =
-            PendingGlobe->BuildVisualMeshData([this](float Fraction) {
+        PendingMeshData = PendingGlobe->BuildVisualMeshData(
+            VisualRefinement, [this](float Fraction) {
               GenerationProgress.store(
                   kTileGenerationShare +
                       (Fraction * (1.f - kTileGenerationShare)),

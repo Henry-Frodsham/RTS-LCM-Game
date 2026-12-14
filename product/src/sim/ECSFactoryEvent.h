@@ -1,6 +1,8 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <utility>  // NOLINT(build/include_order)
+#include <vector>   // NOLINT(build/include_order)
 
 #include "sim/Biome.h"
 #include "core/SimMath.h"
@@ -30,6 +32,19 @@ struct DestroyEntityCommand {
   entt::entity Entity;
   int PlayerId;
   DestroyEntityCommand(entt::entity Ent, int Id) : Entity(Ent), PlayerId(Id) {}
+};
+
+// turn Units, the player's own, to look at Point: what a click on open ground
+// or on somebody else's unit orders for the units selected. the units are
+// named rather than read from the selection when it is applied, because a
+// selection is only ever this machine's (ECSHelper::LocalQueue) while facing
+// is everyone's: every machine in a match turns the same units
+struct FaceTowardsCommand {
+  int PlayerId;
+  std::vector<entt::entity> Units;
+  Vec3 Point;
+  FaceTowardsCommand(int Id, std::vector<entt::entity> Us, const Vec3& At)
+      : PlayerId(Id), Units(std::move(Us)), Point(At) {}
 };
 
 // show the route Entity would take to the tile under Position. sent every

@@ -16,6 +16,7 @@
 #include "ui/OverlayMirror.h"
 #include "ui/OverlayModel.h"
 #include "input/SharedInputEvent.h"
+#include "sim/CursorRay.h"
 
 // owned by RenderSystem exclusively
 // exclusively handles Overlay item creation and management
@@ -40,6 +41,9 @@ class OverlayController {
   // every panel fitted to its text, by panel name, refitted when its
   // viewport changes size (RefitContext)
   std::unordered_map<std::string, OverlayFitPanelToTextEvent> Fits;
+  // by overlay, the draggable element a held press began on. it is sent
+  // every press until the release, wherever the cursor goes
+  std::unordered_map<std::string, std::string> Grabbed;
   void ApplyFit(const OverlayFitPanelToTextEvent& Fit);
 
   // false, reported, for a material that isn't one of the UI's colours
@@ -61,6 +65,59 @@ class OverlayController {
   // fits every shown group in Overlay, or in every overlay for an empty
   // name, round its members as they are now
   void RefitGroups(const std::string& Overlay);
+  // a window dragged by its margin (OverlayWindowEvent)
+  struct Window {
+    std::string Name;
+    std::string Overlay;
+    std::vector<std::string> Members;
+    // how far its members are raised (OverlayWindowEvent::Depth)
+    int Raise = 0;
+    // how far it has been dragged from where it was made
+    float OffsetX = 0.f;
+    float OffsetY = 0.f;
+  };
+  std::vector<Window> Windows;
+  // the window Name is the window or a member of, or null
+  Window* WindowOf(const std::string& Name);
+  // the window in Overlay drawn topmost at the point, or null
+  const Window* WindowAt(const std::string& Overlay, float X, float Y) const;
+  // by overlay, the window a held press is dragging, and where it holds it
+  struct Drag {
+    std::string Window;
+    float X = 0.f;
+    float Y = 0.f;
+  };
+  std::unordered_map<std::string, Drag> Dragging;
+  // moves Name and its fit, if it has one, by DX, DY
+  void Shift(const std::string& Name, float DX, float DY);
+  // grabs, drags or lets go of a window in Overlay. true if the press was
+  // its, so goes to nothing else
+  bool DragWindow(const std::string& Overlay, const PressActionCommand& Cmd);
+  // a pie chart (OverlayAddPieEvent), drawn as strips inside its panel
+  struct Pie {
+    std::string Name;
+    std::string Overlay;
+    float Radius = 0.f;
+    std::vector<PieSlice> Slices;
+    // the strips made inside it, the first Used of them shown
+    std::size_t Strips = 0;
+    // the slice under the cursor, drawn darker, if the pie can be pressed
+    int Hovered = -1;
+    std::function<void(EventQueue&, int32_t)> OnPress;
+    EventQueue* CallQueue = nullptr;
+  };
+  std::vector<Pie> Pies;
+  Pie* FindPie(const std::string& Name);
+  // sizes Chart round about its centre in its viewport, and cuts its strips
+  void LayoutPie(Pie* Chart);
+  // shows the label of the slice of a pie in Overlay under the cursor beside
+  // it, or hides it with none there
+  void PointAtPies(const std::string& Overlay, float X, float Y);
+  void HideTooltip(const std::string& Overlay);
+  // calls the press callback of the slice of a pie in Overlay at the point
+  void PressPie(const std::string& Overlay, float X, float Y);
+  // the pie in Overlay with a slice at the point, and the slice, or null
+  Pie* PieAt(const std::string& Overlay, float X, float Y, int* Slice);
   // a text entry (OverlayAddTextEntryEvent)
   struct TextEntry {
     std::string Box;
@@ -71,6 +128,7 @@ class OverlayController {
     float Width = 0.f;
     size_t MaxLength = 0;
     std::function<void(EventQueue&, const std::string&)> OnChange;
+    std::function<void(EventQueue&, const std::string&)> OnSubmit;
     EventQueue* CallQueue = nullptr;
     bool DigitsOnly = false;
     bool Focused = false;
@@ -102,7 +160,12 @@ class OverlayController {
   void EditPanel(OverlayEditPanelEvent Event);
   void FitPanelToText(OverlayFitPanelToTextEvent Event);
   void GroupElements(OverlayGroupEvent Event);
+  void AddWindow(OverlayWindowEvent Event);
+  void AddPie(OverlayAddPieEvent Event);
+  void SetPie(OverlaySetPieEvent Event);
+  void SetPiePress(OverlayPiePressEvent Event);
   void AddTextEntry(OverlayAddTextEntryEvent Event);
+  void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused
   void TypeText(TypedTextCommand Cmd);
   // moves every focused entry's caret blink on by Seconds
@@ -136,12 +199,24 @@ class OverlayController {
   // are laid out every frame rather than built from events. none of them get
   // an OverlayInfo, so nothing is ever pressed through them
 
-  // the overlay drawn over Viewport and no other, made the first time it is
-  // asked for
-  void EnsureOverlay(const std::string& Name, ViewPortController* Viewport);
+  // the overlay drawn over Viewport and no other, at Layer (UiOverlay::Layer),
+  // made the first time it is asked for
+  void EnsureOverlay(const std::string& Name, ViewPortController* Viewport,
+                     int Layer = 0);
+
+  // where player ThreadId's UI (UI_Overlay_<id>) shows: each of its visible,
+  // drawn top level elements' boxes. a child sits inside its parent, so those
+  // cover it
+  std::vector<ScreenRect> CoverOf(int ThreadId) const;
   // adds a panel, in its overlay or in its parent panel. false, with nothing
   // added, if the model refuses it
   bool AddPanel(const UiElement& Panel);
+  // the same for a piece of text, drawn in the style's text colour
+  bool AddCaption(const UiElement& Text);
+  // changes a piece of text's words, their height and their colour (empty
+  // for the style's)
+  void SetCaption(const std::string& Name, const std::string& Caption,
+                  float CharHeight, const std::string& TextColour = "");
   void PlaceElement(const std::string& Name, float Left, float Top,
                     float Width, float Height);
   void SetVisible(const std::string& Name, bool Visible);

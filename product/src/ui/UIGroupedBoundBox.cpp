@@ -8,7 +8,7 @@
 
 UIGroupedBoundBox::UIGroupedBoundBox(
     std::string GroupName, const std::vector<const UIElement*>& Members,
-    int ThreadId)
+    int ThreadId, int Raise)
     : BoxName(GroupName + "_" + std::to_string(ThreadId)),
       OverlayName("UI_Overlay_" + std::to_string(ThreadId)) {
   std::vector<std::string> Names;
@@ -19,7 +19,7 @@ UIGroupedBoundBox::UIGroupedBoundBox(
     }
   }
   RenderSystem::GetInstance().RenderQueue->Enqueue(
-      OverlayGroupEvent(BoxName, OverlayName, Names));
+      OverlayGroupEvent(BoxName, OverlayName, Names, Raise));
 }
 
 void UIGroupedBoundBox::ChangeVisibility(bool Visible) {

@@ -1,0 +1,119 @@
+{
+ "asset": {
+  "version": "2.0",
+  "copyright": "Copyright (c) 2026 Henry Frodsham",
+  "generator": "hand-made brown caravan box"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "caravan"
+  }
+ ],
+ "materials": [
+  {
+   "name": "caravan_brown",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.4,
+     0.26,
+     0.12,
+     1.0
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "caravan",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0,
+     "mode": 4
+    }
+   ]
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3",
+   "min": [
+    -0.006,
+    0,
+    -0.012
+   ],
+   "max": [
+    0.006,
+    0.012,
+    0.012
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 36,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 288,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 288,
+   "byteLength": 288,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 576,
+   "byteLength": 192,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 768,
+   "byteLength": 72,
+   "target": 34963
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 840,
+   "uri": "data:application/octet-stream;base64,ppvEuwAAAACmm0Q8ppvEOwAAAACmm0Q8ppvEO6abRDymm0Q8ppvEu6abRDymm0Q8ppvEOwAAAACmm0S8ppvEuwAAAACmm0S8ppvEu6abRDymm0S8ppvEO6abRDymm0S8ppvEOwAAAACmm0Q8ppvEOwAAAACmm0S8ppvEO6abRDymm0S8ppvEO6abRDymm0Q8ppvEuwAAAACmm0S8ppvEuwAAAACmm0Q8ppvEu6abRDymm0Q8ppvEu6abRDymm0S8ppvEu6abRDymm0Q8ppvEO6abRDymm0Q8ppvEO6abRDymm0S8ppvEu6abRDymm0S8ppvEuwAAAACmm0S8ppvEOwAAAACmm0S8ppvEOwAAAACmm0Q8ppvEuwAAAACmm0Q8AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAACAPwAAgD8AAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAACAPwAAgD8AAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AAABAAIAAAACAAMABAAFAAYABAAGAAcACAAJAAoACAAKAAsADAANAA4ADAAOAA8AEAARABIAEAASABMAFAAVABYAFAAWABcA"
+  }
+ ]
+}

@@ -25,6 +25,10 @@ struct OverlayInfo {
   // slider track, where the material carries meaning of its own
   bool HighlightOnInteraction;
 
+  // whether a press that begins on it holds it until the release, as a
+  // slider's handle is held while dragged
+  bool Draggable = false;
+
   OverlayInfo(bool Press, bool Hvr, std::string OwnedOverlay,
              std::string Base = "RED")
       : Pressed(Press),

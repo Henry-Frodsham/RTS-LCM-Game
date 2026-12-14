@@ -76,12 +76,12 @@ struct Dropdown {
 
 TEST_CASE("UIDropdown - it shows its choice, and opens its options under "
           "it, as wide as it, drawn over everything else") {
-  Dropdown D(965);
+  Dropdown D(2965);
   const UiElement& Button = D.Find("_mode");
   CHECK_EQ(D.Control.GetModel().Find(Button.Children[0])->Caption,
            "local game \xE2\x96\xBE");
   CHECK(D.Element.BoundedNames() ==
-        std::vector<std::string>{"T965_mode_965"});
+        std::vector<std::string>{"T2965_mode_2965"});
   CHECK_GE(Button.Width, 0.2f);
   CHECK(Button.Left == doctest::Approx(0.3f));
   CHECK_FALSE(D.Open());
@@ -102,7 +102,7 @@ TEST_CASE("UIDropdown - it shows its choice, and opens its options under "
 
 TEST_CASE("UIDropdown - a press on an option chooses it and closes the list, "
           "and only a new choice is reported") {
-  Dropdown D(966);
+  Dropdown D(2966);
   D.PressOn(D.Find("_mode"));
   D.PressOn(D.Row(1));
   CHECK_FALSE(D.Open());
@@ -121,7 +121,7 @@ TEST_CASE("UIDropdown - a press on an option chooses it and closes the list, "
 
 TEST_CASE("UIDropdown - a press outside the list, or on its button again, "
           "closes it without choosing, and reaches nothing under it") {
-  Dropdown D(967);
+  Dropdown D(2967);
   const UiElement& Behind = D.Find("_behind");
   D.PressOn(Behind);
   REQUIRE_EQ(D.BehindPresses, 1);
@@ -143,7 +143,7 @@ TEST_CASE("UIDropdown - a press outside the list, or on its button again, "
 
 TEST_CASE("UIDropdown - set, it shows the choice without reporting it; one "
           "it hasn't is ignored, and hiding it closes the list") {
-  Dropdown D(968);
+  Dropdown D(2968);
   D.Element.SetChosen(1);
   D.Element.SetChosen(2);
   D.RS.RenderQueue->Dispatch();

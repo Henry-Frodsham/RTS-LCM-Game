@@ -199,6 +199,17 @@ TEST_CASE("Blueprints - biomes have to be ones the globe has, and at least "
   CHECK(RefusalOf(Nowhere).find("no biome") != std::string::npos);
 }
 
+TEST_CASE("Blueprints - Ice is a biome a blueprint can name") {
+  const std::optional<EntityCatalogue> Catalogue =
+      EntityCatalogue::Parse(R"({ "destroy_label": "DES", "blueprints": [ {
+      "name": "u", "label": "U", "archetype": "unit", "mesh": "u.gltf",
+      "biomes": [ "Ice" ], "pick_radius": 0.01, "pick_height": 0.1,
+      "health": 100, "range": 0.1, "power": 25, "speed": 0.3 } ] })",
+                             nullptr);
+  REQUIRE(Catalogue.has_value());
+  CHECK(Catalogue->Find("u")->AllowsBiome(BiomeType::Ice));
+}
+
 TEST_CASE("Blueprints - an archetype the code has no builder for is "
          "refused") {
   CHECK(RefusalOf(R"({ "destroy_label": "DES", "blueprints": [ {

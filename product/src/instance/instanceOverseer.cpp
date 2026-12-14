@@ -68,7 +68,9 @@ void InstanceOverseer::RegisterNewInstance(Seat* NewSeat) {
   auto InstancePlayer = std::make_unique<Player>(PlayerId);
   auto Wheel = std::make_unique<InteractionWheel>(
       Translator.get(), PlayerId, Factory, InstancePlayer.get());
-  auto Overlay = std::make_unique<PlayerUI>(InstancePlayer.get(), PlayerId);
+  auto Overlay = std::make_unique<PlayerUI>(
+      InstancePlayer.get(), PlayerId,
+      Factory ? Factory->CommandQueue.get() : nullptr);
   GameInstance* NewInstance =
       GameInstances
           .emplace_back(std::make_unique<GameInstance>(

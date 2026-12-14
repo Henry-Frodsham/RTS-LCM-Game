@@ -103,6 +103,8 @@ TEST_CASE("ConfigManager - UpdateValue on a key absent from CustomValues "
 TEST_CASE("ConfigManager - a staged value is not visible and is not written "
          "until it is applied") {
   ErrorReporter Reporter;
+  // as no earlier, interrupted run left it
+  RemoveCustomFile("GlobeSettings_cm_test_6");
   ConfigManager Config("GlobeSettings", &Reporter, "_cm_test_6");
 
   Config.StageValue<int>("NumSubdivisions", 200);
@@ -140,6 +142,8 @@ TEST_CASE("ConfigManager - applying only writes the keys that were staged") {
 
 TEST_CASE("ConfigManager - discarded edits never reach the file") {
   ErrorReporter Reporter;
+  // as no earlier, interrupted run left it
+  RemoveCustomFile("GlobeSettings_cm_test_8");
   ConfigManager Config("GlobeSettings", &Reporter, "_cm_test_8");
 
   Config.StageValue<int>("NumSubdivisions", 200);
@@ -171,6 +175,8 @@ TEST_CASE("ConfigManager - applying never writes the default file") {
 TEST_CASE("ConfigManager - the custom file is created seeded with the whole "
          "default, not just the edited key") {
   ErrorReporter Reporter;
+  // as no earlier, interrupted run left it
+  RemoveCustomFile("GlobeSettings_cm_test_11");
   ConfigManager Config("GlobeSettings", &Reporter, "_cm_test_11");
 
   REQUIRE_FALSE(

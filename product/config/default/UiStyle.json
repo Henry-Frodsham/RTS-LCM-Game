@@ -12,5 +12,7 @@
   "PopupColour": "#1C1C1C",
   "ButtonPaddingX": 0.0075,
   "ButtonPaddingY": 0.004,
-  "GroupColours": ["#2E2E2E", "#242424", "#1A1A1A"]
+  "GroupColours": ["#2E2E2E", "#242424", "#1A1A1A"],
+  "ChartColours": ["#4E79A7", "#F28E2B", "#59A14F", "#E15759", "#B07AA1",
+                   "#EDC948"]
 }

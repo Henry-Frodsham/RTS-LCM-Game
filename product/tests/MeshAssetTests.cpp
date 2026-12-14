@@ -9,8 +9,8 @@
 #include "render/MeshAsset.h"
 #include "render/RenderSystem.h"
 
-// unit.gltf and city.gltf were converted from the Ogre .mesh files the game
-// drew them with, so these are those files' numbers
+// unit.gltf was converted from the Ogre .mesh file the game drew it with, so
+// these are that file's numbers. house.gltf is the same box, squashed
 TEST_CASE("MeshAsset - the unit loads as the box it was drawn as") {
   MeshData Unit;
   std::string Why;
@@ -32,16 +32,17 @@ TEST_CASE("MeshAsset - the unit loads as the box it was drawn as") {
   }
 }
 
-TEST_CASE("MeshAsset - the city loads, standing on its base") {
-  MeshData City;
+TEST_CASE("MeshAsset - a house loads as a small box standing on its base") {
+  MeshData House;
   std::string Why;
-  REQUIRE(LoadGltfMesh(MeshAssetPath("city.gltf"), &City, &Why));
+  REQUIRE(LoadGltfMesh(MeshAssetPath("house.gltf"), &House, &Why));
 
-  CHECK_EQ(City.VertexCount(), 132);
-  CHECK_EQ(City.Indices.size(), 180);
-  CHECK(City.BoundsMin.y == doctest::Approx(0.f));
-  CHECK(City.BoundsMax.x == doctest::Approx(0.0225f));
-  CHECK(City.BoundsMax.y == doctest::Approx(0.027f));
+  CHECK_EQ(House.VertexCount(), 24);
+  CHECK_EQ(House.Indices.size(), 36);
+  CHECK(House.BoundsMin.x == doctest::Approx(-0.003f));
+  CHECK(House.BoundsMin.y == doctest::Approx(0.f));
+  CHECK(House.BoundsMax.x == doctest::Approx(0.003f));
+  CHECK(House.BoundsMax.y == doctest::Approx(0.006f));
 }
 
 TEST_CASE("MeshAsset - a missing or broken file fails and says which") {
@@ -75,4 +76,22 @@ TEST_CASE("MeshAsset - the renderer loads the unit mesh from its glTF "
   CHECK(Rs.FindMesh("unit.gltf") == Mesh);
   CHECK_FALSE(Rs.EnsureMeshLoaded("no_such_mesh.gltf"));
   CHECK(Rs.FindMesh("no_such_mesh.gltf") == nullptr);
+}
+
+TEST_CASE("MeshAsset - the caravan is a small brown box, smaller than a "
+          "unit, and a mesh with no material has no colour") {
+  MeshData Caravan;
+  std::string Why;
+  REQUIRE(LoadGltfMesh(MeshAssetPath("caravan.gltf"), &Caravan, &Why));
+  CHECK_EQ(Caravan.VertexCount(), 24);
+  CHECK(Caravan.HasColour);
+  CHECK_GT(Caravan.Colour[0], Caravan.Colour[2]);
+  CHECK_GT(Caravan.Colour[1], Caravan.Colour[2]);
+  // a rectangle: longer than wide, and lower than a unit
+  CHECK_GT(Caravan.BoundsMax.z - Caravan.BoundsMin.z,
+           Caravan.BoundsMax.x - Caravan.BoundsMin.x);
+  MeshData Unit;
+  REQUIRE(LoadGltfMesh(MeshAssetPath("unit.gltf"), &Unit, &Why));
+  CHECK_FALSE(Unit.HasColour);
+  CHECK_LT(Caravan.BoundsMax.y, Unit.BoundsMax.y);
 }

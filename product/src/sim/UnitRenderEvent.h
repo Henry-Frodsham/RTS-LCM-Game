@@ -8,6 +8,8 @@
 #include <entt/entt.hpp>
 
 #include "core/SimMath.h"
+#include "sim/CityHousing.h"
+#include "sim/UnitBanners.h"
 
 // the events the simulation sends to the render side. they carry the
 // simulation's own math (SimMath.h) and no renderer types, so the simulation
@@ -76,11 +78,29 @@ struct RotateEntToSurfaceNormalEvent {
       : Unit(U), SurfaceNormal(Normal) {}
 };
 
+// turns a unit's mesh to face Forward, along the ground it stands on (Up),
+// and keeps it facing that way as it is later turned to the surface
+struct FaceEntityEvent {
+  entt::entity Unit;
+  Vec3 Forward;
+  Vec3 Up;
+  FaceEntityEvent(entt::entity U, Vec3 Facing, Vec3 Normal)
+      : Unit(U), Forward(Facing), Up(Normal) {}
+};
+
 struct ChangeEntMaterialEvent {
   entt::entity Unit;
   std::string MatName;
   ChangeEntMaterialEvent(entt::entity U, std::string Material)
       : Unit(U), MatName(Material) {}
+};
+
+// hides a unit's mesh and banner while it waits inside a settlement, or shows
+// them again
+struct ChangeUnitVisibilityEvent {
+  entt::entity Unit;
+  bool Visible;
+  ChangeUnitVisibilityEvent(entt::entity U, bool Vis) : Unit(U), Visible(Vis) {}
 };
 
 struct AddOwnerShipToEntEvent {
@@ -107,18 +127,24 @@ struct UnitIndicatorEntry {
   // 0 means every viewport shows this bar - a unit in combat is public
   // information. otherwise the one player whose selection is holding it open
   int ExclusiveToPlayerID;
-  // where the bar is pinned - the top of the unit's mesh in world space.
-  // filled in on the render side, which is the side that knows how tall the
-  // mesh is (see RenderSystem::SyncUnitIndicators)
+  // how far above Position the bar stands: the top of the unit's pick shape,
+  // where its banner stands too (UnitBanner::Lift), so the two stay in one
+  // column on screen from any angle. 0 for a unit with no pick shape, whose
+  // bar stands on the top of its mesh instead
+  float Lift;
+  // where the bar is pinned in world space. filled in on the render side,
+  // from where the unit is drawn this frame (see
+  // RenderSystem::PinUnitIndicators)
   Vec3 WorldAnchor;
 
   UnitIndicatorEntry(entt::entity U, Vec3 Pos, Vec3 SurfaceUp,
-                     float Ratio, int Exclusive)
+                     float Ratio, int Exclusive, float L = 0.f)
       : Unit(U),
         Position(Pos),
         Up(SurfaceUp),
         HealthRatio(Ratio),
         ExclusiveToPlayerID(Exclusive),
+        Lift(L),
         WorldAnchor(Pos) {}
 };
 
@@ -130,6 +156,15 @@ struct SyncUnitIndicatorsEvent {
   std::vector<UnitIndicatorEntry> Entries;
   explicit SyncUnitIndicatorsEvent(std::vector<UnitIndicatorEntry> Es)
       : Entries(std::move(Es)) {}
+};
+
+// every banner in the world (UnitBanners.h), replacing whatever the render
+// side was holding. sent once per world tick, empty included, as the
+// indicator snapshot is
+struct SyncUnitBannersEvent {
+  std::vector<UnitBanner> Banners;
+  explicit SyncUnitBannersEvent(std::vector<UnitBanner> Bs)
+      : Banners(std::move(Bs)) {}
 };
 
 // creates a unit's facing arrow: a solid extruded arrow protruding out of the
@@ -183,6 +218,23 @@ struct ChangeFacingArrowVisibilityEvent {
 struct DestroyUnitRenderObjectsEvent {
   entt::entity Unit;
   explicit DestroyUnitRenderObjectsEvent(entt::entity U) : Unit(U) {}
+};
+
+// a city's zone, as LayOutCity places it: the line round it, drawn faint
+// red on its owner's viewport while the city is selected, and its houses,
+// drawn in HouseMesh for everyone. replaces what the city had before. sent
+// when the city is founded and whenever its zone grows
+struct UpdateCityZoneEvent {
+  entt::entity City;
+  std::vector<GroundPoint> Outline;
+  std::vector<GroundPoint> Houses;
+  std::string HouseMesh;
+  UpdateCityZoneEvent(entt::entity C, std::vector<GroundPoint> Line,
+                      std::vector<GroundPoint> Places, std::string Mesh)
+      : City(C),
+        Outline(std::move(Line)),
+        Houses(std::move(Places)),
+        HouseMesh(std::move(Mesh)) {}
 };
 
 // draws (or hides) the hold-to-preview path line. Points are world-space,

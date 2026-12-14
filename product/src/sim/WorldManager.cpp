@@ -3,14 +3,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <exception>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "sim/CityHousing.h"
+#include "sim/CityBuildings.h"
+#include "sim/CityPopulation.h"
+#include "sim/Caravans.h"
+#include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
@@ -28,6 +37,99 @@ constexpr float kCombatIndicatorSeconds = 3.f;
 // between two ticks of a continuing assault - once an attacker really has
 // disengaged the defender should be free for whoever is still on it
 constexpr float kAttackerFacingHoldSeconds = 1.5f;
+
+// steps the searches that requests of type Request wait on, a tick's worth,
+// and calls Done(Entity, Mover, Path, Found) for each request whose route is
+// now known or now known not to exist, removing the request after.
+//
+// requests for the same goal tile by units that walk the same ground share
+// one search, kept in Searches across ticks until nobody waits on it
+template <typename Request, typename DoneFn>
+void AdvanceSearches(entt::registry& Registry, const Globe& G,
+                     Pathfinder::RegionCache& Regions,
+                     WorldManager::SearchMap* Searches, uint64_t* Turn,
+                     DoneFn Done) {
+  auto View = Registry.view<Request, MovableComponent>();
+
+  // which searches are still wanted, and from where. a unit that has been
+  // given another order since stops counting towards its old one
+  std::vector<entt::entity> Unreachable;
+  std::set<WorldManager::SearchKey> Wanted;
+  for (auto& [Key, Search] : *Searches) {
+    Search.Waiting.clear();
+  }
+  for (auto [Entity, Req, Mover] : View.each()) {
+    if (!Pathfinder::MayConnect(Regions.Get(G, Mover.MovableBiomes),
+                                Req.StartTile, Req.GoalTile)) {
+      Unreachable.push_back(Entity);
+      continue;
+    }
+    const WorldManager::SearchKey Key{Req.GoalTile, Mover.MovableBiomes};
+    auto [Found, New] = Searches->try_emplace(Key);
+    if (New) {
+      Found->second = Pathfinder::BeginSearch(G, Req.StartTile, Req.GoalTile);
+    } else {
+      Pathfinder::Want(Found->second, G, Mover.MovableBiomes, Req.StartTile);
+    }
+    Wanted.insert(Key);
+  }
+  std::erase_if(*Searches, [&](const auto& Entry) {
+    return !Wanted.count(Entry.first);
+  });
+
+  // the tick's budget holds however many searches there are: past
+  // SearchesPerTick of them, they take turns, starting one further on each
+  // tick, so none is left waiting for good. Turn counts only the ticks that
+  // stepped something: a networked machine runs a different number of ticks
+  // before the globe arrives, and those mustn't shift whose turn it is
+  std::vector<AStarState*> Running;
+  std::vector<BiomeMask> Masks;
+  for (auto& [Key, Search] : *Searches) {
+    if (!Search.Waiting.empty()) {
+      Running.push_back(&Search);
+      Masks.push_back(Key.second);
+    }
+  }
+  std::vector<bool> Exhausted(Running.size(), false);
+  if (!Running.empty()) {
+    const int Budget = Pathfinder::ExpansionsPerSearch(Running.size());
+    const size_t Stepped = Pathfinder::SearchesPerTick(Running.size());
+    const size_t First = (*Turn)++ % Running.size();
+    for (size_t i = 0; i < Stepped; ++i) {
+      const size_t At = (First + i) % Running.size();
+      Exhausted[At] = Pathfinder::Step(*Running[At], G, Masks[At], Budget) ==
+                      PathStatus::Failed;
+    }
+  }
+
+  std::vector<entt::entity> Resolved;
+  for (const entt::entity Entity : Unreachable) {
+    Done(Entity, View.template get<MovableComponent>(Entity),
+         std::deque<uint32_t>(), false);
+    Resolved.push_back(Entity);
+  }
+  for (auto [Entity, Req, Mover] : View.each()) {
+    const auto Search = Searches->find({Req.GoalTile, Mover.MovableBiomes});
+    if (Search == Searches->end()) {
+      continue;  // unreachable, handled above
+    }
+    if (Pathfinder::Reached(Search->second, Req.StartTile)) {
+      Done(Entity, Mover,
+           Pathfinder::ReconstructPath(Search->second, Req.StartTile), true);
+      Resolved.push_back(Entity);
+      continue;
+    }
+    for (size_t i = 0; i < Running.size(); ++i) {
+      if (Running[i] == &Search->second && Exhausted[i]) {
+        Done(Entity, Mover, std::deque<uint32_t>(), false);
+        Resolved.push_back(Entity);
+      }
+    }
+  }
+  for (const entt::entity Entity : Resolved) {
+    Registry.remove<Request>(Entity);
+  }
+}
 }  // namespace
 
 WorldManager::WorldManager(SimulationLinks WorldLinks)
@@ -75,6 +177,30 @@ bool WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
   return Ran;
 }
 
+bool WorldManager::ApplyCommandsNow() {
+  return ApplyBetweenTicks([this]() { CompFactory->ApplyQueuedCommands(); });
+}
+
+bool WorldManager::ApplyLocalCommands() {
+  return ApplyBetweenTicks([this]() { CompFactory->ApplyLocalCommands(); });
+}
+
+bool WorldManager::ApplyBetweenTicks(const std::function<void()>& Apply) {
+  // on a pool thread like a tick, so what it throws is reported the same way
+  try {
+    Apply();
+    RefreshUnitIndicators(0.f);
+  } catch (const std::exception& e) {
+    ECSReporter->Report(ErrorDetail::CreateError(
+        ErrorCode::WORLD_TICK_FAILED,
+        fmt::format("applying commands between ticks threw, and the rest "
+                    "were skipped \n original error: {}",
+                    e.what())));
+    return false;
+  }
+  return true;
+}
+
 void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   if (Commands != nullptr) {
     CompFactory->ApplyCommands(*Commands);
@@ -85,6 +211,13 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   // combat, which only reads the ranges
   RefreshUnitRanges();
   EvaluateTickerComponents(DT);
+  GrowCities(&Registry);
+  WorkBuildings(&Registry);
+  RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
+              &CompFactory->PathRegions(), &Trips);
+  for (const entt::entity Built : AdvanceCityProjects(&Registry)) {
+    CompFactory->RefreshCityZone(Built);
+  }
   AdvancePathRequests();
   AdvancePathPreviewRequests();
   AdvanceMovingEntities(DT);
@@ -92,6 +225,12 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   RefreshUnitIndicators(DT);
   // last, so a player hears one total for the tick
   CompFactory->SendUnitProgress();
+  CompFactory->SendCityPopulations();
+  CompFactory->SendCityResources();
+  CompFactory->SendCityProjects();
+  CompFactory->SendCityBuildings();
+  CompFactory->SendCaravans();
+  CompFactory->SendMoney();
 }
 
 void WorldManager::AdvancePathRequests() {
@@ -101,32 +240,18 @@ void WorldManager::AdvancePathRequests() {
   if (!WorldGlobe) {
     return;
   }
-
-  auto View = Registry.view<PathRequestComponent, MovableComponent>();
-
-  // requests can't be removed from the registry mid-view, so collect
-  // resolved entities and remove their PathRequestComponent afterwards
-  std::vector<entt::entity> Resolved;
-
-  for (auto [Entity, Request, Mover] : View.each()) {
-    const PathStatus Status =
-        Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
-                         Pathfinder::kMaxExpansionsPerTick);
-
-    if (Status == PathStatus::Found) {
-      Mover.Path = Pathfinder::ReconstructPath(Request.Search);
-      Resolved.push_back(Entity);
-    } else if (Status == PathStatus::Failed) {
-      ECSReporter->Report(
-          ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
-      Resolved.push_back(Entity);
-    }
-    // PathStatus::InProgress - leave the component for next tick's budget
-  }
-
-  for (entt::entity Entity : Resolved) {
-    Registry.remove<PathRequestComponent>(Entity);
-  }
+  AdvanceSearches<PathRequestComponent>(
+      Registry, *WorldGlobe, CompFactory->PathRegions(), &MoveSearches,
+      &MoveTurn,
+      [this](entt::entity, MovableComponent& Mover,
+             std::deque<uint32_t> Path, bool Found) {
+        if (Found) {
+          Mover.Path = std::move(Path);
+        } else {
+          ECSReporter->Report(ErrorDetail::CreateError(
+              ErrorCode::PATH_DESTINATION_UNREACHABLE));
+        }
+      });
 }
 
 void WorldManager::AdvancePathPreviewRequests() {
@@ -134,43 +259,32 @@ void WorldManager::AdvancePathPreviewRequests() {
   if (!WorldGlobe) {
     return;
   }
-
-  auto View = Registry.view<PathPreviewRequestComponent, MovableComponent,
-                            TransformComponent, OwnershipComponent>();
-  std::vector<entt::entity> Resolved;
-
-  for (auto [Entity, Request, Mover, Transform, Ownership] : View.each()) {
-    const PathStatus Status =
-        Pathfinder::Step(Request.Search, *WorldGlobe, Mover.MovableBiomes,
-                         Pathfinder::kMaxExpansionsPerTick);
-
-    if (Status == PathStatus::Found) {
-      Mover.PreviewPath = Pathfinder::ReconstructPath(Request.Search);
-      Resolved.push_back(Entity);
-
-      std::vector<Vec3> Points;
-      Points.reserve(Mover.PreviewPath.size() + 1);
-      Points.push_back(Transform.Position);
-      for (uint32_t TileID : Mover.PreviewPath) {
-        Points.push_back(WorldGlobe->GetTileSurfacePosition(TileID));
-      }
-
-      Links.RenderQueue->Enqueue(
-          UpdatePathPreviewEvent(Points, true, Ownership.PlayerID));
-    } else if (Status == PathStatus::Failed) {
-      // unlike a real move, a preview that can't find a route is expected
-      // and constant while dragging over water/mountains - no error report
-      Mover.PreviewPath.clear();
-      Resolved.push_back(Entity);
-      Links.RenderQueue->Enqueue(
-          UpdatePathPreviewEvent({}, false, Ownership.PlayerID));
-    }
-    // PathStatus::InProgress - leave the component for next tick's budget
-  }
-
-  for (entt::entity Entity : Resolved) {
-    Registry.remove<PathPreviewRequestComponent>(Entity);
-  }
+  // searches and a budget of their own rather than a cut of the real
+  // searches', so however many previews a player drags can't slow anyone's
+  // actual move
+  AdvanceSearches<PathPreviewRequestComponent>(
+      Registry, *WorldGlobe, CompFactory->PathRegions(), &PreviewSearches,
+      &PreviewTurn,
+      [this, WorldGlobe](entt::entity Entity, MovableComponent& Mover,
+                         std::deque<uint32_t> Path, bool Found) {
+        const int Owner = Registry.get<OwnershipComponent>(Entity).PlayerID;
+        if (!Found) {
+          // unlike a real move, a preview that can't find a route is
+          // expected and constant while dragging over water/mountains - no
+          // error report
+          Mover.PreviewPath.clear();
+          Links.RenderQueue->Enqueue(UpdatePathPreviewEvent({}, false, Owner));
+          return;
+        }
+        Mover.PreviewPath = std::move(Path);
+        std::vector<Vec3> Points;
+        Points.reserve(Mover.PreviewPath.size() + 1);
+        Points.push_back(Registry.get<TransformComponent>(Entity).Position);
+        for (uint32_t TileID : Mover.PreviewPath) {
+          Points.push_back(WorldGlobe->GetTileSurfacePosition(TileID));
+        }
+        Links.RenderQueue->Enqueue(UpdatePathPreviewEvent(Points, true, Owner));
+      });
 }
 
 void WorldManager::AdvanceMovingEntities(float DT) {
@@ -193,7 +307,9 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         Registry.try_get<FacingArrowComponent>(Entity);
 
     // the walk happens on the transform. the render side is only told the
-    // result, and ignores it for a unit whose objects it hasn't made yet
+    // result, and ignores it for a unit whose objects it hasn't made yet.
+    // Budget is distance at a travel cost of 1; a step into slow ground uses
+    // it up that many times faster
     float Budget = Mover.Speed * DT;
 
     while (Budget > 0.f && !Mover.Path.empty()) {
@@ -201,29 +317,37 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       const Vec3 TargetPos = WorldGlobe->GetTileSurfacePosition(NextTile);
       const Vec3 Delta = TargetPos - Transform.Position;
       const float DistSq = Delta.SquaredLength();
+      const float Cost =
+          BiomeTravelCost(WorldGlobe->GetTile(NextTile).GetBiome());
 
-      if (Facing && DistSq > kArrivalEpsilonSq) {
+      if (DistSq > kArrivalEpsilonSq) {
         // ComputeSurfaceFacing projects onto the tangent plane of the surface
         // the unit is standing on, so Forward stays a unit-length tangent
         // vector usable for the front-arc attack check, rather than a raw
-        // chord direction
+        // chord direction. a mover with no FacingComponent still has its
+        // mesh turned to face the way it goes
+        Vec3 Heading;
+        Vec3* Forward = Facing ? &Facing->Forward : &Heading;
         if (ComputeSurfaceFacing(Transform.Position, TargetPos, Transform.Up,
-                                 &Facing->Forward) &&
-            Arrow) {
-          Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-              Entity, Facing->Forward, Transform.Up));
+                                 Forward)) {
+          if (Arrow) {
+            Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
+                Entity, *Forward, Transform.Up));
+          }
+          Links.RenderQueue->Enqueue(
+              FaceEntityEvent(Entity, *Forward, Transform.Up));
         }
       }
 
-      if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) <= Budget) {
+      if (DistSq <= kArrivalEpsilonSq || std::sqrt(DistSq) * Cost <= Budget) {
         Transform.Position = TargetPos;
         Transform.Up = WorldGlobe->GetTileSurfaceNormal(NextTile);
-        Budget -= std::sqrt(DistSq);
+        Budget -= std::sqrt(DistSq) * Cost;
         Mover.Path.pop_front();
         Links.RenderQueue->Enqueue(
             RotateEntToSurfaceNormalEvent(Entity, Transform.Up));
       } else {
-        Transform.Position += Delta * (Budget / std::sqrt(DistSq));
+        Transform.Position += Delta * (Budget / (std::sqrt(DistSq) * Cost));
         Budget = 0.f;
       }
     }
@@ -244,10 +368,19 @@ void WorldManager::RefreshUnitRanges() {
   for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
     LongestRange = std::max(LongestRange, Range.Range);
   }
-  UnitIndex.Reset(LongestRange);
-  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
-    UnitIndex.Insert(Entity, Transform.Position);
+  // one index per player, so a unit only searches the units it could fight.
+  // with one index for everyone, a unit in an army found almost the whole
+  // army on every query and threw it away, which took most of a tick
+  for (auto& [Player, Index] : UnitIndexes) {
+    Index.Reset(LongestRange);
   }
+  for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
+    UnitIndexes.try_emplace(Ownership.PlayerID, LongestRange)
+        .first->second.Insert(Entity, Transform.Position);
+  }
+  // players with no units left are dropped, so the map can't grow
+  std::erase_if(UnitIndexes,
+                [](const auto& Entry) { return Entry.second.Size() == 0; });
 
   // measured between the units' positions. the Ogre query measured to the
   // edge of the other unit's bounding box, which for a mesh standing at an
@@ -255,15 +388,19 @@ void WorldManager::RefreshUnitRanges() {
   // others
   std::vector<entt::entity> Near;
   for (auto [Entity, Health, Ownership, Range, Transform] : Units.each()) {
-    UnitIndex.QueryRadius(Transform.Position, Range.Range, &Near);
-
     Range.EntitiesInRange.clear();
-    for (const entt::entity Other : Near) {
-      if (Other != Entity &&
-          Units.get<OwnershipComponent>(Other).PlayerID != Ownership.PlayerID) {
-        Range.EntitiesInRange.insert(Other);
+    for (const auto& [Player, Index] : UnitIndexes) {
+      if (Player == Ownership.PlayerID) {
+        continue;
       }
+      Index.QueryRadius(Transform.Position, Range.Range, &Near);
+      Range.EntitiesInRange.insert(Range.EntitiesInRange.end(), Near.begin(),
+                                   Near.end());
     }
+    // each unit is in one player's index, so there are no repeats. the
+    // order (the players', then each index's) is the same on every machine.
+    // sorting it was most of a tick in a battle, where a unit has hundreds
+    // of enemies in range
   }
 }
 
@@ -301,6 +438,25 @@ void WorldManager::EvaluateTickerComponents(float DT) {
   // again
   std::vector<entt::entity> Killed;
 
+  // the pools, looked up once: the loop below reads them for every pair of
+  // attacker and target, hundreds of thousands of times a tick in a battle,
+  // and finding a pool by type was a large share of that
+  auto& Healths = Registry.storage<HealthComponent>();
+  auto& Transforms = Registry.storage<TransformComponent>();
+  auto& Facings = Registry.storage<FacingComponent>();
+  auto& Combats = Registry.storage<InCombatComponent>();
+  auto& Engagements = Registry.storage<AttackedByComponent>();
+
+  // a unit hit by hundreds of attackers is marked hundreds of times a tick,
+  // so the window is reset in place rather than the component replaced
+  const auto MarkInCombat = [this, &Combats](entt::entity Unit) {
+    if (Combats.contains(Unit)) {
+      Combats.get(Unit).Remaining = kCombatIndicatorSeconds;
+    } else {
+      Registry.emplace<InCombatComponent>(Unit, kCombatIndicatorSeconds);
+    }
+  };
+
   for (auto Entity : AttackView) {
     auto& Range = AttackView.get<RangeCacheComponent>(Entity);
     auto& Attack = AttackView.get<MeleeAttackComponent>(Entity);
@@ -315,13 +471,16 @@ void WorldManager::EvaluateTickerComponents(float DT) {
     std::erase_if(Range.EntitiesInRange,
                   [&](entt::entity e) { return !Registry.valid(e); });
 
+    // whether a hit landed that didn't kill, which puts the attacker in the
+    // fight too. marked once after its swings rather than on every hit
+    bool Fought = false;
+    // nothing is destroyed until the loop is over (see Killed), so every
+    // unit left in range is still valid
     for (auto EntInRange : Range.EntitiesInRange) {
-      if (!Registry.valid(EntInRange)) {
-        continue;
-      }
-      auto& EntHealth = Registry.get<HealthComponent>(EntInRange);
+      auto& EntHealth = Healths.get(EntInRange);
       const TransformComponent* EntTransform =
-          Registry.try_get<TransformComponent>(EntInRange);
+          Transforms.contains(EntInRange) ? &Transforms.get(EntInRange)
+                                          : nullptr;
       if (EntHealth.Health <= 0) {
         continue;  // already killed this tick, see Killed above
       }
@@ -355,10 +514,8 @@ void WorldManager::EvaluateTickerComponents(float DT) {
           // both sides, not just the one being hit: the attacker's facing is
           // exactly what a player needs to see while it is swinging, since
           // facing is what IsTargetWithinFrontArc above gates the hit on
-          Registry.emplace_or_replace<InCombatComponent>(
-              EntInRange, kCombatIndicatorSeconds);
-          Registry.emplace_or_replace<InCombatComponent>(
-              Entity, kCombatIndicatorSeconds);
+          MarkInCombat(EntInRange);
+          Fought = true;
 
           // and note who the defender should be turning on. the actual
           // turning is TurnUnitsToFaceAttackers' job - all that happens here
@@ -367,9 +524,10 @@ void WorldManager::EvaluateTickerComponents(float DT) {
           // only for a defender that can actually turn: a city has no
           // FacingComponent, so TurnUnitsToFaceAttackers never walks it, and
           // a claim recorded on one would sit there going stale forever
-          if (Registry.all_of<FacingComponent>(EntInRange)) {
+          if (Facings.contains(EntInRange)) {
             AttackedByComponent* Engaged =
-                Registry.try_get<AttackedByComponent>(EntInRange);
+                Engagements.contains(EntInRange) ? &Engagements.get(EntInRange)
+                                                 : nullptr;
             const bool ExistingIsAlive =
                 Engaged != nullptr && Registry.valid(Engaged->Attacker);
 
@@ -389,6 +547,9 @@ void WorldManager::EvaluateTickerComponents(float DT) {
         ECSReporter->Report(
             ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
       }
+    }
+    if (Fought) {
+      MarkInCombat(Entity);
     }
   }
 
@@ -439,13 +600,17 @@ void WorldManager::RefreshUnitIndicators(float DT) {
     // player only while nobody happens to be hitting it
     const int Exclusive = Fighting ? 0 : Selected->PlayerID;
 
+    const SelectableComponent* Shape =
+        Registry.try_get<SelectableComponent>(Entity);
     Snapshot.emplace_back(Entity, Transform.Position, Transform.Up,
-                          Health.Health / Health.MaxHealth, Exclusive);
+                          Health.Health / Health.MaxHealth, Exclusive,
+                          Shape ? Shape->Height : 0.f);
   }
 
   // sent unconditionally, empty included - an empty snapshot is how the last
   // bar left on screen gets taken off it
   Links.RenderQueue->Enqueue(SyncUnitIndicatorsEvent(std::move(Snapshot)));
+  Links.RenderQueue->Enqueue(SyncUnitBannersEvent(BannersIn(Registry)));
 
   // facing arrows. these are real scene nodes rather than pooled screen
   // space panels, so unlike the bars they are only touched on a change -

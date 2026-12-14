@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "instance/PlayerGeneralControl.h"
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -61,9 +62,15 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
     case DragPhase::Begin:
       // nothing on screen yet. a press that turns out to be a click should
       // never flash a zero sized rubber band
+      GestureOnUi = std::any_of(
+          LatestUiCover.begin(), LatestUiCover.end(),
+          [&Cmd](const ScreenRect& Box) {
+            return Box.Contains(Cmd.Context.MouseX, Cmd.Context.MouseY);
+          });
       break;
 
     case DragPhase::Update:
+      if (GestureOnUi) break;
       // only published once the gesture is a box (see
       // InputTranslator::UpdateSelectDrag), so reaching here is the band
       // earning its place on screen
@@ -74,7 +81,9 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
 
     case DragPhase::End:
       SelectionRectangle->ChangeVisibility(false);
-      if (Cmd.ExceededThreshold) {
+      if (GestureOnUi) {
+        GestureOnUi = false;
+      } else if (Cmd.ExceededThreshold) {
         TriggerBoxSelect(Cmd);
       } else {
         TriggerSelectRayTrace(Cmd.Context, Cmd.Additive);
@@ -86,6 +95,7 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
       // off screen and nothing is picked - the selection is left exactly as
       // the player last left it
       SelectionRectangle->ChangeVisibility(false);
+      GestureOnUi = false;
       break;
   }
 }
@@ -99,6 +109,7 @@ void PlayerGeneralControl::Interrupt() {
 void PlayerGeneralControl::OnCameraFrame(const CameraFrameEvent& Frame) {
   LatestCamera = Frame.Camera;
   LatestGlobe = Frame.World;
+  LatestUiCover = Frame.UiCover;
 }
 
 bool PlayerGeneralControl::Camera(CameraSnapshot* Out) const {
@@ -127,13 +138,14 @@ bool PlayerGeneralControl::CursorRay(float ScreenX, float ScreenY,
 // back through a callback: a frame or more for each step
 void PlayerGeneralControl::TriggerSelectRayTrace(const ActionContext& Context,
                                                  bool Additive) {
-  SimRay Ray;
-  if (!CursorRay(Context.MouseX, Context.MouseY, &Ray)) {
-    return;
+  CameraSnapshot Snapshot;
+  if (!Camera(&Snapshot)) {
+    return;  // no viewport answers to this device yet
   }
-  InteractionWheelToNotify->Factory->CommandQueue->Enqueue(
-      SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Ray,
-                            Additive));
+  // the camera goes too, so the simulation can tell a click on a banner
+  InteractionWheelToNotify->Factory->LocalQueue->Enqueue(
+      SelectAtCursorCommand(InteractionWheelToNotify->PlayerId(), Snapshot,
+                            Context.MouseX, Context.MouseY, Additive));
 }
 
 // the box goes to the simulation the same way as the click, with the camera
@@ -145,7 +157,7 @@ void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
   if (!Camera(&Snapshot)) {
     return;
   }
-  InteractionWheelToNotify->Factory->CommandQueue->Enqueue(SelectInBoxCommand(
+  InteractionWheelToNotify->Factory->LocalQueue->Enqueue(SelectInBoxCommand(
       InteractionWheelToNotify->PlayerId(), Snapshot, Cmd.OriginX, Cmd.OriginY,
       Cmd.Context.MouseX, Cmd.Context.MouseY, Cmd.Additive));
 }

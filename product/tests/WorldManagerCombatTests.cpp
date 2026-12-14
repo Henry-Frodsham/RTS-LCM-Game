@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>  // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
@@ -93,7 +94,9 @@ TEST_CASE("WorldManager - combat evaluation applies attacker damage to a "
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  CHECK_EQ(AttackerRange->EntitiesInRange.count(Defender), 1);
+  CHECK_EQ(std::count(AttackerRange->EntitiesInRange.begin(),
+                      AttackerRange->EntitiesInRange.end(), Defender),
+           1);
 
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);
@@ -136,7 +139,9 @@ float DefenderHealthAfterOneTick(const std::string& Name,
   RangeCacheComponent* AttackerRange =
       WM.CompFactory->TryGetComponent<RangeCacheComponent>(Attacker);
   REQUIRE(AttackerRange != nullptr);
-  CHECK_EQ(AttackerRange->EntitiesInRange.count(Defender), 1);
+  CHECK_EQ(std::count(AttackerRange->EntitiesInRange.begin(),
+                      AttackerRange->EntitiesInRange.end(), Defender),
+           1);
 
   HealthComponent* DefenderHealth =
       WM.CompFactory->TryGetComponent<HealthComponent>(Defender);

@@ -20,17 +20,17 @@ void PauseState::OnInit() {
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(ChangeStateEvent{AppState::GAME});
       },
-      AppQueue, GetOwner());
+      AppQueue, GetOwner(), 0.5f, -1.f, kPauseLayer);
   MenuButton = CreateElement<GenericButton>(
       "pause_menu", "menu", std::vector<float>{0.5f, 0.53f}, Device,
       [](EventQueue& Queue, float MouseX, float MouseY) {
         Queue.Enqueue(ChangeStateEvent{AppState::MENU});
       },
-      AppQueue, GetOwner());
+      AppQueue, GetOwner(), 0.5f, -1.f, kPauseLayer);
 
   CreateElement<UIGroupedBoundBox>(
       "pause_group", std::vector<const UIElement*>{ResumeButton, MenuButton},
-      GetOwner());
+      GetOwner(), kPauseLayer);
 }
 
 // the game it paused stays in view behind the menu

@@ -1,0 +1,22 @@
+[
+  { "key": "iron", "label": "Iron", "colour": [0.85, 0.45, 0.30],
+    "biomes": ["Mountain"], "frequency": 3.0, "poor": 40, "rich": 200 },
+  { "key": "gold", "label": "Gold", "colour": [1.00, 0.85, 0.20],
+    "biomes": ["Mountain", "Desert"], "frequency": 3.5, "poor": 20, "rich": 250 },
+  { "key": "stone", "label": "Stone", "colour": [0.75, 0.75, 0.80],
+    "biomes": ["Mountain", "Plains", "Desert", "Tundra", "Forest"],
+    "frequency": 3.0, "poor": 50, "rich": 180 },
+  { "key": "wood", "label": "Timber", "colour": [0.25, 0.80, 0.30],
+    "biomes": ["Forest", "Plains", "Tundra"], "frequency": 2.5, "poor": 50,
+    "rich": 180 },
+  { "key": "game", "label": "Game", "colour": [0.90, 0.60, 0.25],
+    "biomes": ["Plains", "Forest", "Desert", "Tundra", "Mountain", "Ice"],
+    "frequency": 3.0, "poor": 40, "rich": 200 },
+  { "key": "fish", "label": "Fish", "colour": [0.30, 0.75, 0.95],
+    "biomes": ["Ocean"], "frequency": 4.0, "poor": 40, "rich": 220 },
+  { "key": "fertile_soil", "label": "Farmland", "colour": [0.65, 0.90, 0.20],
+    "biomes": ["Plains", "Forest", "Tundra"], "frequency": 2.5, "poor": 50,
+    "rich": 180 },
+  { "key": "spices", "label": "Spices", "colour": [0.95, 0.35, 0.60],
+    "biomes": ["Desert"], "frequency": 4.0, "poor": 30, "rich": 250 }
+]

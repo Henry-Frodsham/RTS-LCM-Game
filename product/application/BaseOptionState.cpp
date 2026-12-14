@@ -19,7 +19,7 @@ constexpr int RowsPerColumn = 7;
 constexpr float RowSpacing = 0.1f;
 
 constexpr float SliderWidth = 0.26f;
-constexpr float SliderHeight = 0.03f;
+constexpr float SliderHeight = 0.015f;
 }  // namespace
 
 BaseOptionState::BaseOptionState(EventQueue* CallBacksQueue,

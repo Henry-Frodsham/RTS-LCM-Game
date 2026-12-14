@@ -9,6 +9,7 @@
 #include "render/GlobeInterface.h"
 #include "render/RenderEvent.h"
 #include "render/ViewPortController.h"
+#include "sim/UnitBanners.h"
 
 class OverlayController;
 
@@ -35,7 +36,11 @@ class OverlayController;
 //
 // the bars are panels in OverlayController's model, laid out here every
 // frame. they are given no OverlayInfo and sit on overlays the hit tests
-// never visit, so a health bar is never something a click can land on
+// never visit, so a health bar is never something a click can land on.
+//
+// units' banners are pooled the same way, on the same overlay. they are not
+// pressed through the overlay either: a click on one is found by the
+// simulation, from the same layout (UnitBanners.h)
 class UnitIndicatorController {
  public:
   UnitIndicatorController(OverlayController* Overlays, GlobeInterface* Globe);
@@ -43,6 +48,8 @@ class UnitIndicatorController {
   // replaces the set of units that should be showing a bar. called from the
   // render queue with a snapshot built by WorldManager::RefreshUnitIndicators
   void SyncIndicators(SyncUnitIndicatorsEvent Event);
+  // replaces the banners to lay out, pinned to where their units are drawn
+  void SyncBanners(std::vector<UnitBanner> Banners);
 
   // projects the current snapshot into every viewport and moves the pools to
   // match. runs every frame, because the bars have to track the camera even
@@ -61,16 +68,37 @@ class UnitIndicatorController {
     bool Visible;
   };
 
+  // one lent-out banner: a plate in its owner's colour with its caption on
+  // it. what was last applied is remembered, so a still banner costs a move
+  struct BannerSlot {
+    std::string Plate;
+    std::string Caption;
+    std::string AppliedMaterial;
+    std::string AppliedCaption;
+    std::string AppliedTextColour;
+    float AppliedCharHeight;
+    bool Visible;
+  };
+
   // every slot belonging to one viewport, on an overlay of its own that is
   // drawn over that viewport and no other (see OverlayModel)
   struct ViewPortPool {
     std::string IndicatorOverlay;
     std::vector<BarSlot> Slots;
+    // drawn in order, so a later slot covers an earlier one
+    std::vector<BannerSlot> Banners;
     int InstanceNumber;
   };
 
   ViewPortPool* EnsurePoolFor(ViewPortController* ViewPort);
   void BuildSlot(ViewPortPool* Pool, int SlotIndex);
+  void BuildBannerSlot(ViewPortPool* Pool, int SlotIndex);
+
+  void UpdateBars(ViewPortController* ViewPort, ViewPortPool* Pool);
+  void UpdateBanners(ViewPortController* ViewPort, ViewPortPool* Pool);
+  void PlaceBanner(BannerSlot* Slot, const PlacedBanner& Placed,
+                   const UnitBanner& Banner, int Viewer);
+  void HideBanner(BannerSlot* Slot);
 
   void PlaceSlot(BarSlot* Slot, float CentreX, float TopY, float Ratio);
   void HideSlot(BarSlot* Slot);
@@ -86,6 +114,7 @@ class UnitIndicatorController {
   std::unordered_map<ViewPortController*, ViewPortPool> Pools;
 
   std::vector<UnitIndicatorEntry> Snapshot;
+  std::vector<UnitBanner> BannerSnapshot;
 
   // scratch, kept between frames so a frame with bars on screen doesn't have
   // to allocate. squared camera distance paired with the entry it belongs to,

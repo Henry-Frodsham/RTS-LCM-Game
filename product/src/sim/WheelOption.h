@@ -28,10 +28,12 @@ struct WheelOption {
   std::string Blueprint;
   EntityArchetype Archetype = EntityArchetype::Unit;
   std::vector<BiomeType> Biomes;
+  // and what placing one costs (EntityBlueprint::Cost)
+  int64_t Cost = 0;
 
   bool operator==(const WheelOption& Other) const {
     return Kind == Other.Kind && Label == Other.Label &&
            Blueprint == Other.Blueprint && Archetype == Other.Archetype &&
-           Biomes == Other.Biomes;
+           Biomes == Other.Biomes && Cost == Other.Cost;
   }
 };

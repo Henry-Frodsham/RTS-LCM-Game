@@ -3,7 +3,10 @@
 
 #include <fmt/core.h>
 
+#include <iterator>
 #include <string>
+
+#include "core/Utf8Text.h"
 
 #include "render/RenderColours.h"
 #include "render/RmlUiBackend.h"
@@ -29,6 +32,51 @@ std::string Css(const std::string& Material) {
 std::string Background(const UiElement& Element) {
   return Element.Transparent ? "transparent" : Css(Element.Material);
 }
+
+// the font size text is measured at for Fitted. a string's width scales with
+// its font size, so one measure does for every size
+constexpr int kMeasureSize = 64;
+
+// the width of Text's box in its font sizes, in Context: what decides how
+// much of its caption fits. 0 if Context has no size yet
+float RoomFor(const UiElement& Text, Rml::Context* Context) {
+  const Rml::Vector2i Size = Context->GetDimensions();
+  const float FontPx = Text.CharHeight * static_cast<float>(Size.y);
+  return FontPx > 0.f ? Text.Width * static_cast<float>(Size.x) / FontPx
+                      : 0.f;
+}
+
+// Caption as it fits a box Room font sizes wide: whole if it fits, else cut
+// short and ending in "..."
+std::string Fitted(const std::string& Caption, float Room) {
+  Rml::FontEngineInterface* Fonts = Rml::GetFontEngineInterface();
+  const Rml::FontFaceHandle Face =
+      Fonts == nullptr ? 0
+                       : Fonts->GetFontFaceHandle(
+                             // RmlUi keeps family names in lower case
+                             Rml::StringUtilities::ToLower(kUiFontFamily),
+                             Rml::Style::FontStyle::Normal,
+                             Rml::Style::FontWeight::Normal, kMeasureSize);
+  if (Face == 0 || Room <= 0.f) {
+    return Caption;
+  }
+  const Rml::String Language;
+  const auto Fits = [&](const std::string& Line) {
+    return static_cast<float>(Fonts->GetStringWidth(
+               Face, Line, Rml::TextShapingContext{Language})) <=
+           Room * kMeasureSize;
+  };
+  if (Fits(Caption)) {
+    return Caption;
+  }
+  std::string Cut = Caption;
+  while (!Cut.empty()) {
+    Utf8EraseLast(&Cut);
+    while (!Cut.empty() && Cut.back() == ' ') Cut.pop_back();
+    if (Fits(Cut + "...")) break;
+  }
+  return Cut + "...";
+}
 }  // namespace
 
 Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
@@ -47,6 +95,8 @@ Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
   Document->SetProperty("width", "100%");
   Document->SetProperty("height", "100%");
   Document->SetProperty("font-family", kUiFontFamily);
+  // documents stack by z-index before the order they were made or focused in
+  Document->SetProperty("z-index", std::to_string(Overlay.Layer));
   Document->Show();
   Documents.emplace(Overlay.Name, Document);
   return Document;
@@ -54,13 +104,11 @@ Rml::ElementDocument* OverlayMirror::DocumentFor(const UiOverlay& Overlay) {
 
 Rml::Element* OverlayMirror::Find(const OverlayModel& Model,
                                   const std::string& Name) const {
-  const UiElement* Element = Model.Find(Name);
-  if (Element == nullptr) {
-    return nullptr;
-  }
-  auto Found = Documents.find(Element->Overlay);
-  return Found == Documents.end() ? nullptr
-                                  : Found->second->GetElementById(Name);
+  // every element drawn was made by Sync, which keeps it
+  const auto Found = Mirrors.find(Name);
+  return Model.Find(Name) != nullptr && Found != Mirrors.end()
+             ? Found->second.Element
+             : nullptr;
 }
 
 void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
@@ -70,30 +118,32 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   if (Overlay == nullptr) {
     return;
   }
-  Rml::Element* Mirrored = Find(Model, Name);
-  if (Mirrored == nullptr) {
+  Mirrored* Entry = nullptr;
+  if (auto Found = Mirrors.find(Name); Found != Mirrors.end()) {
+    Entry = &Found->second;
+  } else {
     Rml::ElementDocument* Document = DocumentFor(*Overlay);
     if (Document == nullptr) return;
-    Rml::Element* Parent = Element->Parent.empty()
-                               ? Document
-                               : Document->GetElementById(Element->Parent);
-    if (Parent == nullptr) return;
-    Mirrored = Parent->AppendChild(Document->CreateElement("div"));
-    Mirrored->SetId(Name);
-    Mirrored->SetProperty("position", "absolute");
+    Rml::Element* Parent = Document;
+    if (!Element->Parent.empty()) {
+      auto ParentFound = Mirrors.find(Element->Parent);
+      if (ParentFound == Mirrors.end()) return;
+      Parent = ParentFound->second.Element;
+    }
+    Entry = &Mirrors[Name];
+    Entry->Element = Parent->AppendChild(Document->CreateElement("div"));
+    Entry->Element->SetId(Name);
+    Entry->Element->SetProperty("position", "absolute");
   }
+  const auto Prop = [Entry](const std::string& Property,
+                            const std::string& Value) {
+    Set(Entry, Property, Value);
+  };
 
-  // centred text grows either side of Left: it is given its own width and
-  // centred in it
-  const float Left =
-      Element->Centred ? Element->Left - Element->Width * 0.5f : Element->Left;
-  Mirrored->SetProperty("left", Vw(Left));
-  Mirrored->SetProperty("top", Vh(Element->Top));
-  Mirrored->SetProperty("width", Vw(Element->Width));
-  Mirrored->SetProperty("height", Vh(Element->Height));
-  Mirrored->SetProperty("display", Element->Visible ? "block" : "none");
+  SetBox(Entry, *Element);
+  Prop("display", Element->Visible ? "block" : "none");
   if (Element->Layer != 0) {
-    Mirrored->SetProperty("z-index", std::to_string(Element->Layer));
+    Prop("z-index", std::to_string(Element->Layer));
   }
 
   const UiStyle& Style = UiStyle::Game();
@@ -106,31 +156,114 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
   const bool KeptInside = InBorder && Element->Kind == UiElementKind::Panel;
   const std::string Inset =
       InBorder && !KeptInside ? Vh(-Style.BorderWidth) : "0px";
-  Mirrored->SetProperty("margin-left", Inset);
-  Mirrored->SetProperty("margin-top", Inset);
+  Prop("margin-left", Inset);
+  Prop("margin-top", Inset);
   if (KeptInside) {
-    Mirrored->SetProperty("max-width", "100%");
-    Mirrored->SetProperty("max-height", "100%");
+    Prop("max-width", "100%");
+    Prop("max-height", "100%");
   }
 
   if (Element->Kind == UiElementKind::Panel) {
-    Mirrored->SetProperty("background-color", Background(*Element));
+    Prop("background-color", Background(*Element));
     if (Element->Bordered) {
       // inside the box, so it stays the size the model gives it
-      Mirrored->SetProperty("box-sizing", "border-box");
-      Mirrored->SetProperty("border-width", Vh(Style.BorderWidth));
-      Mirrored->SetProperty("border-color", Css(Style.BorderColour));
+      Prop("box-sizing", "border-box");
+      Prop("border-width", Vh(Style.BorderWidth));
+      Prop("border-color", Css(Style.BorderColour));
     }
     return;
   }
-  // text is drawn in the style's colour whatever its material
-  Mirrored->SetProperty("color", Css(Style.TextColour));
-  Mirrored->SetProperty("font-size", Vh(Element->CharHeight));
-  Mirrored->SetProperty("line-height", "1.0");
-  Mirrored->SetProperty("white-space", "nowrap");
-  Mirrored->SetProperty("text-align", Element->Centred ? "center" : "left");
-  Mirrored->SetProperty("overflow", Element->Clipped ? "hidden" : "visible");
-  Mirrored->SetInnerRML(Rml::StringUtilities::EncodeRml(Element->Caption));
+  // text is drawn in its own colour if it has one, else the style's,
+  // whatever its material
+  Prop("color", Css(Element->TextColour.empty() ? Style.TextColour
+                                                : Element->TextColour));
+  Prop("font-size", Vh(Element->CharHeight));
+  Prop("line-height", "1.0");
+  Prop("white-space", "nowrap");
+  Prop("text-align", Element->Centred ? "center" : "left");
+  Prop("overflow", Element->Clipped ? "hidden" : "visible");
+  SetCaption(Entry, *Element);
+}
+
+void OverlayMirror::SetCaption(Mirrored* Entry, const UiElement& Element) {
+  std::string Shown = Element.Caption;
+  if (Element.Ellipsis) {
+    const float Room = RoomFor(Element, Entry->Element->GetContext());
+    // banners are placed every frame, and almost always fit as they did
+    if (Element.Caption == Entry->FittedCaption && Room == Entry->FittedRoom) {
+      return;
+    }
+    Entry->FittedCaption = Element.Caption;
+    Entry->FittedRoom = Room;
+    Entry->FittedShown = Fitted(Element.Caption, Room);
+    Shown = Entry->FittedShown;
+  }
+  // setting the inner RML throws the text away and builds it again
+  std::string& Caption = Entry->Applied["#caption"];
+  const std::string Rml = Rml::StringUtilities::EncodeRml(Shown);
+  if (Caption != Rml || Entry->Element->GetNumChildren() == 0) {
+    Entry->Element->SetInnerRML(Rml);
+    Caption = Rml;
+  }
+}
+
+void OverlayMirror::Place(const OverlayModel& Model, const std::string& Name) {
+  const UiElement* Element = Model.Find(Name);
+  auto Found = Mirrors.find(Name);
+  if (Element == nullptr || Found == Mirrors.end()) {
+    Sync(Model, Name);  // not drawn yet, so drawn whole
+    return;
+  }
+  SetBox(&Found->second, *Element);
+  // a new width can fit more or less of the caption
+  if (Element->Kind == UiElementKind::Text && Element->Ellipsis) {
+    SetCaption(&Found->second, *Element);
+  }
+}
+
+void OverlayMirror::RefitCaptions(const OverlayModel& Model,
+                                  Rml::Context* Context) {
+  for (auto& [Name, Entry] : Mirrors) {
+    const UiElement* Element = Model.Find(Name);
+    if (Element != nullptr && Element->Ellipsis &&
+        Entry.Element->GetContext() == Context) {
+      SetCaption(&Entry, *Element);
+    }
+  }
+}
+
+void OverlayMirror::Set(Mirrored* Entry, const std::string& Property,
+                        const std::string& Value) {
+  std::string& Last = Entry->Applied[Property];
+  if (Last == Value) {
+    return;
+  }
+  Entry->Element->SetProperty(Property, Value);
+  Last = Value;
+}
+
+void OverlayMirror::SetBox(Mirrored* Entry, const UiElement& Element) {
+  // centred text grows either side of Left: it is given its own width and
+  // centred in it
+  const float Left =
+      Element.Centred ? Element.Left - Element.Width * 0.5f : Element.Left;
+  // as numbers rather than text, which RmlUi would only parse back
+  const struct {
+    Rml::PropertyId Id;
+    float Value;
+    Rml::Unit Unit;
+  } Box[4] = {{Rml::PropertyId::Left, Left * 100.f, Rml::Unit::VW},
+              {Rml::PropertyId::Top, Element.Top * 100.f, Rml::Unit::VH},
+              {Rml::PropertyId::Width, Element.Width * 100.f, Rml::Unit::VW},
+              {Rml::PropertyId::Height, Element.Height * 100.f,
+               Rml::Unit::VH}};
+  for (int Index = 0; Index < 4; ++Index) {
+    if (Entry->Box[Index] != Box[Index].Value) {
+      Entry->Element->SetProperty(
+          Box[Index].Id, Rml::Property(Box[Index].Value, Box[Index].Unit));
+      Entry->Box[Index] = Box[Index].Value;
+    }
+  }
 }
 
 void OverlayMirror::Rehome(const OverlayModel& Model,
@@ -140,6 +273,12 @@ void OverlayMirror::Rehome(const OverlayModel& Model,
   if (Overlay == nullptr || Found == Documents.end() ||
       Found->second->GetContext() == FindContext(Overlay->Viewport)) {
     return;
+  }
+  // its elements go with it, and are made again in the new one
+  for (auto It = Mirrors.begin(); It != Mirrors.end();) {
+    It = It->second.Element->GetOwnerDocument() == Found->second
+             ? Mirrors.erase(It)
+             : std::next(It);
   }
   Found->second->Close();
   Documents.erase(Found);

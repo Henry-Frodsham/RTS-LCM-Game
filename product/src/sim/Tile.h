@@ -31,6 +31,11 @@ class Tile {
   void SetElevation(float elevation) { Elevation = elevation; }
   float GetElevation() const { return Elevation; }
 
+  // 1 at the equator at sea level, 0 at the poles; can stray a little past
+  // either end with height and noise
+  void SetTemperature(float temperature) { Temperature = temperature; }
+  float GetTemperature() const { return Temperature; }
+
   void SetBiome(BiomeType biome) { Biome = biome; }
   BiomeType GetBiome() const { return Biome; }
   bool IsLand() const { return Biome != BiomeType::Ocean; }
@@ -50,6 +55,7 @@ class Tile {
   uint8_t NeighborCount = 0;
 
   float Elevation = 0.f;
+  float Temperature = 0.f;
   BiomeType Biome = BiomeType::Ocean;
 
   uint32_t OwnerCountryID = InvalidCountryID;

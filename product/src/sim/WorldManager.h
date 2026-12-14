@@ -1,13 +1,18 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <functional>  // NOLINT(build/include_order)
+#include <map>  // NOLINT(build/include_order)
 #include <memory>  // NOLINT(build/include_order)
+#include <utility>  // NOLINT(build/include_order)
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
+#include "sim/Caravans.h"
 #include "sim/CityComponents.h"
 #include "sim/ECSHelper.h"
+#include "sim/Pathfinder.h"
 #include "sim/EntityInteractionEvaluator.h"
 #include "core/ErrorReporter.h"
 #include "sim/SimClock.h"
@@ -30,6 +35,11 @@ class WorldManager {
   // which it shares with its ECSHelper
   explicit WorldManager(SimulationLinks WorldLinks);
 
+  // the path searches running, one per goal tile and movement mask, shared
+  // by every unit sent there (AdvancePathRequests)
+  using SearchKey = std::pair<uint32_t, BiomeMask>;
+  using SearchMap = std::map<SearchKey, AStarState>;
+
   // runs one tick of the simulation, kSimTickSeconds long. the main loop
   // works out how many are due each frame (SimClock) and runs that many;
   // tests call it directly. anything a tick throws is reported here rather
@@ -42,6 +52,18 @@ class WorldManager {
   // peer's. the inbox is left for the lockstep to take from
   bool Step(const std::vector<QueuedCommand>& Commands);
 
+  // applies what is on the inbox now rather than at the next tick, and shows
+  // the render side the selection that results. offline only: a match's
+  // commands are every machine's, and must be applied on the tick they were
+  // given for. a click or a box shows its selection a frame later rather
+  // than up to a tick later. false if applying them threw (reported)
+  bool ApplyCommandsNow();
+
+  // the same for CompFactory->LocalQueue only: selections and previews,
+  // which no other machine sees, so a match can apply them between ticks
+  // too. false if applying them threw (reported)
+  bool ApplyLocalCommands();
+
   // the simulation's one inbox is CompFactory->CommandQueue: every command
   // from another thread goes there, and Tick applies them first
   std::unique_ptr<ECSHelper> CompFactory;
@@ -51,6 +73,10 @@ class WorldManager {
   const entt::registry& GetRegistry() const { return Registry; }
 
  private:
+  // what ApplyCommandsNow and ApplyLocalCommands run: Apply, then the
+  // selection shown to the render side, with anything thrown reported
+  bool ApplyBetweenTicks(const std::function<void()>& Apply);
+
   // what both Steps run: Tick, with anything it throws reported
   bool RunTick(const std::vector<QueuedCommand>* Commands);
   // one tick of the simulation. Commands are what it applies, or null for
@@ -59,9 +85,9 @@ class WorldManager {
 
   EntityInteractionEvaluator Evaluator;
 
-  // where every unit stood when ranges were last worked out. refilled each
-  // tick by RefreshUnitRanges
-  SpatialIndex UnitIndex;
+  // where every unit stood when ranges were last worked out, one index per
+  // player id. refilled each tick by RefreshUnitRanges
+  std::map<int, SpatialIndex> UnitIndexes;
 
   // works out, for every unit, which enemy units are within its range, and
   // stores the answer in its RangeCacheComponent for combat to read.
@@ -76,9 +102,18 @@ class WorldManager {
 
   void EvaluateTickerComponents(float DT);
 
-  // advances any in-progress pathfinding searches by a bounded number of
-  // node expansions per entity per tick (see Pathfinder::kMaxExpansionsPerTick)
+  // advances any in-progress pathfinding searches, splitting a per-tick
+  // expansion budget between them (see Pathfinder::ExpansionsPerSearch)
   void AdvancePathRequests();
+  SearchMap MoveSearches;
+  SearchMap PreviewSearches;
+  // how many ticks have stepped each kind's searches, for taking turns when
+  // there are more than one tick's budget can step
+  uint64_t MoveTurn = 0;
+  uint64_t PreviewTurn = 0;
+  // the ways between cities caravans weigh trips by, with a budget of their
+  // own so trade can't slow anyone's move (RunCaravans)
+  TripLengths Trips;
 
   // same budget-limited stepping as AdvancePathRequests, but for hold-to-
   // preview drags (MovableComponent::PreviewPath) - stays silent on

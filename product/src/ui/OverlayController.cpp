@@ -13,7 +13,7 @@
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
-#include "ui/Utf8Text.h"
+#include "core/Utf8Text.h"
 
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
@@ -50,12 +50,35 @@ void OverlayController::SetMaterial(const std::string& Name,
 }
 
 void OverlayController::EnsureOverlay(const std::string& Name,
-                                      ViewPortController* Viewport) {
+                                      ViewPortController* Viewport,
+                                      int Layer) {
   if (Model.FindOverlay(Name) != nullptr) {
     return;
   }
   Model.AddOverlay(Name, Viewport);
-  Model.FindOverlay(Name)->Visible = true;
+  UiOverlay* Made = Model.FindOverlay(Name);
+  Made->Visible = true;
+  Made->Layer = Layer;
+}
+
+std::vector<ScreenRect> OverlayController::CoverOf(int ThreadId) const {
+  std::vector<ScreenRect> Cover;
+  const UiOverlay* Overlay =
+      Model.FindOverlay("UI_Overlay_" + std::to_string(ThreadId));
+  if (Overlay == nullptr) {
+    return Cover;
+  }
+  for (const std::string& Name : Overlay->Elements) {
+    const UiElement* Element = Model.Find(Name);
+    // a transparent panel only holds a text's place, and covers nothing
+    if (Element != nullptr && Element->Visible && Element->Parent.empty() &&
+        !Element->Transparent && Element->Width > 0.f &&
+        Element->Height > 0.f) {
+      Cover.push_back(
+          {Element->Left, Element->Top, Element->Width, Element->Height});
+    }
+  }
+  return Cover;
 }
 
 bool OverlayController::AddPanel(const UiElement& Panel) {
@@ -68,6 +91,31 @@ bool OverlayController::AddPanel(const UiElement& Panel) {
   return true;
 }
 
+bool OverlayController::AddCaption(const UiElement& Text) {
+  if (Text.Kind != UiElementKind::Text ||
+      Model.FindOverlay(Text.Overlay) == nullptr) {
+    return false;
+  }
+  if (Model.AddElement(Text) == nullptr) return false;
+  Redraw(Text.Name);
+  return true;
+}
+
+void OverlayController::SetCaption(const std::string& Name,
+                                   const std::string& Caption,
+                                   float CharHeight,
+                                   const std::string& TextColour) {
+  UiElement* Element = Model.Find(Name);
+  if (Element == nullptr || Element->Kind != UiElementKind::Text ||
+      (!TextColour.empty() && !IsKnownMaterial(TextColour))) {
+    return;
+  }
+  Element->Caption = Caption;
+  Element->CharHeight = CharHeight;
+  Element->TextColour = TextColour;
+  Redraw(Name);
+}
+
 void OverlayController::PlaceElement(const std::string& Name, float Left,
                                      float Top, float Width, float Height) {
   if (UiElement* Element = Model.Find(Name)) {
@@ -75,7 +123,7 @@ void OverlayController::PlaceElement(const std::string& Name, float Left,
     Element->Top = Top;
     Element->Width = Width;
     Element->Height = Height;
-    Redraw(Name);
+    Mirror.Place(Model, Name);
   }
 }
 
@@ -249,6 +297,8 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
   Text.Height = Event.Dimensions[1];
   Text.CharHeight = UiStyle::Game().TextHeight;
   Text.Caption = Event.Text;
+  Text.Centred = Event.Centred;
+  Text.Ellipsis = Event.Ellipsis;
   Model.AddElement(Text);
   Redraw(Text.Name);
 
@@ -331,6 +381,12 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   if (Event.NewPosition != std::vector<float>{-1.f, -1.f}) {
     Element->Left = Event.NewPosition[0];
     Element->Top = Event.NewPosition[1];
+    // placed where it would be had its window never been dragged
+    const Window* Holder = WindowOf(Event.NameOfExisting);
+    if (Holder != nullptr && Element->Parent.empty()) {
+      Element->Left += Holder->OffsetX;
+      Element->Top += Holder->OffsetY;
+    }
   }
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
@@ -375,6 +431,11 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     return;
   }
 
+  if (const Window* Holder = WindowOf(Event.PanelName);
+      Holder != nullptr && Panel->Parent.empty()) {
+    Event.Centre[0] += Holder->OffsetX;
+    Event.Centre[1] += Holder->OffsetY;
+  }
   ApplyFit(Event);
   RefitGroups(Event.OverlayToFindIn);
   Fits.insert_or_assign(Event.PanelName, std::move(Event));
@@ -421,7 +482,138 @@ void OverlayController::RefitContext(Rml::Context* Context) {
     }
   }
   for (TextEntry& Entry : Entries) FitEntry(&Entry);
+  for (Pie& Chart : Pies) LayoutPie(&Chart);
   RefitGroups("");
+  Mirror.RefitCaptions(Model, Context);
+}
+
+void OverlayController::AddWindow(OverlayWindowEvent Event) {
+  const UiElement* Panel = Model.Find(Event.WindowName);
+  if (Panel == nullptr || Panel->Overlay != Event.OverlayToUse) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("{} can't be a window, {} doesn't contain it",
+                    Event.WindowName, Event.OverlayToUse)));
+    return;
+  }
+  Window* Held = WindowOf(Event.WindowName);
+  if (Held == nullptr) {
+    const int Raise = Event.Depth * OverlayWindowEvent::kLayersPerDepth;
+    Windows.push_back({Event.WindowName, Event.OverlayToUse, {}, Raise});
+    Held = &Windows.back();
+    if (Raise != 0) {
+      Model.Find(Event.WindowName)->Layer += Raise;
+      Redraw(Event.WindowName);
+    }
+  } else if (Held->Name != Event.WindowName) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ILLEGAL_OVERLAY_COMMAND,
+        fmt::format("{} can't be a window, it is in {}", Event.WindowName,
+                    Held->Name)));
+    return;
+  }
+  for (const std::string& Name : Event.Members) {
+    const UiElement* Member = Model.Find(Name);
+    if (Member == nullptr || Member->Overlay != Event.OverlayToUse) {
+      OverlayErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::ELEMENT_NOT_FOUND,
+          fmt::format("{} can't be in window {}, {} doesn't contain it",
+                      Name, Event.WindowName, Event.OverlayToUse)));
+      continue;
+    }
+    if (WindowOf(Name) != nullptr) continue;
+    Held->Members.push_back(Name);
+    if (Member->Parent.empty()) Model.Find(Name)->Layer += Held->Raise;
+    Shift(Name, Held->OffsetX, Held->OffsetY);
+  }
+  RefitGroups(Event.OverlayToUse);
+}
+
+OverlayController::Window* OverlayController::WindowOf(
+    const std::string& Name) {
+  for (Window& Each : Windows) {
+    if (Each.Name == Name ||
+        std::find(Each.Members.begin(), Each.Members.end(), Name) !=
+            Each.Members.end()) {
+      return &Each;
+    }
+  }
+  return nullptr;
+}
+
+const OverlayController::Window* OverlayController::WindowAt(
+    const std::string& Overlay, float X, float Y) const {
+  const Window* Top = nullptr;
+  int TopLayer = std::numeric_limits<int>::min();
+  for (const Window& Each : Windows) {
+    if (Each.Overlay != Overlay || !Model.Contains(Each.Name, X, Y)) continue;
+    // a later one at the same layer draws over an earlier
+    const int Layer = Model.Find(Each.Name)->Layer;
+    if (Layer >= TopLayer) {
+      Top = &Each;
+      TopLayer = Layer;
+    }
+  }
+  return Top;
+}
+
+void OverlayController::Shift(const std::string& Name, float DX, float DY) {
+  UiElement* Element = Model.Find(Name);
+  // one inside a panel is placed from the panel's corner, so moves with it
+  if (Element == nullptr || !Element->Parent.empty()) return;
+  Element->Left += DX;
+  Element->Top += DY;
+  const auto Fit = Fits.find(Name);
+  if (Fit != Fits.end()) {
+    Fit->second.Centre[0] += DX;
+    Fit->second.Centre[1] += DY;
+  }
+  Redraw(Name);
+}
+
+bool OverlayController::DragWindow(const std::string& Overlay,
+                                   const PressActionCommand& Cmd) {
+  const float X = Cmd.Context.MouseX;
+  const float Y = Cmd.Context.MouseY;
+  const auto Held = Dragging.find(Overlay);
+  if (Held != Dragging.end()) {
+    Window* Dragged = WindowOf(Held->second.Window);
+    const UiElement* Panel = Model.Find(Held->second.Window);
+    if (Cmd.Released || Dragged == nullptr || Panel == nullptr ||
+        !Panel->Visible) {
+      Dragging.erase(Held);
+      return Cmd.Released;
+    }
+    // kept whole inside the viewport, the cursor keeping its hold on the
+    // same point of it
+    const float DX = std::clamp(Panel->Left + X - Held->second.X, 0.f,
+                                std::max(1.f - Panel->Width, 0.f)) -
+                     Panel->Left;
+    const float DY = std::clamp(Panel->Top + Y - Held->second.Y, 0.f,
+                                std::max(1.f - Panel->Height, 0.f)) -
+                     Panel->Top;
+    Held->second.X += DX;
+    Held->second.Y += DY;
+    Dragged->OffsetX += DX;
+    Dragged->OffsetY += DY;
+    Shift(Dragged->Name, DX, DY);
+    for (const std::string& Name : Dragged->Members) Shift(Name, DX, DY);
+    RefitGroups(Overlay);
+    return true;
+  }
+  if (Cmd.Released) return false;
+  const UiOverlay* Owner = Model.FindOverlay(Overlay);
+  const Window* Top = WindowAt(Overlay, X, Y);
+  // nothing pressable over it, nor anything it holds at the point
+  if (Owner == nullptr || Top == nullptr ||
+      TopLayerAt(*Owner, X, Y) > Model.Find(Top->Name)->Layer) {
+    return false;
+  }
+  for (const std::string& Name : Top->Members) {
+    if (Model.Contains(Name, X, Y)) return false;
+  }
+  Dragging[Overlay] = {Top->Name, X, Y};
+  return true;
 }
 
 void OverlayController::GroupElements(OverlayGroupEvent Event) {
@@ -456,7 +648,7 @@ void OverlayController::GroupElements(OverlayGroupEvent Event) {
   Box.Overlay = Event.OverlayToUse;
   Box.Material = UiStyle::Game().GroupColour(Made.Depth);
   Box.Bordered = true;
-  Box.Layer = -(Made.Depth + 1);
+  Box.Layer = Event.Raise - (Made.Depth + 1);
   if (Model.AddElement(Box) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::ILLEGAL_OVERLAY_COMMAND,
@@ -550,6 +742,7 @@ void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
   Entry.Width = Event.Width;
   Entry.MaxLength = Event.MaxLength;
   Entry.OnChange = std::move(Event.OnChange);
+  Entry.OnSubmit = std::move(Event.OnSubmit);
   Entry.CallQueue = Event.CallQueue;
   Entry.DigitsOnly = Event.DigitsOnly;
   Entries.push_back(std::move(Entry));
@@ -603,6 +796,30 @@ void OverlayController::FocusEntryAt(const std::string& Overlay, float X,
   }
 }
 
+void OverlayController::FocusTextEntry(FocusTextEntryEvent Event) {
+  const auto Found = std::find_if(
+      Entries.begin(), Entries.end(),
+      [&Event](const TextEntry& E) { return E.Box == Event.BoxName; });
+  const UiElement* Box =
+      Found == Entries.end() ? nullptr : Model.Find(Found->Box);
+  if (Box == nullptr || !Box->Visible) {
+    OverlayErrorReporter.Report(ErrorDetail::CreateError(
+        ErrorCode::ELEMENT_NOT_FOUND,
+        fmt::format("{} can't be focused: it isn't a text entry on show",
+                    Event.BoxName)));
+    return;
+  }
+  for (TextEntry& Entry : Entries) {
+    if (Entry.Overlay != Found->Overlay) continue;
+    const bool Focus = &Entry == &*Found;
+    if (Focus != Entry.Focused) {
+      Entry.Focused = Focus;
+      Entry.Blink = 0.f;
+      FitEntry(&Entry);
+    }
+  }
+}
+
 void OverlayController::TypeText(TypedTextCommand Cmd) {
   const std::string Overlay = "UI_Overlay_" + std::to_string(Cmd.ThreadId);
   for (TextEntry& Entry : Entries) {
@@ -629,6 +846,9 @@ void OverlayController::TypeText(TypedTextCommand Cmd) {
     FitEntry(&Entry);
     if (Text->Caption != Before && Entry.OnChange && Entry.CallQueue) {
       Entry.OnChange(*Entry.CallQueue, Text->Caption);
+    }
+    if (Cmd.Edit == TextEdit::Submit && Entry.OnSubmit && Entry.CallQueue) {
+      Entry.OnSubmit(*Entry.CallQueue, Text->Caption);
     }
     return;
   }
@@ -794,6 +1014,10 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   if (Event.NewText != "USE_OLD") {
     Text->Caption = Event.NewText;
   }
+  if (Event.NewTextColour != "USE_OLD" &&
+      (Event.NewTextColour.empty() || IsKnownMaterial(Event.NewTextColour))) {
+    Text->TextColour = Event.NewTextColour;
+  }
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
     if (HasOwnPanel) {
@@ -825,6 +1049,10 @@ void OverlayController::ChangeOverlayVisibility(
   }
 
   Element->Visible = Event.Visibility;
+  // a hidden pie's label goes with it
+  if (!Event.Visibility && FindPie(Event.ObjectName) != nullptr) {
+    HideTooltip(Element->Overlay);
+  }
   if (Group* Shown = FindGroup(Event.ObjectName)) {
     Shown->Shown = Event.Visibility;
   }
@@ -866,6 +1094,10 @@ void OverlayController::OverlayPressed(const std::string& Name,
 int OverlayController::TopLayerAt(const UiOverlay& Overlay, float X,
                                   float Y) {
   int Top = std::numeric_limits<int>::min();
+  // a window covers what is under it, pressable or not
+  if (const Window* Over = WindowAt(Overlay.Name, X, Y)) {
+    Top = Model.Find(Over->Name)->Layer;
+  }
   for (const std::string& Name : Overlay.Elements) {
     const OverlayInfo* Info = FindInfo(Name);
     if (Info != nullptr && Info->PressCallBack && Model.Contains(Name, X, Y)) {
@@ -886,6 +1118,7 @@ void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
   const float X = Event.RelativeXY[0];
   const float Y = Event.RelativeXY[1];
   const int Top = TopLayerAt(*SpecificOverlay, X, Y);
+  PointAtPies(SpecificOverlay->Name, X, Y);
 
   for (const std::string& Name : SpecificOverlay->Elements) {
     OverlayInfo* Info = FindInfo(Name);
@@ -920,6 +1153,27 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     return;
   }
 
+  // a held drag goes to what it grabbed, wherever the cursor is, until the
+  // release or until what it grabbed is hidden
+  const auto Grab = Grabbed.find(SpecificOverlay->Name);
+  if (Grab != Grabbed.end()) {
+    const std::string Held = Grab->second;
+    const UiElement* Element = Model.Find(Held);
+    OverlayInfo* Info = Element != nullptr ? FindInfo(Held) : nullptr;
+    if (Cmd.Released || Info == nullptr || !Element->Visible) {
+      Grabbed.erase(Grab);
+      if (Info != nullptr) Info->Pressed = false;
+    } else {
+      OverlayPressed(Held, Info, Cntxt.MouseX, Cntxt.MouseY);
+      return;
+    }
+  }
+
+  if (DragWindow(SpecificOverlay->Name, Cmd)) return;
+  if (!Cmd.Released) {
+    PressPie(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY);
+  }
+
   // a press on an entry focuses it, and one anywhere else, or on something
   // drawn over it, unfocuses it
   const int Top = TopLayerAt(*SpecificOverlay, Cntxt.MouseX, Cntxt.MouseY);
@@ -945,6 +1199,7 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     if (Model.Contains(Name, Cntxt.MouseX, Cntxt.MouseY) &&
         Model.Find(Name)->Layer == Top && !Cmd.Released) {
       Info->Pressed = true;
+      if (Info->Draggable) Grabbed[SpecificOverlay->Name] = Name;
       OverlayPressed(Name, Info, Cntxt.MouseX, Cntxt.MouseY);
     } else {
       Info->Pressed = false;
@@ -976,4 +1231,5 @@ void OverlayController::RegisterOnPressCallBack(
   Info->PressCallBack = Event.Callback;
   Info->CallQueue = Event.CallQueue;
   Info->HighlightOnInteraction = Event.Highlight;
+  Info->Draggable = Event.Drag;
 }

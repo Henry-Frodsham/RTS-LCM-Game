@@ -27,39 +27,24 @@ void MainOptionState::OnBindSettings() {
       Config("InputSettings", std::to_string(PrimaryStateOwner()));
 
   // the groups are bound in the order that fills the first column exactly
-  // (2 + 1 + 4 rows) and puts the input group alone in the second
+  // (2 + 1 rows plus the input group) and puts the rest in the second
 
   // ---- video, the whole application's ----
   // the window is built at startup and everything on screen is laid out
   // against the size it was built at, so a new one is what the next launch
   // opens with rather than something that happens under the page it is set on
   GroupControls("window_group",
-                {BindSlider<unsigned int>("window_width", "Window Width",
-                                          "VideoSettings", "WindowWidth",
-                                          640.f, 3840.f),
-                 BindSlider<unsigned int>("window_height", "Window Height",
-                                          "VideoSettings", "WindowHeight",
-                                          480.f, 2160.f)});
+                {BindNumberEntry("window_width", "Window Width",
+                                 "VideoSettings", "WindowWidth"),
+                 BindNumberEntry("window_height", "Window Height",
+                                 "VideoSettings", "WindowHeight")});
 
   // ---- online, the whole application's ----
   // how many machines the host button waits for. the address and port to
   // join are text, so they are set in the NetSettings file itself
   GroupControls("online_group",
-                {BindSlider<unsigned int>("net_machines", "Machines To Host",
-                                          "NetSettings", "Machines", 2.f,
-                                          16.f)});
-
-  // ---- the reconnect prompt's layout, this player's ----
-  GroupControls(
-      "prompt_group",
-      {BindComponentSlider("prompt_x", "Prompt X", Input, "PromptPosition", 0,
-                           0.f, 1.f),
-       BindComponentSlider("prompt_y", "Prompt Y", Input, "PromptPosition", 1,
-                           0.f, 1.f),
-       BindComponentSlider("prompt_w", "Prompt Width", Input,
-                           "PromptDimensions", 0, 0.05f, 1.f),
-       BindComponentSlider("prompt_h", "Prompt Height", Input,
-                           "PromptDimensions", 1, 0.01f, 0.3f)});
+                {BindNumberEntry("net_machines", "Machines To Host",
+                                 "NetSettings", "Machines")});
 
   // ---- input, this player's ----
   GroupControls(
@@ -81,7 +66,7 @@ void MainOptionState::OnBindSettings() {
 
   // still unbound, and deliberately: FullScreen and
   // RightClickOpensContextWheel are waiting on a tickbox element, and
-  // WindowName, KeyBindUse / Back / Context and PromptBorderMaterial /
-  // PromptTextMaterial are text rather than a number. BindToggle already
-  // covers the flags if a button captioned on / off will do in the meantime
+  // WindowName and KeyBindUse / Back / Context are text rather than a
+  // number. BindToggle already covers the flags if a button captioned on /
+  // off will do in the meantime
 }

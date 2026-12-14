@@ -5,6 +5,12 @@
 #include <cstring>
 #include <vector>
 
+#include "sim/CityHousing.h"
+#include "sim/CityBuildings.h"
+#include "sim/CityPopulation.h"
+#include "sim/CityResources.h"
+#include "sim/Caravans.h"
+#include "sim/Treasury.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
@@ -21,6 +27,22 @@ class Fnv1a {
     for (unsigned char Byte : Bytes) {
       Hash = (Hash ^ Byte) * 0x100000001b3ull;
     }
+  }
+  // a vector's contents, not where they are kept
+  template <typename T>
+  void Add(const std::vector<T>& Values) {
+    Add(Values.size());
+    for (const T& Value : Values) Add(Value);
+  }
+  // field by field: a stake's padding would differ between machines
+  void Add(const Stake& Holder) {
+    Add(Holder.City);
+    Add(Holder.Class);
+    Add(Holder.Paid);
+  }
+  void Add(const QueuedLevel& Level) {
+    Add(Level.Building);
+    Add(Level.Funders);
   }
   void Add(const Vec3& V) {
     Add(V.x);
@@ -57,6 +79,76 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     }
     if (const auto* Owner = Registry.try_get<OwnershipComponent>(Entity)) {
       Hash.Add(Owner->PlayerID);
+    }
+    if (const auto* City = Registry.try_get<CityPopulationComponent>(Entity)) {
+      Hash.Add(City->Heads);
+      Hash.Add(City->Mix);
+      Hash.Add(City->TicksToNextPerson);
+      Hash.Add(City->Met);
+      Hash.Add(City->Living);
+      Hash.Add(City->GrowthCredit);
+      Hash.Add(City->Capacity);
+      Hash.Add(City->Wages);
+      Hash.Add(City->Invests);
+      Hash.Add(City->Income);
+      Hash.Add(City->Savings);
+      Hash.Add(City->TicksToDrift);
+    }
+    if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
+      Hash.Add(City->Active);
+      for (const int32_t Waiting : City->Queued) Hash.Add(Waiting);
+      Hash.Add(City->Done);
+    }
+    if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
+      Hash.Add(City->Radius);
+    }
+    if (const auto* City = Registry.try_get<CityBuildingsComponent>(Entity)) {
+      Hash.Add(City->Levels);
+      Hash.Add(City->MaxLevels);
+      Hash.Add(City->Filled);
+      Hash.Add(City->Staffed);
+      Hash.Add(City->Losing);
+      Hash.Add(City->Order);
+      Hash.Add(City->TicksToRank);
+      Hash.Add(City->Security);
+      Hash.Add(City->Built);
+      Hash.Add(City->Owners);
+      Hash.Add(City->Queue);
+      Hash.Add(City->QueueDone);
+      Hash.Add(City->Pool);
+      Hash.Add(City->TradeWorth);
+      Hash.Add(City->Traded);
+      Hash.Add(City->Caravans);
+      Hash.Add(City->WorkEvery);
+      Hash.Add(City->TicksToWork);
+    }
+    if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {
+      Hash.Add(City->Stock);
+      Hash.Add(City->Storage);
+      Hash.Add(City->Reserve);
+      Hash.Add(City->Progress);
+      Hash.Add(City->Used);
+      Hash.Add(City->Prices);
+      Hash.Add(City->Inbound);
+      Hash.Add(City->Earning);
+    }
+    if (const auto* Caravan = Registry.try_get<CaravanComponent>(Entity)) {
+      Hash.Add(Caravan->Home);
+      Hash.Add(Caravan->Building);
+      Hash.Add(Caravan->Market);
+      Hash.Add(Caravan->Leg);
+      Hash.Add(Caravan->Good);
+      Hash.Add(Caravan->Cargo);
+      Hash.Add(Caravan->Purse);
+      Hash.Add(Caravan->Expected);
+    }
+  }
+  // every player's money, in player order (std::map)
+  if (const Treasury* Books = Registry.ctx().find<Treasury>()) {
+    Hash.Add(Books->Starting);
+    for (const auto& [PlayerId, Money] : Books->Money) {
+      Hash.Add(PlayerId);
+      Hash.Add(Money);
     }
   }
   return Hash.Value();

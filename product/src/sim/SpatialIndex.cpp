@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "sim/SpatialIndex.h"
 
-#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -12,6 +11,7 @@ void SpatialIndex::Reset(float Size) {
   CellSize = (Size > kMinCellSize) ? Size : kMinCellSize;
   InverseCellSize = 1.f / CellSize;
   Cells.clear();
+  Filled.clear();
   Count = 0;
 }
 
@@ -35,7 +35,11 @@ SpatialIndex::CellKey SpatialIndex::CellOf(const Vec3& Position) const {
 }
 
 void SpatialIndex::Insert(entt::entity Entity, const Vec3& Position) {
-  Cells[CellOf(Position)].push_back({Entity, Position});
+  std::vector<Entry>& Cell = Cells[CellOf(Position)];
+  if (Cell.empty()) {
+    Filled.push_back(&Cell);
+  }
+  Cell.push_back({Entity, Position});
   ++Count;
 }
 
@@ -67,10 +71,9 @@ void SpatialIndex::QueryRadius(const Vec3& Centre, float Radius,
                           (static_cast<double>(High.Y) - Low.Y + 1) *
                           (static_cast<double>(High.Z) - Low.Z + 1);
   if (BoxCells > static_cast<double>(Cells.size())) {
-    for (const auto& [Key, Cell] : Cells) {
-      Gather(Cell);
+    for (const std::vector<Entry>* Cell : Filled) {
+      Gather(*Cell);
     }
-    std::sort(Out->begin(), Out->end());
     return;
   }
 
@@ -84,8 +87,4 @@ void SpatialIndex::QueryRadius(const Vec3& Centre, float Radius,
       }
     }
   }
-
-  // cells come out of the map in hash order. sorting makes the answer the
-  // same on every run and every machine, which lockstep will need
-  std::sort(Out->begin(), Out->end());
 }

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/SimMath.h"
+#include "sim/Deposits.h"
 #include "sim/Tile.h"
 
 
@@ -52,8 +53,19 @@ struct VisualMeshBufferData {
   std::vector<float> VertexData;     // pos3 + normal3 + colour3 per vertex
   std::vector<uint32_t> IndexData;   // 3 per face
   size_t VertexCount = 0;
+  // each vertex's richness in each deposit, as Globe::GetDeposits lists
+  // them: Richness[Vertex * DepositCount + Deposit], kNoDeposit where its
+  // biome holds none. what the lens draws
+  std::vector<uint8_t> Richness;
+  size_t DepositCount = 0;
 };
 
+// Mesh's vertex data with every colour replaced by how rich that vertex is in
+// Deposits[Lens] (LensColourFor), the biomes' colours darkened where it holds
+// none. Mesh as it was for a Lens outside Deposits
+std::vector<float> LensedVertexData(const VisualMeshBufferData& Mesh,
+                                    const std::vector<DepositSpec>& Deposits,
+                                    int32_t Lens);
 
 class Globe {
  public:
@@ -67,14 +79,33 @@ class Globe {
   // Builds the tile/geometry data for the globe. Pure CPU work with no
   // renderer involved, so this is safe to run off the main thread - e.g. on
   // a worker thread while the main thread keeps ticking.
+  // Deposits are the patches of richer and poorer ground laid over the
+  // tiles, from the same seed on every machine
   void Generate(unsigned int subdivisionFreq, unsigned int seed,
-                const ProgressCallback& OnProgress = {});
+                const ProgressCallback& OnProgress = {},
+                std::vector<DepositSpec> Deposits = {});
+
+  const std::vector<DepositSpec>& GetDeposits() const { return Deposits; }
+  // the percent of normal output Tile's ground gives a building working
+  // Deposit: kNeutralRichness where its biome holds none of it, and for a
+  // deposit or tile there is none of
+  int32_t GetRichness(std::size_t Deposit, uint32_t Tile) const;
+  // Tile's raw richness, kNoDeposit where its biome holds none of Deposit
+  uint8_t GetRawRichness(std::size_t Deposit, uint32_t Tile) const;
+
+  // max visual displacement of the highest terrain, as a fraction of Radius
+  static constexpr float kHeightScale = 0.10f;
 
   // Prepares the visual mesh's vertex/index data as plain buffers. Reads
   // only Globe/Tile state, so - like Generate() - this is safe to run off
   // the main thread once Generate() has completed.
+  // Refinement splits each tile triangle into Refinement^2 render-only
+  // triangles whose height and colour are sampled from the same elevation
+  // field the tiles were, so coastlines and biome borders are smoother than
+  // the tile grid without adding tiles. The tile vertices stay exactly where
+  // GetTileSurfacePosition puts them. 0 is treated as 1 (the bare tile mesh).
   VisualMeshBufferData BuildVisualMeshData(
-      const ProgressCallback& OnProgress = {}) const;
+      unsigned int Refinement, const ProgressCallback& OnProgress = {}) const;
 
   uint32_t GetTileCount() const { return static_cast<uint32_t>(Tiles.size()); }
   const Tile& GetTile(uint32_t id) const { return Tiles[id]; }
@@ -102,15 +133,30 @@ class Globe {
 
   GlobeRayHit CastRay(const SimRay& LocalRay) const;
 
+  // the drawn surface in Direction from the centre: where it stands and its
+  // normal, from the elevation field the visual mesh samples between tiles
+  // (BuildVisualMeshData), so it follows the ground as drawn rather than the
+  // nearest tile, as CastRay does
+  struct SurfaceSample {
+    Vec3 Position;
+    Vec3 Normal;
+  };
+  SurfaceSample SampleSurface(const Vec3& Direction) const;
+
  private:
   GeodesicMesh BuildSubdividedIcosahedron(
       unsigned int subdivisionFreq, const ProgressCallback& OnProgress) const;
   void BuildTilesFromMesh(const GeodesicMesh& mesh);
   void AssignElevationAndBiome(unsigned int seed);
+  void AssignRichness();
   Vec3 GetDisplacedVertexPosition(uint32_t VertexIndex) const;
   std::vector<Tile> Tiles;
   Vec3 Center;
   float Radius;
+  unsigned int ElevationSeed = 0;
+  std::vector<DepositSpec> Deposits;
+  // per deposit, then per tile
+  std::vector<std::vector<uint8_t>> TileRichness;
 
   TileSpatialIndex SpatialIndex;
 

@@ -1,5 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <utility>
@@ -99,6 +100,9 @@ struct OverlayEditTextEvent {
   std::vector<float> NewDimensions;
 
   std::string NewMaterialName;
+  // the colour its text is drawn in (RenderColours): "" for the style's,
+  // and USE_OLD to keep it
+  std::string NewTextColour = "USE_OLD";
 
   OverlayEditTextEvent(std::string Name, std::string OverlayToUse,
                        std::vector<float> Position = {-1.f, -1.f},
@@ -113,7 +117,8 @@ struct OverlayEditTextEvent {
         NameOfExisting(Name) {}
 };
 
-// add a new text overlay to an existing panel
+// add a new text overlay to an existing panel. Centred and Ellipsis are as
+// UiElement has them
 struct OverlayAddTextToPanelEvent {
   std::string PanelName;
   std::string TextName;
@@ -121,6 +126,8 @@ struct OverlayAddTextToPanelEvent {
   std::string MaterialName;
   std::vector<float> Position;
   std::vector<float> Dimensions;
+  bool Centred = false;
+  bool Ellipsis = false;
   OverlayAddTextToPanelEvent(std::string Pn, std::string Tn, std::string txt,
                              std::string Mname, std::vector<float> Pos,
                              std::vector<float> Dim)
@@ -170,16 +177,20 @@ struct RegisterOnPressCallBackEvent {
   // false leaves the element's material alone on hover/press, for controls
   // whose colour already means something (a slider track)
   bool Highlight;
+  // a press that begins on it holds it, and every press after goes to it,
+  // wherever the cursor is, until the release (OverlayInfo::Draggable)
+  bool Drag;
 
   RegisterOnPressCallBackEvent(
       std::string Overlay, std::string Object,
       std::function<void(EventQueue&, float, float)> Call, EventQueue* Queue,
-      bool HighlightOnPress = true)
+      bool HighlightOnPress = true, bool Draggable = false)
       : OverlayName(Overlay),
         ObjectName(Object),
         Callback(Call),
         CallQueue(Queue),
-        Highlight(HighlightOnPress) {}
+        Highlight(HighlightOnPress),
+        Drag(Draggable) {}
 };
 
 // add a new box as a child of an existing panel, e.g. a slider fill rendered
@@ -250,10 +261,100 @@ struct OverlayGroupEvent {
   std::string GroupName;
   std::string OverlayToUse;
   std::vector<std::string> Members;
+  // how far the box is raised (UiElement::Layer), for a page that draws over
+  // everything else
+  int Raise;
 
   OverlayGroupEvent(std::string Group, std::string OverlayName,
-                    std::vector<std::string> Grouped)
-      : GroupName(Group), OverlayToUse(OverlayName), Members(Grouped) {}
+                    std::vector<std::string> Grouped, int Raise = 0)
+      : GroupName(Group),
+        OverlayToUse(OverlayName),
+        Members(Grouped),
+        Raise(Raise) {}
+};
+
+// makes Window, a panel, a window that a held press on its margin drags:
+// on it, but on none of its Members or anything pressable. Members are the
+// elements drawn on it, moved with it. sending it again adds more, moved to
+// where the window is now. a member inside another panel moves with that.
+//
+// a window Depth deep, and all it holds, draws over every window shallower
+// and takes the presses on it: a window opened from another is a level
+// deeper. its depth is the one it was first sent with
+struct OverlayWindowEvent {
+  std::string WindowName;
+  std::string OverlayToUse;
+  std::vector<std::string> Members;
+  int Depth;
+
+  // how far a window a level deeper is raised (UiElement::Layer)
+  static constexpr int kLayersPerDepth = 1000;
+
+  OverlayWindowEvent(std::string Window, std::string OverlayName,
+                     std::vector<std::string> Carried, int WindowDepth = 0)
+      : WindowName(std::move(Window)),
+        OverlayToUse(std::move(OverlayName)),
+        Members(std::move(Carried)),
+        Depth(WindowDepth) {}
+};
+
+// a pie chart in OverlayToUse centred on Centre, Radius viewport heights
+// across, so it stays round in a viewport of any shape. it shows nothing
+// until it is given slices (OverlaySetPieEvent). a cursor over a slice shows
+// the slice's label beside it, over everything else
+struct OverlayAddPieEvent {
+  std::string Name;
+  std::string OverlayToUse;
+  std::vector<float> Centre;
+  float Radius;
+
+  OverlayAddPieEvent(std::string PieName, std::string OverlayName,
+                     std::vector<float> At, float Size)
+      : Name(std::move(PieName)),
+        OverlayToUse(std::move(OverlayName)),
+        Centre(std::move(At)),
+        Radius(Size) {}
+};
+
+// a pie's slices, clockwise from the top: each Share of their total, in
+// Colour (a UI colour or hex), labelled for the cursor
+// Id is whatever the slice stands for, handed to a press on it
+// (OverlayPiePressEvent)
+struct PieSlice {
+  std::string Label;
+  int64_t Share;
+  std::string Colour;
+  int32_t Id = -1;
+  bool operator==(const PieSlice&) const = default;
+};
+
+// makes the slices of the pie Name pressable: pressing one calls OnPress, with
+// CallQueue, as a press callback is, and the slice's Id. a slice under the
+// cursor is drawn darker, to show it can be
+struct OverlayPiePressEvent {
+  std::string Name;
+  std::string OverlayToUse;
+  std::function<void(EventQueue&, int32_t)> OnPress;
+  EventQueue* CallQueue;
+
+  OverlayPiePressEvent(std::string PieName, std::string OverlayName,
+                       std::function<void(EventQueue&, int32_t)> Call,
+                       EventQueue* Queue)
+      : Name(std::move(PieName)),
+        OverlayToUse(std::move(OverlayName)),
+        OnPress(std::move(Call)),
+        CallQueue(Queue) {}
+};
+struct OverlaySetPieEvent {
+  std::string Name;
+  std::string OverlayToUse;
+  std::vector<PieSlice> Slices;
+
+  OverlaySetPieEvent(std::string PieName, std::string OverlayName,
+                     std::vector<PieSlice> Cut)
+      : Name(std::move(PieName)),
+        OverlayToUse(std::move(OverlayName)),
+        Slices(std::move(Cut)) {}
 };
 
 // a box to type into (UITextEntry): Width wide, a line of text tall, its top
@@ -264,7 +365,8 @@ struct OverlayGroupEvent {
 //
 // OnChange is called with the whole text whenever typing changes it, with
 // CallQueue, as a press callback is. a DigitsOnly entry drops anything typed
-// that isn't 0 to 9
+// that isn't 0 to 9. OnSubmit, if set, is called the same way with the whole
+// text when enter finishes it
 struct OverlayAddTextEntryEvent {
   std::string BoxName;
   std::string TextName;
@@ -277,6 +379,7 @@ struct OverlayAddTextEntryEvent {
   std::function<void(EventQueue&, const std::string&)> OnChange;
   EventQueue* CallQueue;
   bool DigitsOnly;
+  std::function<void(EventQueue&, const std::string&)> OnSubmit;
 
   OverlayAddTextEntryEvent(
       std::string Box, std::string TextElement, std::string Caret,
@@ -295,4 +398,11 @@ struct OverlayAddTextEntryEvent {
         OnChange(std::move(Changed)),
         CallQueue(Queue),
         DigitsOnly(Digits) {}
+};
+
+// focuses the text entry BoxName, and unfocuses every other in its overlay,
+// as pressing it would. an entry that is hidden can't be focused
+struct FocusTextEntryEvent {
+  std::string BoxName;
+  explicit FocusTextEntryEvent(std::string Box) : BoxName(std::move(Box)) {}
 };

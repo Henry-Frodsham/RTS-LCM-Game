@@ -10,9 +10,11 @@
 #include "render/RenderSystem.h"
 #include "ui/UIElement.h"
 
-// a draggable track whose fill follows the value it holds. LabelText is drawn
-// above the track and is the only thing that says what the value means, so it
-// is set per slider rather than baked in
+// a track with a handle that is grabbed and slid along it, the track filled
+// up to the handle. a press on the track jumps the handle there and grabs it
+// too, and either way it follows the cursor until the release, even off the
+// track. LabelText is drawn above the track and is the only thing that says
+// what the value means, so it is set per slider rather than baked in
 //
 // the track spans MinSliderValue to MaxSliderValue rather than always starting
 // at zero, because plenty of the things a slider drives have a floor that is
@@ -31,9 +33,9 @@ class GenericSlider : public UIElement {
   // placed in its viewport's relative space, which the render side rescales
   // itself. resending it every frame made the page relay its UI every frame
   void MaintainScaling() override {}
-  // the fill and the label are inside the track
+  // the fill and the label are inside the track, and the handle on it
   std::vector<std::string> BoundedNames() const override {
-    return {State->TrackName};
+    return {State->TrackName, State->HandleName};
   }
 
   float GetValue() const;
@@ -48,6 +50,7 @@ class GenericSlider : public UIElement {
   struct SliderState {
     std::string TrackName;
     std::string FillName;
+    std::string HandleName;
     std::string LabelName;
     std::string OverlayName;
 
@@ -64,7 +67,10 @@ class GenericSlider : public UIElement {
 
   static void PressAt(const std::shared_ptr<SliderState>& State,
                       EventQueue& Queue, float MouseX);
+  // the fill up to Fraction of the way along, and the handle there
   static void PushFill(const SliderState& State, float Fraction);
+  static std::vector<float> HandleSize(const SliderState& State);
+  static std::vector<float> HandleAt(const SliderState& State, float Fraction);
   static float ValueForFraction(const SliderState& State, float Fraction);
 
   std::shared_ptr<SliderState> State;

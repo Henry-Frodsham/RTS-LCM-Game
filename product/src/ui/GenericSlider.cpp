@@ -11,6 +11,11 @@ namespace {
 // how far above the track's top edge the label's own top sits - a character
 // height plus a little clear space, so the two never touch
 constexpr float LabelOffset = 0.033f;
+// the handle's width, and its height over the track's, overhanging both
+// edges evenly
+constexpr float kHandleWidth = 0.01f;
+constexpr float kHandleOverhang = 1.6f;
+constexpr const char* kHandleColour = "#DDDDDD";
 }  // namespace
 
 GenericSlider::GenericSlider(
@@ -24,6 +29,7 @@ GenericSlider::GenericSlider(
 
   State->TrackName = SliderName + Suffix;
   State->FillName = SliderName + "_fill" + Suffix;
+  State->HandleName = SliderName + "_handle" + Suffix;
   State->LabelName = SliderName + "_label" + Suffix;
   State->OverlayName = "UI_Overlay_" + std::to_string(ThreadId);
   State->MinValue = MinSliderValue;
@@ -59,13 +65,22 @@ GenericSlider::GenericSlider(
                                                      {0.f, -LabelOffset},
                                                      State->Size});
 
+  // its own element, not the track's child, so a press on the part of it
+  // that overhangs the track grabs it too
+  RS.RenderQueue->Enqueue(OverlayAddBoxEvent(HandleAt(*State, 0.f),
+                                             HandleSize(*State),
+                                             State->HandleName, kHandleColour,
+                                             State->OverlayName, true, 1));
+
   std::shared_ptr<SliderState> Captured = State;
-  RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
-      State->OverlayName, State->TrackName,
-      [Captured](EventQueue& Queue, float MouseX, float MouseY) {
-        PressAt(Captured, Queue, MouseX);
-      },
-      QueueForCallBack, false));
+  for (const std::string& Grabbed : {State->TrackName, State->HandleName}) {
+    RS.RenderQueue->Enqueue(RegisterOnPressCallBackEvent(
+        State->OverlayName, Grabbed,
+        [Captured](EventQueue& Queue, float MouseX, float) {
+          PressAt(Captured, Queue, MouseX);
+        },
+        QueueForCallBack, false, true));
+  }
 }
 
 void GenericSlider::ChangeVisibility(bool Visible) {
@@ -79,6 +94,9 @@ void GenericSlider::ChangeVisibility(bool Visible) {
 
   RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
       State->OverlayName, State->LabelName, Visible));
+
+  RS.RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
+      State->OverlayName, State->HandleName, Visible));
 }
 
 float GenericSlider::GetValue() const {
@@ -133,4 +151,19 @@ void GenericSlider::PushFill(const SliderState& State, float Fraction) {
   RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
       State.FillName, State.OverlayName,
       {Fraction * State.Size[0], State.Size[1]}, {-1.f, -1.f}, "USE_OLD"));
+  RS.RenderQueue->Enqueue(OverlayEditPanelEvent(
+      State.HandleName, State.OverlayName, {-1.f, -1.f},
+      HandleAt(State, Fraction), "USE_OLD"));
+}
+
+std::vector<float> GenericSlider::HandleSize(const SliderState& State) {
+  return {kHandleWidth, State.Size[1] * kHandleOverhang};
+}
+
+// centred on the point Fraction of the way along the track
+std::vector<float> GenericSlider::HandleAt(const SliderState& State,
+                                           float Fraction) {
+  const std::vector<float> Size = HandleSize(State);
+  return {State.Pos[0] + Fraction * State.Size[0] - Size[0] * 0.5f,
+          State.Pos[1] + (State.Size[1] - Size[1]) * 0.5f};
 }

@@ -26,15 +26,27 @@ namespace {
 // relative rather than a fixed world unit so it stays proportionate if the
 // globe is ever resized
 constexpr float kPathPreviewHalfWidthFraction = 0.01f;
+// a city's zone line: thinner than a path, and lifted off the ground so the
+// terrain between its corners doesn't hide it
+constexpr float kCityZoneHalfWidthFraction = 0.0015f;
+constexpr float kCityZoneLiftFraction = 0.002f;
+// how far a house sinks into the ground: a quarter of the game's house
+constexpr float kHouseSinkFraction = 0.003f;
+// each house's shade of kHouse, so a cluster of them doesn't read as one
+// block: a few steps between darker and full
+constexpr int kHouseShades = 4;
+constexpr float kHouseDarkest = 0.75f;
 
 // a line drawn by the GPU is a single-pixel hairline, which isn't visible
 // enough for a move preview. this builds a flat ribbon (a triangle strip of
 // quads lying on the surface) along the centreline instead, offsetting each
 // point perpendicular to the path using the local "up" (radial direction
 // from the globe centre) as an approximate surface normal
-std::vector<Vec3> BuildPathPreviewRibbon(const std::vector<Vec3>& Points,
-                                         const Vec3& GlobeCentre,
-                                         float HalfWidth) {
+// Ups, if given, are each point's surface normal, so the ribbon lies along
+// slopes rather than level with the globe's centre
+std::vector<Vec3> BuildPathPreviewRibbon(
+    const std::vector<Vec3>& Points, const Vec3& GlobeCentre, float HalfWidth,
+    const std::vector<Vec3>* Ups = nullptr) {
   std::vector<Vec3> Strip;
   const size_t Count = Points.size();
   Strip.reserve(Count * 2);
@@ -52,7 +64,8 @@ std::vector<Vec3> BuildPathPreviewRibbon(const std::vector<Vec3>& Points,
     }
     Tangent = Tangent.Normalised();
 
-    const Vec3 Up = (Points[i] - GlobeCentre).Normalised();
+    const Vec3 Up = Ups != nullptr ? (*Ups)[i]
+                                   : (Points[i] - GlobeCentre).Normalised();
     Vec3 Side = Tangent.Cross(Up);
     if (Side.SquaredLength() < 1e-12f) {
       Side = Tangent.Perpendicular();
@@ -337,13 +350,17 @@ void RenderSystem::Shutdown() {
 // main render loop, run regardless of state to maintain responsiveness
 void RenderSystem::RenderFrame(float TickAlpha) {
   auto FrameStart = std::chrono::steady_clock::now();
+  Timings = RenderTimings();
 
   DeltaTime = std::chrono::duration<float>(FrameStart - LastFrameTime).count();
 
   LastFrameTime = FrameStart;
 
   if (SDLWindow && !WindowClosed) {
-    RenderQueue->Dispatch();
+    {
+      ScopedAddMs Timer(&Timings.QueueMs);
+      RenderQueue->Dispatch();
+    }
     if (OverlayControl) {
       OverlayControl->AdvanceCaret(DeltaTime);
       // text input can bring up an on screen keyboard or an IME, so it is on
@@ -369,6 +386,7 @@ void RenderSystem::RenderFrame(float TickAlpha) {
         ResizeTo(Width, Height);
       }
       UploadWaiting();
+      CollectFacingArrows(UnitObjects, &ArrowScratch);
       const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
       for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
         const size_t SceneView = Index * kViewsPerViewPort;
@@ -382,6 +400,9 @@ void RenderSystem::RenderFrame(float TickAlpha) {
       bgfx::frame();
     }
     PublishCameraSnapshots();
+    Timings.TotalMs = std::chrono::duration<double, std::milli>(
+                          std::chrono::steady_clock::now() - FrameStart)
+                          .count();
   } else {
     // window closed, shutdown app. Ogre took the window away when its close
     // button was pressed, so it goes from the screen here too
@@ -391,6 +412,20 @@ void RenderSystem::RenderFrame(float TickAlpha) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::RENDER_WINDOW_CLOSED));
   }
+}
+
+void RenderSystem::PaintGlobe() {
+  if (!bgfx::isValid(GlobeVertices)) return;
+  const std::vector<float> Painted =
+      LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
+  const auto Bytes = static_cast<uint32_t>(Painted.size() * sizeof(float));
+  bgfx::update(GlobeVertices, 0, bgfx::copy(Painted.data(), Bytes));
+}
+
+void RenderSystem::SetLens(SetLensEvent Event) {
+  if (Event.Deposit == ActiveLens) return;
+  ActiveLens = Event.Deposit;
+  PaintGlobe();
 }
 
 void RenderSystem::ResizeTo(int Width, int Height) {
@@ -408,16 +443,22 @@ void RenderSystem::UploadWaiting() {
   if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
-    GlobeVertices = bgfx::createVertexBuffer(
-        bgfx::copy(GlobeData.VertexData.data(),
-                   static_cast<uint32_t>(GlobeData.VertexData.size() *
-                                         sizeof(float))),
-        GlobeLayout);
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
                    static_cast<uint32_t>(GlobeData.IndexData.size() *
                                          sizeof(uint32_t))),
         BGFX_BUFFER_INDEX32);
+    GlobeData.IndexData = {};
+    GlobeMesh = std::move(GlobeData);
+    GlobeDeposits = GlobeInt->GetGlobe() != nullptr
+                        ? GlobeInt->GetGlobe()->GetDeposits()
+                        : std::vector<DepositSpec>{};
+    const std::vector<float> Painted =
+        LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
+    GlobeVertices = bgfx::createDynamicVertexBuffer(
+        bgfx::copy(Painted.data(),
+                   static_cast<uint32_t>(Painted.size() * sizeof(float))),
+        GlobeLayout);
   }
 
   for (auto& [Name, Mesh] : Meshes) {
@@ -529,10 +570,18 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
   };
 
+  for (const auto& [Owner, Arrows] : ArrowScratch) {
+    SubmitPositions(Arrows, Mat4::Identity(), Owner,
+                    RenderColours::kFacingArrow, 0);
+  }
+
+  // a selected city's zone line, on its owner's viewport. tested against
+  // depth, so the globe hides it from the far side
   for (const auto& [Unit, Objects] : UnitObjects) {
-    if (!Objects.HasArrow || !Objects.Arrow.Visible) continue;
-    SubmitPositions(Objects.Arrow.Triangles, Objects.ArrowTransform(),
-                    Objects.Arrow.OwnerId, RenderColours::kFacingArrow, 0);
+    if (Objects.Material != "RED_UNIT" || Objects.Zone.Ribbon.empty()) continue;
+    SubmitPositions(Objects.Zone.Ribbon, Mat4::Identity(), Objects.OwnerId,
+                    RenderColours::kCityZone,
+                    BGFX_STATE_PT_TRISTRIP | BGFX_STATE_DEPTH_TEST_LEQUAL);
   }
 
   for (const auto& [Owner, Preview] : PathPreviews) {
@@ -569,12 +618,17 @@ void RenderSystem::DrawUiContext(Rml::Context* Context,
       Context->SetDimensions(Size);
       if (OverlayControl) OverlayControl->RefitContext(Context);
     }
+    ScopedAddMs Timer(&Timings.UiUpdateMs);
     Context->Update();
   }
   const Rml::Vector2i Layout = Context->GetDimensions();
   RmlRenderer.BeginContext(UiView, Rect.Left, Rect.Top, Rect.Width,
                            Rect.Height, Layout.x, Layout.y);
-  Context->Render();
+  {
+    ScopedAddMs Timer(&Timings.UiRenderMs);
+    Context->Render();
+  }
+  Timings.UiDraws += RmlRenderer.DrawsThisContext();
 }
 
 Rml::Context* RenderSystem::GetUiContext(ViewPortController* Viewport) const {
@@ -612,8 +666,9 @@ void RenderSystem::PublishCameraSnapshots() {
   for (const auto& Controller : ViewPorts) {
     EventQueue* Inbox = Controller->GetCameraInbox();
     if (Controller->GetControllingDevice() && Inbox) {
-      Inbox->Enqueue(
-          CameraFrameEvent(Controller->TakeCameraSnapshot(), Drawn));
+      Inbox->Enqueue(CameraFrameEvent(
+          Controller->TakeCameraSnapshot(), Drawn,
+          OverlayControl->CoverOf(Controller->GetInstanceNumber())));
     }
   }
 }
@@ -725,6 +780,10 @@ void RenderSystem::Init() {
 bool RenderSystem::InitGpu() {
   bgfx::Init Setup;
   Setup.type = ShaderLibrary::NativeBackend();
+  // the per frame scratch the overlays are drawn from. every selected unit's
+  // facing arrow (60 vertices) goes in it once per viewport, so bgfx's 6 MB
+  // default runs out at about 2000 units in four viewports
+  Setup.limits.transientVbSize = 32 << 20;
   const SDL_PropertiesID Window = SDL_GetWindowProperties(SDLWindow);
 #if defined(_WIN32)
   Setup.platformData.nwh = SDL_GetPointerProperty(
@@ -827,7 +886,7 @@ ViewPortController* RenderSystem::CreateViewPort() {
 // radius rather than flat literals, so they stay correct however small/large
 // the configured planet size is instead of assuming a unit-radius globe
 void RenderSystem::ConfigureViewPortForGlobe(ViewPortController* Controller) {
-  constexpr float kNearClipRadiusFraction = 0.1f;
+  constexpr float kNearClipRadiusFraction = 0.02f;
   constexpr float kFarClipRadiusFraction = 1000.0f;
 
   const float GlobeRadius = GlobeInt->GetGlobeRadius();
@@ -835,13 +894,12 @@ void RenderSystem::ConfigureViewPortForGlobe(ViewPortController* Controller) {
   Controller->SetClipDistances(GlobeRadius * kNearClipRadiusFraction,
                                GlobeRadius * kFarClipRadiusFraction);
 
-  const float SurfaceRadius =
-      GlobeRadius * 1.05f;  // matches kHeightScale headroom
+  const float SurfaceRadius = GlobeRadius * (1.f + Globe::kHeightScale);
   Controller->SetOrbitDistanceLimits(
-      SurfaceRadius * 2.f,    // never clip terrain
+      SurfaceRadius * 1.3f,   // close enough to read a region's deposits
       SurfaceRadius * 6.0f);  // arbitrary max zoom-out
   Controller->InitOrbitCamera(GlobeInt->GetGlobeCentre(),
-                              SurfaceRadius * 1.12f);  // low orbit
+                              SurfaceRadius * 1.4f);  // low orbit
 }
 
 // every viewport that existed before the world did was sized against the globe
@@ -885,8 +943,18 @@ void RenderSystem::InitRenderResponsibility() {
                 std::placeholders::_1));
   RenderBus->Subscribe<OverlayGroupEvent>(std::bind(
       &OverlayController::GroupElements, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayWindowEvent>(std::bind(
+      &OverlayController::AddWindow, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayAddPieEvent>(std::bind(
+      &OverlayController::AddPie, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlaySetPieEvent>(std::bind(
+      &OverlayController::SetPie, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayPiePressEvent>(std::bind(
+      &OverlayController::SetPiePress, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
       &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<FocusTextEntryEvent>(std::bind(
+      &OverlayController::FocusTextEntry, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<TypedTextCommand>(std::bind(
       &OverlayController::TypeText, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayEditTextEvent>(std::bind(
@@ -917,6 +985,8 @@ void RenderSystem::InitRenderResponsibility() {
   // than one event per unit, see SyncUnitIndicatorsEvent
   RenderBus->Subscribe<SyncUnitIndicatorsEvent>(std::bind(
       &RenderSystem::SyncUnitIndicators, this, std::placeholders::_1));
+  RenderBus->Subscribe<SyncUnitBannersEvent>(std::bind(
+      &RenderSystem::SyncUnitBanners, this, std::placeholders::_1));
 
   // units' render objects
   RenderBus->Subscribe<CreateSceneNodeEvent>(std::bind(
@@ -931,8 +1001,12 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::EndUnitTick, this, std::placeholders::_1));
   RenderBus->Subscribe<RotateEntToSurfaceNormalEvent>(std::bind(
       &RenderSystem::RotateEntityToSurfaceNormal, this, std::placeholders::_1));
+  RenderBus->Subscribe<FaceEntityEvent>(
+      std::bind(&RenderSystem::FaceEntity, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeEntMaterialEvent>(std::bind(
       &RenderSystem::ChangeEntityMaterial, this, std::placeholders::_1));
+  RenderBus->Subscribe<ChangeUnitVisibilityEvent>(std::bind(
+      &RenderSystem::ChangeUnitVisibility, this, std::placeholders::_1));
   RenderBus->Subscribe<AddOwnerShipToEntEvent>(
       std::bind(&RenderSystem::AddOwnerShipToEnt, this, std::placeholders::_1));
   RenderBus->Subscribe<DestroyUnitRenderObjectsEvent>(std::bind(
@@ -951,10 +1025,14 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::ChangeCameraDepth, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdatePathPreviewEvent>(
       std::bind(&RenderSystem::UpdatePathPreview, this, std::placeholders::_1));
+  RenderBus->Subscribe<UpdateCityZoneEvent>(
+      std::bind(&RenderSystem::UpdateCityZone, this, std::placeholders::_1));
 
   // globe events
   RenderBus->Subscribe<ChangeGlobeVisibilityEvent>(std::bind(
       &GlobeInterface::ChangeGlobeVisibility, Globes, std::placeholders::_1));
+  RenderBus->Subscribe<SetLensEvent>(
+      std::bind(&RenderSystem::SetLens, this, std::placeholders::_1));
   RenderBus->Subscribe<GenerateGlobeEvent>(std::bind(
       &GlobeInterface::BeginGeneration, Globes, std::placeholders::_1));
   RenderBus->Subscribe<GlobeGeneratedEvent>(std::bind(
@@ -1033,6 +1111,10 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
   // height) is where it was
   Mesh.BoundsMin = Mesh.Data.BoundsMin;
   Mesh.BoundsMax = Mesh.Data.BoundsMax;
+  if (Mesh.Data.HasColour) {
+    Mesh.Tint = Rgba{Mesh.Data.Colour[0], Mesh.Data.Colour[1],
+                     Mesh.Data.Colour[2], Mesh.Data.Colour[3]};
+  }
   Meshes.emplace(MeshName, std::move(Mesh));
   return true;
 }
@@ -1040,6 +1122,22 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
 const LoadedMesh* RenderSystem::FindMesh(const std::string& MeshName) const {
   auto Found = Meshes.find(MeshName);
   return Found == Meshes.end() ? nullptr : &Found->second;
+}
+
+void CollectFacingArrows(
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
+    FacingArrowBatches* Out) {
+  for (auto& [Owner, Arrows] : *Out) {
+    Arrows.clear();
+  }
+  for (const auto& [Unit, Objects] : Units) {
+    if (!Objects.HasArrow || !Objects.Arrow.Visible) continue;
+    const Mat4 Transform = Objects.ArrowTransform();
+    std::vector<Vec3>& Arrows = (*Out)[Objects.Arrow.OwnerId];
+    for (const Vec3& Point : Objects.Arrow.Triangles) {
+      Arrows.push_back(Transform.TransformPoint(Point));
+    }
+  }
 }
 
 void CollectUnitInstances(
@@ -1050,7 +1148,30 @@ void CollectUnitInstances(
     Instances.clear();
   }
   for (const auto& [Unit, Objects] : Units) {
-    if (!Objects.HasMesh()) continue;
+    const auto House = Meshes.find(Objects.Zone.HouseMesh);
+    if (House != Meshes.end()) {
+      const LoadedMesh& Mesh = House->second;
+      const Vec3 Middle = (Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f;
+      const float Reach = (Mesh.BoundsMax - Mesh.BoundsMin).Length() * 0.5f;
+      for (size_t i = 0; i < Objects.Zone.Houses.size(); ++i) {
+        const Mat4& Transform = Objects.Zone.Houses[i];
+        if (!Frustum.Intersects(Transform.TransformPoint(Middle), Reach)) {
+          continue;
+        }
+        UnitInstance Instance;
+        ToBgfx(Transform, Instance.Model);
+        const float Shade =
+            kHouseDarkest + (1.f - kHouseDarkest) *
+                                static_cast<float>(i % kHouseShades) /
+                                static_cast<float>(kHouseShades - 1);
+        Instance.ColourAndOwner[0] = RenderColours::kHouse.R * Shade;
+        Instance.ColourAndOwner[1] = RenderColours::kHouse.G * Shade;
+        Instance.ColourAndOwner[2] = RenderColours::kHouse.B * Shade;
+        Instance.ColourAndOwner[3] = -1.f;
+        (*Out)[Objects.Zone.HouseMesh].push_back(Instance);
+      }
+    }
+    if (!Objects.HasMesh() || Objects.Hidden) continue;
     const auto Found = Meshes.find(Objects.MeshName);
     if (Found == Meshes.end()) continue;
     const LoadedMesh* Mesh = &Found->second;
@@ -1064,7 +1185,9 @@ void CollectUnitInstances(
 
     UnitInstance Instance;
     ToBgfx(Transform, Instance.Model);
-    const Rgba Colour = RenderColours::OwnedUnitColour(Objects.Material);
+    const Rgba Colour = Mesh->Tint && Objects.Material == "WHITE"
+                            ? *Mesh->Tint
+                            : RenderColours::OwnedUnitColour(Objects.Material);
     Instance.ColourAndOwner[0] = Colour.R;
     Instance.ColourAndOwner[1] = Colour.G;
     Instance.ColourAndOwner[2] = Colour.B;
@@ -1128,7 +1251,17 @@ void RenderSystem::RotateEntityToSurfaceNormal(
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
   Objects->Orientation =
-      Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal).Normalised();
+      Objects->HasHeading
+          ? ComputeFacingOrientation(Objects->Heading, Event.SurfaceNormal)
+          : Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal)
+                .Normalised();
+}
+void RenderSystem::FaceEntity(FaceEntityEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects) return;
+  Objects->Heading = Event.Forward;
+  Objects->HasHeading = true;
+  Objects->Orientation = ComputeFacingOrientation(Event.Forward, Event.Up);
 }
 void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
@@ -1167,6 +1300,10 @@ void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
   IndicatorSnapshot = std::move(Event.Entries);
 }
 
+void RenderSystem::SyncUnitBanners(SyncUnitBannersEvent Event) {
+  BannerSnapshot = std::move(Event.Banners);
+}
+
 void RenderSystem::PinUnitIndicators() {
   if (!IndicatorControl) {
     return;
@@ -1184,15 +1321,31 @@ void RenderSystem::PinUnitIndicators() {
     // it, so the bar stays over the unit as it walks between ticks
     Entry.Position = Objects->Position;
 
-    // the unit is turned so its local +Y is the surface normal, so the top
-    // of the mesh is its height along Up from where the unit stands.
-    // measuring the mesh rather than guessing an offset is the one thing the
-    // old billboard bar got right and is worth keeping
-    Entry.WorldAnchor = Entry.Position + Entry.Up * Objects->MeshTop;
+    // the unit is turned so its local +Y is the surface normal, so its top
+    // is its height along Up from where the unit stands
+    Entry.WorldAnchor =
+        Entry.Position +
+        Entry.Up * (Entry.Lift > 0.f ? Entry.Lift : Objects->MeshTop);
     Pinned.push_back(Entry);
   }
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
+
+  IndicatorControl->SyncBanners(PinBanners(BannerSnapshot, UnitObjects));
+}
+
+std::vector<UnitBanner> PinBanners(
+    const std::vector<UnitBanner>& Banners,
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units) {
+  std::vector<UnitBanner> Pinned;
+  Pinned.reserve(Banners.size());
+  for (UnitBanner Banner : Banners) {
+    const auto Found = Units.find(Banner.Entity);
+    if (Found == Units.end() || Found->second.Hidden) continue;
+    Banner.Position = Found->second.Position;
+    Pinned.push_back(std::move(Banner));
+  }
+  return Pinned;
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
@@ -1252,7 +1405,8 @@ ViewPortController* RenderSystem::FindViewPortFromDevice(InputDevice* Device) {
 
 void RenderSystem::ChangeEntityMaterial(ChangeEntMaterialEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects || !Objects->HasMesh()) return;
+  // a city with no mesh still has its zone line shown while selected
+  if (!Objects) return;
   if (Event.MatName != "WHITE" && Event.MatName != "RED_UNIT") {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::MATERIAL_NOT_FOUND,
@@ -1270,6 +1424,12 @@ std::vector<float> RenderSystem::GetRenderWindowDimensions() {
   }
   return std::vector<float>{static_cast<float>(Width),
                             static_cast<float>(Height)};
+}
+
+void RenderSystem::ChangeUnitVisibility(ChangeUnitVisibilityEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
+  if (!Objects) return;
+  Objects->Hidden = !Event.Visible;
 }
 
 void RenderSystem::AddOwnerShipToEnt(AddOwnerShipToEntEvent Event) {
@@ -1291,6 +1451,38 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   Preview.Strip = BuildPathPreviewRibbon(Event.Points,
                                          GlobeInt->GetGlobeCentre(), HalfWidth);
   Preview.Visible = true;
+}
+
+void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
+  UnitRenderObjects* Objects = FindUnitObjects(Event.City);
+  if (!Objects) return;
+  CityZoneObject& Zone = Objects->Zone;
+  const float Radius = GlobeInt->GetGlobeRadius();
+  // lifted off the ground along its normal, and lying along its slope
+  std::vector<Vec3> Line;
+  std::vector<Vec3> Ups;
+  for (const GroundPoint& Point : Event.Outline) {
+    Line.push_back(Point.Position +
+                   Point.Up * (Radius * kCityZoneLiftFraction));
+    Ups.push_back(Point.Up);
+  }
+  Zone.Ribbon = Line.size() < 2 ? std::vector<Vec3>{}
+                                : BuildPathPreviewRibbon(
+                                      Line, GlobeInt->GetGlobeCentre(),
+                                      Radius * kCityZoneHalfWidthFraction,
+                                      &Ups);
+  Zone.Houses.clear();
+  for (const GroundPoint& House : Event.Houses) {
+    // tilted with the ground, and sunk a little into it, so a box on a
+    // slope has no gap under its downhill edge
+    Zone.Houses.push_back(Mat4::FromTransform(
+        House.Position - House.Up * (Radius * kHouseSinkFraction),
+        Quat::RotationBetween(Vec3::UnitY(), House.Up).Normalised(), 1.f));
+  }
+  // houses with no mesh to draw them in are left out, reported
+  Zone.HouseMesh = !Event.HouseMesh.empty() && EnsureMeshLoaded(Event.HouseMesh)
+                       ? Event.HouseMesh
+                       : std::string();
 }
 
 void RenderSystem::ChangeCameraOrbit(ChangeCameraOrbitAngleEvent Event) {

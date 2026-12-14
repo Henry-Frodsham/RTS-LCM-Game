@@ -74,6 +74,8 @@ enum ErrorCode : uint32_t {
   NET_BAD_OPTIONS = 4039,
   NET_MATCH_ENDED = 4040,
   UI_GROUP_MEMBER_INVALID = 4041,
+  STATE_WATCH_WRITE_FAILED = 4042,
+  DEPOSITS_FAILED_LOAD = 4043,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -308,11 +310,20 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::NET_MATCH_ENDED, ErrorLevel::ERR,
       "the match can't go on, so this machine's game has stopped",
       "Network"}},
+    {ErrorCode::DEPOSITS_FAILED_LOAD,
+     {ErrorCode::DEPOSITS_FAILED_LOAD, ErrorLevel::ERR,
+      "the resource deposits could not be read, so the map has none",
+      "GlobeInterface"}},
     {ErrorCode::UI_GROUP_MEMBER_INVALID,
      {ErrorCode::UI_GROUP_MEMBER_INVALID, ErrorLevel::ERR,
       "a grouped bound box was given a member that isn't in its overlay, so "
       "it is drawn without it",
       "OverlayController"}},
+    {ErrorCode::STATE_WATCH_WRITE_FAILED,
+     {ErrorCode::STATE_WATCH_WRITE_FAILED, ErrorLevel::ERR,
+      "the game state could not be written for a watcher, and is tried "
+      "again later",
+      "StateWatch"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

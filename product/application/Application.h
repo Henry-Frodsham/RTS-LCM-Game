@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <BS_thread_pool.hpp>
+#include <future>  // NOLINT(build/include_order)
 #include <memory>  // NOLINT(build/include_order)
 #include <optional>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
@@ -30,6 +31,7 @@
 #include "PausedState.h"
 #include "render/RenderSystem.h"
 #include "sim/SimClock.h"
+#include "sim/StateDump.h"
 #include "StateEvent.h"
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
@@ -54,7 +56,8 @@ class Application {
   SDL_Window* InitAndGetWindow(RenderSystem& Render);
   InputListener& UpdateAndReturn();
   // the one worker pool: the simulation's ticks, every instance's frame and
-  // the input analysis run on it, and are all waited on before a frame ends
+  // the input analysis run on it. all but the ticks are waited on before a
+  // frame ends (see TicksRun)
   BS::thread_pool<> Workers;
   ApplicationStateManager StateManager;
   RenderSystem& RenderSingleton;
@@ -63,12 +66,23 @@ class Application {
   WorldManager WM;
   // how many of the simulation's fixed ticks each frame runs
   SimClock SimTicks;
+  // the ticks running on the pool, and how many were asked of them. they may
+  // outlast the frame that started them: frames go on drawing while a long
+  // tick runs, and no more are started until it is done
+  std::future<int> TicksRun;
+  int TicksSubmitted = 0;
+  // takes the running ticks' result once they're done, giving the clock back
+  // any they didn't run. Wait blocks until they are: anything that changes
+  // what a tick reads from here (the match, the session) waits first
+  void CollectTicks(bool Wait);
   InstanceOverseer Instances;
   // the connection to the other machines, from the lobby on, or null
   // offline. before the match, which holds its queues
   std::unique_ptr<NetSession> Session;
   // the match the simulation steps in, or null offline (NetMatch.h)
   std::unique_ptr<NetMatch> Match;
+  // writes the game state while a watcher is open. world thread only
+  std::unique_ptr<StateWatch> Watch;
   NetOptions StartupNet;
   // whether this machine is the lobby's host, for what the lobby shows
   bool Hosting = false;

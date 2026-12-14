@@ -1,0 +1,784 @@
+// Copyright (c) 2026 Henry Frodsham
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "DetachedRenderQueue.h"
+#include "TestGlobe.h"
+#include "TestResources.h"
+#include "net/CommandCodec.h"
+#include "sim/Caravans.h"
+#include "sim/CityBuildings.h"
+#include "sim/CityComponents.h"
+#include "sim/CommonGameObjectComponents.h"
+#include "sim/EntityBlueprints.h"
+#include "sim/Pathfinder.h"
+#include "sim/StateHash.h"
+#include "sim/TransformComponent.h"
+#include "sim/TraversalComponents.h"
+#include "sim/Treasury.h"
+#include "sim/UnitBanners.h"
+
+// caravans: trading buildings' units, buying where a good is cheap and
+// selling where it is dear, on round trips from home
+
+namespace {
+constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
+constexpr int32_t kPlayer = 1;
+constexpr int64_t kCoin = kMoneyPerCoin;
+
+std::vector<BiomeType> Land() {
+  return {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
+          BiomeType::Tundra, BiomeType::Ice};
+}
+
+// a trading post of Levels levels, a worker each, its caravans carrying 10
+// with a purse of 100
+BuildingsSpec PostSpec(int32_t Levels = 1) {
+  BuildingSpec Post;
+  Post.Name = Post.Label = "post";
+  Post.Staff[kPeasants] = 1;
+  Post.Levels = Levels;
+  Post.HasLevels = true;
+  Post.PerMinute = Post.Inputs = Post.Upkeep = Rates();
+  Post.Caravan = {10, 100, 0.5f, "unit.gltf", Land(), 0.01f, 0.02f};
+  BuildingsSpec Spec;
+  Spec.Buildings = {Post};
+  return Spec;
+}
+
+// a market of TestGoods selling stone at Price, holding Stone of it and
+// wanting Wanted hundredths of it a minute
+CityStockComponent Market(int32_t Price, int32_t Stone, int32_t Wanted) {
+  CityStockComponent Stock = StartingStock(TestGoods());
+  Stock.Prices[kStone] = Price;
+  Stock.Stock[kStone] = Stone;
+  Stock.Demand[kStone] = Wanted;
+  return Stock;
+}
+
+BiomeMask MaskOf(const std::vector<BiomeType>& Biomes) {
+  BiomeMask Mask = 0;
+  for (const BiomeType Biome : Biomes) Mask |= BiomeBit(Biome);
+  return Mask;
+}
+
+// two land tiles side by side
+std::pair<uint32_t, uint32_t> LandPair(const Globe& G) {
+  const auto Land = [&G](uint32_t Tile) {
+    const BiomeType Biome = G.GetTile(Tile).GetBiome();
+    return Biome != BiomeType::Ocean && Biome != BiomeType::Count;
+  };
+  for (uint32_t t = 0; t < G.GetTileCount(); ++t) {
+    if (G.GetTile(t).GetBiome() != BiomeType::Plains) continue;
+    for (uint8_t n = 0; n < G.GetTile(t).GetNeighborCount(); ++n) {
+      if (Land(G.GetTile(t).GetNeighbor(n))) {
+        return {t, G.GetTile(t).GetNeighbor(n)};
+      }
+    }
+  }
+  return {InvalidTileID, InvalidTileID};
+}
+
+// a world of a home city with a trading post selling cheap stone and a
+// market of the same player's wanting it, on the test globe
+struct TradeWorld {
+  const Globe& G = TestGlobe();
+  Pathfinder::RegionCache Regions;
+  TripLengths Lengths;
+  DetachedRenderQueue Render;
+  entt::registry Registry;
+  entt::entity Home = entt::null;
+  entt::entity Away = entt::null;
+
+  explicit TradeWorld(int32_t AwayOwner = kPlayer) {
+    const auto [HomeTile, AwayTile] = LandPair(G);
+    REQUIRE_NE(HomeTile, InvalidTileID);
+    Home = City(HomeTile, kPlayer, Market(5, 30, 0), PostSpec());
+    Away = City(AwayTile, AwayOwner, Market(30, 0, 1000), BuildingsSpec{});
+    // the way between them found, as a few ticks would
+    const BiomeMask Mask = MaskOf(Land());
+    while (!Lengths.Find(G, Mask, AwayTile, HomeTile)) Lengths.Advance(G);
+  }
+
+  entt::entity City(uint32_t Tile, int32_t Owner, CityStockComponent Stock,
+                    const BuildingsSpec& Spec) {
+    const entt::entity Entity = Registry.create();
+    Registry.emplace<TransformComponent>(Entity,
+                                         G.GetTileSurfacePosition(Tile),
+                                         G.GetTileSurfaceNormal(Tile));
+    Registry.emplace<OwnershipComponent>(Entity, Owner);
+    CityPopulationComponent People;
+    People.Heads[kPeasants] = 5;
+    People.Wages[kPeasants] = 1;
+    Registry.emplace<CityPopulationComponent>(Entity, People);
+    Registry.emplace<CityStockComponent>(Entity, std::move(Stock));
+    CityBuildingsComponent Buildings = StartingBuildings(Spec, {});
+    FillBuildings(&Buildings, People.Heads);
+    // as though it had just worked
+    Buildings.TicksToWork = 1;
+    Registry.emplace<CityBuildingsComponent>(Entity, std::move(Buildings));
+    return Entity;
+  }
+
+  void Run() {
+    RunCaravans(&Registry, &Render.Queue, &G, &Regions, &Lengths);
+  }
+
+  CityBuildingsComponent& Buildings() {
+    return Registry.get<CityBuildingsComponent>(Home);
+  }
+  CityStockComponent& Stock(entt::entity City) {
+    return Registry.get<CityStockComponent>(City);
+  }
+  std::vector<entt::entity> Caravans() {
+    auto View = Registry.view<CaravanComponent>();
+    return {View.begin(), View.end()};
+  }
+  CaravanComponent& Caravan() {
+    return Registry.get<CaravanComponent>(Caravans().at(0));
+  }
+  bool Heading() {
+    return Registry.all_of<PathRequestComponent>(Caravans().at(0));
+  }
+  // the caravan's way to City walked: it stands there
+  void Arrive(entt::entity City) {
+    const entt::entity Entity = Caravans().at(0);
+    Registry.remove<PathRequestComponent>(Entity);
+    Registry.get<TransformComponent>(Entity).Position =
+        Registry.get<TransformComponent>(City).Position;
+  }
+};
+}  // namespace
+
+// ------------------------------------------------------------- trading
+
+TEST_CASE("Caravans - the best trade buys what is cheap here and dear "
+          "there, as much as it can carry, its purse pays for and the "
+          "market can spare") {
+  const CityStockComponent From = Market(5, 30, 0);
+  const CityStockComponent To = Market(30, 0, 1000);
+  Trade Best = BestTrade(From, To, 10, 1000 * kCoin);
+  CHECK_EQ(Best.Good, static_cast<int32_t>(kStone));
+  CHECK_EQ(Best.Amount, 10);
+  // sold at what To's price would be with the load in its stock
+  CHECK_EQ(Best.Gain, 10 * (MarketPrice(10, 0, 1000, 10) - 5));
+  // a small market pays more for half a load
+  Best = BestTrade(From, Market(30, 0, 100), 10, 1000 * kCoin);
+  CHECK_EQ(Best.Amount, 5);
+  CHECK_EQ(Best.Gain, 5 * (MarketPrice(10, 0, 100, 5) - 5));
+  // a purse for 3
+  CHECK_EQ(BestTrade(From, To, 10, 15 * kCoin).Amount, 3);
+  // a market wanting 2 stone a minute keeps 20 back for itself
+  CHECK_EQ(Spare(Market(5, 30, 200), kStone), 10);
+  CHECK_EQ(Spare(Market(5, 30, 400), kStone), 0);
+  CHECK_EQ(BestTrade(Market(5, 30, 400), To, 10, 1000 * kCoin).Good, kNoGood);
+}
+
+TEST_CASE("Caravans - no trade where nothing gains, nor more than the "
+          "market there can store, counting what is on its way") {
+  const CityStockComponent From = Market(5, 30, 0);
+  // dearer here than it would fetch there
+  CHECK_EQ(BestTrade(Market(40, 30, 0), Market(30, 0, 100), 10, 1000 * kCoin)
+               .Good,
+           kNoGood);
+  CHECK_EQ(BestTrade(From, From, 10, 1000 * kCoin).Good, kNoGood);
+  CityStockComponent To = Market(30, 0, 100);
+  To.Storage = 4;
+  CHECK_LE(BestTrade(From, To, 10, 1000 * kCoin).Amount, 4);
+  To.Inbound[kStone] = 4;
+  CHECK_EQ(BestTrade(From, To, 10, 1000 * kCoin).Good, kNoGood);
+  // goods on their way count towards its stock, lowering what it pays
+  CityStockComponent Coming = Market(30, 0, 100);
+  Coming.Inbound[kStone] = 30;
+  CHECK_LT(BestTrade(From, Coming, 10, 1000 * kCoin).Gain,
+           BestTrade(From, Market(30, 0, 100), 10, 1000 * kCoin).Gain);
+  // nothing for an empty purse or no room in the caravan
+  CHECK_EQ(BestTrade(From, Market(30, 0, 100), 10, 0).Good, kNoGood);
+  CHECK_EQ(BestTrade(From, Market(30, 0, 100), 0, 1000 * kCoin).Good,
+           kNoGood);
+}
+
+TEST_CASE("Caravans - no cargo of fewer than the caravan's minimum load, "
+          "on a trip or on the way back") {
+  const CityStockComponent From = Market(5, 30, 0);
+  const CityStockComponent Small = Market(30, 0, 100);
+  // a half load is the best for a small market, until it is too small
+  CHECK_EQ(BestTrade(From, Small, 10, 1000 * kCoin).Amount, 5);
+  const Trade Fewest = BestTrade(From, Small, 10, 1000 * kCoin, 6);
+  CHECK((Fewest.Good == kNoGood || Fewest.Amount >= 6));
+  // none can be a load past what it carries
+  CHECK_EQ(BestTrade(From, Small, 10, 1000 * kCoin, 11).Good, kNoGood);
+  CHECK_EQ(BestTrade(From, Market(30, 0, 1000), 10, 1000 * kCoin, 10).Amount,
+           10);
+
+  BuildingSpec Post = PostSpec().Buildings[0];
+  ClassCounts Wages{};
+  const CityStockComponent Dear = Market(30, 0, 100);
+  const std::vector<TradePartner> Partners = {
+      {static_cast<entt::entity>(1), &Dear, 0.1f}};
+  CHECK_NE(BestTrip(From, Post, Wages, Partners).Market, entt::null);
+  Post.Caravan.MinLoad = 11;
+  CHECK_EQ(BestTrip(From, Post, Wages, Partners).Market, entt::null);
+}
+
+TEST_CASE("Caravans - a trip takes the ticks there and back at its speed") {
+  CHECK_EQ(TripTicks(1.f, 0.5f),
+           static_cast<int64_t>(4.f / kSimTickSeconds + 0.5f));
+  CHECK_EQ(TripTicks(0.f, 0.5f), 1);
+  CHECK_GT(TripTicks(1.f, 0.f), int64_t{1} << 30);
+  CHECK_GT(TripTicks(TripLengths::kNoWay, 0.5f), int64_t{1} << 30);
+}
+
+TEST_CASE("Caravans - a way's length is found a little at a time, as the "
+          "pathfinder walks it, one search serving every way to a city") {
+  const Globe& G = TestGlobe();
+  const BiomeMask Mask = MaskOf(Land());
+  const auto [A, B] = LandPair(G);
+  TripLengths Lengths;
+  CHECK_EQ(Lengths.Find(G, Mask, A, A), 0.f);
+  CHECK_FALSE(Lengths.Find(G, Mask, A, B).has_value());
+  CHECK(Lengths.Searching());
+  // asked again, still one search
+  CHECK_FALSE(Lengths.Find(G, Mask, A, B).has_value());
+  Lengths.Advance(G);
+  CHECK_FALSE(Lengths.Searching());
+  // a step's length times the cost of the tile it enters, or a cheaper way
+  // round
+  const float Step = (G.GetTileSurfacePosition(B) - G.GetTileSurfacePosition(A))
+                         .Length() *
+                     BiomeTravelCost(G.GetTile(B).GetBiome());
+  REQUIRE(Lengths.Find(G, Mask, A, B).has_value());
+  const float Found = *Lengths.Find(G, Mask, A, B);
+  CHECK_GT(Found, 0.f);
+  CHECK(Found <= doctest::Approx(Step));
+  // a mover that can walk none of it has no way
+  CHECK_FALSE(Lengths.Find(G, BiomeBit(BiomeType::Ocean), A, B));
+  Lengths.Advance(G);
+  CHECK_EQ(*Lengths.Find(G, BiomeBit(BiomeType::Ocean), A, B),
+           TripLengths::kNoWay);
+  // and none of it is kept once cleared
+  Lengths.Clear();
+  CHECK_FALSE(Lengths.Find(G, Mask, A, B).has_value());
+}
+
+TEST_CASE("Caravans - the best trip earns most over its wages, out and "
+          "back together, the first on a tie, and none that loses") {
+  const BuildingSpec Post = PostSpec().Buildings[0];
+  const CityStockComponent Home = Market(5, 30, 0);
+  const CityStockComponent Dear = Market(30, 0, 100);
+  const CityStockComponent Dearer = Market(40, 0, 200);
+  ClassCounts Wages{};
+  Wages[kPeasants] = 1;
+  const auto Make = [](int i) { return static_cast<entt::entity>(i); };
+  const float Near = 0.1f;
+  Trip Best = BestTrip(Home, Post, Wages,
+                       {{Make(1), &Dear, Near}, {Make(2), &Dearer, Near}});
+  CHECK_EQ(Best.Market, Make(2));
+  CHECK_EQ(Best.Out.Good, static_cast<int32_t>(kStone));
+  CHECK_EQ(Best.Ticks, TripTicks(Near, 0.5f));
+  // further, it takes longer and earns less for its wages
+  CHECK_LT(BestTrip(Home, Post, Wages, {{Make(1), &Dear, 10.f}}).Earns,
+           BestTrip(Home, Post, Wages, {{Make(1), &Dear, Near}}).Earns);
+  CHECK_EQ(BestTrip(Home, Post, Wages,
+                    {{Make(1), &Dear, 10.f}, {Make(2), &Dear, Near}})
+               .Market,
+           Make(2));
+  CHECK_EQ(Best.Earns, Best.Gross - Best.Ticks);
+  CHECK_EQ(BestTrip(Home, Post, Wages,
+                    {{Make(1), &Dear, Near}, {Make(2), &Dear, Near}})
+               .Market,
+           Make(1));
+  // the way back pays too: a cheap good there, dear at home
+  CityStockComponent Back = Market(30, 0, 100);
+  Back.Prices[kWood] = 2;
+  Back.Stock[kWood] = 30;
+  CHECK_EQ(BestTrip(Home, Post, Wages, {{Make(1), &Back, Near}})
+               .Gross,
+           (BestTrade(Home, Back, 10, 100 * kCoin).Gain +
+            BestTrade(Back, Home, 10, 100 * kCoin).Gain) *
+               kCoin);
+  // wages that eat the gain, a partner too far, or none
+  Wages[kPeasants] = 100000000;
+  CHECK_EQ(BestTrip(Home, Post, Wages, {{Make(1), &Dear, Near}}).Market,
+           entt::null);
+  CHECK_EQ(BestTrip(Home, Post, ClassCounts{}, {}).Market, entt::null);
+}
+
+// ------------------------------------------------------------ the trip
+
+TEST_CASE("Caravans - a staffed trading post gains a caravan, its owners "
+          "paying its purse, which buys at home and sets out for the "
+          "market it sells best at") {
+  TradeWorld World;
+  World.Run();
+  REQUIRE_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(World.Buildings().Caravans[0], 1);
+  CHECK_EQ(World.Buildings().Traded[0], -100 * kCoin);
+  CHECK_GT(World.Buildings().TradeWorth[0], 0);
+  const CaravanComponent& Caravan = World.Caravan();
+  CHECK_EQ(Caravan.Home, World.Home);
+  CHECK_EQ(Caravan.Leg, CaravanLeg::Out);
+  CHECK_EQ(Caravan.Market, World.Away);
+  CHECK_EQ(Caravan.Good, static_cast<int32_t>(kStone));
+  CHECK_EQ(Caravan.Cargo, 10);
+  CHECK_EQ(Caravan.Purse, 50 * kCoin);
+  CHECK_EQ(World.Stock(World.Home).Stock[kStone], 20);
+  CHECK_EQ(World.Stock(World.Away).Inbound[kStone], 10);
+  CHECK(World.Heading());
+  CHECK_EQ(World.Registry.get<OwnershipComponent>(World.Caravans()[0]).PlayerID,
+           kPlayer);
+  // under way, nothing more happens
+  World.Run();
+  CHECK_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(World.Caravan().Cargo, 10);
+}
+
+TEST_CASE("Caravans - none sets out for a market whose way isn't found yet, "
+          "and the way is asked for") {
+  TradeWorld World;
+  World.Lengths.Clear();
+  World.Run();
+  REQUIRE_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  CHECK_EQ(World.Buildings().TradeWorth[0], 0);
+  CHECK(World.Lengths.Searching());
+  // the next tick finds it, and the caravan sets out
+  World.Run();
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Out);
+  CHECK_GT(World.Buildings().TradeWorth[0], 0);
+}
+
+TEST_CASE("Caravans - one sells its cargo where it arrives, comes home and "
+          "pays its owners what its purse gained") {
+  TradeWorld World;
+  World.Run();
+  World.Arrive(World.Away);
+  World.Run();
+  CHECK_EQ(World.Stock(World.Away).Stock[kStone], 10);
+  CHECK_EQ(World.Stock(World.Away).Inbound[kStone], 0);
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Back);
+  CHECK_EQ(World.Caravan().Cargo, 0);
+  CHECK_EQ(World.Caravan().Purse, (50 + 10 * 30) * kCoin);
+  CHECK(World.Heading());
+
+  World.Arrive(World.Home);
+  World.Buildings().Traded[0] = 0;
+  World.Buildings().TicksToWork = 2;
+  World.Run();
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  CHECK_EQ(World.Caravan().Purse, 100 * kCoin);
+  CHECK_EQ(World.Buildings().Traded[0], 250 * kCoin);
+  // and waits for its city's turn to set out again
+  CHECK_FALSE(World.Heading());
+}
+
+TEST_CASE("Caravans - one brings a cargo home from where it sold, and "
+          "home's market counts it coming") {
+  TradeWorld World;
+  CityStockComponent& Away = World.Stock(World.Away);
+  Away.Prices[kWood] = 2;
+  Away.Stock[kWood] = 30;
+  World.Stock(World.Home).Demand[kWood] = 1000;
+  World.Run();
+  World.Arrive(World.Away);
+  World.Run();
+  CHECK_EQ(World.Caravan().Good, static_cast<int32_t>(kWood));
+  CHECK_EQ(World.Caravan().Cargo, 10);
+  CHECK_EQ(World.Stock(World.Away).Stock[kWood], 20);
+  CHECK_EQ(World.Stock(World.Home).Inbound[kWood], 10);
+  World.Arrive(World.Home);
+  World.Run();
+  CHECK_EQ(World.Stock(World.Home).Stock[kWood], 10);
+  CHECK_EQ(World.Stock(World.Home).Inbound[kWood], 0);
+  CHECK_EQ(World.Caravan().Cargo, 0);
+}
+
+TEST_CASE("Caravans - a caravan more than its staffed levels pays its purse "
+          "back and goes, once home") {
+  TradeWorld World;
+  // nothing there wants stone
+  World.Stock(World.Away).Demand[kStone] = 0;
+  World.Run();
+  REQUIRE_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  World.Buildings().Levels[0] = 0;
+  World.Run();
+  CHECK(World.Caravans().empty());
+  CHECK_EQ(World.Buildings().Caravans[0], 0);
+  CHECK_EQ(World.Buildings().Traded[0], 0);
+}
+
+TEST_CASE("Caravans - one whose way is blocked or whose market is gone "
+          "heads home; one that can't get home, or whose home is gone, is "
+          "lost") {
+  TradeWorld World;
+  World.Run();
+  // its search failed: it stands at home, its way to market unfound
+  World.Registry.remove<PathRequestComponent>(World.Caravans()[0]);
+  World.Run();
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Back);
+  CHECK_EQ(World.Caravan().Cargo, 10);
+  CHECK_EQ(World.Stock(World.Away).Inbound[kStone], 0);
+  CHECK_EQ(World.Stock(World.Home).Inbound[kStone], 10);
+  // home already, it is back: its cargo back in the stock
+  World.Run();
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  CHECK_EQ(World.Stock(World.Home).Stock[kStone], 30);
+
+  // out again, and its market gone
+  World.Buildings().TicksToWork = 1;
+  World.Run();
+  REQUIRE_EQ(World.Caravan().Leg, CaravanLeg::Out);
+  World.Arrive(World.Home);
+  World.Registry.destroy(World.Away);
+  World.Run();
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Back);
+
+  // stuck away from home on its way back
+  World.Registry.get<TransformComponent>(World.Caravans()[0]).Position =
+      -World.Registry.get<TransformComponent>(World.Home).Position;
+  World.Run();
+  CHECK(World.Caravans().empty());
+  CHECK_EQ(World.Buildings().Caravans[0], 0);
+
+  TradeWorld Orphans;
+  Orphans.Run();
+  REQUIRE_EQ(Orphans.Caravans().size(), 1u);
+  Orphans.Registry.destroy(Orphans.Home);
+  Orphans.Run();
+  CHECK(Orphans.Caravans().empty());
+  CHECK_EQ(Orphans.Stock(Orphans.Away).Inbound[kStone], 0);
+}
+
+TEST_CASE("Caravans - none trade with another player's markets, and nothing "
+          "happens without a globe") {
+  TradeWorld World(kPlayer + 1);
+  World.Run();
+  REQUIRE_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  CHECK_EQ(World.Buildings().TradeWorth[0], 0);
+
+  TradeWorld Bare;
+  RunCaravans(&Bare.Registry, &Bare.Render.Queue, nullptr, &Bare.Regions,
+              &Bare.Lengths);
+  CHECK(Bare.Caravans().empty());
+}
+
+TEST_CASE("Caravans - a trading post's purses and takings reach its owners "
+          "on its city's turn, and it pays while its trips do") {
+  TradeWorld World;
+  const int64_t Before = MoneyOf(World.Registry, kPlayer);
+  World.Run();
+  WorkBuildings(&World.Registry);
+  CHECK_EQ(MoneyOf(World.Registry, kPlayer), Before - 100);
+  CHECK_EQ(World.Buildings().Traded[0], 0);
+  CHECK_FALSE(World.Buildings().Buildings[0].IsService());
+  RankBuildings(&World.Buildings(), World.Stock(World.Home).Prices);
+  const int64_t Worth = World.Buildings().TradeWorth[0];
+  CHECK_EQ(World.Buildings().Worth[0], Worth);
+  // its one worker's wage against what the trip is worth
+  ClassCounts Wages{};
+  Wages[kPeasants] = static_cast<int32_t>(Worth);
+  CHECK(Pays(World.Buildings(), 0, Wages));
+  Wages[kPeasants] += 1;
+  CHECK_FALSE(Pays(World.Buildings(), 0, Wages));
+}
+
+TEST_CASE("Caravans - two simulations trade alike, and the state hash sees "
+          "caravans") {
+  TradeWorld A;
+  TradeWorld B;
+  const uint64_t Before = HashSimulation(A.Registry);
+  for (int i = 0; i < 3; ++i) {
+    A.Run();
+    B.Run();
+  }
+  CHECK_EQ(HashSimulation(A.Registry), HashSimulation(B.Registry));
+  CHECK_NE(HashSimulation(A.Registry), Before);
+  A.Caravan().Purse += 1;
+  CHECK_NE(HashSimulation(A.Registry), HashSimulation(B.Registry));
+}
+
+// ----------------------------------------------------------- blueprints
+
+TEST_CASE("Caravans - a building's caravan is read, refused if it carries "
+          "nothing, has no purse or mesh, and goes over the wire") {
+  const auto With = [](const std::string& Caravan, std::string* Why) {
+    return EntityCatalogue::Parse(
+        R"({ "destroy_label": "DES", )" + TestGoodsJson() + R"(
+      "found_without_selection": [ "town" ],
+      "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
+        "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
+        "units_per_minute": 0, "buildings": { "rings": 0, "list": [
+          { "name": "post", "label": "Post", "staff": { "peasants": 1 },
+            "levels": 1, "caravan": )" + Caravan + " } ] } } ] }",
+        Why);
+  };
+  std::string Why;
+  const std::optional<EntityCatalogue> Read =
+      With(R"({ "capacity": 10, "purse": 100, "speed": 0.5,
+        "mesh": "unit.gltf", "pick_radius": 0.01, "pick_height": 0.02,
+        "biomes": [ "Plains" ] })",
+           &Why);
+  REQUIRE_MESSAGE(Read.has_value(), Why);
+  const BuildingSpec& Post = Read->Find("town")->Buildings.Buildings[0];
+  CHECK(Post.Trades());
+  CHECK_EQ(Post.Caravan.Capacity, 10);
+  CHECK_EQ(Post.Caravan.Purse, 100);
+  CHECK_EQ(Post.Caravan.Speed, 0.5f);
+  CHECK_EQ(Post.Caravan.Mesh, "unit.gltf");
+  CHECK_EQ(Post.Caravan.Biomes, std::vector<BiomeType>{BiomeType::Plains});
+  CHECK_EQ(Post.Caravan.PickRadius, 0.01f);
+  CHECK_EQ(Post.Caravan.PickHeight, 0.02f);
+  for (const char* Bad :
+       {R"({ "capacity": 0, "purse": 100, "speed": 0.5, "mesh": "m",
+             "pick_radius": 0.01, "pick_height": 0.02,
+             "biomes": [ "Plains" ] })",
+        R"({ "capacity": 10, "purse": 0, "speed": 0.5, "mesh": "m",
+             "pick_radius": 0.01, "pick_height": 0.02,
+             "biomes": [ "Plains" ] })",
+        R"({ "capacity": 10, "purse": 100, "speed": 0.5, "mesh": "",
+             "pick_radius": 0.01, "pick_height": 0.02,
+             "biomes": [ "Plains" ] })",
+        R"({ "capacity": 10, "purse": 100, "speed": 0, "mesh": "m",
+             "pick_radius": 0.01, "pick_height": 0.02,
+             "biomes": [ "Plains" ] })",
+        R"({ "capacity": 10, "purse": 100, "speed": 0.5, "mesh": "m",
+             "pick_height": 0.02, "biomes": [ "Plains" ] })",
+        R"({ "capacity": 10, "purse": 100, "speed": 0.5, "mesh": "m",
+             "pick_radius": 0.01, "pick_height": 0, "biomes": [ "Plains" ] })",
+        R"(5)"}) {
+    CHECK_FALSE(With(Bad, &Why).has_value());
+    CHECK_NE(Why.find("caravan"), std::string::npos);
+  }
+
+  SpawnCityCommand Town("n", "", "e", Vec3(0.f, 1.f, 0.f), Vec3::UnitY(),
+                        {BiomeType::Plains}, 30, 2);
+  Town.Buildings.Buildings = {Post};
+  std::vector<uint8_t> Wire;
+  CommandCodec::Encode(QueuedCommand{1, 2, 0, Town}, &Wire);
+  size_t Offset = 0;
+  const std::optional<QueuedCommand> Got = CommandCodec::Decode(Wire, &Offset);
+  REQUIRE(Got.has_value());
+  CHECK_EQ(std::get<SpawnCityCommand>(Got->Command).Buildings.Buildings[0],
+           Post);
+}
+
+TEST_CASE("Caravans - the game's cities can build a trading post, whose "
+          "caravans walk the land") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const BuildingsSpec& Buildings = Game->Find("city")->Buildings;
+  const auto Post = std::find_if(
+      Buildings.Buildings.begin(), Buildings.Buildings.end(),
+      [](const BuildingSpec& Each) { return Each.Name == "trading_post"; });
+  REQUIRE(Post != Buildings.Buildings.end());
+  CHECK(Post->Trades());
+  CHECK_GT(Post->Cost, 0);
+  CHECK_EQ(Post->Caravan.Biomes, Land());
+}
+
+// ------------------------------------------------------- seeing trade
+
+TEST_CASE("Caravans - a caravan reports its home, building, market, cargo, "
+          "purse and expected profit, and nothing past what it can find") {
+  TradeWorld World;
+  World.Registry.emplace<CityNameComponent>(World.Home, "Ashford");
+  World.Registry.emplace<CityNameComponent>(World.Away, "Brindle");
+  World.Run();
+  const entt::entity Caravan = World.Caravans().at(0);
+  const CaravanReport Report = ReportCaravan(World.Registry, Caravan);
+  CHECK_EQ(Report.Home, "Ashford");
+  CHECK_EQ(Report.Building, "post");
+  CHECK_EQ(Report.Leg, CaravanLeg::Out);
+  CHECK_EQ(Report.Market, "Brindle");
+  CHECK_EQ(Report.Good, TestGoods()[kStone].Label);
+  CHECK_EQ(Report.Cargo, 10);
+  CHECK_EQ(Report.Purse, 50);
+  CHECK_GT(Report.Expected, 0);
+  CHECK_EQ(Report.Expected, World.Caravan().Expected);
+
+  // a city that is no caravan has no report, and one whose home and market
+  // are gone names neither
+  CHECK_EQ(ReportCaravan(World.Registry, World.Home), CaravanReport{});
+  World.Registry.destroy(World.Away);
+  World.Registry.destroy(World.Home);
+  const CaravanReport Lost = ReportCaravan(World.Registry, Caravan);
+  CHECK(Lost.Home.empty());
+  CHECK(Lost.Market.empty());
+  CHECK(Lost.Building.empty());
+  CHECK(Lost.Good.empty());
+  CHECK_EQ(Lost.Cargo, 10);
+}
+
+TEST_CASE("Caravans - what caravans carry out of a city is counted for its "
+          "market, and what they bring home for the city they bought it") {
+  TradeWorld World;
+  CHECK_EQ(Outgoing(World.Registry, World.Home)[kStone], 0);
+  World.Run();
+  // bought at home, on the way out
+  CHECK_EQ(Outgoing(World.Registry, World.Home)[kStone], 10);
+  CHECK_EQ(Outgoing(World.Registry, World.Away)[kStone], 0);
+  // on the way back, carrying what it bought at its market
+  World.Caravan().Leg = CaravanLeg::Back;
+  World.Caravan().Good = kWood;
+  World.Caravan().Cargo = 4;
+  CHECK_EQ(Outgoing(World.Registry, World.Home)[kStone], 0);
+  CHECK_EQ(Outgoing(World.Registry, World.Away)[kWood], 4);
+  // nothing for a caravan waiting at home, or a city with no market
+  World.Caravan().Leg = CaravanLeg::Home;
+  CHECK_EQ(Outgoing(World.Registry, World.Away)[kWood], 0);
+  CHECK(Outgoing(World.Registry, World.Registry.create()).empty());
+}
+
+TEST_CASE("Caravans - a caravan is named for its home city, on its banner, "
+          "and follows the city's name") {
+  CHECK_EQ(CaravanTitle("Sargot"), "Sargot city caravan");
+  CHECK_EQ(CaravanTitle(""), "City caravan");
+
+  TradeWorld World;
+  World.Run();
+  const entt::entity Caravan = World.Caravans().at(0);
+  const auto* Banner = World.Registry.try_get<BannerComponent>(Caravan);
+  REQUIRE(Banner != nullptr);
+  CHECK_EQ(Banner->Spec.Caption, "City caravan");
+  CHECK_EQ(Banner->Spec.Tier, BuildingSpec{}.Caravan.Banner);
+  CHECK_EQ(Banner->Lift, 0.02f);
+
+  World.Registry.emplace<CityNameComponent>(World.Home, "Sargot");
+  World.Run();
+  CHECK_EQ(World.Registry.get<BannerComponent>(Caravan).Spec.Caption,
+           "Sargot city caravan");
+  // its banner is laid out as any unit's, and says nothing of its cargo
+  const std::vector<UnitBanner> Banners = BannersIn(World.Registry);
+  const auto Found = std::find_if(
+      Banners.begin(), Banners.end(),
+      [Caravan](const UnitBanner& Each) { return Each.Entity == Caravan; });
+  REQUIRE(Found != Banners.end());
+  CHECK_EQ(Found->Caption, "Sargot city caravan");
+  CHECK_EQ(Found->Owner, kPlayer);
+}
+
+TEST_CASE("Caravans - a caravan's minimum load and banner tier are read, "
+          "and refused if out of range or naming no tier") {
+  const auto With = [](const std::string& Extra, std::string* Why) {
+    return EntityCatalogue::Parse(
+        R"({ "destroy_label": "DES", )" + TestGoodsJson() + R"(
+      "banner_tiers": { "minor": { "shrink_from": 1.6, "hide_from": 2.6 } },
+      "found_without_selection": [ "town" ],
+      "blueprints": [ { "name": "town", "label": "TOWN", "archetype": "city",
+        "biomes": [ "Plains" ], "pick_radius": 0.02, "pick_height": 0.03,
+        "units_per_minute": 0, "buildings": { "rings": 0, "list": [
+          { "name": "post", "label": "Post", "staff": { "peasants": 1 },
+            "levels": 1, "caravan": { "capacity": 10, "purse": 100,
+              "speed": 0.5, "mesh": "unit.gltf", "pick_radius": 0.01,
+              "pick_height": 0.02, "biomes": [ "Plains" ])" + Extra +
+            " } } ] } } ] }",
+        Why);
+  };
+  std::string Why;
+  const std::optional<EntityCatalogue> Plain = With("", &Why);
+  REQUIRE_MESSAGE(Plain.has_value(), Why);
+  const CaravanSpec& Default =
+      Plain->Find("town")->Buildings.Buildings[0].Caravan;
+  CHECK_EQ(Default.MinLoad, 1);
+  CHECK_EQ(Default.Banner, BannerTier{});
+
+  const std::optional<EntityCatalogue> Set =
+      With(R"(, "min_load": 3, "banner": "minor")", &Why);
+  REQUIRE_MESSAGE(Set.has_value(), Why);
+  const CaravanSpec& Read = Set->Find("town")->Buildings.Buildings[0].Caravan;
+  CHECK_EQ(Read.MinLoad, 3);
+  CHECK_EQ(Read.Banner, BannerTier{1.6f, 2.6f});
+
+  for (const char* Bad :
+       {R"(, "min_load": 0)", R"(, "min_load": 11)", R"(, "min_load": "3")",
+        R"(, "banner": "huge")", R"(, "banner": 4)"}) {
+    CHECK_FALSE(With(Bad, &Why).has_value());
+    CHECK_NE(Why.find("caravan"), std::string::npos);
+  }
+}
+
+TEST_CASE("Caravans - the game's trading post's caravans have a banner "
+          "and a minimum load") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const BuildingsSpec& Buildings = Game->Find("city")->Buildings;
+  const auto Post = std::find_if(
+      Buildings.Buildings.begin(), Buildings.Buildings.end(),
+      [](const BuildingSpec& Each) { return Each.Name == "trading_post"; });
+  REQUIRE(Post != Buildings.Buildings.end());
+  CHECK_GT(Post->Caravan.MinLoad, 1);
+  CHECK_LE(Post->Caravan.MinLoad, Post->Caravan.Capacity);
+  CHECK_NE(Post->Caravan.Banner, BannerTier{});
+}
+
+TEST_CASE("Caravans - a caravan can be picked, by its blueprint's shape") {
+  TradeWorld World;
+  World.Run();
+  const auto* Pick =
+      World.Registry.try_get<SelectableComponent>(World.Caravans().at(0));
+  REQUIRE(Pick != nullptr);
+  CHECK_EQ(Pick->Radius, 0.01f);
+  CHECK_EQ(Pick->Height, 0.02f);
+}
+
+TEST_CASE("Caravans - the cities bringing a city goods are named, with what "
+          "they carry, by the city they were bought in") {
+  TradeWorld World;
+  World.Registry.emplace_or_replace<CityNameComponent>(World.Home, "Ashford");
+  World.Registry.emplace_or_replace<CityNameComponent>(World.Away, "Brindle");
+  CHECK(Sources(World.Registry, World.Away).empty());
+  World.Run();
+  // bought at home, on the way out to its market
+  const std::vector<MarketSource> Coming = Sources(World.Registry, World.Away);
+  REQUIRE_EQ(Coming.size(), 1);
+  CHECK_EQ(Coming[0].City, "Ashford");
+  CHECK_EQ(Coming[0].Amounts[kStone], 10);
+  CHECK(Sources(World.Registry, World.Home).empty());
+  // on the way back, bought at its market
+  World.Caravan().Leg = CaravanLeg::Back;
+  World.Caravan().Good = kWood;
+  World.Caravan().Cargo = 4;
+  const std::vector<MarketSource> Back = Sources(World.Registry, World.Home);
+  REQUIRE_EQ(Back.size(), 1);
+  CHECK_EQ(Back[0].City, "Brindle");
+  CHECK_EQ(Back[0].Amounts[kWood], 4);
+  CHECK(Sources(World.Registry, World.Away).empty());
+  // none for a caravan waiting at home
+  World.Caravan().Leg = CaravanLeg::Home;
+  CHECK(Sources(World.Registry, World.Home).empty());
+}
+
+TEST_CASE("Caravans - one waiting in a city is hidden, and shown while it "
+          "walks, the render side told once each way") {
+  TradeWorld World;
+  World.Run();
+  // it set out at once
+  CHECK_FALSE(World.Caravan().Hidden);
+  World.Arrive(World.Away);
+  World.Run();
+  CHECK_FALSE(World.Caravan().Hidden);
+  // home with nothing worth a trip: it waits out of sight
+  World.Stock(World.Home).Stock[kStone] = 0;
+  World.Arrive(World.Home);
+  World.Caravan().Leg = CaravanLeg::Home;
+  World.Caravan().Cargo = 0;
+  World.Caravan().Good = kNoGood;
+  World.Run();
+  CHECK_FALSE(World.Heading());
+  CHECK(World.Caravan().Hidden);
+  World.Run();
+  CHECK(World.Caravan().Hidden);
+}

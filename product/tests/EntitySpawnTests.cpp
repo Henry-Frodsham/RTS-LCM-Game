@@ -130,8 +130,8 @@ TEST_CASE("Spawn - one dispatch of a unit command builds the whole unit, "
 
   const auto& Movable = Registry.get<MovableComponent>(Unit);
   CHECK(Movable.Speed == 2.f);
-  CHECK(Movable.MovableBiomes.at(BiomeType::Plains));
-  CHECK_FALSE(Movable.MovableBiomes.at(BiomeType::Mountain));
+  CHECK(Movable.CanMoveOn(BiomeType::Plains));
+  CHECK_FALSE(Movable.CanMoveOn(BiomeType::Mountain));
   CHECK(Movable.Path.empty());
 }
 

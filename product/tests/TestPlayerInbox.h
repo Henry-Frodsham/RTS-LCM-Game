@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,30 @@ class TestPlayerInbox {
         [this](const SelectionResultEvent& Event) {
           Results.push_back(Event.Result);
         });
+    Bus.Subscribe<CityPopulationEvent>(
+        [this](const CityPopulationEvent& Event) {
+          Populations.push_back(Event.Heads);
+          Capacities.push_back(Event.Capacity);
+          Met.push_back(Event.Met);
+          PopulationEvents.push_back(Event);
+        });
+    Bus.Subscribe<MoneyEvent>(
+        [this](const MoneyEvent& Event) {
+          Money.push_back(Event.Money);
+          Trends.push_back(Event.Trend);
+        });
+    Bus.Subscribe<CityBuildingsEvent>([this](const CityBuildingsEvent& Event) {
+      Buildings.push_back(Event);
+    });
+    Bus.Subscribe<CityProjectsEvent>(
+        [this](const CityProjectsEvent& Event) { Projects.push_back(Event); });
+    Bus.Subscribe<CityResourcesEvent>(
+        [this](const CityResourcesEvent& Event) {
+          Markets.push_back(Event.Market);
+        });
+    Bus.Subscribe<CaravanEvent>([this](const CaravanEvent& Event) {
+      Caravans.push_back(Event.Caravan);
+    });
     Bus.Subscribe<UnitProgressEvent>(
         [this](const UnitProgressEvent& Event) {
           Progress += Event.Progress;
@@ -52,6 +77,67 @@ class TestPlayerInbox {
     return std::exchange(Progress, 0.f);
   }
 
+  // the populations of the player's tab city sent since the last call,
+  // oldest first
+  // the whole of each CityPopulationEvent, oldest first
+  std::vector<CityPopulationEvent> TakePopulationEvents() {
+    Queue.Dispatch();
+    return std::exchange(PopulationEvents, {});
+  }
+  std::vector<ClassCounts> TakePopulations() {
+    Queue.Dispatch();
+    return std::exchange(Populations, {});
+  }
+
+  // the capacities sent alongside TakePopulations', oldest first
+  std::vector<int32_t> TakeCapacities() {
+    Queue.Dispatch();
+    return std::exchange(Capacities, {});
+  }
+  // the shares of needs met sent alongside TakePopulations', oldest first
+  std::vector<ClassCounts> TakeMet() {
+    Queue.Dispatch();
+    return std::exchange(Met, {});
+  }
+
+  // the player's money as sent since the last call, oldest first
+  std::vector<int64_t> TakeMoney() {
+    Queue.Dispatch();
+    Trends.clear();
+    return std::exchange(Money, {});
+  }
+  // and each one's trend, without the money
+  std::vector<int64_t> TakeTrends() {
+    Queue.Dispatch();
+    Money.clear();
+    return std::exchange(Trends, {});
+  }
+
+  // the jobs of the player's tab city sent since the last call
+  std::vector<CityBuildingsEvent> TakeBuildings() {
+    Queue.Dispatch();
+    return std::exchange(Buildings, {});
+  }
+
+  // the projects of the player's tab city sent since the last call
+  std::vector<CityProjectsEvent> TakeProjects() {
+    Queue.Dispatch();
+    return std::exchange(Projects, {});
+  }
+
+  // the stocks of the player's tab city sent since the last call, oldest
+  // first
+  std::vector<MarketReport> TakeMarkets() {
+    Queue.Dispatch();
+    return std::exchange(Markets, {});
+  }
+
+  // the player's selected caravans sent since the last call, oldest first
+  std::vector<std::optional<CaravanReport>> TakeCaravans() {
+    Queue.Dispatch();
+    return std::exchange(Caravans, {});
+  }
+
   // the queue itself, for a test that registers it by hand
   EventQueue* Inbox() { return &Queue; }
 
@@ -60,4 +146,14 @@ class TestPlayerInbox {
   EventQueue Queue{&Bus};
   std::vector<SelectionResult> Results;
   float Progress = 0.f;
+  std::vector<ClassCounts> Populations;
+  std::vector<MarketReport> Markets;
+  std::vector<std::optional<CaravanReport>> Caravans;
+  std::vector<int32_t> Capacities;
+  std::vector<ClassCounts> Met;
+  std::vector<CityPopulationEvent> PopulationEvents;
+  std::vector<int64_t> Money;
+  std::vector<int64_t> Trends;
+  std::vector<CityProjectsEvent> Projects;
+  std::vector<CityBuildingsEvent> Buildings;
 };

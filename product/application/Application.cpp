@@ -45,6 +45,7 @@ Application::Application(const NetOptions& Net)
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
   RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+  Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
 }
 
 std::vector<BaseState*> Application::AllStates() {
@@ -113,7 +114,8 @@ bool Application::Init() {
 
 void Application::OpenLobby(const NetOptions& Net) {
   // the last session lets go of its port before a new one is opened, and the
-  // match reading its queues goes first
+  // match reading its queues goes first, once no tick is using it
+  CollectTicks(true);
   Match.reset();
   Session.reset();
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOBBY});
@@ -145,6 +147,7 @@ void Application::OpenLobby(const NetOptions& Net) {
 // the menu's buttons: the rest of the options are the NetSettings config's
 void Application::OnOpenLobby(const OpenLobbyEvent& Event) {
   if (Event.Mode == NetOptions::Role::Offline) {
+    CollectTicks(true);
     Match.reset();
     Session.reset();
     Hosting = false;
@@ -244,6 +247,7 @@ void Application::OnMatchStarted(const MatchStartedEvent& Event) {
   }
   const MatchSettings& Terms = Event.Match;
   Instances.AssignPlayerIds(Terms.FirstPlayerId);
+  CollectTicks(true);
   Match = std::make_unique<NetMatch>(Terms, Session->Incoming(),
                                      Session->Outgoing());
   RenderSingleton.GetGlobeInterface()->FixSettings(
@@ -255,6 +259,7 @@ void Application::OnLobbyEnded(const LobbyEndedEvent& Event) {
   if (!Session) {
     return;
   }
+  CollectTicks(true);
   Session.reset();
   Lobby.ShowStatus(Event.Why);
 }
@@ -314,6 +319,7 @@ void Application::OnChangeState(const ChangeStateEvent& Event) {
   // machines see this one go, and carry on. lobby events still queued from
   // the session are ignored once it has gone
   if (Event.Owner == StateOwnerAll && Event.NewState == AppState::MENU) {
+    CollectTicks(true);
     Match.reset();
     Session.reset();
     Input.ShutSeats();
@@ -404,54 +410,28 @@ InputListener& Application::UpdateAndReturn() {
   return Input;
 }
 // state reactive loop, until the game window is closed. every frame's work
-// has finished by the end of its iteration, so leaving between two leaves
-// nothing running, and main shuts the rest down: closing the window ends the
+// but the simulation's ticks has finished by the end of its iteration, and
+// those are waited for once the window closes, so leaving leaves nothing
+// running, and main shuts the rest down: closing the window ends the
 // process, console and all
 void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
   while (!RenderSingleton.IsWindowClosed()) {
-    AppQueue->Dispatch();
     std::vector<std::future<void>> Futures;
     Futures.reserve(1);
 
-    // all drawing needs to be run on the main thread. the
-    // units are drawn as far between the simulation's last two ticks as the
-    // clock has got into the next one. both were last moved on in the
-    // previous frame, and its ticks have all finished by now
-    {
-      ZoneScopedN("RenderFrame");
-      RenderSingleton.RenderFrame(SimTicks.Alpha());
-    }
+    // ticks that have just finished are drawn this frame: their positions
+    // are already on the render queue
+    CollectTicks(false);
+    // the last frame's length: this one is only measured once it is drawn
     float DT = RenderSingleton.GetDeltaTime();
-    // the simulation moves in fixed ticks, as many as this frame's time
-    // makes due - often none at a high frame rate. the clock is only touched
-    // here, on the main thread, and the ticks run on a pool thread as before
-    // paused, no time passes for the world. a match can't be paused, the
-    // other machines go on without this one's say
-    const int Ticks = (Paused && !Match) ? 0 : SimTicks.Advance(DT);
-    std::future<int> TicksRun;
-    if (Ticks > 0) {
-      TicksRun = Workers.submit_task([this, Ticks]() {
-        ZoneScopedN("SimTicks");
-        for (int i = 0; i < Ticks; ++i) {
-          ZoneScopedN("SimTick");
-          if (!Match) {
-            WM.Step();
-          } else if (!Match->TryStep(&WM)) {
-            return i;  // waiting on another machine: the frame goes on
-          }
-        }
-        return Ticks;
-      });
-    }
 
-    // on this thread, before the instances run. SDL wants its events pumped
-    // on the thread that owns the window, and the overseer reads and writes
-    // the listener's devices and queues below - it used to run on a pool
-    // thread alongside ReviseAndUpdate, so the two could touch them at once.
-    // input polled here also reaches the instances this frame rather than
-    // the next
+    // input first, so what it asks for is drawn this frame. SDL wants its
+    // events pumped on the thread that owns the window, and the overseer
+    // reads and writes the listener's devices and queues below - it used to
+    // run on a pool thread alongside ReviseAndUpdate, so the two could touch
+    // them at once
     {
       ZoneScopedN("InputUpdate");
       Input.Update();
@@ -466,6 +446,74 @@ void Application::Loop() {
     // and the render system it builds them through are only safe to touch from
     // this thread
     SyncInstanceStates();
+
+    // what the instances just asked of this thread, the camera included
+    AppQueue->Dispatch();
+
+    // the simulation moves in fixed ticks, as many as this frame's time
+    // makes due - often none at a high frame rate. the clock is only touched
+    // here, on the main thread, and the ticks run on a pool thread.
+    // paused, no time passes for the world. a match can't be paused, the
+    // other machines go on without this one's say
+    const int Due = (Paused && !Match) ? 0 : SimTicks.Advance(DT);
+    if (TicksRun.valid()) {
+      // the last ticks are still running: the time is kept for once they
+      // are done, rather than piling up more behind them
+      SimTicks.Refund(Due);
+    } else if (Due > 0) {
+      TicksSubmitted = Due;
+      TicksRun = Workers.submit_task([this, Due]() {
+        ZoneScopedN("SimTicks");
+        return RunTicks(
+            Due,
+            [this]() {
+              ZoneScopedN("SimTick");
+              bool Ran = true;
+              if (!Match) {
+                WM.Step();
+              } else {
+                // false while waiting on another machine: the frame goes on
+                Ran = Match->TryStep(&WM);
+              }
+              if (Ran) Watch->OnTick(WM.GetRegistry());
+              return Ran;
+            });
+      });
+    } else if (!Match && !Paused && !WM.CompFactory->CommandQueue->Empty()) {
+      // offline, a click needn't wait for the next tick to be seen
+      TicksSubmitted = 0;
+      TicksRun = Workers.submit_task([this]() {
+        ZoneScopedN("SimCommandsNow");
+        WM.ApplyCommandsNow();
+        return 0;
+      });
+    } else if (!WM.CompFactory->LocalQueue->Empty()) {
+      // a selection is this machine's alone, so in a match too it is shown
+      // without waiting for a tick, or for lockstep's input delay
+      TicksSubmitted = 0;
+      TicksRun = Workers.submit_task([this]() {
+        ZoneScopedN("SimLocalCommandsNow");
+        WM.ApplyLocalCommands();
+        return 0;
+      });
+    }
+
+    // all drawing needs to be run on the main thread. the units are drawn
+    // as far between the simulation's last two ticks as the clock has got
+    // into the next one. while ticks are running they are held at the last
+    // one, which is as far as the simulation has got
+    {
+      ZoneScopedN("RenderFrame");
+      RenderSingleton.RenderFrame(TicksRun.valid() && TicksSubmitted > 0
+                                      ? 1.f
+                                      : SimTicks.Alpha());
+      const RenderTimings& Timings = RenderSingleton.GetTimings();
+      TracyPlot("RenderQueueMs", Timings.QueueMs);
+      TracyPlot("UiUpdateMs", Timings.UiUpdateMs);
+      TracyPlot("UiRenderMs", Timings.UiRenderMs);
+      TracyPlot("UiDraws", static_cast<int64_t>(Timings.UiDraws));
+      TracyPlot("RenderFrameMs", Timings.TotalMs);
+    }
 
     Futures.push_back(
         Workers.submit_task([&InputAnalysisSingleton, DT]() {
@@ -483,14 +531,21 @@ void Application::Loop() {
     for (auto& Future : Futures) {
       Future.wait();
     }
-    // ticks a match couldn't run yet are run by later frames, unless the
-    // match is over
-    if (TicksRun.valid()) {
-      const int Owed = Ticks - TicksRun.get();
-      if (!Match || !Match->Ended()) {
-        SimTicks.Refund(Owed);
-      }
-    }
     FrameMark;
+  }
+  CollectTicks(true);
+}
+
+void Application::CollectTicks(bool Wait) {
+  if (!TicksRun.valid() ||
+      (!Wait && TicksRun.wait_for(std::chrono::seconds(0)) !=
+                    std::future_status::ready)) {
+    return;
+  }
+  // ticks a match couldn't run yet, or a slow simulation didn't get to, are
+  // run by later frames, unless the match is over
+  const int Owed = TicksSubmitted - TicksRun.get();
+  if (!Match || !Match->Ended()) {
+    SimTicks.Refund(Owed);
   }
 }

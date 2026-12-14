@@ -301,3 +301,17 @@ TEST_CASE("UIGroupedBoundBox - built from elements on the game thread, it "
   CHECK(PairBox->Visible);
   RS.RenderQueue->Reset();
 }
+
+TEST_CASE("UIGroupedBoundBox - a raised group is drawn over a window's "
+          "layers, and still behind its members") {
+  OverlayController& Control = Controller();
+  const std::string Overlay = "T941_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  AddButton(Control, Overlay, "T941_A", 0.1f, 0.1f);
+  constexpr int kRaise = 1000000;
+  Control.GroupElements(
+      OverlayGroupEvent("T941_Group", Overlay, {"T941_A"}, kRaise));
+  CHECK_EQ(Control.GetModel().Find("T941_Group")->Layer, kRaise - 1);
+  CHECK_GT(Control.GetModel().Find("T941_Group")->Layer,
+           OverlayWindowEvent::kLayersPerDepth * 10);
+}

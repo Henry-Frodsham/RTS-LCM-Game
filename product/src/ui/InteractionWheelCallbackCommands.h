@@ -9,3 +9,9 @@ struct WheelSlotPressedCommand {
   int Slot;
   explicit WheelSlotPressedCommand(int Index) : Slot(Index) {}
 };
+
+// the city naming prompt (CityNamePrompt) was answered, on the main thread:
+// its OK button, or enter in its name box, confirms the name typed, and its
+// cancel button drops the city
+struct CityNameConfirmedCommand {};
+struct CityNameCancelledCommand {};

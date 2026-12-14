@@ -5,7 +5,9 @@
 #include <filesystem>  // NOLINT(build/c++17)
 #include <utility>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -21,8 +23,10 @@
 #include "render/GlobeInterface.h"
 #include "render/MeshAsset.h"
 #include "render/OrbitCamera.h"
+#include "render/RenderColours.h"
 #include "ui/OverlayController.h"
 #include "ui/OverlayEvent.h"
+#include "render/RenderTimings.h"
 #include "render/RmlUiBackend.h"
 #include "render/RenderEvent.h"
 #include "render/ShaderLibrary.h"
@@ -53,6 +57,15 @@ struct FacingArrowObject {
   bool Visible = false;
 };
 
+// a city's zone, as UpdateCityZoneEvent last gave it: the ribbon round it,
+// a triangle strip drawn while the city is selected, and its houses, each
+// drawn in HouseMesh where its transform puts it
+struct CityZoneObject {
+  std::vector<Vec3> Ribbon;
+  std::vector<Mat4> Houses;
+  std::string HouseMesh;
+};
+
 // everything the render side holds for one unit, drawn every frame from here
 struct UnitRenderObjects {
   // the labels the unit and its mesh were made with, for debugging
@@ -68,7 +81,14 @@ struct UnitRenderObjects {
   // was: scaled, then turned, then moved
   Vec3 Position;
   Quat Orientation;
+  // the way it was last told to face (FaceEntityEvent), kept as it is turned
+  // to the surface. unused until HasHeading
+  Vec3 Heading;
+  bool HasHeading = false;
   float Scale = 1.f;
+
+  // a unit waiting inside a settlement is neither drawn nor bannered
+  bool Hidden = false;
 
   // WHITE, or RED_UNIT while selected (RenderColours::OwnedUnitColour), and
   // the player who owns it, which vs_unit compares with the viewing player
@@ -77,6 +97,9 @@ struct UnitRenderObjects {
 
   bool HasArrow = false;
   FacingArrowObject Arrow;
+
+  // a city's ground, if it is one
+  CityZoneObject Zone;
 
   // where the simulation had the unit at the end of the last two ticks. the
   // unit is placed between them every frame (PlaceUnitsBetweenTicks)
@@ -93,6 +116,8 @@ struct UnitRenderObjects {
 struct LoadedMesh {
   Vec3 BoundsMin;
   Vec3 BoundsMax;
+  // the colour its file gives it, which its owner sees in place of white
+  std::optional<Rgba> Tint;
   MeshData Data;
   bgfx::VertexBufferHandle Vertices = BGFX_INVALID_HANDLE;
   bgfx::IndexBufferHandle Indices = BGFX_INVALID_HANDLE;
@@ -112,12 +137,32 @@ using UnitInstanceBatches =
     std::unordered_map<std::string, std::vector<UnitInstance>>;
 
 // every unit in Units with a mesh in Meshes whose bounding sphere is in
-// Frustum, by mesh. Out's lists are emptied first but keep their memory, so
-// a frame reuses the last one's. run per view by RenderSystem::DrawViewPort
+// Frustum, by mesh, and every city's houses in the same way. houses are
+// everyone's: their owner is -1, which vs_unit shows every viewer alike.
+// Out's lists are emptied first but keep their memory, so a frame reuses the
+// last one's. run per view by RenderSystem::DrawViewPort
 void CollectUnitInstances(
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
     const std::unordered_map<std::string, LoadedMesh>& Meshes,
     const ViewFrustum& Frustum, UnitInstanceBatches* Out);
+
+// every visible facing arrow in Units, moved into world space and gathered by
+// owner, so each owner's arrows are one draw rather than one each. the arrows
+// all share one shape, so the vertices are moved here rather than drawn
+// instanced. Out's lists are emptied first but keep their memory
+using FacingArrowBatches = std::map<float, std::vector<Vec3>>;
+void CollectFacingArrows(
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units,
+    FacingArrowBatches* Out);
+
+// Banners moved to where their units are drawn this frame, leaving out any
+// whose unit the render side has no objects for. a banner stands on its own
+// Lift, so a unit drawn with no mesh of its own, a city drawn as its zone,
+// keeps its banner. a click is tested against where the tick left the unit
+// (ECSHelper::BannerUnder), a sliver away at most
+std::vector<UnitBanner> PinBanners(
+    const std::vector<UnitBanner>& Banners,
+    const std::unordered_map<entt::entity, UnitRenderObjects>& Units);
 
 // a player's hold-to-preview path line: a ribbon along the path, as a
 // triangle strip
@@ -205,6 +250,8 @@ class RenderSystem {
   RmlUiSystem RmlSystem;
   RmlUiRenderer RmlRenderer;
   bool RmlStarted = false;
+  // built up through a frame, and kept as it ends
+  RenderTimings Timings;
   std::unordered_map<ViewPortController*, Rml::Context*> UiContexts;
   // the overlays drawn over every viewport
   Rml::Context* SharedUiContext = nullptr;
@@ -214,7 +261,17 @@ class RenderSystem {
   bgfx::VertexLayout GlobeLayout;
   bgfx::VertexLayout PositionLayout;
   UnitInstanceBatches InstanceScratch;
-  bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  // this frame's facing arrows, gathered once and drawn in every view
+  FacingArrowBatches ArrowScratch;
+  // dynamic, so the lens can recolour it
+  bgfx::DynamicVertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  // what the lens recolours it from: the globe's vertices as the biomes
+  // coloured them, with each one's richness, and the deposits they are of
+  VisualMeshBufferData GlobeMesh;
+  std::vector<DepositSpec> GlobeDeposits;
+  int32_t ActiveLens = -1;
+  // paints the globe's buffer for ActiveLens
+  void PaintGlobe();
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
 
   // every mesh a unit has asked for, by name
@@ -262,6 +319,8 @@ class RenderSystem {
   void ConfigureViewPortForGlobe(ViewPortController* Controller);
 
   void ConfigureViewPortsForGlobe(GlobeGeneratedEvent Event);
+  // switches the lens (SetLensEvent)
+  void SetLens(SetLensEvent Event);
 
   void CreateSceneNodeFromEvent(CreateSceneNodeEvent Event);
 
@@ -275,8 +334,11 @@ class RenderSystem {
   void ScaleEntityFromEvent(ScaleEntityEvent Event);
 
   void RotateEntityToSurfaceNormal(RotateEntToSurfaceNormalEvent Event);
+  void FaceEntity(FaceEntityEvent Event);
 
   void ChangeEntityMaterial(ChangeEntMaterialEvent Event);
+
+  void ChangeUnitVisibility(ChangeUnitVisibilityEvent Event);
 
   void AddOwnerShipToEnt(AddOwnerShipToEntEvent Event);
 
@@ -299,12 +361,17 @@ class RenderSystem {
   // the last tick's health bar snapshot, as the simulation sent it
   std::vector<UnitIndicatorEntry> IndicatorSnapshot;
 
+  // keeps the tick's banners, pinned with the bars
+  void SyncUnitBanners(SyncUnitBannersEvent Event);
+  std::vector<UnitBanner> BannerSnapshot;
+
   // pins each health bar in IndicatorSnapshot to the top of its unit's mesh,
-  // where the unit is drawn this frame, and hands them to the indicator
-  // controller
+  // and each banner in BannerSnapshot to its unit, where the unit is drawn
+  // this frame, and hands them to the indicator controller
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
+  void UpdateCityZone(UpdateCityZoneEvent Event);
 
   // an options page rewrote VideoSettings or GlobeSettings - reread it, so a
   // later read is current. nothing here is applied to the window on the spot:
@@ -404,6 +471,9 @@ class RenderSystem {
   // the context of the overlays drawn over every viewport
   Rml::Context* GetSharedUiContext() const { return SharedUiContext; }
   RmlUiRenderer& GetRmlRenderer() { return RmlRenderer; }
+
+  // where the last frame's render time went. main thread only
+  const RenderTimings& GetTimings() const { return Timings; }
 
   // what the simulation is handed to reach the render side: this system's
   // render queue, and the globe if one is built already. a later one is sent

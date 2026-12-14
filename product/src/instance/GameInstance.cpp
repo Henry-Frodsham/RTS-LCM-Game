@@ -32,6 +32,8 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   // translator, and the wheel's button presses on the wheel
   InstanceTranslator->Listen(*LocalBus);
   InstanceUIWheel->Listen(*LocalBus, LocalQueue.get());
+  PlayerUIOverlay->Listen(*LocalBus, LocalQueue.get(),
+                          InstanceTranslator->ManagedDevice);
 
   InstanceCursor =
       std::make_unique<Cursor>(InstanceTranslator.get(), InstanceNumber);
@@ -46,6 +48,7 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   LocalBus->Subscribe<AssignPlayerIdEvent>(
       [this](const AssignPlayerIdEvent& Event) {
         InstanceUIWheel->SetPlayerId(Event.PlayerId);
+        PlayerUIOverlay->SetPlayerId(Event.PlayerId);
       });
 
   // what the render and world threads send about the game
@@ -56,6 +59,32 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   LocalBus->Subscribe<SelectionResultEvent>(
       [this](const SelectionResultEvent& Event) {
         InstanceUIWheel->ApplySelectionResult(Event.Result);
+        PlayerUIOverlay->ApplySelectionResult(Event.Result);
+      });
+  LocalBus->Subscribe<CaravanEvent>([this](const CaravanEvent& Event) {
+    PlayerUIOverlay->ApplyCaravan(Event.Caravan);
+  });
+  LocalBus->Subscribe<CityPopulationEvent>(
+      [this](const CityPopulationEvent& Event) {
+        PlayerUIOverlay->ApplyCityPopulation(Event.Heads, Event.Capacity);
+        PlayerUIOverlay->ApplyCityClasses(Event);
+      });
+  LocalBus->Subscribe<CityProjectsEvent>(
+      [this](const CityProjectsEvent& Event) {
+        PlayerUIOverlay->ApplyCityProjects(Event);
+      });
+  LocalBus->Subscribe<CityBuildingsEvent>(
+      [this](const CityBuildingsEvent& Event) {
+        PlayerUIOverlay->ApplyCityBuildings(Event);
+      });
+  LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
+    GamePlayer->Money = Event.Money;
+    PlayerUIOverlay->ShowMoney(Event.Money, Event.Trend);
+    PlayerUIOverlay->ShowPool(Event.Pool);
+  });
+  LocalBus->Subscribe<CityResourcesEvent>(
+      [this](const CityResourcesEvent& Event) {
+        PlayerUIOverlay->ApplyCityResources(Event.Market);
       });
   LocalBus->Subscribe<UnitProgressEvent>(
       [this](const UnitProgressEvent& Event) {
@@ -92,6 +121,7 @@ void GameInstance::SetGameplayActive(bool Active) {
     InstanceUIWheel->Close();
   }
   GameplayActive = Active;
+  PlayerUIOverlay->ShowInGame(Active);
 }
 
 void GameInstance::HandleAction(const InstanceAction& Action) {
@@ -122,8 +152,9 @@ void GameInstance::ApplyControlFrame(const ControlFrame& Frame) {
   if (Frame.CursorMoved) {
     InstanceCursor->Update();
   }
-  if (Frame.Zoom) {
-    UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(
-        InstanceTranslator->GetPreciseMouseWheelY(), this));
+  // the wheel and LB/RB scroll an open window rather than zoom past it
+  const float Wheel = InstanceTranslator->GetPreciseMouseWheelY();
+  if (Frame.Zoom && !PlayerUIOverlay->Scroll(Wheel)) {
+    UpstreamQueue->Enqueue(ChangeOrbitDepthEvent(Wheel, this));
   }
 }

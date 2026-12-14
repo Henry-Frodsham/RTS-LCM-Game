@@ -2,6 +2,7 @@
 #include "sim/SimClock.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 int SimClock::Advance(float FrameSeconds) {
@@ -34,4 +35,23 @@ void SimClock::Refund(int Ticks) {
 
 float SimClock::Alpha() const {
   return static_cast<float>(std::min(Accumulated / kSimTickSeconds, 1.0));
+}
+
+double SteadySeconds() {
+  return std::chrono::duration<double>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+int RunTicks(int Ticks, const std::function<bool()>& Step,
+             const std::function<double()>& Now) {
+  const double Start = Now();
+  int Ran = 0;
+  while (Ran < Ticks && Step()) {
+    ++Ran;
+    if (Now() - Start > kSimTickSeconds) {
+      break;
+    }
+  }
+  return Ran;
 }
