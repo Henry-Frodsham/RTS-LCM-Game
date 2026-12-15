@@ -28,7 +28,7 @@ FastNoise Lite and the UI's fonts (Marcellus, DejaVu Sans as its fallback) are i
 
 DIRECTORY STRUCTURE
 
-docs/ - the soft restart plan, and the Linux build and profiling guides
+docs/ - the soft restart plan, the save and load plan, and the Linux build and profiling guides
 
 product/ - the code (product.sln, and CMakeLists.txt for Linux; msvc/ holds the settings the Visual Studio projects share)
 product/src/ - the game's library, by module: core (events, errors, config, maths), sim (the deterministic simulation), net (lockstep and the network), render, ui, input and instance (each player's thread)
