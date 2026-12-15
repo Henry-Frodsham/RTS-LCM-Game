@@ -211,6 +211,10 @@ void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
   for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
     const BuildingSpec& Building = City->Buildings[i];
     if (Building.Name != Command.Building) continue;
+    if (Command.Open) {
+      OpenLevel(City, i);
+      return;
+    }
     const int64_t Price =
         ConstructionPrice(*City, Building.Points, Building.Cost);
     if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Price &&
@@ -709,6 +713,35 @@ void ECSHelper::SendMoney() {
   }
 }
 
+namespace {
+// a stake's holder as the player reads it: the state, or a class of a city
+std::string HolderName(const entt::registry& Registry, const Stake& Owner) {
+  if (Owner.IsState()) return "State";
+  const auto Class = static_cast<std::size_t>(std::clamp<int32_t>(
+      Owner.Class, 0, static_cast<int32_t>(kSocialClassCount) - 1));
+  std::string Holder = kSocialClassNames[Class].Label;
+  const auto* Named = Registry.valid(Owner.City)
+                          ? Registry.try_get<CityNameComponent>(Owner.City)
+                          : nullptr;
+  if (Named != nullptr) Holder += " of " + Named->Name;
+  return Holder;
+}
+
+// the holders of Funders, each once, as "Nobles of Ash, State"
+std::string PayersOf(const entt::registry& Registry,
+                     const std::vector<Stake>& Funders) {
+  std::string Payers;
+  std::vector<std::string> Seen;
+  for (const Stake& Funder : Funders) {
+    std::string Holder = HolderName(Registry, Funder);
+    if (std::find(Seen.begin(), Seen.end(), Holder) != Seen.end()) continue;
+    Payers += (Payers.empty() ? "" : ", ") + Holder;
+    Seen.push_back(std::move(Holder));
+  }
+  return Payers;
+}
+}  // namespace
+
 void ECSHelper::SendCityBuildings() {
   for (const auto& [PlayerId, City] : TabCities()) {
     const auto* Buildings =
@@ -750,17 +783,7 @@ void ECSHelper::SendCityBuildings() {
         Total += Owner.Paid;
         if (Owner.IsState()) State += Owner.Paid;
         if (Owner.Paid <= 0) continue;
-        std::string Holder = "State";
-        if (!Owner.IsState()) {
-          const auto Class = static_cast<std::size_t>(std::clamp<int32_t>(
-              Owner.Class, 0, static_cast<int32_t>(kSocialClassCount) - 1));
-          Holder = kSocialClassNames[Class].Label;
-          const auto* Named =
-              RegistryToUse->valid(Owner.City)
-                  ? RegistryToUse->try_get<CityNameComponent>(Owner.City)
-                  : nullptr;
-          if (Named != nullptr) Holder += " of " + Named->Name;
-        }
+        const std::string Holder = HolderName(*RegistryToUse, Owner);
         const auto Same = std::find_if(
             Report.Owners.begin(), Report.Owners.end(),
             [&Holder](const OwnerShare& Each) {
@@ -782,6 +805,15 @@ void ECSHelper::SendCityBuildings() {
     }
     CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,
                              Buildings->Security);
+    for (const ConstructionItem& Item : ConstructionLine(
+             Buildings, RegistryToUse->try_get<CityProjectsComponent>(City))) {
+      Event.Construction.push_back(
+          {Item.Label,
+           Item.Open      ? "Investors"
+           : Item.Project ? "State"
+                          : PayersOf(*RegistryToUse, Item.Funders),
+           Item.Percent, Item.Project, Item.Open});
+    }
     const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);
     if (People != nullptr) Event.Wages = People->Wages;
     const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City);

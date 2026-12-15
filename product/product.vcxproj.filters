@@ -319,6 +319,9 @@
     <ClInclude Include="src\ui\CityPopulationWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
+    <ClInclude Include="src\ui\CityConstructionWindow.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="src\ui\CityProjectsWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
@@ -583,6 +586,9 @@
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityPopulationWindow.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\CityConstructionWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityProjectsWindow.cpp">

@@ -1098,3 +1098,59 @@ TEST_CASE("City management tab - a city with fewer projects hides the "
   World.Inbox.Dispatch();
   CHECK(World.Started.empty());
 }
+
+// ------------------------------------------------------- the construction
+
+TEST_CASE("Housing - a city with nothing to build has an empty construction "
+          "line, even without buildings or projects") {
+  CHECK(ConstructionLine(nullptr, nullptr).empty());
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  CHECK(ConstructionLine(&World.Registry.get<CityBuildingsComponent>(Town),
+                         &World.Projects(Town))
+            .empty());
+}
+
+TEST_CASE("Housing - the construction line is what is being built, then "
+          "what waits in the order it joined, then what is open") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  REQUIRE(OpenLevel(&Buildings, 0));
+  // the level was first, 2 points of which are half done
+  Buildings.QueueDone = kWorkPerUnit;
+  const std::vector<ConstructionItem> Line =
+      ConstructionLine(&Buildings, &World.Projects(Town));
+  REQUIRE_EQ(Line.size(), 3u);
+  CHECK_EQ(Line[0].Label, "mill");
+  CHECK_FALSE(Line[0].Project);
+  CHECK_EQ(Line[0].Funders, std::vector<Stake>{kFunder});
+  CHECK_EQ(Line[0].Percent, 50);
+  CHECK_EQ(Line[1].Label, "BUILD WALLS");
+  CHECK(Line[1].Project);
+  CHECK_EQ(Line[1].Percent, 0);
+  CHECK(Line[2].Open);
+  CHECK_EQ(Line[2].Label, "mill");
+}
+
+TEST_CASE("Housing - a project under way heads the construction line, with "
+          "how far it is, and the levels wait behind it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Projects(Town).Done = World.Projects(Town).Needed / 4;
+  const std::vector<ConstructionItem> Line =
+      ConstructionLine(&Buildings, &World.Projects(Town));
+  REQUIRE_EQ(Line.size(), 2u);
+  CHECK(Line[0].Project);
+  CHECK_EQ(Line[0].Percent, 25);
+  CHECK_FALSE(Line[1].Project);
+  CHECK_EQ(Line[1].Percent, 0);
+}

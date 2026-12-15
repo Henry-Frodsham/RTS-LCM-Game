@@ -13,6 +13,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/CityBuildingsWindow.h"
+#include "ui/CityConstructionWindow.h"
 #include "ui/CityMarketWindow.h"
 #include "ui/CityPopulationWindow.h"
 #include "ui/CityProjectsWindow.h"
@@ -40,11 +41,12 @@ class CityManagementTab {
   // windows they open, which press into Inbox and are answered on InstanceBus.
   // the tab has no button until then. a project's button calls Start with the
   // project's name, and whether it was pressed to queue it, and a building's
-  // fund and buy buttons Fund and Buy with the building's
+  // fund, open and buy buttons Fund, Open and Buy with the building's
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
               std::function<void(const std::string&, bool)> Start = {},
               std::function<void(const std::string&)> Fund = {},
-              std::function<void(const std::string&)> Buy = {});
+              std::function<void(const std::string&)> Buy = {},
+              std::function<void(const std::string&)> Open = {});
 
   // the tab for the city called City, or hidden for none. as the selection
   // result names it (SelectionResult::City)
@@ -72,6 +74,9 @@ class CityManagementTab {
   bool OverviewOpen() const { return Market && Market->OverviewOpen(); }
   bool BuildingsOpen() const { return Buildings && Buildings->IsOpen(); }
   bool ManageOpen() const { return Buildings && Buildings->ManageOpen(); }
+  bool ConstructionOpen() const {
+    return Construction && Construction->IsOpen();
+  }
   bool PopulationOpen() const { return People && People->IsOpen(); }
   // the name in its header
   const std::string& Title() const { return ShownTitle; }
@@ -105,6 +110,7 @@ class CityManagementTab {
   std::unique_ptr<CityMarketWindow> Market;
   std::unique_ptr<GenericButton> BuildingsButton;
   std::unique_ptr<CityBuildingsWindow> Buildings;
+  std::unique_ptr<CityConstructionWindow> Construction;
   std::unique_ptr<GenericButton> PopulationButton;
   std::unique_ptr<CityPopulationWindow> People;
   std::string TotalName;

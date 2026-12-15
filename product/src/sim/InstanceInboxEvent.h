@@ -150,8 +150,20 @@ struct ProblemReport {
   bool NoneComing = false;
   bool operator==(const ProblemReport&) const = default;
 };
+// one thing the city is building or has waiting (ConstructionLine): who pays
+// for it, as its owners are named, and how far it is
+struct ConstructionReport {
+  std::string Label;
+  std::string Payer;
+  int32_t Percent = 0;
+  bool Project = false;
+  bool Open = false;
+  bool operator==(const ConstructionReport&) const = default;
+};
 struct CityBuildingsEvent {
   std::vector<BuildingReport> Buildings;
+  // what it is building, then what waits, in the order it will be built
+  std::vector<ConstructionReport> Construction;
   ClassCounts Idle;
   int32_t Security;
   // what an employed head of each class is paid a minute, in hundredths

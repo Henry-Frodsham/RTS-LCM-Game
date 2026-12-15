@@ -99,7 +99,8 @@ void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
     std::function<void(const std::string&, bool)> Start,
     std::function<void(const std::string&)> Fund,
-    std::function<void(const std::string&)> Buy) {
+    std::function<void(const std::string&)> Buy,
+    std::function<void(const std::string&)> OpenLevel) {
   // at the box's left, clear of its edge as a population label is
   const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
   ProjectsButton = std::make_unique<GenericButton>(
@@ -149,6 +150,8 @@ void CityManagementTab::Listen(
   People = std::make_unique<CityPopulationWindow>(Device, Inbox, Thread);
   Market = std::make_unique<CityMarketWindow>(Device, Inbox, Thread);
   Buildings = std::make_unique<CityBuildingsWindow>(Device, Inbox, Thread);
+  Construction =
+      std::make_unique<CityConstructionWindow>(Device, Inbox, Thread);
   // the windows share the middle of the screen, so opening one closes the
   // others
   InstanceBus.Subscribe<OpenCityProjectsCommand>(
@@ -171,6 +174,14 @@ void CityManagementTab::Listen(
         CloseWindows();
         Buildings->Open();
       });
+  InstanceBus.Subscribe<OpenCityConstructionCommand>(
+      [this](const OpenCityConstructionCommand&) {
+        if (!Open) return;
+        CloseWindows();
+        Construction->Open();
+      });
+  InstanceBus.Subscribe<CloseCityConstructionCommand>(
+      [this](const CloseCityConstructionCommand&) { Construction->Close(); });
   InstanceBus.Subscribe<OpenCityPopulationCommand>(
       [this](const OpenCityPopulationCommand&) {
         if (!Open) return;
@@ -197,6 +208,14 @@ void CityManagementTab::Listen(
       [this, Fund = std::move(Fund)](const CityBuildingFundPressedCommand&) {
         const std::optional<std::string> Building = Buildings->ToFund();
         if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
+      });
+  InstanceBus.Subscribe<CityBuildingOpenPressedCommand>(
+      [this, OpenLevel = std::move(OpenLevel)](
+          const CityBuildingOpenPressedCommand&) {
+        const std::optional<std::string> Building = Buildings->ToOpen();
+        if (Open && Buildings->IsOpen() && Building && OpenLevel) {
+          OpenLevel(*Building);
+        }
       });
   InstanceBus.Subscribe<CityBuildingBuyPressedCommand>(
       [this, Buy = std::move(Buy)](const CityBuildingBuyPressedCommand&) {
@@ -250,6 +269,7 @@ void CityManagementTab::CloseWindows() {
   Projects->Close();
   Market->Close();
   Buildings->Close();
+  Construction->Close();
   People->Close();
 }
 
@@ -333,6 +353,7 @@ void CityManagementTab::ShowBuildings(const CityBuildingsEvent& City) {
                                      : "");
   }
   if (Buildings) Buildings->ShowBuildings(City);
+  if (Construction) Construction->ShowConstruction(City.Construction);
 }
 
 void CityManagementTab::ShowClasses(const CityPopulationEvent& Classes) {

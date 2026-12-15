@@ -320,6 +320,7 @@ void Write(Writer& W, const StartCityProjectCommand& C) {
 void Write(Writer& W, const FundBuildingCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Building);
+  W.Bits<uint8_t>(C.Open ? 1 : 0);
 }
 void Write(Writer& W, const BuySharesCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
@@ -511,7 +512,9 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
     }
     case 12: {
       const int Id = R.Bits<int32_t>();
-      return FundBuildingCommand(Id, R.Text());
+      std::string Building = R.Text();
+      const bool Open = R.Bits<uint8_t>() != 0;
+      return FundBuildingCommand(Id, std::move(Building), Open);
     }
     case 13: {
       const int Id = R.Bits<int32_t>();

@@ -19,6 +19,8 @@
 // the one the window manages, looked up on the instance's thread
 struct CloseCityBuildingManageCommand {};
 struct CityBuildingFundPressedCommand {};
+// opens a level of it to investors, who fund it as they do any other
+struct CityBuildingOpenPressedCommand {};
 // buys out its private owners
 struct CityBuildingBuyPressedCommand {};
 
@@ -65,6 +67,8 @@ class BuildingManageWindow {
   // the building to fund, or buy out, if it is open and that can be done
   std::optional<std::string> ToFund() const;
   std::optional<std::string> ToBuy() const;
+  // the building to open a level of to investors, if it is open and has room
+  std::optional<std::string> ToOpen() const { return ToFund(); }
 
   static constexpr std::size_t kLines = 4;
 
@@ -80,6 +84,7 @@ class BuildingManageWindow {
   UIBackdrop Window;
   GenericButton CloseButton;
   GenericButton FundButton;
+  GenericButton OpenButton;
   GenericButton BuyButton;
   std::string OverlayName;
   std::string BoxName;

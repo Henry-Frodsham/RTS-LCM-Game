@@ -117,6 +117,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->PointCost);
       Hash.Add(City->Owners);
       Hash.Add(City->Queue);
+      Hash.Add(City->Open);
       Hash.Add(City->QueueDone);
       Hash.Add(City->NextTicket);
       Hash.Add(City->Pool);

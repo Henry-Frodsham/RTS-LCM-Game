@@ -52,6 +52,12 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                    if (Commands) {
                      Commands->Enqueue(BuySharesCommand(SimPlayerId, Building));
                    }
+                 },
+                 [this](const std::string& Building) {
+                   if (Commands) {
+                     Commands->Enqueue(
+                         FundBuildingCommand(SimPlayerId, Building, true));
+                   }
                  });
   Caravans.Listen(InstanceBus, Inbox, Device);
   Lens.Listen(InstanceBus, Inbox, Device);

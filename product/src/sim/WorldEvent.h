@@ -94,12 +94,15 @@ struct StartCityProjectCommand {
 
 // the player's tab city queues a level of its building called Building,
 // paid for from their treasury (FundLevel). nothing happens if they don't
-// own it, can't afford it, or it has no room for another level
+// own it, can't afford it, or it has no room for another level. with Open,
+// nothing is paid: a level is opened to the city's investors instead, who
+// fund it as they do any other (OpenLevel)
 struct FundBuildingCommand {
   int PlayerId;
   std::string Building;
-  FundBuildingCommand(int Id, std::string Name)
-      : PlayerId(Id), Building(std::move(Name)) {}
+  bool Open;
+  FundBuildingCommand(int Id, std::string Name, bool Opened = false)
+      : PlayerId(Id), Building(std::move(Name)), Open(Opened) {}
 };
 
 // the player's tab city's state buys out the private owners of its building

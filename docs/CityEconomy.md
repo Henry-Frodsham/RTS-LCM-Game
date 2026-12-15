@@ -87,8 +87,8 @@ The order of work, one commit each, every one playable and passing the pipeline:
 2. *(done)* **Caravan upkeep**.
 3. *(done)* **Independent caravans**.
 4. *(done)* **Construction queue**: one line per city in arrival order, with its price set by the city's constructors.
-5. **State-built buildings**, and opening one to investors.
-6. **Construction window**.
+5. *(done)* **State-built buildings**, and opening one to investors: a level funded from the treasury, or opened to the city's investors (`FundBuildingCommand` with `Open`; the manage window's FUND LEVEL and OPEN LEVEL buttons). An opened level costs the state nothing and is queued when investors fund it, which they do even where the building stands part empty, if it would earn.
+6. *(done)* **Construction window**: the BUILDINGS window's CONSTRUCTION button opens a window of what the city is building, then what waits in order, who pays for each and how far the first is (`ConstructionLine`).
 
 ## Milestone 1: buildings and wages in one city
 

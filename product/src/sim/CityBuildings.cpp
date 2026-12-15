@@ -309,6 +309,20 @@ bool FundLevel(CityBuildingsComponent* City, std::size_t i,
   return true;
 }
 
+bool OpenLevel(CityBuildingsComponent* City, std::size_t i) {
+  if (i >= City->Buildings.size()) return false;
+  const int64_t Waiting =
+      std::count_if(City->Queue.begin(), City->Queue.end(),
+                    [i](const QueuedLevel& Level) {
+                      return Level.Building == static_cast<int32_t>(i);
+                    }) +
+      std::count(City->Open.begin(), City->Open.end(),
+                 static_cast<int32_t>(i));
+  if (City->Levels[i] + Waiting >= City->MaxLevels[i]) return false;
+  City->Open.push_back(static_cast<int32_t>(i));
+  return true;
+}
+
 void BuildQueuedLevel(CityBuildingsComponent* City) {
   if (City->Queue.empty()) {
     City->QueueDone = 0;
@@ -863,10 +877,14 @@ int32_t BestInvestment(const CityBuildingsComponent& City,
     for (std::size_t c = 0; c < kSocialClassCount; ++c) {
       Staffed = Staffed && Building.Staff[c] <= Free[c];
     }
+    // the state's opening of one overrides what would leave it part empty
+    const bool Opened = std::count(City.Open.begin(), City.Open.end(),
+                                   static_cast<int32_t>(i)) > 0;
     // more of a building that already stands part empty would stand empty
     const bool Full =
         i >= City.Filled.size() || City.Filled[i] >= City.Places(i);
-    if (Building.Cost <= 0 || Building.IsService() || !Staffed || !Full ||
+    if (Building.Cost <= 0 || Building.IsService() ||
+        !(Opened || (Staffed && Full)) ||
         City.Levels[i] + Queued >= City.MaxLevels[i]) {
       continue;
     }
@@ -959,6 +977,9 @@ void InvestSavings(const std::vector<InvestingCity>& Cities, int32_t Ticks) {
   }
   Target->City->Queue.push_back(
       {Best, std::move(Funders), Target->City->NextTicket++});
+  auto& Open = Target->City->Open;
+  const auto Offer = std::find(Open.begin(), Open.end(), Best);
+  if (Offer != Open.end()) Open.erase(Offer);
   PayConstructors(Target->City, Cost);
 }
 

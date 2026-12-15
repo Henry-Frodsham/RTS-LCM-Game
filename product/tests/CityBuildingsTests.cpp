@@ -232,12 +232,14 @@ struct BuildingsWorld {
   // the buildings funded, in order
   std::vector<std::string> Funded;
   std::vector<std::string> Bought;
+  std::vector<std::string> Opened;
 
   BuildingsWorld() {
     Tab.Listen(
         Bus, &Inbox, nullptr, {},
         [this](const std::string& Building) { Funded.push_back(Building); },
-        [this](const std::string& Building) { Bought.push_back(Building); });
+        [this](const std::string& Building) { Bought.push_back(Building); },
+        [this](const std::string& Building) { Opened.push_back(Building); });
   }
 
   const UiElement& Find(const std::string& Name) const {
@@ -1580,4 +1582,74 @@ TEST_CASE("City management tab - pressing a class's slice of the population "
   World.Press("city_population_close");
   CHECK_FALSE(World.Find("city_population_spread").Visible);
   CHECK_FALSE(World.Find("city_population_types_title").Visible);
+}
+
+// ------------------------------------------------ the construction window
+
+TEST_CASE("Buildings - the buildings window's CONSTRUCTION button opens a "
+          "window of what the city is building and who pays, and X closes "
+          "it") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  Sent.Construction = {{"Mill", "Nobles of Sargot", 40, false, false},
+                       {"Housing", "State", 0, true, false},
+                       {"Mill", "Investors", 0, false, true}};
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_buildings");
+  REQUIRE(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Tab.ConstructionOpen());
+  CHECK(World.Find("city_buildings_construction").Visible);
+  World.Press("city_buildings_construction");
+  CHECK(World.Tab.ConstructionOpen());
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  CHECK(World.Find("city_construction_window").Visible);
+  CHECK(World.Find("city_construction_0_what").Visible);
+  CHECK(World.Find("city_construction_2_progress").Visible);
+  World.Press("city_construction_close");
+  CHECK_FALSE(World.Tab.ConstructionOpen());
+  CHECK_FALSE(World.Find("city_construction_window").Visible);
+  CHECK_FALSE(World.Find("city_construction_0_what").Visible);
+}
+
+TEST_CASE("Buildings - the construction window has no lines for a city "
+          "building nothing, and loses those that are done") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_buildings");
+  World.Press("city_buildings_construction");
+  REQUIRE(World.Tab.ConstructionOpen());
+  CHECK(Overlays().GetModel().Find("city_construction_0_what_" +
+                                         std::to_string(World.Thread)) ==
+        nullptr);
+  Sent.Construction = {{"Mill", "State", 10, false, false}};
+  World.Tab.ShowBuildings(Sent);
+  CHECK(World.Find("city_construction_0_what").Visible);
+  Sent.Construction.clear();
+  World.Tab.ShowBuildings(Sent);
+  CHECK_FALSE(World.Find("city_construction_0_what").Visible);
+}
+
+TEST_CASE("Buildings - a building's manage window opens a level to "
+          "investors, and not for a building with no room for one") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  Sent.Buildings[0].Cost = 100;
+  Sent.Buildings[0].Name = "guard";
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_buildings");
+  World.Press("city_buildings_manage_0");
+  REQUIRE(World.Tab.ManageOpen());
+  CHECK(World.Find("city_building_manage_open").Visible);
+  World.Press("city_building_manage_open");
+  REQUIRE_EQ(World.Opened.size(), 1u);
+  CHECK_EQ(World.Opened[0], "guard");
+  // the second has no cost to fund, so no room
+  World.Press("city_building_manage_close");
+  World.Press("city_buildings_manage_1");
+  REQUIRE(World.Tab.ManageOpen());
+  CHECK_FALSE(World.Find("city_building_manage_open").Visible);
 }

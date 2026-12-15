@@ -30,7 +30,8 @@ struct CityBuildingManagePressedCommand {
 // with a line for each building built, at level 1 or more: its level, its
 // employment, its profit a minute (green or red by its sign), and a
 // MANAGE button opening its manage window (BuildingManageWindow) over this
-// one. lines past the table's bottom are reached by scrolling
+// one, and a CONSTRUCTION button at the top opening the construction window
+// (CityConstructionWindow) in its place. lines past the table's bottom are reached by scrolling
 class CityBuildingsWindow {
  public:
   CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -47,6 +48,7 @@ class CityBuildingsWindow {
   // the managed building to fund, or buy out, if that can be done
   std::optional<std::string> ToFund() const { return Managing.ToFund(); }
   std::optional<std::string> ToBuy() const { return Managing.ToBuy(); }
+  std::optional<std::string> ToOpen() const { return Managing.ToOpen(); }
   // moves the lines shown by Notches, up for more than none: scroll wheel
   // notches, or a part of one
   void Scroll(float Notches);
@@ -83,6 +85,8 @@ class CityBuildingsWindow {
   EventQueue* Inbox;
   UIBackdrop Window;
   GenericButton CloseButton;
+  // at the top right, left of the X: opens the city's construction window
+  GenericButton ConstructionButton;
   // down the box's left, beside its lines
   ScrollBar Bar;
   BuildingManageWindow Managing;

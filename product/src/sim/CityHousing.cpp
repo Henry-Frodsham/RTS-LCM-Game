@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sim/CityBuildings.h"
@@ -197,4 +198,65 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
   }
   std::sort(Finished.begin(), Finished.end());
   return Finished;
+}
+
+std::vector<ConstructionItem> ConstructionLine(
+    const CityBuildingsComponent* Buildings,
+    const CityProjectsComponent* Projects) {
+  std::vector<ConstructionItem> Line;
+  // the ticket each waiting thing joined by, to put them in order
+  std::vector<std::pair<int64_t, ConstructionItem>> Waiting;
+  if (Projects != nullptr) {
+    if (Projects->Active >= 0) {
+      Line.push_back({Projects->Available[Projects->Active].Label,
+                      {},
+                      Projects->Percent(),
+                      true});
+    }
+    for (std::size_t q = 0; q < Projects->Queued.size(); ++q) {
+      const int64_t At = q < Projects->QueuedAt.size()
+                             ? Projects->QueuedAt[q]
+                             : std::numeric_limits<int64_t>::min();
+      ConstructionItem Item;
+      Item.Label = Projects->Available[Projects->Queued[q]].Label;
+      Item.Project = true;
+      Waiting.push_back({At, std::move(Item)});
+    }
+  }
+  if (Buildings != nullptr) {
+    for (const QueuedLevel& Level : Buildings->Queue) {
+      const BuildingSpec& Spec = Buildings->Buildings[Level.Building];
+      ConstructionItem Item;
+      Item.Label = Spec.Label;
+      Item.Funders = Level.Funders;
+      Waiting.push_back({Level.Ticket, std::move(Item)});
+    }
+  }
+  std::stable_sort(Waiting.begin(), Waiting.end(),
+                   [](const auto& A, const auto& B) {
+                     return A.first < B.first;
+                   });
+  // with no project under way the first in line is the one being built
+  if (!Waiting.empty() && Line.empty() && Buildings != nullptr &&
+      !Waiting.front().second.Project) {
+    const int64_t Needed =
+        int64_t{std::max(Buildings->Buildings[Buildings->Queue.front().Building]
+                             .Points,
+                         0)} *
+        kWorkPerUnit;
+    Waiting.front().second.Percent =
+        Needed <= 0 ? 100
+                    : static_cast<int32_t>(std::min<int64_t>(
+                          Buildings->QueueDone * 100 / Needed, 100));
+  }
+  for (auto& [At, Item] : Waiting) Line.push_back(std::move(Item));
+  if (Buildings != nullptr) {
+    for (const int32_t Offered : Buildings->Open) {
+      ConstructionItem Item;
+      Item.Label = Buildings->Buildings[Offered].Label;
+      Item.Open = true;
+      Line.push_back(std::move(Item));
+    }
+  }
+  return Line;
 }

@@ -421,6 +421,45 @@ TEST_CASE("Investment - a building standing part empty is no investment, "
   CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 1);
 }
 
+TEST_CASE("Investment - a level the state opens is invested in even where "
+          "the building stands part empty, and is used up when it is") {
+  Investors Town;
+  Town.City.Worth = {1000, 2000};
+  --Town.City.Filled[1];
+  REQUIRE_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 0);
+  // the camp has room for 2 more, counting what is opened
+  CHECK(OpenLevel(&Town.City, 1));
+  CHECK_EQ(BestInvestment(Town.City, ClassCounts{}, Town.People.Heads), 1);
+  Town.City.Pool[kNoble] = 100 * kMoneyPerCoin;
+  Town.Invest(1, static_cast<entt::entity>(3));
+  REQUIRE_EQ(Town.City.Queue.size(), 1u);
+  CHECK_EQ(Town.City.Queue[0].Building, 1);
+  CHECK(Town.City.Open.empty());
+}
+
+TEST_CASE("Investment - a level can be opened only while there is room for "
+          "it, counting those queued and opened already") {
+  CityBuildingsComponent City = StartingBuildings(Spec(), Forest(2));
+  // the camp's cap is 4, and it starts at 2
+  CHECK(OpenLevel(&City, 1));
+  CHECK(FundLevel(&City, 1, Stake{entt::null, 0, 100}));
+  CHECK_FALSE(OpenLevel(&City, 1));
+  CHECK_FALSE(OpenLevel(&City, 7));
+  CHECK_EQ(City.Open.size(), 1u);
+}
+
+TEST_CASE("Investment - opening a level to investors costs the player "
+          "nothing and queues nothing until they fund it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  World.Factory.Apply(FundBuildingCommand(1, "mill", true));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 250);
+  CHECK(World.Buildings(Town).Queue.empty());
+  CHECK_EQ(World.Buildings(Town).Open.size(), 1u);
+  World.Factory.Apply(FundBuildingCommand(1, "castle", true));
+  CHECK_EQ(World.Buildings(Town).Open.size(), 1u);
+}
+
 TEST_CASE("Investment - once the pool holds a level's cost, it funds the "
           "best investment, its classes owning it by what each put in") {
   Investors Town;

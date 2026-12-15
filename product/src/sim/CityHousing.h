@@ -8,6 +8,7 @@
 #include <entt/entt.hpp>
 
 #include "core/SimMath.h"
+#include "sim/CityBuildings.h"
 
 class Globe;
 
@@ -110,3 +111,22 @@ struct CityProjectsComponent {
 // and its levels to its buildings (AddLevels). returns the cities whose
 // project finished, in entity order
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry);
+
+// a thing a city is building or has waiting (ConstructionLine): a project,
+// which its state pays for, or a level, paid for by its Funders. Percent is
+// how far the one being built is, 0 to 100, and 0 for those waiting. a level
+// the state has opened to investors, who have yet to fund it, is Open
+struct ConstructionItem {
+  std::string Label;
+  std::vector<Stake> Funders;
+  int32_t Percent = 0;
+  bool Project = false;
+  bool Open = false;
+  bool operator==(const ConstructionItem&) const = default;
+};
+
+// what City is building, then what waits, each as it joined the city's line,
+// and the levels opened to investors last. either component may be null
+std::vector<ConstructionItem> ConstructionLine(
+    const CityBuildingsComponent* Buildings,
+    const CityProjectsComponent* Projects);

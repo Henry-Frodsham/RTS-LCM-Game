@@ -165,6 +165,10 @@ struct CityBuildingsComponent {
   // the construction done towards it. each level and each project a city
   // queues takes the next ticket, and the city builds in ticket order
   std::vector<QueuedLevel> Queue;
+  // buildings, by index, the state has opened to investors for a level each:
+  // they fund these as they do any other, even where one would stand part
+  // empty, and it joins Queue when they do (OpenLevel)
+  std::vector<int32_t> Open;
   int64_t QueueDone = 0;
   int64_t NextTicket = 0;
   // per trading building: what a worker's share of its best trip is worth
@@ -322,6 +326,11 @@ void PayConstructors(CityBuildingsComponent* City, int64_t Coins);
 // nothing, otherwise. the caller charges its cost
 bool FundLevel(CityBuildingsComponent* City, std::size_t i,
                const Stake& Funder);
+
+// opens a level of building i of City to investors, if it has room for one
+// more counting those queued and opened already. false, changing nothing,
+// otherwise
+bool OpenLevel(CityBuildingsComponent* City, std::size_t i);
 
 // puts what City's construction has done towards its first queued level,
 // building it once done: a level more, owned by its funders as well
