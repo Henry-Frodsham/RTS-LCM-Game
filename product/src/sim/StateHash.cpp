@@ -136,6 +136,8 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(Caravan->Home);
       Hash.Add(Caravan->Building);
       Hash.Add(Caravan->Market);
+      Hash.Add(Caravan->Source);
+      Hash.Add(Caravan->Stops);
       Hash.Add(Caravan->Leg);
       Hash.Add(Caravan->Good);
       Hash.Add(Caravan->Cargo);

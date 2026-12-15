@@ -225,6 +225,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits(Building.Caravan.PickHeight);
     W.Bits<int32_t>(Building.Caravan.MinLoad);
     W.Counts(Building.Caravan.Food);
+    W.Bits<int32_t>(Building.Caravan.Stops);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -406,6 +407,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Caravan.PickHeight = R.Bits<float>();
         Building.Caravan.MinLoad = R.Bits<int32_t>();
         Building.Caravan.Food = R.Counts();
+        Building.Caravan.Stops = R.Bits<int32_t>();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();

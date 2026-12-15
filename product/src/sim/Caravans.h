@@ -23,18 +23,24 @@ class Globe;
 // a trading building (BuildingSpec::Caravan) has a caravan, a unit on the
 // map carrying its owners' coin. it makes round trips from home: it buys
 // the good that pays best at home, walks to the market it sells best at,
-// sells, buys a cargo to bring back, and comes home to pay its owners what
-// it made. caravans know every price of their player's markets as it is now
+// sells, and buys a cargo to take on: to another of its player's markets if
+// that pays more than going home, up to its building's Stops markets, then
+// home to pay its owners what it made. caravans know every price of their
+// player's markets as it is now
 
 // where a caravan is on its round trip
 enum class CaravanLeg : uint8_t { Home, Out, Back };
 
 struct CaravanComponent {
   // the city and trading building it belongs to, and the market it is
-  // trading with, while it is away
+  // trading with, while it is away: the one it is heading for or, going
+  // home, the last it traded in. Source is where its cargo was bought, and
+  // Stops the markets it has traded in on this trip
   entt::entity Home = entt::null;
   int32_t Building = 0;
   entt::entity Market = entt::null;
+  entt::entity Source = entt::null;
+  int32_t Stops = 0;
   CaravanLeg Leg = CaravanLeg::Home;
   // Cargo units of Good, and its Purse, in kMoneyPerCoin a coin
   int32_t Good = kNoGood;
@@ -173,6 +179,34 @@ Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
               const ClassCounts& Wages,
               const std::vector<TradePartner>& Partners);
 
+// a market a caravan in one could go on to rather than home: its city and
+// stock, the length of the way to it and of the way from it home
+struct HopPartner {
+  entt::entity City = entt::null;
+  const CityStockComponent* Stock = nullptr;
+  float Length = 0.f;
+  float ToHome = 0.f;
+};
+
+// where a caravan goes on to: the market, the trade it makes for it here, and
+// what going there gains over going straight home with the best trade for
+// home, less the food and the wages of the longer way, in kMoneyPerCoin a
+// coin. no City if none gains
+struct Hop {
+  entt::entity City = entt::null;
+  Trade Out;
+  int64_t Extra = 0;
+  int64_t Food = 0;
+};
+
+// the hop from Here of a caravan of Building with Purse (kMoneyPerCoin a
+// coin), whose way home from Here is HereToHome long, its staff paid Wages:
+// the partner that gains most, the first on a tie
+Hop BestHop(const CityStockComponent& Here, const CityStockComponent& Home,
+            const BuildingSpec& Building, const ClassCounts& Wages,
+            int64_t Purse, float HereToHome,
+            const std::vector<HopPartner>& Partners);
+
 // each tick, after WorkBuildings: on a city's turn, each of its trading
 // buildings weighs its best trip (TradeWorth) and gains a caravan for each
 // level it staffs, its owners paying in its purse. a caravan at home sets
@@ -180,10 +214,10 @@ Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
 // cities weighed by Lengths (a city whose way isn't found yet is passed
 // over, and asked for), or goes if its building has more
 // caravans than staffed levels, paying its purse back. one that has
-// arrived sells its cargo, then buys a cargo for home, or at home pays its
-// owners what its purse has gained. one whose market is gone, or whose way
-// is blocked, heads home; one whose home is gone, or that can't get home,
-// is lost. nothing happens without G
+// arrived sells its cargo, then buys a cargo for its next market (BestHop)
+// or for home, or at home pays its owners what its purse has gained. one
+// whose market is gone, or whose way is blocked, heads home; one whose home
+// is gone, or that can't get home, is lost. nothing happens without G
 void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
                  const Globe* G, Pathfinder::RegionCache* Regions,
                  TripLengths* Lengths);

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,6 +53,16 @@ int32_t StaffedLevels(const CityBuildingsComponent& City, std::size_t i) {
     Levels = std::min(Levels, Hired / Staff[c]);
   }
   return Levels;
+}
+
+// what a level's staff are paid a minute, in hundredths, so a tick's worth
+// in kMoneyPerCoin a coin
+int64_t WageBill(const BuildingSpec& Building, const ClassCounts& Wages) {
+  int64_t Bill = 0;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    Bill += int64_t{std::max(Building.Staff[c], 0)} * std::max(Wages[c], 0);
+  }
+  return Bill;
 }
 
 BiomeMask MaskOf(const std::vector<BiomeType>& Biomes) {
@@ -196,12 +207,7 @@ int64_t FoodCost(const CityStockComponent& Market, const CaravanSpec& Caravan,
 Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
               const ClassCounts& Wages,
               const std::vector<TradePartner>& Partners) {
-  // what a level's staff are paid a minute, in hundredths, so a tick's
-  // worth in kMoneyPerCoin a coin
-  int64_t Bill = 0;
-  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
-    Bill += int64_t{std::max(Building.Staff[c], 0)} * std::max(Wages[c], 0);
-  }
+  const int64_t Bill = WageBill(Building, Wages);
   const CaravanSpec& Caravan = Building.Caravan;
   Trip Best;
   for (const TradePartner& Partner : Partners) {
@@ -220,6 +226,38 @@ Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
     if (Earns > Best.Earns) {
       Best = {Partner.City, Out, Earns, Ticks, Gross, Food};
     }
+  }
+  return Best;
+}
+
+Hop BestHop(const CityStockComponent& Here, const CityStockComponent& Home,
+            const BuildingSpec& Building, const ClassCounts& Wages,
+            int64_t Purse, float HereToHome,
+            const std::vector<HopPartner>& Partners) {
+  const CaravanSpec& Caravan = Building.Caravan;
+  const int64_t Bill = WageBill(Building, Wages);
+  // the ticks to walk Length one way
+  const auto Walk = [&Caravan](float Length) {
+    return TripTicks(0.5f * Length, Caravan.Speed);
+  };
+  const int64_t Straight =
+      BestTrade(Here, Home, Caravan.Capacity, Purse, Caravan.MinLoad).Gain *
+      kMoneyPerCoin;
+  Hop Best;
+  for (const HopPartner& Partner : Partners) {
+    if (Partner.Stock == nullptr) continue;
+    const float Longer = Partner.Length + Partner.ToHome - HereToHome;
+    const int64_t Food = FoodCost(Home, Caravan, std::max(Longer, 0.f));
+    const int64_t Left = std::max<int64_t>(Purse - Food, 0);
+    const Trade Out = BestTrade(Here, *Partner.Stock, Caravan.Capacity,
+                                Left, Caravan.MinLoad);
+    const Trade Back = BestTrade(*Partner.Stock, Home, Caravan.Capacity, Left,
+                                 Caravan.MinLoad);
+    const int64_t Time = std::max<int64_t>(
+        Walk(Partner.Length) + Walk(Partner.ToHome) - Walk(HereToHome), 0);
+    const int64_t Extra =
+        (Out.Gain + Back.Gain) * kMoneyPerCoin - Straight - Food - Bill * Time;
+    if (Extra > Best.Extra) Best = {Partner.City, Out, Extra, Food};
   }
   return Best;
 }
@@ -262,12 +300,9 @@ ResourceCounts Outgoing(const entt::registry& Registry, entt::entity City) {
   ResourceCounts Out(Stock != nullptr ? Stock->Goods.size() : 0, 0);
   for (const auto [Entity, Caravan] :
        Registry.view<const CaravanComponent>().each()) {
-    // bought at home on the way out, or at its market on the way back
-    const entt::entity From =
-        Caravan.Leg == CaravanLeg::Out    ? Caravan.Home
-        : Caravan.Leg == CaravanLeg::Back ? Caravan.Market
-                                          : entt::null;
-    if (From == City && Caravan.Good >= 0 &&
+    // on its way with what it bought in Source
+    const bool Carrying = Caravan.Leg != CaravanLeg::Home;
+    if (Carrying && Caravan.Source == City && Caravan.Good >= 0 &&
         static_cast<std::size_t>(Caravan.Good) < Out.size()) {
       Out[Caravan.Good] += Caravan.Cargo;
     }
@@ -282,7 +317,7 @@ std::vector<MarketSource> Sources(const entt::registry& Registry,
   std::map<std::string, ResourceCounts> ByCity;
   for (const auto [Entity, Caravan] :
        Registry.view<const CaravanComponent>().each()) {
-    // bought at home on the way out, or at its market on the way back
+    // on its way to its market, or home
     const bool Out = Caravan.Leg == CaravanLeg::Out;
     const bool Back = Caravan.Leg == CaravanLeg::Back;
     if (!(Out && Caravan.Market == City) && !(Back && Caravan.Home == City)) {
@@ -291,7 +326,7 @@ std::vector<MarketSource> Sources(const entt::registry& Registry,
     if (Caravan.Good < 0 || static_cast<std::size_t>(Caravan.Good) >= Count) {
       continue;
     }
-    const entt::entity From = Out ? Caravan.Home : Caravan.Market;
+    const entt::entity From = Caravan.Source;
     const auto* Named = Registry.valid(From)
                             ? Registry.try_get<CityNameComponent>(From)
                             : nullptr;
@@ -355,6 +390,45 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
                     Buildings.Buildings[i],
                     Cities.get<CityPopulationComponent>(Home).Wages,
                     PartnersOf(Home, Buildings.Buildings[i]));
+  };
+
+  // the markets a caravan of Building from Home, in Here, could go on to
+  // rather than home, whose ways are known; those not yet are asked for
+  const auto HopsFrom = [&](entt::entity Home, entt::entity Here,
+                            const BuildingSpec& Building,
+                            float* HereToHome) {
+    std::vector<HopPartner> Hops;
+    const BiomeMask Mask = MaskOf(Building.Caravan.Biomes);
+    const std::vector<uint32_t>& Reach = Regions->Get(*G, Mask);
+    const uint32_t HomeTile =
+        TileOf(Cities.get<TransformComponent>(Home).Position);
+    const uint32_t HereTile =
+        TileOf(Cities.get<TransformComponent>(Here).Position);
+    const std::optional<float> Straight =
+        Lengths->Find(*G, Mask, HereTile, HomeTile);
+    if (!Straight || *Straight == TripLengths::kNoWay) return Hops;
+    *HereToHome = *Straight;
+    const auto& Goods = Cities.get<CityStockComponent>(Home).Goods;
+    for (const entt::entity Other :
+         Owned[Cities.get<OwnershipComponent>(Home).PlayerID]) {
+      const auto& Stock = Cities.get<CityStockComponent>(Other);
+      const uint32_t Tile =
+          TileOf(Cities.get<TransformComponent>(Other).Position);
+      if (Other == Home || Other == Here || Stock.Goods != Goods ||
+          !Pathfinder::MayConnect(Reach, Tile, HereTile) ||
+          !Pathfinder::MayConnect(Reach, Tile, HomeTile)) {
+        continue;
+      }
+      const std::optional<float> Onward =
+          Lengths->Find(*G, Mask, Tile, HereTile);
+      const std::optional<float> Back =
+          Lengths->Find(*G, Mask, Tile, HomeTile);
+      if (Onward && Back && *Onward != TripLengths::kNoWay &&
+          *Back != TripLengths::kNoWay) {
+        Hops.push_back({Other, &Stock, *Onward, *Back});
+      }
+    }
+    return Hops;
   };
 
   // on a city's turn, each trading building weighs its best trip and gains
@@ -466,6 +540,8 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
         const Trip Best = TripFrom(Caravan.Home, i);
         if (Best.Market == entt::null) break;
         Caravan.Purse -= Best.Food;
+        Caravan.Source = Caravan.Home;
+        Caravan.Stops = 0;
         Buy(&HomeStock, &Caravan, Best.Out);
         AddInbound(&Cities.get<CityStockComponent>(Best.Market), Caravan.Good,
                    Caravan.Cargo);
@@ -473,6 +549,12 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
         Caravan.Expected = Best.Earns / kMoneyPerCoin;
         Caravan.Leg = CaravanLeg::Out;
         HeadFor(Best.Market);
+        // the ways between its market and the others, found while it walks,
+        // for the hop it may make there
+        if (Buildings.Buildings[i].Caravan.Stops > 1) {
+          float Unused = 0.f;
+          HopsFrom(Caravan.Home, Best.Market, Buildings.Buildings[i], &Unused);
+        }
         break;
       }
       case CaravanLeg::Out: {
@@ -486,13 +568,34 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
             Here == TileOf(Cities.get<TransformComponent>(Caravan.Market)
                                .Position);
         if (Arrived) {
+          ++Caravan.Stops;
           Sell(&Market, &Caravan);
           if (Caravan.Cargo == 0) {
+            const BuildingSpec& Post = Buildings.Buildings[i];
+            Hop Next;
+            if (Caravan.Stops < Post.Caravan.Stops) {
+              float ToHome = 0.f;
+              const std::vector<HopPartner> Hops =
+                  HopsFrom(Caravan.Home, Caravan.Market, Post, &ToHome);
+              Next = BestHop(Market, HomeStock, Post,
+                             Cities.get<CityPopulationComponent>(Caravan.Home)
+                                 .Wages,
+                             Caravan.Purse, ToHome, Hops);
+            }
+            Caravan.Source = Caravan.Market;
+            if (Next.City != entt::null) {
+              // on to another market, eating for the longer way
+              Caravan.Purse -= Next.Food;
+              Buy(&Market, &Caravan, Next.Out);
+              AddInbound(&Cities.get<CityStockComponent>(Next.City),
+                         Caravan.Good, Caravan.Cargo);
+              Caravan.Market = Next.City;
+              HeadFor(Next.City);
+              break;
+            }
             Buy(&Market, &Caravan,
-                BestTrade(Market, HomeStock,
-                          Buildings.Buildings[i].Caravan.Capacity,
-                          Caravan.Purse,
-                          Buildings.Buildings[i].Caravan.MinLoad));
+                BestTrade(Market, HomeStock, Post.Caravan.Capacity,
+                          Caravan.Purse, Post.Caravan.MinLoad));
           }
         }
         HeadHome();
@@ -513,6 +616,8 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
         Buildings.Traded[i] += Caravan.Purse - Purse;
         Caravan.Purse = Purse;
         Caravan.Market = entt::null;
+        Caravan.Source = entt::null;
+        Caravan.Stops = 0;
         Caravan.Leg = CaravanLeg::Home;
         break;
       }

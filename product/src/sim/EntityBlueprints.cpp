@@ -38,6 +38,8 @@ constexpr float kMaxSecondsPerPerson = 86400.f;
 // (CityStockComponent) however many people the city has
 constexpr int32_t kMaxRings = 8;
 constexpr int32_t kMaxYield = 10000;
+// the most markets a caravan may trade in on a trip
+constexpr int32_t kMaxStops = 16;
 // the most anything can cost, or a player start with, so sums of money stay
 // far inside 64 bits
 constexpr int64_t kMaxMoney = 1000000000000;
@@ -353,7 +355,9 @@ using BannerTiers = std::map<std::string, BannerTier>;
 // and the "biomes" it walks. an optional "min_load" is the fewest units it
 // takes as cargo (1 without it), and an optional "banner" names the tier of
 // its banner, a banner that never shrinks without it, and an optional "food"
-// it eats for each unit of way it walks, in goods by key to the hundredth
+// it eats for each unit of way it walks, in goods by key to the hundredth,
+// and an optional "stops": the most markets it trades in on a trip (1
+// without it)
 bool ReadCaravan(const Json& Item, const std::string& Building,
                  const BannerTiers& Tiers,
                  const std::vector<std::string>& Resources, CaravanSpec* Out,
@@ -384,6 +388,13 @@ bool ReadCaravan(const Json& Item, const std::string& Building,
   }
   if (Out->MinLoad < 1 || Out->MinLoad > Out->Capacity) {
     return Fail(Error, Where + "'s \"min_load\" is out of range");
+  }
+  if (Found.contains("stops") && !Read(Found, "stops", Where, &Out->Stops,
+                                         Error)) {
+    return false;
+  }
+  if (Out->Stops < 1 || Out->Stops > kMaxStops) {
+    return Fail(Error, Where + "'s \"stops\" is out of range");
   }
   Out->Food.assign(Resources.size(), 0);
   if (Found.contains("food") &&

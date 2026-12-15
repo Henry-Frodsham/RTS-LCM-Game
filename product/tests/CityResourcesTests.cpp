@@ -502,8 +502,8 @@ TEST_CASE("City management tab - the market closes with the tab, and can't "
 // ------------------------------------------------------------ caravans
 
 namespace {
-// a caravan of player Owner's, from Home, Leg of its trip to Market,
-// carrying Cargo of Good
+// a caravan of player Owner's, from Home, Leg of its trip to Market (out to
+// it, or back from it), carrying Cargo of Good
 entt::entity PlaceCaravan(TownWorld* Towns, int Owner, entt::entity Home,
                           CaravanLeg Leg, entt::entity Market, int32_t Good,
                           int32_t Cargo) {
@@ -515,6 +515,8 @@ entt::entity PlaceCaravan(TownWorld* Towns, int Owner, entt::entity Home,
   Caravan.Home = Home;
   Caravan.Leg = Leg;
   Caravan.Market = Market;
+  // bought at home going out, and at its market going home
+  Caravan.Source = Leg == CaravanLeg::Out ? Home : Market;
   Caravan.Good = Good;
   Caravan.Cargo = Cargo;
   Towns->Registry.emplace<CaravanComponent>(Entity, Caravan);
