@@ -2,6 +2,8 @@
 #pragma once
 #include <fmt/core.h>
 
+#include <cstdint>
+#include <deque>
 #include <functional>
 #include <stdexcept>
 #include <unordered_map>
@@ -34,6 +36,11 @@ class OverlayController {
 
   OverlayModel Model;
   OverlayMirror Mirror;
+
+  // what the UI was last told to do, for a watcher (UiDump.h)
+  std::deque<UiNote> Notes;
+  uint64_t FrameCount = 0;
+  void Record(std::string What);
 
   // the model's element as RmlUi draws it, after any change to it
   void Redraw(const std::string& Name) { Mirror.Sync(Model, Name); }
@@ -168,7 +175,8 @@ class OverlayController {
   void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused
   void TypeText(TypedTextCommand Cmd);
-  // moves every focused entry's caret blink on by Seconds
+  // moves every focused entry's caret blink on by Seconds. once a frame, so
+  // it counts them too (Frames)
   void AdvanceCaret(float Seconds);
   // an entry is focused, so the platform should be sending typed text
   bool IsTyping() const;
@@ -225,6 +233,11 @@ class OverlayController {
   void SetMaterial(const std::string& Name, const std::string& Material);
 
   const OverlayModel& GetModel() const { return Model; }
+  // the last few things the UI was told to do (shows, hides, edits, fits and
+  // refits of groups), oldest first, each with the frame it came in
+  const std::deque<UiNote>& Trail() const { return Notes; }
+  // the frames drawn so far
+  uint64_t Frames() const { return FrameCount; }
   // the RmlUi element drawing Name, or null. for tests
   Rml::Element* FindDrawn(const std::string& Name) const {
     return Mirror.Find(Model, Name);

@@ -278,6 +278,9 @@
     <ClCompile Include="StateDumpTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="UiDumpTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="StateHashTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

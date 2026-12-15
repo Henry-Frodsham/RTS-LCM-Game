@@ -355,6 +355,9 @@
     <ClInclude Include="src\ui\OverlayMirror.h">
       <Filter>ui</Filter>
     </ClInclude>
+    <ClInclude Include="src\ui\UiDump.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="src\ui\OverlayModel.h">
       <Filter>ui</Filter>
     </ClInclude>
@@ -607,6 +610,9 @@
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\OverlayMirror.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\UiDump.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\OverlayModel.cpp">

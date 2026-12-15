@@ -18,6 +18,15 @@
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
 
+namespace {
+constexpr std::size_t kTrailLength = 256;
+}  // namespace
+
+void OverlayController::Record(std::string What) {
+  if (Notes.size() >= kTrailLength) Notes.pop_front();
+  Notes.push_back({FrameCount, std::move(What)});
+}
+
 bool OverlayController::IsKnownMaterial(const std::string& Material) const {
   // the UI's flat colours, and the other materials Ogre had loaded, which it
   // accepted for an element too. text is given WHITE, a unit material, and is
@@ -391,6 +400,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
   }
+  Record("edit " + Event.NameOfExisting);
   Redraw(Event.NameOfExisting);
   RefitGroups(Event.OverlayToFindIn);
 }
@@ -436,6 +446,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     Event.Centre[0] += Holder->OffsetX;
     Event.Centre[1] += Holder->OffsetY;
   }
+  Record("fit " + Event.PanelName + " to " + Event.TextName);
   ApplyFit(Event);
   RefitGroups(Event.OverlayToFindIn);
   Fits.insert_or_assign(Event.PanelName, std::move(Event));
@@ -860,6 +871,7 @@ void OverlayController::TypeText(TypedTextCommand Cmd) {
 }
 
 void OverlayController::AdvanceCaret(float Seconds) {
+  ++FrameCount;
   for (TextEntry& Entry : Entries) {
     if (!Entry.Focused) continue;
     const bool WasOn = CaretBlinkOn(Entry.Blink);
@@ -952,6 +964,7 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
       }
     }
     Box->Visible = Any;
+    Record("refit " + Fitted.Name + (Any ? "" : " (empty)"));
     if (Any) {
       // in viewport heights, as a button's padding is, so the gap is the
       // same few pixels each way whatever the viewport's shape
@@ -1029,6 +1042,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
       SetMaterial(PanelName, Event.NewMaterialName);
     }
   }
+  Record("text " + Event.NameOfExisting + " \"" + Text->Caption + "\"");
   Redraw(Event.NameOfExisting);
   if (HasOwnPanel) Redraw(PanelName);
   for (TextEntry& Entry : Entries) {
@@ -1053,6 +1067,7 @@ void OverlayController::ChangeOverlayVisibility(
     return;
   }
 
+  Record((Event.Visibility ? "show " : "hide ") + Event.ObjectName);
   Element->Visible = Event.Visibility;
   // a hidden pie's label goes with it
   if (!Event.Visibility && FindPie(Event.ObjectName) != nullptr) {

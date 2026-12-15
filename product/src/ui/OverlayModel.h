@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -71,6 +72,12 @@ struct UiOverlay {
   // what is pinned to the globe (unit banners, health bars), drawn under
   // every overlay of the UI
   static constexpr int kWorldLayer = -1;
+};
+
+// one thing the UI was told to do, and the frame it came in
+struct UiNote {
+  uint64_t Frame = 0;
+  std::string What;
 };
 
 // a box in the viewport's relative space

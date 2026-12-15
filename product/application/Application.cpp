@@ -14,6 +14,7 @@
 
 #include "core/ConfigManager.h"
 #include "net/LobbySeats.h"
+#include "ui/UiDump.h"
 
 namespace {
 // where hosts answer LAN browsers, as the NetSettings config says
@@ -512,6 +513,9 @@ void Application::Loop() {
       RenderSingleton.RenderFrame(TicksRun.valid() && TicksSubmitted > 0
                                       ? 1.f
                                       : SimTicks.Alpha());
+      if (const auto* Ui = RenderSingleton.GetOverlayController()) {
+        Watch->OnFrame([Ui]() { return DumpUi(*Ui); });
+      }
       const RenderTimings& Timings = RenderSingleton.GetTimings();
       TracyPlot("RenderQueueMs", Timings.QueueMs);
       TracyPlot("UiUpdateMs", Timings.UiUpdateMs);
