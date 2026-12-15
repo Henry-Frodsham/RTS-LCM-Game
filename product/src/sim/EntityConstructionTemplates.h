@@ -111,7 +111,7 @@ inline entt::entity BuildCity(entt::registry* Registry,
   auto& People = Registry->get<CityPopulationComponent>(Entity);
   auto& Buildings = Registry->emplace<CityBuildingsComponent>(
       Entity, StartingBuildings(Command.Buildings, Land, &People.Heads));
-  FoundingStakes(Registry, &Buildings, &People, Entity, Command.PlayerId);
+  FoundingStakes(&Buildings, &People, Entity);
   StaggerWork(&Buildings, Entity);
   Registry->emplace<CityProjectsComponent>(Entity).Available =
       Command.Projects;

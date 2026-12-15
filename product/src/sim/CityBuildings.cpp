@@ -171,13 +171,13 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
   return City;
 }
 
-// the classes that invest bid their savings for the state's founding
-// stakes: each buys a share of every building by its bid against the whole
-// bid, at what the state paid for it, and the treasury is paid what they
-// spend. what their savings can't cover the state keeps
-void FoundingStakes(entt::registry* Registry, CityBuildingsComponent* City,
-                    CityPopulationComponent* People, entt::entity Entity,
-                    int32_t PlayerId) {
+// the classes that invest bid their savings for founding stakes: each buys
+// a share of every building by its bid against the whole bid, at what the
+// state paid for it. what they spend is gone, as what the pool pays for a
+// level is: nobody is paid it, so the city's owner is none the richer for
+// founding it. what their savings can't cover the state keeps
+void FoundingStakes(CityBuildingsComponent* City,
+                    CityPopulationComponent* People, entt::entity Entity) {
   // what the state paid for each building
   std::vector<int64_t> State(City->Buildings.size(), 0);
   int64_t Total = 0;
@@ -223,12 +223,9 @@ void FoundingStakes(entt::registry* Registry, CityBuildingsComponent* City,
       Owners.push_back({entt::null, 0, State[i] - Sold});
     }
   }
-  int64_t Paid = 0;
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     People->Savings[c] -= Spent[c] * kMoneyPerCoin;
-    Paid += Spent[c];
   }
-  AddMoney(Registry, PlayerId, Paid * kMoneyPerCoin);
 }
 
 int32_t LargestStaff(const CityBuildingsComponent& City, std::size_t Class) {

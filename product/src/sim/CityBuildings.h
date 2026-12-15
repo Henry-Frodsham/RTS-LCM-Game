@@ -234,13 +234,13 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
                                          const ClassCounts* Heads = nullptr);
 
 // a new city's classes that invest (PopulationSpec::Invests) bid their
-// savings for the state's founding stakes (FoundingStakes): each buys a
-// share of every building, services too, by its bid against the whole bid,
-// at what the state paid for it, and the treasury is paid what they spend.
-// what their savings can't cover the state keeps
-void FoundingStakes(entt::registry* Registry, CityBuildingsComponent* City,
-                    CityPopulationComponent* People, entt::entity Entity,
-                    int32_t PlayerId);
+// savings for founding stakes (FoundingStakes): each buys a share of every
+// building, services too, by its bid against the whole bid, at what the
+// state paid for it. what they spend is gone, as what the pool pays for a
+// level is (InvestSavings): nobody is paid it, so founding a city leaves its
+// owner's treasury as it was. what their savings can't cover the state keeps
+void FoundingStakes(CityBuildingsComponent* City,
+                    CityPopulationComponent* People, entt::entity Entity);
 
 // the most heads of Class one level of any of City's buildings employs
 int32_t LargestStaff(const CityBuildingsComponent& City, std::size_t Class);
