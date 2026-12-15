@@ -231,12 +231,13 @@ void StateWatch::OnTick(const entt::registry& Registry) {
 }
 
 void StateWatch::OnFrame(const std::function<nlohmann::json()>& Dump) {
-  const bool Due = Frame % kUiEveryFrames == 0;
+  const bool Due = UiFailures > 0 || Frame % kUiEveryFrames == 0;
   ++Frame;
   if (!Due || !Watched()) return;
   if (Write(UiPath, Dump())) {
     UiReported = false;
-  } else if (!UiReported) {
+    UiFailures = 0;
+  } else if (++UiFailures >= kUiGiveUp && !UiReported) {
     UiReported = true;
     ErrorReporter().Report(ErrorDetail::CreateError(
         ErrorCode::STATE_WATCH_WRITE_FAILED,

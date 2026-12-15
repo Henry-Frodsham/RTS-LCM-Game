@@ -26,6 +26,10 @@ class StateWatch {
   using Clock = std::filesystem::file_time_type::clock;
   static constexpr std::chrono::seconds kWatcherGone{5};
   static constexpr uint64_t kUiEveryFrames = 15;
+  // a UI write that fails is tried again next frame, and reported only once
+  // this many in a row have: a watcher reading the file holds it for a moment
+  // (Windows won't replace a file that is open), which isn't news
+  static constexpr int kUiGiveUp = 100;
 
   // Now is the time a heartbeat is judged against
   StateWatch(std::string Path, int EveryTicks,
@@ -58,4 +62,5 @@ class StateWatch {
   bool Reported = false;
   uint64_t Frame = 0;
   bool UiReported = false;
+  int UiFailures = 0;
 };

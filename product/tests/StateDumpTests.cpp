@@ -238,6 +238,30 @@ TEST_CASE("StateWatch - a file it can't write is reported, not thrown, and "
   std::filesystem::remove_all(Folder);
 }
 
+TEST_CASE("StateWatch - a UI write that fails is tried again every frame, "
+          "and reported only after kUiGiveUp of them") {
+  const std::filesystem::path Folder =
+      std::filesystem::temp_directory_path() / "state_watch_ui_blocked";
+  std::filesystem::remove_all(Folder);
+  std::filesystem::create_directories(Folder);
+  const std::filesystem::path Path = Folder / "state.json";
+  // the UI's path is a folder, so it can never be renamed over
+  std::filesystem::create_directories(Folder / "state.ui.json");
+  Beat(Path);
+  int Seconds = 0;
+  int Asked = 0;
+  const auto Dump = [&Asked]() { return nlohmann::json{{"asked", ++Asked}}; };
+  StateWatch Watch(Path.string(), 1, SecondsAfterBeat(&Seconds));
+  for (int i = 0; i < 20; ++i) Watch.OnFrame(Dump);
+  CHECK_EQ(Asked, 20);  // not once in 15 frames: every one, after the first
+  std::filesystem::remove(Folder / "state.ui.json");
+  Watch.OnFrame(Dump);  // and it recovers as soon as it can
+  CHECK(std::filesystem::exists(Folder / "state.ui.json"));
+  for (int i = 0; i < 9; ++i) Watch.OnFrame(Dump);
+  CHECK_EQ(Asked, 21);  // back to one frame in 15: none of these is due
+  std::filesystem::remove_all(Folder);
+}
+
 TEST_CASE("StateWatch - the UI is written beside the state on the first "
           "frame and every kUiEveryFrames after, only while watched") {
   const std::filesystem::path Path = FreshFile("state_watch_ui.json");
