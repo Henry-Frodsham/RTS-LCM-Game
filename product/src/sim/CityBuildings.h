@@ -127,9 +127,12 @@ struct BuildingCosts {
   std::vector<int64_t> Goods;
 };
 
+// a level funded and waiting to be built, by the Ticket it joined its
+// city's construction line with (CityBuildingsComponent::NextTicket)
 struct QueuedLevel {
   int32_t Building = 0;
   std::vector<Stake> Funders;
+  int64_t Ticket = 0;
   bool operator==(const QueuedLevel&) const = default;
 };
 
@@ -157,10 +160,13 @@ struct CityBuildingsComponent {
   std::vector<int32_t> Staffing;
   // per building, who owns it. at founding the state, by its levels' cost
   std::vector<std::vector<Stake>> Owners;
-  // levels funded and waiting to be built, the first being built once no
-  // project is under way, and the construction done towards it
+  // levels funded and waiting to be built, the first being built when no
+  // project is under way and none waits longer (AdvanceCityProjects), and
+  // the construction done towards it. each level and each project a city
+  // queues takes the next ticket, and the city builds in ticket order
   std::vector<QueuedLevel> Queue;
   int64_t QueueDone = 0;
+  int64_t NextTicket = 0;
   // per trading building: what a worker's share of its best trip is worth
   // a minute, as RankBuildings counts Worth (Caravans.h), what its caravans
   // have brought in, or cost, since its last turn, in kMoneyPerCoin a coin,
@@ -295,9 +301,9 @@ inline constexpr int32_t kStaffingStep = 25;
 // Wages (Pays), and towards none while it can't
 void AdjustStaffing(CityBuildingsComponent* City, const ClassCounts& Wages);
 
-// queues a level of building i of City, paid for by Funder, if it has room
-// for one more counting those queued already. false, changing nothing,
-// otherwise. the caller charges its cost
+// queues a level of building i of City, paid for by Funder, last in line, if
+// it has room for one more counting those queued already. false, changing
+// nothing, otherwise. the caller charges its cost
 bool FundLevel(CityBuildingsComponent* City, std::size_t i,
                const Stake& Funder);
 

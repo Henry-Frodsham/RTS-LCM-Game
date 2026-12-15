@@ -269,7 +269,8 @@ bool FundLevel(CityBuildingsComponent* City, std::size_t i,
                       return Level.Building == static_cast<int32_t>(i);
                     });
   if (City->Levels[i] + Queued >= City->MaxLevels[i]) return false;
-  City->Queue.push_back({static_cast<int32_t>(i), {Funder}});
+  City->Queue.push_back(
+      {static_cast<int32_t>(i), {Funder}, City->NextTicket++});
   return true;
 }
 
@@ -464,8 +465,10 @@ void WorkBuildings(entt::registry* Registry) {
       Buildings.TicksToRank = kTicksBetweenRanks;
     }
     const auto* Projects = Registry->try_get<CityProjectsComponent>(Entity);
-    Buildings.Constructing = (Projects != nullptr && Projects->Active >= 0) ||
-                             !Buildings.Queue.empty();
+    Buildings.Constructing =
+        (Projects != nullptr &&
+         (Projects->Active >= 0 || !Projects->Queued.empty())) ||
+        !Buildings.Queue.empty();
     FillBuildings(&Buildings, People.Heads);
     const std::size_t Count = Stock.Goods.size();
     // the share of Wanted, out of kWhole, that the stock holds on top of
@@ -905,7 +908,8 @@ void InvestSavings(const std::vector<InvestingCity>& Cities, int32_t Ticks) {
       }
     }
   }
-  Target->City->Queue.push_back({Best, std::move(Funders)});
+  Target->City->Queue.push_back(
+      {Best, std::move(Funders), Target->City->NextTicket++});
 }
 
 void InvestPools(entt::registry* Registry,

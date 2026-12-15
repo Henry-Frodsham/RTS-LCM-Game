@@ -43,6 +43,7 @@ class Fnv1a {
   void Add(const QueuedLevel& Level) {
     Add(Level.Building);
     Add(Level.Funders);
+    Add(Level.Ticket);
   }
   void Add(const Vec3& V) {
     Add(V.x);
@@ -97,6 +98,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);
       for (const int32_t Waiting : City->Queued) Hash.Add(Waiting);
+      Hash.Add(City->QueuedAt);
       Hash.Add(City->Done);
     }
     if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
@@ -115,6 +117,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Owners);
       Hash.Add(City->Queue);
       Hash.Add(City->QueueDone);
+      Hash.Add(City->NextTicket);
       Hash.Add(City->Pool);
       Hash.Add(City->TradeWorth);
       Hash.Add(City->Traded);

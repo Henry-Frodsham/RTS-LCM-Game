@@ -164,12 +164,18 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
     return;
   }
   const int64_t Cost = Spec->Cost;
-  // a queued project waits behind the one under way, or starts at once with
-  // nothing to wait for
-  const bool Waits = Command.Queue && (Projects->Active >= 0 ||
-                                       !Projects->Queued.empty());
-  if (Waits ? Projects->Enqueue(Command.Project)
+  // a project waits its turn behind what the city is building, or starts at
+  // once with nothing to wait for. one not asked to queue is refused while
+  // another project is under way
+  auto* Buildings =
+      RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
+  const bool Busy = Projects->Active >= 0 || !Projects->Queued.empty() ||
+                    (Buildings != nullptr && !Buildings->Queue.empty());
+  const bool Waits = Busy && (Command.Queue || Projects->Active < 0);
+  const int64_t Ticket = Buildings != nullptr ? Buildings->NextTicket : 0;
+  if (Waits ? Projects->Enqueue(Command.Project, Ticket)
             : Projects->Start(Command.Project)) {
+    if (Waits && Buildings != nullptr) ++Buildings->NextTicket;
     Spend(RegistryToUse, Command.PlayerId, Cost);
   }
 }

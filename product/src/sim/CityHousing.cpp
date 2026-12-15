@@ -109,7 +109,7 @@ bool CityProjectsComponent::Start(const std::string& Name) {
   return true;
 }
 
-bool CityProjectsComponent::Enqueue(const std::string& Name) {
+bool CityProjectsComponent::Enqueue(const std::string& Name, int64_t Ticket) {
   const auto Found = std::find_if(
       Available.begin(), Available.end(),
       [&Name](const CityProjectSpec& P) { return P.Name == Name; });
@@ -121,7 +121,9 @@ bool CityProjectsComponent::Enqueue(const std::string& Name) {
       std::find(Queued.begin(), Queued.end(), Index) != Queued.end()) {
     return false;
   }
+  QueuedAt.resize(Queued.size(), 0);
   Queued.push_back(Index);
+  QueuedAt.push_back(Ticket);
   return true;
 }
 
@@ -131,6 +133,35 @@ int32_t CityProjectsComponent::Percent() const {
   }
   return static_cast<int32_t>(std::min<int64_t>(Done * 100 / Needed, 100));
 }
+
+namespace {
+// what City's finished project adds: people it houses, goods it stores and
+// levels of its buildings. then none is under way
+void Finish(entt::registry* Registry, entt::entity City,
+            CityProjectsComponent* Projects, CityBuildingsComponent* Buildings) {
+  const CityProjectSpec& Built = Projects->Available[Projects->Active];
+  if (auto* People = Registry->try_get<CityPopulationComponent>(City)) {
+    if (People->Capacity != kNoCapacity) {
+      People->Capacity = static_cast<int32_t>(std::min<int64_t>(
+          int64_t{People->Capacity} + Built.Capacity, kNoCapacity - 1));
+    }
+  }
+  if (auto* Stock = Registry->try_get<CityStockComponent>(City);
+      Stock != nullptr && Stock->Storage != kNoStorageLimit) {
+    Stock->Storage = static_cast<int32_t>(std::min<int64_t>(
+        int64_t{Stock->Storage} + std::max(Built.Storage, 0),
+        kNoStorageLimit - 1));
+  }
+  if (Buildings != nullptr) {
+    for (const auto& [Name, Levels] : Built.Levels) {
+      AddLevels(Buildings, Name, Levels);
+    }
+  }
+  Projects->Active = -1;
+  Projects->Done = 0;
+  Projects->Needed = 0;
+}
+}  // namespace
 
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
   std::vector<entt::entity> Finished;
@@ -145,37 +176,24 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
         BuildQueuedLevel(Buildings);
       }
     }
-    if (Projects.Active < 0 || Projects.Done < Projects.Needed) {
-      continue;
+    if (Projects.Active >= 0 && Projects.Done >= Projects.Needed) {
+      Finish(Registry, Entity, &Projects, Buildings);
+      Finished.push_back(Entity);
     }
-    const CityProjectSpec& Built = Projects.Available[Projects.Active];
-    if (auto* People = Registry->try_get<CityPopulationComponent>(Entity)) {
-      if (People->Capacity != kNoCapacity) {
-        People->Capacity = static_cast<int32_t>(std::min<int64_t>(
-            int64_t{People->Capacity} + Built.Capacity, kNoCapacity - 1));
-      }
-    }
-    if (auto* Stock = Registry->try_get<CityStockComponent>(Entity);
-        Stock != nullptr && Stock->Storage != kNoStorageLimit) {
-      Stock->Storage = static_cast<int32_t>(std::min<int64_t>(
-          int64_t{Stock->Storage} + std::max(Built.Storage, 0),
-          kNoStorageLimit - 1));
-    }
-    if (Buildings != nullptr) {
-      for (const auto& [Name, Levels] : Built.Levels) {
-        AddLevels(Buildings, Name, Levels);
-      }
-    }
-    Projects.Active = -1;
-    Projects.Done = 0;
-    Projects.Needed = 0;
-    if (!Projects.Queued.empty()) {
-      // its cost was paid when it joined the queue
+    // then what has waited longest goes next: a queued project, or the first
+    // queued level, built from the next tick on. a project's cost was paid
+    // when it joined the queue
+    if (Projects.Active < 0 && !Projects.Queued.empty() &&
+        (Buildings == nullptr || Buildings->Queue.empty() ||
+         Projects.QueuedAt.empty() ||
+         Projects.QueuedAt.front() < Buildings->Queue.front().Ticket)) {
       const int32_t Next = Projects.Queued.front();
       Projects.Queued.erase(Projects.Queued.begin());
+      if (!Projects.QueuedAt.empty()) {
+        Projects.QueuedAt.erase(Projects.QueuedAt.begin());
+      }
       Projects.Start(Projects.Available[Next].Name);
     }
-    Finished.push_back(Entity);
   }
   std::sort(Finished.begin(), Finished.end());
   return Finished;

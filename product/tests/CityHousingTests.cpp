@@ -16,6 +16,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
+#include "TestResources.h"
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
@@ -25,6 +26,7 @@
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "render/ViewFrustum.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityHousing.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
@@ -157,6 +159,25 @@ struct TownWorld {
 };
 
 float Distance(const Vec3& A, const Vec3& B) { return (A - B).Length(); }
+
+// Town with a mill whose levels take 2 points, and a 1 point project (index
+// 1, after housing), for the order a city builds in
+void LineUp(TownWorld* World, entt::entity Town) {
+  BuildingSpec Mill;
+  Mill.Name = Mill.Label = "mill";
+  Mill.Staff[0] = 1;
+  Mill.Levels = 1;
+  Mill.Points = 2;
+  Mill.PerMinute = Mill.Inputs = Mill.Upkeep = Rates();
+  BuildingsSpec Spec;
+  Spec.Buildings = {Mill};
+  World->Registry.emplace_or_replace<CityBuildingsComponent>(
+      Town, StartingBuildings(Spec, {}));
+  World->Projects(Town).Available.push_back({"walls", "BUILD WALLS", 1, 0, 0});
+  World->Select(Town);
+}
+
+const Stake kFunder{entt::null, 0, 100};
 
 // ---------------------------------------------------------------- the UI
 
@@ -692,6 +713,88 @@ TEST_CASE("Housing - a queued project waits for the one under way, is paid "
   CHECK(World.Projects(Town).Queued.empty());
   World.Build(10);
   CHECK_EQ(World.Projects(Town).Active, -1);
+}
+
+TEST_CASE("Housing - a project started with levels already funded waits "
+          "for them, however it was asked for") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  World.Build(1);
+  CHECK_EQ(Buildings.Levels[0], 1);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  // the level is built, and the project starts at once
+  World.Build(1);
+  CHECK_EQ(Buildings.Levels[0], 2);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  World.Build(1);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  // with nothing to wait for it starts at once
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(World.Projects(Town).Active, 1);
+}
+
+TEST_CASE("Housing - a level funded while a project is under way is built "
+          "after it, but before a project queued after the level") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  REQUIRE_EQ(World.Projects(Town).Active, 0);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  World.Build(kHousingPoints);
+  // the level was funded first: the project waits
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  World.Build(2);
+  CHECK_EQ(Buildings.Levels[0], 2);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  CHECK(World.Projects(Town).Queued.empty());
+}
+
+TEST_CASE("Housing - a project queued before a level is funded is built "
+          "before it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Build(kHousingPoints);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  CHECK_EQ(Buildings.Levels[0], 1);
+  World.Build(1);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  CHECK_EQ(Buildings.Levels[0], 1);
+  World.Build(2);
+  CHECK_EQ(Buildings.Levels[0], 2);
+  CHECK(Buildings.Queue.empty());
+}
+
+TEST_CASE("Housing - a city's line takes a ticket for each project and level, "
+          "and the hash follows it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  CHECK_EQ(Buildings.NextTicket, 0);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(Buildings.NextTicket, 2);
+  CHECK_EQ(Buildings.Queue[0].Ticket, 0);
+  CHECK_EQ(World.Projects(Town).QueuedAt, std::vector<int64_t>{1});
+  const uint64_t Before = HashSimulation(World.Registry);
+  ++Buildings.NextTicket;
+  CHECK_NE(HashSimulation(World.Registry), Before);
 }
 
 TEST_CASE("Housing - a queued project the player can't afford, or the city "

@@ -74,7 +74,9 @@ struct CityProjectSpec {
   bool operator==(const CityProjectSpec&) const = default;
 };
 
-// a city's projects: what it can build, and the one under way, if any
+// a city's projects: what it can build, and the one under way, if any. a
+// city builds one thing at a time, projects and funded levels (CityBuildings.h)
+// alike, in the order they joined its line
 struct CityProjectsComponent {
   std::vector<CityProjectSpec> Available;
   // an index into Available, or -1 for none
@@ -83,24 +85,28 @@ struct CityProjectsComponent {
   int64_t Done = 0;
   int64_t Needed = 0;
   // indexes into Available of the projects waiting their turn, paid for,
-  // first in line first. each starts as the one before it finishes
+  // first in line first, and the ticket each took (CityBuildingsComponent::
+  // NextTicket; one missing is the oldest). each starts when the project or
+  // level before it, by ticket, is built
   std::vector<int32_t> Queued;
+  std::vector<int64_t> QueuedAt;
 
   // starts the project called Name. false, changing nothing, while another
   // is under way or for a project the city can't build
   bool Start(const std::string& Name);
-  // puts the project called Name last in line. false, changing nothing,
-  // for a project the city can't build, or one already under way or waiting
-  bool Enqueue(const std::string& Name);
+  // puts the project called Name last in line, as Ticket. false, changing
+  // nothing, for a project the city can't build, or one already under way or
+  // waiting
+  bool Enqueue(const std::string& Name, int64_t Ticket = 0);
   // how far the project under way is, 0 to 100. 0 with none
   int32_t Percent() const;
 };
 
 // one tick on every city's project: the construction its buildings did
 // since the last goes to it, or with none under way to its first queued
-// level (BuildQueuedLevel), and is lost with neither. a project
-// that finishes adds its
-// capacity to the city's people (CityPopulationComponent), and its levels
-// to its buildings (AddLevels). returns the cities whose project finished,
-// in entity order
+// level (BuildQueuedLevel), and is lost with neither. what has waited longest,
+// a queued project or the first queued level, goes next. a project that
+// finishes adds its capacity to the city's people (CityPopulationComponent),
+// and its levels to its buildings (AddLevels). returns the cities whose
+// project finished, in entity order
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry);
