@@ -55,6 +55,11 @@ class PlayerUI {
   // menu, closing the city tab and caravan panel with it. it starts hidden,
   // as the instance is made on the main menu
   void ShowInGame(bool InGame);
+  // the game is over: the money and the pool read none again, as they did
+  // when the instance was made. the bar, the city tab, the caravan panel and
+  // the lens are put away by ShowInGame(false), which the instance calls as
+  // it leaves the game
+  void Reset();
 
  private:
   void SetUp();

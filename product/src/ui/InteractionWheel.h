@@ -55,6 +55,11 @@ class InteractionWheel {
   bool IsOpen() const { return Visibility; }
   void Close();
 
+  // the game is over: the wheel closes and forgets the match - the
+  // selection, the options it was sent, the ground last clicked, a city
+  // waiting for its name and the path preview - as when it was first made
+  void Reset();
+
   // a press of the button in Slot, as the main thread sends it. a slot
   // the open wheel isn't showing does nothing
   void OnSlotPressed(WheelSlotPressedCommand Cmd);

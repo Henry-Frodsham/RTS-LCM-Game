@@ -24,6 +24,12 @@ void AddMoney(entt::registry* Registry, int32_t PlayerId, int64_t Amount) {
   Books.Money.try_emplace(PlayerId, Books.Starting).first->second += Amount;
 }
 
+void ClearMoney(entt::registry* Registry) {
+  if (Treasury* Books = Registry->ctx().find<Treasury>()) {
+    Books->Money.clear();
+  }
+}
+
 bool Spend(entt::registry* Registry, int32_t PlayerId, int64_t Amount) {
   if (Amount == 0) return true;
   if (MoneyOf(*Registry, PlayerId) < Amount) return false;

@@ -44,8 +44,13 @@ class InstanceOverseer {
 
   // the game is starting: every seat plays as FirstPlayerId + its index in
   // the simulation (PlayerNumbering.h), a seat taken this frame included.
-  // only the first call counts
+  // only the first call counts, until a game is left (ForgetPlayerIds)
   void AssignPlayerIds(int FirstPlayerId);
+
+  // the game was left: the ids handed out were that game's, and the next
+  // game gives them out again (AssignPlayerIds). each viewport goes back to
+  // being drawn for its own instance's number
+  void ForgetPlayerIds();
 
  private:
   // declared before the instances, which report through it

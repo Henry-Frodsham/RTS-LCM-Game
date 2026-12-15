@@ -41,6 +41,8 @@ struct RegisterPlayerInboxEvent {
       : PlayerId(Id), Inbox(PlayerInbox) {}
 };
 
-// the game has been left for the menu: every entity goes, each as it would
-// alone (ECSHelper::DestroyAllEntities)
+// the game has been left for the menu: the simulation forgets the match it
+// was in. every entity goes, each as it would alone, and nothing of the
+// match is left for a later one to inherit (ECSHelper::ClearWorld, and
+// whatever else holds part of it, which subscribes to this as well)
 struct ClearWorldEvent {};

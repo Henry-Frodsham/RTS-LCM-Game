@@ -89,6 +89,12 @@ class ECSHelper {
   // DestroyEntity for every entity there is. world thread only
   void DestroyAllEntities();
 
+  // the game has been left for the menu (ClearWorldEvent): every entity
+  // goes, and nothing of the match is left for a later one to inherit - no
+  // money, no queued commands, no player's inbox or last sent results - and
+  // entity ids start again from the first. world thread only
+  void ClearWorld();
+
   // unit production for PlayerId: the world thread adds to it as cities
   // produce, and SendUnitProgress sends each player their total at the end
   // of the tick (UnitProgressEvent, InstanceInboxEvent.h). world thread only
@@ -150,6 +156,10 @@ class ECSHelper {
   // the built globe, and each player's inbox. any thread may queue here;
   // ApplyQueuedCommands dispatches it first, on the world thread
   std::unique_ptr<EventQueue> LinkInbox;
+  // what LinkInbox's events are published on, on the world thread. the owner
+  // of the factory subscribes here for what only it holds of a match, as the
+  // factory does for what it holds (WorldManager)
+  std::unique_ptr<EventBus> LinkBus;
 
   // dispatches LinkInbox, then takes everything queued on CommandQueue so far
   // and applies it, sorted by (tick, player, sequence) - see CommandInbox,
@@ -188,8 +198,6 @@ class ECSHelper {
   // drops PlayerId's preview searches and hides their preview line
   void CancelPathPreview(const CancelPathPreviewCommand& Command);
 
-  // what LinkInbox's events are published on, on the world thread
-  std::unique_ptr<EventBus> LinkBus;
   void OnGlobeBuilt(const GlobeBuiltEvent& Event);
   void OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event);
 

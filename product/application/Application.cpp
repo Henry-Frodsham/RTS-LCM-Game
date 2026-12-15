@@ -324,8 +324,13 @@ void Application::OnChangeState(const ChangeStateEvent& Event) {
     Session.reset();
     Input.ShutSeats();
   }
-  // and whatever was played is gone, whether or not there was any
+  // and whatever was played is gone, whether or not there was any: each
+  // instance forgets its player's part in it, and the simulation the world
   if (Event.NewState == AppState::MENU && Event.Owner == StateOwnerAll) {
+    for (const auto& Instance : Instances.GetInstances()) {
+      Instance->LocalQueue->Enqueue(ClearPlayerEvent{});
+    }
+    Instances.ForgetPlayerIds();
     WM.CompFactory->LinkInbox->Enqueue(ClearWorldEvent{});
   }
   if (Event.NewState != AppState::LOADING) {

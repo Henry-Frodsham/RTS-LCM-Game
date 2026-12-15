@@ -108,6 +108,15 @@ void InstanceOverseer::AssignPlayerIds(int First) {
   }
 }
 
+void InstanceOverseer::ForgetPlayerIds() {
+  FirstPlayerId.reset();
+  for (const auto& Instance : GameInstances) {
+    if (ViewPortController* VP = ViewportOf(Instance.get())) {
+      VP->SetViewerPlayerId(Instance->InstanceNumber);
+    }
+  }
+}
+
 void InstanceOverseer::AssignPlayerId(GameInstance* Instance) {
   const int PlayerId = *FirstPlayerId + Instance->InstanceNumber - 1;
   Instance->LocalQueue->Enqueue(AssignPlayerIdEvent{PlayerId});

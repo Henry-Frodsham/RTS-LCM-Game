@@ -182,6 +182,23 @@ void InteractionWheel::Close() {
   Shown.clear();
 }
 
+void InteractionWheel::Reset() {
+  Close();
+  if (NamePrompt) {
+    NamePrompt->Cancel();
+  }
+  Selection.Reset();
+  LatestOptions.clear();
+  HasGround = false;
+  PreviewHasTarget = false;
+  PreviewActive = false;
+  LastPreviewedTile = InvalidTileID;
+  // the line a preview left on screen is the render side's to hide. nothing
+  // is asked of the simulation, which has forgotten the game
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      UpdatePathPreviewEvent({}, false, SimPlayerId));
+}
+
 void InteractionWheel::EnsureSlots(int Count) {
   RenderSystem& RS = RenderSystem::GetInstance();
   for (; SlotsMade < Count; ++SlotsMade) {

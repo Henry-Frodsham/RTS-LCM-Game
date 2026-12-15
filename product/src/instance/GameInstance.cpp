@@ -50,6 +50,17 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
         InstanceUIWheel->SetPlayerId(Event.PlayerId);
         PlayerUIOverlay->SetPlayerId(Event.PlayerId);
       });
+  LocalBus->Subscribe<ClearPlayerEvent>([this](const ClearPlayerEvent&) {
+    // nothing of the match is left in the instance. the player id was the
+    // match's too: it is the instance number again until the next game
+    // hands one out
+    SetGameplayActive(false);
+    GamePlayer->Reset();
+    InstanceUIWheel->Reset();
+    PlayerUIOverlay->Reset();
+    InstanceUIWheel->SetPlayerId(InstanceNumber);
+    PlayerUIOverlay->SetPlayerId(InstanceNumber);
+  });
 
   // what the render and world threads send about the game
   LocalBus->Subscribe<CameraFrameEvent>(
@@ -115,6 +126,10 @@ void GameInstance::Run(float DT) {
 }
 
 void GameInstance::SetGameplayActive(bool Active) {
+  // being told the same thing twice changes nothing
+  if (GameplayActive == Active) {
+    return;
+  }
   if (GameplayActive && !Active) {
     InstanceTranslator->CancelSelectDrag();
     PlayerControl->Interrupt();

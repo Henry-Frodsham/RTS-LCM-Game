@@ -119,6 +119,11 @@ void PlayerUI::ShowInGame(bool InGame) {
       "UI_Overlay_" + std::to_string(Id), MoneyName, InGame));
 }
 
+void PlayerUI::Reset() {
+  ShowMoney(0);
+  ShowPool(0);
+}
+
 void PlayerUI::SetUp() {
   RenderSystem& RS = RenderSystem::GetInstance();
   // the money's text inside the top bar, clear of its left edge and

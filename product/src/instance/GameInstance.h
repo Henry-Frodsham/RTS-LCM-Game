@@ -28,6 +28,13 @@ struct GameplayActiveEvent {
   bool Active;
 };
 
+// the game has been left for the menu: the instance forgets everything its
+// player had in it - money, the wheel, the open windows - and is as it was
+// when it was first made: out of the game, and on its own instance number
+// until the next game gives a player id out. on its inbox, from the main
+// thread
+struct ClearPlayerEvent {};
+
 class GameInstance {
  public:
   // the instance owns its player and everything built for it. Device is the

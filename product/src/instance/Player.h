@@ -23,6 +23,10 @@ class Player {
   // thread, never the world's
   void AddUnitProgress(float Progress);
 
+  // the game this player was in is over: back to what a new player starts
+  // with, as though nothing had been placed or earned
+  void Reset();
+
   int Cities = 0;
   int Units = 0;
   int AvailableCities = kStartingCities;

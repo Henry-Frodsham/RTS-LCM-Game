@@ -39,7 +39,7 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
         OnRegisterPlayerInbox(Event);
       });
   LinkBus->Subscribe<ClearWorldEvent>(
-      [this](const ClearWorldEvent&) { DestroyAllEntities(); });
+      [this](const ClearWorldEvent&) { ClearWorld(); });
 }
 
 namespace {
@@ -52,7 +52,13 @@ template <typename... Handlers>
 Overloaded(Handlers...) -> Overloaded<Handlers...>;
 }  // namespace
 
-void ECSHelper::ApplyQueuedCommands() { ApplyCommands(CommandQueue->Take()); }
+void ECSHelper::ApplyQueuedCommands() {
+  // the links first: a clear among them is the end of the game the inbox's
+  // commands were given for, and takes them with it rather than letting them
+  // land in the next one. ApplyCommands dispatches what is left of the links
+  LinkInbox->Dispatch();
+  ApplyCommands(CommandQueue->Take());
+}
 
 void ECSHelper::ApplyCommands(const std::vector<QueuedCommand>& Commands) {
   // first, so a tick's commands see the globe and inboxes sent before it
@@ -1049,4 +1055,28 @@ void ECSHelper::DestroyAllEntities() {
   for (entt::entity Entity : Doomed) {
     DestroyEntity(Entity);
   }
+}
+
+void ECSHelper::ClearWorld() {
+  DestroyAllEntities();
+  // entity ids start again from the first, as they do in a new registry: the
+  // simulation's own state depends on them (StaggerWork, HashSimulation), so
+  // a game played after this is the game a new simulation would play
+  RegistryToUse->storage<entt::entity>().clear();
+  ClearMoney(RegistryToUse);
+  CommandQueue->Clear();
+  LocalQueue->Clear();
+  // every player is forgotten until the next game registers their inbox
+  // again, and so is what each was last sent: a later game tells a player
+  // everything afresh rather than leaving them with what they were last told
+  PlayerInboxes.clear();
+  HeldResults.clear();
+  PendingUnitProgress.clear();
+  SentPopulations.clear();
+  SentStocks.clear();
+  SentProjects.clear();
+  SentBuildings.clear();
+  SentCaravans.clear();
+  SentMoney.clear();
+  NextSelectionOrder = 0;
 }

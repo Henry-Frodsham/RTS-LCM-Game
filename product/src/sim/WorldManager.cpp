@@ -147,6 +147,19 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
     ECSReporter->Report(ErrorDetail::CreateError(
         ErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
   }
+
+  // what only this class holds of a game: the path searches under way and
+  // the turns they take, which decide which search is stepped first and so
+  // are part of the simulation's state (AdvanceSearches). a game played
+  // after a clear then starts with the turns a new simulation starts with
+  CompFactory->LinkBus->Subscribe<ClearWorldEvent>(
+      [this](const ClearWorldEvent&) {
+        MoveSearches.clear();
+        PreviewSearches.clear();
+        MoveTurn = 0;
+        PreviewTurn = 0;
+        UnitIndexes.clear();
+      });
 }
 
 bool WorldManager::Step() { return RunTick(nullptr); }
