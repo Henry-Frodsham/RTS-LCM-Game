@@ -307,21 +307,18 @@ void CityManagementTab::ShowProjects(const CityProjectsEvent& City) {
 }
 
 namespace {
-// a problem as its tab line says it: "Meat short: Peasants at 60%"
+// a problem as its tab line says it, by cause alone: "Meat shortage"
 std::string Describe(const ProblemReport& Problem) {
-  const std::string Percent = " at " + std::to_string(Problem.Amount) + "%";
   switch (Problem.Kind) {
     case ProblemKind::Short:
     case ProblemKind::Slowed:
-      return Problem.Good + " short: " + Problem.Subject + Percent +
-             (Problem.NoneComing ? ", none coming" : "");
+      return Problem.Good + " shortage";
     case ProblemKind::StoreFull:
-      return Problem.Good + " store full";
+      return Problem.Good + " surplus";
     case ProblemKind::HousingFull:
       return "Housing full";
     case ProblemKind::Idle:
-      return std::to_string(Problem.Amount) + " " + Problem.Subject +
-             " out of work";
+      return "Unemployed";
   }
   return "";
 }

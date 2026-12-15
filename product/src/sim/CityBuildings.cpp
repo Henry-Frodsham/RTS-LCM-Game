@@ -1026,6 +1026,21 @@ std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
                              A.Kind == ProblemKind::Slowed) &&
                             A.Amount < B.Amount;
                    });
-  if (Found.size() > kMaxProblems) Found.resize(kMaxProblems);
-  return Found;
+  // one line a cause: a good short however many classes and buildings lack
+  // it, and one group of unemployed however many classes it spans
+  std::vector<CityProblem> Distinct;
+  for (const CityProblem& Problem : Found) {
+    const auto Shortage = [](ProblemKind Kind) {
+      return Kind == ProblemKind::Short || Kind == ProblemKind::Slowed;
+    };
+    const bool Repeated = std::any_of(
+        Distinct.begin(), Distinct.end(), [&](const CityProblem& Other) {
+          return Other.Good == Problem.Good &&
+                 (Other.Kind == Problem.Kind ||
+                  (Shortage(Other.Kind) && Shortage(Problem.Kind)));
+        });
+    if (!Repeated) Distinct.push_back(Problem);
+  }
+  if (Distinct.size() > kMaxProblems) Distinct.resize(kMaxProblems);
+  return Distinct;
 }

@@ -429,7 +429,8 @@ void TradeMarkets(entt::registry* Registry,
 // slowed by a good it lacks (Subject its index, Amount the percent of its
 // work done), each worse with no caravan bringing the good, a good its
 // stock can hold no more of, its housing full, and a class with places but
-// some heads out of work (Amount the heads)
+// some heads out of work (Amount the heads). Each cause comes once: the worst
+// class or building lacking a good, the most idle class
 enum class ProblemKind : uint8_t {
   Short,
   Slowed,

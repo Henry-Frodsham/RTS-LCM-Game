@@ -191,7 +191,7 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
   CHECK_EQ(FindProblems(Buildings, People, Stock),
            std::vector<P>{{K::Short, 1, kTools, 30, true},
                           {K::Short, 0, kMeat, 60, true},
-                          {K::Slowed, 0, kTools, 50, true}});
+                          {K::StoreFull, -1, kWood, 10}});
   People.Met = AllMet();
   CHECK_EQ(FindProblems(Buildings, People, Stock),
            std::vector<P>{{K::Slowed, 0, kTools, 50, true},
@@ -200,9 +200,7 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
   Buildings.Output = {kWholeShare, kWholeShare};
   Stock.Stock[kWood] = 9;
   CHECK_EQ(FindProblems(Buildings, People, Stock),
-           std::vector<P>{{K::HousingFull},
-                          {K::Idle, 0, kNoGood, 6},
-                          {K::Idle, 1, kNoGood, 3}});
+           std::vector<P>{{K::HousingFull}, {K::Idle, 0, kNoGood, 6}});
   // a class with no jobs isn't out of work, and nor is anyone in an empty
   // job slowed
   People.Capacity = kNoCapacity;
@@ -211,6 +209,30 @@ TEST_CASE("Problems - a city's worst three, each kind in order and the "
   Buildings.Filled = {0, 0};
   Buildings.Output = {0, 0};
   CHECK(FindProblems(Buildings, People, Stock).empty());
+}
+
+TEST_CASE("Problems - a good short for several classes and buildings is "
+          "one problem, the worst of them, and so are the unemployed") {
+  CityBuildingsComponent Buildings = TwoBuildings();
+  Buildings.Filled = {2, 2};
+  Buildings.Output = {2000, 4000};
+  Buildings.ShortOf = {kMeat, kMeat};
+  Buildings.Idle[kPeasants] = 2;
+  Buildings.Idle[kSkilled] = 5;
+  CityPopulationComponent People;
+  People.Heads[kPeasants] = 8;
+  People.Heads[kSkilled] = 5;
+  People.Met[kPeasants] = 3000;
+  People.Met[kSkilled] = 1000;
+  People.Lacking[kPeasants] = kMeat;
+  People.Lacking[kSkilled] = kMeat;
+  const CityStockComponent Stock = StartingStock(TestGoods());
+
+  using P = CityProblem;
+  using K = ProblemKind;
+  CHECK_EQ(FindProblems(Buildings, People, Stock),
+           std::vector<P>{{K::Short, 1, kMeat, 10, true},
+                          {K::Idle, 1, kNoGood, 5}});
 }
 
 TEST_CASE("Problems - a shortage with a caravan bringing the good is "
@@ -297,30 +319,20 @@ TEST_CASE("City management tab - the tab's last box lists the city's "
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "No problems");
 
   CityBuildingsEvent Buildings({}, ClassCounts{}, 0);
+  // by cause alone, naming neither the class nor the building
   Buildings.Problems = {{ProblemKind::Short, "Peasants", "Meat", 60},
                    {ProblemKind::Slowed, "Armourer", "Iron", 40},
                    {ProblemKind::StoreFull, "", "Wood", 200}};
   Tab.ShowBuildings(Buildings);
-  CHECK_EQ(Find("city_tab_problem_0", Thread).Caption,
-           "Meat short: Peasants at 60%");
-  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
-           "Iron short: Armourer at 40%");
-  CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "Wood store full");
-  // and warns of a shortage no caravan is bringing anything for
-  Buildings.Problems = {{ProblemKind::Short, "Peasants", "Meat", 60, true},
-                        {ProblemKind::Slowed, "Armourer", "Iron", 40, true}};
-  Tab.ShowBuildings(Buildings);
-  CHECK_EQ(Find("city_tab_problem_0", Thread).Caption,
-           "Meat short: Peasants at 60%, none coming");
-  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
-           "Iron short: Armourer at 40%, none coming");
+  CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "Meat shortage");
+  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption, "Iron shortage");
+  CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "Wood surplus");
 
   Buildings.Problems = {{ProblemKind::HousingFull, "", "", 0},
                    {ProblemKind::Idle, "Skilled", "", 12}};
   Tab.ShowBuildings(Buildings);
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "Housing full");
-  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption,
-           "12 Skilled out of work");
+  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption, "Unemployed");
   CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "");
 
   Tab.ShowBuildings(CityBuildingsEvent({}, ClassCounts{}, 0));
