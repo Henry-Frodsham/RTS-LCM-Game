@@ -260,6 +260,41 @@ int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
   return 0;
 }
 
+int64_t ConstructionPrice(const CityBuildingsComponent& City, int32_t Points,
+                          int64_t Cost) {
+  bool Builds = false;
+  for (std::size_t i = 0; i < City.Buildings.size(); ++i) {
+    Builds = Builds ||
+             (City.Buildings[i].Construction > 0 && City.Levels[i] > 0);
+  }
+  if (!Builds || City.PointCost <= 0 || Points <= 0) return Cost;
+  const int64_t Asked = City.PointCost * (100 + kConstructionMargin) / 100;
+  return std::max<int64_t>(
+      (Points * Asked + kMoneyPerCoin - 1) / kMoneyPerCoin, 1);
+}
+
+void PayConstructors(CityBuildingsComponent* City, int64_t Coins) {
+  std::vector<int64_t> Work(City->Buildings.size(), 0);
+  int64_t Total = 0;
+  for (std::size_t i = 0; i < Work.size() && i < City->Traded.size(); ++i) {
+    const BuildingSpec& Building = City->Buildings[i];
+    if (Building.Construction <= 0) continue;
+    Work[i] = int64_t{City->Levels[i]} * Building.Construction *
+              Building.StaffPerLevel();
+    Total += Work[i];
+  }
+  if (Total <= 0 || Coins <= 0) return;
+  int64_t Left = Coins * kMoneyPerCoin;
+  int64_t Weighed = Total;
+  for (std::size_t i = 0; i < Work.size() && i < City->Traded.size(); ++i) {
+    if (Work[i] <= 0) continue;
+    const int64_t Part = Weighed == Work[i] ? Left : Left * Work[i] / Weighed;
+    City->Traded[i] += Part;
+    Left -= Part;
+    Weighed -= Work[i];
+  }
+}
+
 bool FundLevel(CityBuildingsComponent* City, std::size_t i,
                const Stake& Funder) {
   if (i >= City->Buildings.size()) return false;
@@ -512,6 +547,9 @@ void WorkBuildings(entt::registry* Registry) {
     std::fill(Buildings.Profit.begin(), Buildings.Profit.end(), 0);
     std::fill(Buildings.Revenue.begin(), Buildings.Revenue.end(), 0);
     Buildings.Spent.assign(Buildings.Buildings.size(), {});
+    // the construction this turn made, and what making it cost
+    int64_t BuiltTurn = 0;
+    int64_t BuildBill = 0;
     for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
       if (Buildings.Filled[i] <= 0) continue;
       const BuildingSpec& Building = Buildings.Buildings[i];
@@ -549,8 +587,10 @@ void WorkBuildings(entt::registry* Registry) {
         Spent.Goods[r] = Taken[r] * Stock.Prices[r] / Ticks;
       }
       int64_t Profit = Sold - Spent.Inputs;
-      Buildings.Built += int64_t{std::max(Building.Construction, 0)} * Turns *
-                         Pace / kWhole * Working / kWhole;
+      const int64_t Gain = int64_t{std::max(Building.Construction, 0)} * Turns *
+                           Pace / kWhole * Working / kWhole;
+      Buildings.Built += Gain;
+      BuiltTurn += Gain;
       // worn while working, as far as what is left covers it
       const Amounts Wearing = Scaled(Upkeep, Working);
       Spent.Upkeep = Take(Scaled(Wearing, Covers(Wearing)));
@@ -562,12 +602,17 @@ void WorkBuildings(entt::registry* Registry) {
         Spent.Wages += Paid;
         Profit -= Paid;
       }
+      if (Gain > 0) BuildBill += Spent.Inputs + Spent.Upkeep + Spent.Wages;
       Spent.Inputs /= Ticks;
       Spent.Upkeep /= Ticks;
       Spent.Wages /= Ticks;
       Buildings.Profit[i] = Profit / Ticks;
       Profits += PayOwners(Registry, Buildings.Owners[i], Profit, Entity,
                            &Dividends);
+    }
+    if (BuiltTurn > 0) {
+      Buildings.PointCost =
+          (BuildBill * kWorkPerUnit + BuiltTurn - 1) / BuiltTurn;
     }
     // what its caravans brought in, or cost, since its last turn
     for (std::size_t i = 0; i < Buildings.Traded.size(); ++i) {
@@ -842,7 +887,9 @@ int32_t BestInvestment(const CityBuildingsComponent& City,
     }
     if (Starved) continue;
     if (Short && Earns > 0) Earns += Earns * kShortBonus / 100;
-    const int64_t Earned = Earns * kWhole / Building.Cost;
+    const int64_t Earned =
+        Earns * kWhole /
+        ConstructionPrice(City, Building.Points, Building.Cost);
     if (Earned > BestReturn) {
       Best = static_cast<int32_t>(i);
       BestReturn = Earned;
@@ -884,7 +931,9 @@ void InvestSavings(const std::vector<InvestingCity>& Cities, int32_t Ticks) {
       Total += Each.City->Pool[c];
     }
   }
-  const int64_t Cost = Target->City->Buildings[Best].Cost;
+  const BuildingSpec& Wanted = Target->City->Buildings[Best];
+  const int64_t Cost =
+      ConstructionPrice(*Target->City, Wanted.Points, Wanted.Cost);
   if (Total / kMoneyPerCoin < Cost) return;
   // each class's share of the cost by what it put in
   std::vector<Stake> Funders;
@@ -910,6 +959,7 @@ void InvestSavings(const std::vector<InvestingCity>& Cities, int32_t Ticks) {
   }
   Target->City->Queue.push_back(
       {Best, std::move(Funders), Target->City->NextTicket++});
+  PayConstructors(Target->City, Cost);
 }
 
 void InvestPools(entt::registry* Registry,

@@ -159,16 +159,17 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
       [&Command](const CityProjectSpec& P) {
         return P.Name == Command.Project;
       });
-  if (Spec == Projects->Available.end() ||
-      MoneyOf(*RegistryToUse, Command.PlayerId) < Spec->Cost) {
-    return;
-  }
-  const int64_t Cost = Spec->Cost;
+  auto* Buildings =
+      RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
+  if (Spec == Projects->Available.end()) return;
+  const int64_t Cost =
+      Buildings != nullptr
+          ? ConstructionPrice(*Buildings, Spec->Points, Spec->Cost)
+          : Spec->Cost;
+  if (MoneyOf(*RegistryToUse, Command.PlayerId) < Cost) return;
   // a project waits its turn behind what the city is building, or starts at
   // once with nothing to wait for. one not asked to queue is refused while
   // another project is under way
-  auto* Buildings =
-      RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
   const bool Busy = Projects->Active >= 0 || !Projects->Queued.empty() ||
                     (Buildings != nullptr && !Buildings->Queue.empty());
   const bool Waits = Busy && (Command.Queue || Projects->Active < 0);
@@ -177,6 +178,7 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
             : Projects->Start(Command.Project)) {
     if (Waits && Buildings != nullptr) ++Buildings->NextTicket;
     Spend(RegistryToUse, Command.PlayerId, Cost);
+    if (Buildings != nullptr) PayConstructors(Buildings, Cost);
   }
 }
 
@@ -209,9 +211,12 @@ void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
   for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
     const BuildingSpec& Building = City->Buildings[i];
     if (Building.Name != Command.Building) continue;
-    if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Building.Cost &&
-        FundLevel(City, i, Stake{entt::null, 0, Building.Cost})) {
-      Spend(RegistryToUse, Command.PlayerId, Building.Cost);
+    const int64_t Price =
+        ConstructionPrice(*City, Building.Points, Building.Cost);
+    if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Price &&
+        FundLevel(City, i, Stake{entt::null, 0, Price})) {
+      Spend(RegistryToUse, Command.PlayerId, Price);
+      PayConstructors(City, Price);
     }
     return;
   }
@@ -770,7 +775,7 @@ void ECSHelper::SendCityBuildings() {
       Report.StateShare =
           Total > 0 ? static_cast<int32_t>(State * 100 / Total) : 100;
       if (Buildings->Levels[i] < Buildings->MaxLevels[i]) {
-        Report.Cost = Spec.Cost;
+        Report.Cost = ConstructionPrice(*Buildings, Spec.Points, Spec.Cost);
       }
       Report.BuyPrice = BuyOutPrice(*Buildings, i);
       Reports.push_back(std::move(Report));
@@ -808,7 +813,15 @@ void ECSHelper::SendCityProjects() {
   for (const auto& [PlayerId, City] : TabCities()) {
     if (const auto* Projects =
             RegistryToUse->try_get<CityProjectsComponent>(City)) {
-      CityProjectsEvent Event(Projects->Available, Projects->Active,
+      // as its builders price them
+      std::vector<CityProjectSpec> Priced = Projects->Available;
+      if (const auto* Buildings =
+              RegistryToUse->try_get<CityBuildingsComponent>(City)) {
+        for (CityProjectSpec& Each : Priced) {
+          Each.Cost = ConstructionPrice(*Buildings, Each.Points, Each.Cost);
+        }
+      }
+      CityProjectsEvent Event(std::move(Priced), Projects->Active,
                               Projects->Percent());
       Event.Queued = Projects->Queued;
       if (const auto* Stock =

@@ -195,6 +195,9 @@ struct CityBuildingsComponent {
   // have done towards it since it last took it, kWorkPerUnit a point
   bool Constructing = false;
   int64_t Built = 0;
+  // what a construction point cost its builders to make at their last turn of
+  // work, in kMoneyPerCoin a coin, or none before any (ConstructionPrice)
+  int64_t PointCost = 0;
   // as BuildingsSpec has it
   int32_t WithoutUpkeep = 100;
   // it works once every WorkEvery ticks, each time for all of them, and
@@ -300,6 +303,19 @@ inline constexpr int32_t kStaffingStep = 25;
 // steps each building's Staffing towards all its places while it can pay
 // Wages (Pays), and towards none while it can't
 void AdjustStaffing(CityBuildingsComponent* City, const ClassCounts& Wages);
+
+// the percent over their cost its constructors ask for a construction point
+inline constexpr int32_t kConstructionMargin = 20;
+
+// what City's constructors ask, in coins, for Points of construction: what a
+// point cost them at their last turn of work and a margin, or Cost while it
+// has no constructors at work to have priced one
+int64_t ConstructionPrice(const CityBuildingsComponent& City, int32_t Points,
+                          int64_t Cost);
+
+// pays Coins to City's construction buildings, each by the work its levels
+// do, as they are its constructors' to keep (nothing, with none)
+void PayConstructors(CityBuildingsComponent* City, int64_t Coins);
 
 // queues a level of building i of City, paid for by Funder, last in line, if
 // it has room for one more counting those queued already. false, changing
