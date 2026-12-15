@@ -435,10 +435,15 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
     switch (Caravan.Leg) {
       case CaravanLeg::Home: {
         if (Buildings.Caravans[i] > StaffedLevels(Buildings, i)) {
-          // more caravans than staffed levels: it pays its purse back
-          Buildings.Traded[i] += Caravan.Purse;
-          --Buildings.Caravans[i];
-          Gone.push_back(Entity);
+          // more caravans than staffed levels. staffing ebbs and flows with
+          // the wage, so one waits at home until the post is shut or its
+          // levels are gone, and only then pays its purse back
+          if (Buildings.Caravans[i] > Buildings.Levels[i] ||
+              (i < Buildings.Staffing.size() && Buildings.Staffing[i] <= 0)) {
+            Buildings.Traded[i] += Caravan.Purse;
+            --Buildings.Caravans[i];
+            Gone.push_back(Entity);
+          }
           break;
         }
         if (!Worked(Buildings)) break;

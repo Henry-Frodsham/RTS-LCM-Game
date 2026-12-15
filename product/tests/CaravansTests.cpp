@@ -415,6 +415,27 @@ TEST_CASE("Caravans - a caravan more than its staffed levels pays its purse "
   CHECK_EQ(World.Buildings().Traded[0], 0);
 }
 
+TEST_CASE("Caravans - one made surplus by a post's staffing ebbing waits at "
+          "home, not paying back, until the post is shut") {
+  TradeWorld World;
+  World.Stock(World.Away).Demand[kStone] = 0;
+  World.Run();
+  REQUIRE_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  const entt::entity Waiting = World.Caravans()[0];
+  // staffed levels fall short of the caravans, but the post still hires
+  World.Buildings().Staffing.assign(World.Buildings().Levels.size(), 25);
+  World.Buildings().Staffed[0] = ClassCounts{};
+  for (int i = 0; i < 3; ++i) World.Run();
+  REQUIRE_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(World.Caravans()[0], Waiting);
+  CHECK_EQ(World.Buildings().Caravans[0], 1);
+  // shut, it pays its purse back
+  World.Buildings().Staffing[0] = 0;
+  World.Run();
+  CHECK(World.Caravans().empty());
+  CHECK_EQ(World.Buildings().Caravans[0], 0);
+}
+
 TEST_CASE("Caravans - one whose way is blocked or whose market is gone "
           "heads home; one that can't get home, or whose home is gone, is "
           "lost") {
