@@ -138,6 +138,11 @@ class TripLengths {
 // the ticks a caravan at Speed takes there and back on a way of Length
 int64_t TripTicks(float Length, float Speed);
 
+// what a caravan eats walking Distance, at Market's prices, in kMoneyPerCoin
+// a coin
+int64_t FoodCost(const CityStockComponent& Market, const CaravanSpec& Caravan,
+                 float Distance);
+
 // a market a caravan could trade with: its city, and the length of the way
 // to it (TripLengths)
 struct TradePartner {
@@ -148,18 +153,22 @@ struct TradePartner {
 
 // a round trip from Home: the market, the trade out, and what the trip
 // earns over its workers' wages and the ticks it takes, in kMoneyPerCoin a
-// coin. no Market if none earns anything
+// coin. Food is what the caravan eats on the way there and back, out of its
+// purse, and Gross is what the trade gains less it. no Market if none earns
+// anything
 struct Trip {
   entt::entity Market = entt::null;
   Trade Out;
   int64_t Earns = 0;
   int64_t Ticks = 0;
   int64_t Gross = 0;
+  int64_t Food = 0;
 };
 
 // the trip that earns most from Home for a caravan of Building, its staff
 // paid Wages: the trade out and the best trade back together, less the
-// trip's wages. the first partner's on a tie
+// trip's wages and the food it eats, so a near trade of a small gain can beat
+// a far one of a larger. the first partner's on a tie
 Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
               const ClassCounts& Wages,
               const std::vector<TradePartner>& Partners);

@@ -155,6 +155,7 @@
           { "name": "trading_post", "label": "Trading post", "cost": 150, "points": 15,
             "staff": { "skilled": 1, "peasants": 3 }, "levels": 0, "upkeep": { "meat": 0.02, "tools": 0.01 },
             "caravan": { "capacity": 10, "min_load": 3, "purse": 100, "speed": 0.2, "mesh": "caravan.gltf", "banner": "minor",
+              "food": { "bread": 0.5 },
               "pick_radius": 0.01, "pick_height": 0.02,
               "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Ice" ] } }
         ]

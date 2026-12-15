@@ -352,9 +352,11 @@ using BannerTiers = std::map<std::string, BannerTier>;
 // it is drawn with, the "pick_radius" and "pick_height" a click picks it by
 // and the "biomes" it walks. an optional "min_load" is the fewest units it
 // takes as cargo (1 without it), and an optional "banner" names the tier of
-// its banner, a banner that never shrinks without it
+// its banner, a banner that never shrinks without it, and an optional "food"
+// it eats for each unit of way it walks, in goods by key to the hundredth
 bool ReadCaravan(const Json& Item, const std::string& Building,
-                 const BannerTiers& Tiers, CaravanSpec* Out,
+                 const BannerTiers& Tiers,
+                 const std::vector<std::string>& Resources, CaravanSpec* Out,
                  std::string* Error) {
   const std::string Where = Building + "'s caravan";
   const Json& Found = Item["caravan"];
@@ -382,6 +384,12 @@ bool ReadCaravan(const Json& Item, const std::string& Building,
   }
   if (Out->MinLoad < 1 || Out->MinLoad > Out->Capacity) {
     return Fail(Error, Where + "'s \"min_load\" is out of range");
+  }
+  Out->Food.assign(Resources.size(), 0);
+  if (Found.contains("food") &&
+      !ReadTable(Found["food"], Where + "'s food", Resources, 100.f,
+                 &Out->Food, Error)) {
+    return false;
   }
   if (Found.contains("banner")) {
     std::string TierName;
@@ -533,7 +541,7 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
       Spec.Construction = static_cast<int32_t>(std::lround(Points * 100.f));
     }
     if (Item.contains("caravan") &&
-        !ReadCaravan(Item, Building, Tiers, &Spec.Caravan, Error)) {
+        !ReadCaravan(Item, Building, Tiers, Resources, &Spec.Caravan, Error)) {
       return false;
     }
     for (const BuildingSpec& Earlier : Out->Buildings) {

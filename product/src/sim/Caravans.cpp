@@ -182,6 +182,17 @@ int64_t TripTicks(float Length, float Speed) {
   return std::max<int64_t>(std::lround(Seconds / kSimTickSeconds), 1);
 }
 
+int64_t FoodCost(const CityStockComponent& Market, const CaravanSpec& Caravan,
+                 float Distance) {
+  if (Distance <= 0.f) return 0;
+  double Cost = 0.0;
+  const std::size_t Count = std::min(Caravan.Food.size(), Market.Prices.size());
+  for (std::size_t r = 0; r < Count; ++r) {
+    Cost += static_cast<double>(Caravan.Food[r]) * Market.Prices[r];
+  }
+  return std::llround(Cost * Distance * kMoneyPerCoin / 100.0);
+}
+
 Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
               const ClassCounts& Wages,
               const std::vector<TradePartner>& Partners) {
@@ -192,18 +203,23 @@ Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
     Bill += int64_t{std::max(Building.Staff[c], 0)} * std::max(Wages[c], 0);
   }
   const CaravanSpec& Caravan = Building.Caravan;
-  const int64_t Purse = Caravan.Purse * kMoneyPerCoin;
   Trip Best;
   for (const TradePartner& Partner : Partners) {
     if (Partner.Stock == nullptr) continue;
     const int64_t Ticks = TripTicks(Partner.Length, Caravan.Speed);
+    // the food is bought at home before it sets out, so the purse buys less
+    const int64_t Food = FoodCost(Home, Caravan, 2.f * Partner.Length);
+    const int64_t Purse =
+        std::max<int64_t>(Caravan.Purse * kMoneyPerCoin - Food, 0);
     const Trade Out = BestTrade(Home, *Partner.Stock, Caravan.Capacity, Purse,
                                 Caravan.MinLoad);
     const Trade Back = BestTrade(*Partner.Stock, Home, Caravan.Capacity, Purse,
                                  Caravan.MinLoad);
-    const int64_t Gross = (Out.Gain + Back.Gain) * kMoneyPerCoin;
+    const int64_t Gross = (Out.Gain + Back.Gain) * kMoneyPerCoin - Food;
     const int64_t Earns = Gross - Bill * Ticks;
-    if (Earns > Best.Earns) Best = {Partner.City, Out, Earns, Ticks, Gross};
+    if (Earns > Best.Earns) {
+      Best = {Partner.City, Out, Earns, Ticks, Gross, Food};
+    }
   }
   return Best;
 }
@@ -449,6 +465,7 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
         if (!Worked(Buildings)) break;
         const Trip Best = TripFrom(Caravan.Home, i);
         if (Best.Market == entt::null) break;
+        Caravan.Purse -= Best.Food;
         Buy(&HomeStock, &Caravan, Best.Out);
         AddInbound(&Cities.get<CityStockComponent>(Best.Market), Caravan.Good,
                    Caravan.Cargo);

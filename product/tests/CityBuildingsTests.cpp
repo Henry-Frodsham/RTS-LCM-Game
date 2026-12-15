@@ -364,8 +364,14 @@ TEST_CASE("Buildings - the game's chains work through: farms grow grain, "
       Town, StartingStock(Game->Resources(), Blueprint.Storage));
   BiomeCounts Plains{};
   Plains[static_cast<std::size_t>(BiomeType::Plains)] = 19;
-  Registry.emplace<CityBuildingsComponent>(
-      Town, StartingBuildings(Blueprint.Buildings, Plains));
+  CityBuildingsComponent Starting =
+      StartingBuildings(Blueprint.Buildings, Plains);
+  // the weavers and tailors are built by investors, not at founding
+  for (std::size_t i = 0; i < Starting.Buildings.size(); ++i) {
+    const std::string& Name = Starting.Buildings[i].Name;
+    if (Name == "weaver" || Name == "tailor") Starting.Levels[i] = 1;
+  }
+  Registry.emplace<CityBuildingsComponent>(Town, std::move(Starting));
   // each good of the chains made at some point in three minutes
   const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
   std::vector<bool> Made(Game->Resources().size(), false);

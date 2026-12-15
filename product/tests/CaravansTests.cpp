@@ -312,6 +312,53 @@ TEST_CASE("Caravans - the best trip earns most over its wages, out and "
   CHECK_EQ(BestTrip(Home, Post, ClassCounts{}, {}).Market, entt::null);
 }
 
+TEST_CASE("Caravans - a caravan eats as it walks, bought at its market's "
+          "prices, and nothing without food or a way to walk") {
+  CaravanSpec Spec;
+  Spec.Food = Rates({{kMeat, 200}, {kStone, 50}});
+  const CityStockComponent Here = Market(8, 0, 0);
+  const int64_t PerLength = (2 * 15 + 50 * 8 / 100) * kCoin;
+  CHECK_EQ(FoodCost(Here, Spec, 1.f), PerLength);
+  CHECK_EQ(FoodCost(Here, Spec, 0.5f), PerLength / 2);
+  CHECK_EQ(FoodCost(Here, Spec, 0.f), 0);
+  CHECK_EQ(FoodCost(Here, Spec, TripLengths::kNoWay), 0);
+  CHECK_EQ(FoodCost(Here, CaravanSpec{}, 5.f), 0);
+  // a list of food longer than the market's goods is cut short
+  Spec.Food.resize(100, 100);
+  CHECK_EQ(FoodCost(Here, Spec, 1.f), PerLength);
+}
+
+TEST_CASE("Caravans - a trip's food comes off what it earns, so a near trade "
+          "of a small gain can beat a far one of a larger") {
+  BuildingSpec Post = PostSpec().Buildings[0];
+  const CityStockComponent Home = Market(5, 30, 0);
+  const CityStockComponent Near = Market(30, 0, 100);
+  const CityStockComponent Far = Market(40, 0, 200);
+  const ClassCounts Wages{};
+  const auto Make = [](int i) { return static_cast<entt::entity>(i); };
+  const std::vector<TradePartner> Partners = {{Make(1), &Far, 1.f},
+                                              {Make(2), &Near, 0.1f}};
+  // fed on nothing, the dearer market wins
+  const Trip Fed = BestTrip(Home, Post, Wages, Partners);
+  REQUIRE_EQ(Fed.Market, Make(1));
+  CHECK_EQ(Fed.Food, 0);
+  // eating a meat for each unit walked, the trip costs what it eats
+  Post.Caravan.Food = Rates({{kMeat, 100}});
+  const Trip Eating = BestTrip(Home, Post, Wages, {{Make(1), &Far, 1.f}});
+  CHECK_EQ(Eating.Food, FoodCost(Home, Post.Caravan, 2.f));
+  CHECK_GT(Eating.Food, 0);
+  CHECK_EQ(Fed.Gross - Eating.Gross, Eating.Food);
+  CHECK_EQ(Eating.Earns, Eating.Gross);
+  // and the far market no longer pays more than the near
+  Post.Caravan.Food = Rates({{kMeat, 250}});
+  const Trip Chosen = BestTrip(Home, Post, Wages, Partners);
+  CHECK_EQ(Chosen.Market, Make(2));
+  CHECK_EQ(Chosen.Food, FoodCost(Home, Post.Caravan, 0.2f));
+  // food it can't pay for out of its purse is a trip not made
+  Post.Caravan.Food = Rates({{kMeat, 100000}});
+  CHECK_EQ(BestTrip(Home, Post, Wages, Partners).Market, entt::null);
+}
+
 // ------------------------------------------------------------ the trip
 
 TEST_CASE("Caravans - a staffed trading post gains a caravan, its owners "
@@ -714,16 +761,21 @@ TEST_CASE("Caravans - a caravan's minimum load and banner tier are read, "
   CHECK_EQ(Default.MinLoad, 1);
   CHECK_EQ(Default.Banner, BannerTier{});
 
-  const std::optional<EntityCatalogue> Set =
-      With(R"(, "min_load": 3, "banner": "minor")", &Why);
+  CHECK_EQ(Default.Food, Rates());
+
+  const std::optional<EntityCatalogue> Set = With(
+      R"(, "min_load": 3, "banner": "minor", "food": { "meat": 0.5 })", &Why);
   REQUIRE_MESSAGE(Set.has_value(), Why);
   const CaravanSpec& Read = Set->Find("town")->Buildings.Buildings[0].Caravan;
   CHECK_EQ(Read.MinLoad, 3);
   CHECK_EQ(Read.Banner, BannerTier{1.6f, 2.6f});
+  CHECK_EQ(Read.Food, Rates({{kMeat, 50}}));
 
   for (const char* Bad :
        {R"(, "min_load": 0)", R"(, "min_load": 11)", R"(, "min_load": "3")",
-        R"(, "banner": "huge")", R"(, "banner": 4)"}) {
+        R"(, "banner": "huge")", R"(, "banner": 4)",
+        R"(, "food": { "gold": 1 })", R"(, "food": { "meat": -1 })",
+        R"(, "food": { "meat": "a lot" })", R"(, "food": 3)"}) {
     CHECK_FALSE(With(Bad, &Why).has_value());
     CHECK_NE(Why.find("caravan"), std::string::npos);
   }
@@ -743,6 +795,40 @@ TEST_CASE("Caravans - the game's trading post's caravans have a banner "
   CHECK_GT(Post->Caravan.MinLoad, 1);
   CHECK_LE(Post->Caravan.MinLoad, Post->Caravan.Capacity);
   CHECK_NE(Post->Caravan.Banner, BannerTier{});
+}
+
+TEST_CASE("Caravans - the game's trading post's caravans eat") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const BuildingsSpec& Buildings = Game->Find("city")->Buildings;
+  const auto Post = std::find_if(
+      Buildings.Buildings.begin(), Buildings.Buildings.end(),
+      [](const BuildingSpec& Each) { return Each.Name == "trading_post"; });
+  REQUIRE(Post != Buildings.Buildings.end());
+  const ResourceCounts& Food = Post->Caravan.Food;
+  CHECK(std::any_of(Food.begin(), Food.end(), [](int32_t Each) {
+    return Each > 0;
+  }));
+}
+
+TEST_CASE("Caravans - a caravan pays for its food out of its purse when it "
+          "sets out, a trip's length and back") {
+  TradeWorld World;
+  World.Buildings().Buildings[0].Caravan.Food = Rates({{kMeat, 100}});
+  const auto [HomeTile, AwayTile] = LandPair(World.G);
+  const std::optional<float> Length =
+      World.Lengths.Find(World.G, MaskOf(Land()), AwayTile, HomeTile);
+  REQUIRE(Length.has_value());
+  World.Run();
+  REQUIRE_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(World.Caravan().Leg, CaravanLeg::Out);
+  CHECK_EQ(World.Caravan().Cargo, 10);
+  CHECK_EQ(World.Caravan().Purse,
+           50 * kCoin - FoodCost(World.Stock(World.Home),
+                                 World.Buildings().Buildings[0].Caravan,
+                                 2.f * *Length));
 }
 
 TEST_CASE("Caravans - a caravan can be picked, by its blueprint's shape") {

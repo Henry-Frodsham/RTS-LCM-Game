@@ -46,7 +46,9 @@ inline constexpr int32_t kNoLevelCap = 2147483647;
 // (world units a second), carrying up to Capacity units of one good and a
 // Purse of coins its owners put in to trade with. it takes no cargo of fewer
 // than MinLoad units, as a trip for less isn't worth the walk. Banner is how
-// its banner shrinks and goes (BannerTier)
+// its banner shrinks and goes (BannerTier). it eats Food, in hundredths of
+// each good for each unit of way it walks, bought at its home market's price
+// out of its purse
 struct CaravanSpec {
   int32_t Capacity = 0;
   int64_t Purse = 0;
@@ -57,6 +59,7 @@ struct CaravanSpec {
   float PickHeight = 0.f;
   int32_t MinLoad = 1;
   BannerTier Banner;
+  ResourceCounts Food{};
   bool operator==(const CaravanSpec&) const = default;
 };
 

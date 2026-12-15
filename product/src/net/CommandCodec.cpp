@@ -223,6 +223,8 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Biomes(Building.Caravan.Biomes);
     W.Bits(Building.Caravan.PickRadius);
     W.Bits(Building.Caravan.PickHeight);
+    W.Bits<int32_t>(Building.Caravan.MinLoad);
+    W.Counts(Building.Caravan.Food);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -402,6 +404,8 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Caravan.Biomes = R.Biomes();
         Building.Caravan.PickRadius = R.Bits<float>();
         Building.Caravan.PickHeight = R.Bits<float>();
+        Building.Caravan.MinLoad = R.Bits<int32_t>();
+        Building.Caravan.Food = R.Counts();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();
