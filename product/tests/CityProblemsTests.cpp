@@ -332,7 +332,7 @@ TEST_CASE("City management tab - the tab's last box lists the city's "
                    {ProblemKind::Idle, "Skilled", "", 12}};
   Tab.ShowBuildings(Buildings);
   CHECK_EQ(Find("city_tab_problem_0", Thread).Caption, "Housing full");
-  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption, "Unemployed");
+  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption, "High unemployment");
   CHECK_EQ(Find("city_tab_problem_2", Thread).Caption, "");
 
   Tab.ShowBuildings(CityBuildingsEvent({}, ClassCounts{}, 0));
@@ -365,7 +365,7 @@ TEST_CASE("City management tab - the market shows each good's net a "
   Report.Prices = Rates();
   Tab.ShowResources(Report);
   Overlays();
-  CHECK_EQ(Find("city_market_heading_net", Thread).Caption, "Net");
+  CHECK_EQ(Find("city_market_sort_text", Thread).Caption, "NET");
   const UiElement& Wood = Find("city_market_0_net", Thread);
   CHECK_EQ(Wood.Caption, "+0.5");
   CHECK_EQ(Wood.TextColour, "#6FCF6F");

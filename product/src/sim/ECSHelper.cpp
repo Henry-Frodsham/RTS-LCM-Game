@@ -178,7 +178,7 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
             : Projects->Start(Command.Project)) {
     if (Waits && Buildings != nullptr) ++Buildings->NextTicket;
     Spend(RegistryToUse, Command.PlayerId, Cost);
-    if (Buildings != nullptr) PayConstructors(Buildings, Cost);
+    if (Buildings != nullptr) PayConstructors(Buildings, Cost, Spec->Points);
   }
 }
 
@@ -220,7 +220,7 @@ void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
     if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Price &&
         FundLevel(City, i, Stake{entt::null, 0, Price})) {
       Spend(RegistryToUse, Command.PlayerId, Price);
-      PayConstructors(City, Price);
+      PayConstructors(City, Price, Building.Points);
     }
     return;
   }
@@ -727,18 +727,16 @@ std::string HolderName(const entt::registry& Registry, const Stake& Owner) {
   return Holder;
 }
 
-// the holders of Funders, each once, as "Nobles of Ash, State"
-std::string PayersOf(const entt::registry& Registry,
-                     const std::vector<Stake>& Funders) {
-  std::string Payers;
-  std::vector<std::string> Seen;
-  for (const Stake& Funder : Funders) {
-    std::string Holder = HolderName(Registry, Funder);
-    if (std::find(Seen.begin(), Seen.end(), Holder) != Seen.end()) continue;
-    Payers += (Payers.empty() ? "" : ", ") + Holder;
-    Seen.push_back(std::move(Holder));
-  }
-  return Payers;
+// who pays for Funders: the state if it does, and private investors if any
+// other holder does, each named once
+std::string PayersOf(const std::vector<Stake>& Funders) {
+  const auto Any = [&Funders](bool State) {
+    return std::any_of(Funders.begin(), Funders.end(), [State](const Stake& S) {
+      return S.IsState() == State;
+    });
+  };
+  if (Any(true) && Any(false)) return "State, Private investors";
+  return Any(true) ? "State" : Any(false) ? "Private investors" : "";
 }
 }  // namespace
 
@@ -809,9 +807,9 @@ void ECSHelper::SendCityBuildings() {
              Buildings, RegistryToUse->try_get<CityProjectsComponent>(City))) {
       Event.Construction.push_back(
           {Item.Label,
-           Item.Open      ? "Investors"
+           Item.Open      ? "Private investors"
            : Item.Project ? "State"
-                          : PayersOf(*RegistryToUse, Item.Funders),
+                          : PayersOf(Item.Funders),
            Item.Percent, Item.Project, Item.Open});
     }
     const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);

@@ -21,6 +21,8 @@
 #include "sim/TransformComponent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
+#include "ui/UiStyle.h"
+#include "ui/UiTable.h"
 
 // a city's local economy: what its makers use up and its workers wear out,
 // the supply and demand that comes of it, the prices those set, how a
@@ -516,7 +518,7 @@ TEST_CASE("Market - a blueprint's inputs and upkeep are read to the "
 // ---------------------------------------------------------------- the UI
 
 TEST_CASE("City management tab - the market window heads its columns, and "
-          "shows each good's stock, supply, demand and price") {
+          "shows each good's price, net and stock") {
   MarketTab World;
   World.Tab.ShowFor(std::string("Sargot"));
   MarketReport Report;
@@ -526,8 +528,7 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   const UiElement Box = World.Find("city_market_stock");
   float Right = 0.f;
   for (const char* Heading :
-       {"heading_label", "heading_supply", "heading_demand", "heading_price",
-        "heading_net"}) {
+       {"heading_label", "heading_price", "heading_trend", "heading_stock"}) {
     const UiElement Cell = World.Find(std::string("city_market_") + Heading);
     CHECK_EQ(Cell.Parent, Box.Name);
     CHECK_GE(Cell.Left, Right);
@@ -535,12 +536,17 @@ TEST_CASE("City management tab - the market window heads its columns, and "
     Right = Cell.Left + Cell.Width;
   }
   CHECK_EQ(World.Find("city_market_heading_price").Caption, "Price");
+  // the net's heading is the button that sorts by it, after the trend's
+  const UiElement Sort = World.Find("city_market_sort");
+  CHECK_GE(Sort.Left, Box.Left + World.Find("city_market_heading_trend").Left);
+  CHECK_LT(Sort.Left + Sort.Width, Box.Left + Box.Width);
+  CHECK_EQ(World.Find("city_market_sort_text").Caption, "NET");
   CHECK_LT(World.Find("city_market_heading_label").Top,
            World.Find("city_market_0_label").Top);
-  // stock, in and out have gone from the table
-  for (const char* Gone : {"city_market_heading", "city_market_heading_in",
-                           "city_market_heading_out", "city_market_0",
-                           "city_market_0_in", "city_market_0_out"}) {
+  // supply and demand, in and out have gone from the table
+  for (const char* Gone : {"city_market_heading", "city_market_heading_supply",
+                           "city_market_heading_demand", "city_market_0",
+                           "city_market_0_supply", "city_market_0_demand"}) {
     CHECK(Overlays().GetModel().Find(std::string(Gone) + "_" +
                                      std::to_string(World.Thread)) ==
           nullptr);
@@ -552,11 +558,10 @@ TEST_CASE("City management tab - the market window heads its columns, and "
   Report.Demand[kTools] = 5;
   Report.Prices[kTools] = 75;
   World.Tab.ShowResources(Report);
-  CHECK_EQ(World.Find("city_market_6_supply").Caption, "2.4");
-  CHECK_EQ(World.Find("city_market_6_demand").Caption, "0.05");
   CHECK_EQ(World.Find("city_market_6_net").Caption, "+2.35");
   CHECK_EQ(World.Find("city_market_6_price").Caption, "75");
-  CHECK_EQ(World.Find("city_market_0_supply").Caption, "0");
+  CHECK_EQ(World.Find("city_market_6_stock").Caption, "7");
+  CHECK_EQ(World.Find("city_market_0_net").Caption, "0");
 }
 
 TEST_CASE("City management tab - OVERVIEW opens a pie of where a good "
@@ -624,7 +629,7 @@ TEST_CASE("City management tab - the market window is titled, and its "
   CHECK(World.Find("city_market_window_title").Visible);
   const UiElement Box = World.Find("city_market_stock");
   const UiElement Band = World.Find("city_market_rules_heading_band");
-  const UiElement Heading = World.Find("city_market_heading_net");
+  const UiElement Heading = World.Find("city_market_heading_stock");
   CHECK(Band.Visible);
   CHECK_EQ(Band.Parent, Box.Name);
   CHECK_LE(Band.Top, Heading.Top);
@@ -639,7 +644,7 @@ TEST_CASE("City management tab - the market window is titled, and its "
   }
   CHECK_LT(World.Find("city_market_rules_column_4").Left, Heading.Left);
   CHECK_GT(World.Find("city_market_rules_column_4").Left,
-           World.Find("city_market_heading_price").Left);
+           World.Find("city_market_heading_trend").Left);
   // the first line's rule between the headings and the first good
   const UiElement Under = World.Find("city_market_rules_row_0");
   CHECK_GE(Under.Top, Heading.Top + Heading.Height);
@@ -741,4 +746,163 @@ TEST_CASE("City management tab - the market scrolls goods past its box's "
   World.Inbox.Dispatch();
   CHECK_FALSE(World.Find("city_market_scroll").Visible);
   CHECK_FALSE(World.Find("city_market_scroll_thumb").Visible);
+}
+
+// ---------------------------------------------------- chips, sort, search
+
+namespace {
+// wood in surplus, iron and tools in want, stone in balance, the rest none
+MarketReport NettedMarket() {
+  MarketReport Report;
+  Report.Goods = TestGoods();
+  Report.Stock = Report.Prices = Rates();
+  Report.Supply = Rates({{kWood, 300}, {kStone, 100}});
+  Report.Demand = Rates({{kIron, 200}, {kTools, 50}, {kStone, 100}});
+  return Report;
+}
+
+// the goods on the lines shown, top to bottom
+std::vector<std::string> Listed(const MarketTab& World) {
+  std::vector<std::string> Names;
+  for (std::size_t i = 0;; ++i) {
+    const std::string Name =
+        "city_market_" + std::to_string(i) + "_label_" +
+        std::to_string(World.Thread);
+    const UiElement* Line = Overlays().GetModel().Find(Name);
+    if (Line == nullptr || !Line->Visible) return Names;
+    Names.push_back(Line->Caption);
+  }
+}
+
+void Press(MarketTab* World, const auto& Command) {
+  World->Inbox.Enqueue(Command);
+  World->Inbox.Dispatch();
+}
+}  // namespace
+
+TEST_CASE("City management tab - the market's chips say how many goods each "
+          "filter lets through, and filter the goods") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Tab.ShowResources(NettedMarket());
+  Press(&World, OpenCityMarketCommand{});
+  CHECK_EQ(World.Find("city_market_chip_0_text").Caption, "All 9");
+  CHECK_EQ(World.Find("city_market_chip_1_text").Caption, "Short 2");
+  CHECK_EQ(World.Find("city_market_chip_2_text").Caption, "Surplus 1");
+  // the one in use is lit, and the chips are ahead of one another
+  const UiStyle& Style = UiStyle::Game();
+  CHECK_EQ(World.Find("city_market_chip_0").Material, Style.ChartColour(0));
+  CHECK_EQ(World.Find("city_market_chip_1").Material, Style.ButtonColour);
+  CHECK_LE(World.Find("city_market_chip_0").Left +
+               World.Find("city_market_chip_0").Width,
+           World.Find("city_market_chip_1").Left);
+  CHECK_LE(World.Find("city_market_chip_1").Left +
+               World.Find("city_market_chip_1").Width,
+           World.Find("city_market_chip_2").Left);
+  CHECK_EQ(Listed(World).size(), 9u);
+
+  Press(&World, CityMarketFilterPressedCommand{MarketFilter::Short});
+  CHECK(Listed(World) == std::vector<std::string>{"Iron", "Tools"});
+  CHECK_EQ(World.Find("city_market_chip_1").Material, Style.ChartColour(0));
+  CHECK_EQ(World.Find("city_market_chip_0").Material, Style.ButtonColour);
+  Press(&World, CityMarketFilterPressedCommand{MarketFilter::Surplus});
+  CHECK(Listed(World) == std::vector<std::string>{"Wood"});
+  // a filter's lines are the overview's too
+  Press(&World, CityMarketOverviewPressedCommand{0});
+  CHECK_EQ(World.Find("city_market_overview_title").Caption, "Wood");
+  Press(&World, CloseCityMarketOverviewCommand{});
+  Press(&World, CityMarketFilterPressedCommand{MarketFilter::All});
+  CHECK_EQ(Listed(World).size(), 9u);
+
+  // the counts follow the market
+  MarketReport Changed = NettedMarket();
+  Changed.Demand[kMeat] = 500;
+  World.Tab.ShowResources(Changed);
+  CHECK_EQ(World.Find("city_market_chip_1_text").Caption, "Short 3");
+  // and a closed window answers nothing
+  Press(&World, CloseCityMarketCommand{});
+  Press(&World, CityMarketFilterPressedCommand{MarketFilter::Short});
+  CHECK_EQ(Listed(World).size(), 0u);
+  Press(&World, OpenCityMarketCommand{});
+  CHECK_EQ(Listed(World).size(), 9u);
+}
+
+TEST_CASE("City management tab - the market's NET heading sorts the goods by "
+          "net, then the other way, then back") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Tab.ShowResources(NettedMarket());
+  Press(&World, OpenCityMarketCommand{});
+  CHECK_EQ(Listed(World).front(), "Wood");
+
+  Press(&World, CityMarketSortPressedCommand{});
+  CHECK_EQ(World.Find("city_market_sort_text").Caption, "NET ^");
+  CHECK_EQ(Listed(World).front(), "Iron");
+  CHECK_EQ(Listed(World)[1], "Tools");
+  CHECK_EQ(Listed(World).back(), "Wood");
+  Press(&World, CityMarketSortPressedCommand{});
+  CHECK_EQ(World.Find("city_market_sort_text").Caption, "NET v");
+  CHECK_EQ(Listed(World).front(), "Wood");
+  CHECK_EQ(Listed(World).back(), "Iron");
+  Press(&World, CityMarketSortPressedCommand{});
+  CHECK_EQ(World.Find("city_market_sort_text").Caption, "NET");
+  CHECK_EQ(Listed(World)[1], "Stone");
+  // each is a line that shows its own good's figures
+  CHECK_EQ(World.Find("city_market_2_net").Caption, "-2");
+}
+
+TEST_CASE("City management tab - the market's search lists the goods with "
+          "its words in their names, and the filter holds with it") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  World.Tab.ShowResources(NettedMarket());
+  Press(&World, OpenCityMarketCommand{});
+  Press(&World, CityMarketSearchCommand{"o"});
+  // Wood, Stone, Iron, Tools, Bones, Weapons and Armour have an o, a letter
+  // not in Meat or Fur
+  CHECK_EQ(Listed(World).size(), 7u);
+  Press(&World, CityMarketSearchCommand{"TOOL"});
+  CHECK(Listed(World) == std::vector<std::string>{"Tools"});
+  Press(&World, CityMarketFilterPressedCommand{MarketFilter::Surplus});
+  CHECK(Listed(World).empty());
+  Press(&World, CityMarketSearchCommand{""});
+  CHECK(Listed(World) == std::vector<std::string>{"Wood"});
+  // the counts are of the market, not of the search
+  CHECK_EQ(World.Find("city_market_chip_0_text").Caption, "All 9");
+}
+
+TEST_CASE("City management tab - the market draws each good's price trend "
+          "as a graph, drawn again as its prices change") {
+  MarketTab World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  MarketReport Report = NettedMarket();
+  Report.Prices = Rates({{kWood, 10}});
+  World.Tab.ShowResources(Report);
+  Press(&World, OpenCityMarketCommand{});
+  const auto Strips = [&World](const std::string& Line) {
+    std::size_t Shown = 0;
+    for (const std::string& Name : World.Find(Line).Children) {
+      Shown += Overlays().GetModel().Find(Name)->Visible;
+    }
+    return Shown;
+  };
+  const UiElement Cell = World.Find("city_market_0_trend");
+  CHECK_EQ(Cell.Parent, World.Find("city_market_stock").Name);
+  CHECK(Cell.Visible);
+  CHECK_GT(Strips("city_market_0_trend"), 0u);
+  // in the colour of its net
+  const std::string Name = World.Find("city_market_0_trend").Children.front();
+  CHECK_EQ(Overlays().GetModel().Find(Name)->Material, SignColour(300));
+  // inside the box, clear of its heading line
+  CHECK_GE(Cell.Left, World.Find("city_market_heading_trend").Left);
+  CHECK_LE(Cell.Left + Cell.Width,
+           World.Find("city_market_heading_stock").Left);
+  CHECK_GE(Cell.Top, World.Find("city_market_heading_trend").Top);
+
+  Report.Prices = Rates({{kWood, 14}});
+  World.Tab.ShowResources(Report);
+  CHECK_GT(Strips("city_market_0_trend"), 0u);
+  // only goods on a line draw a graph, and a closed window hides them
+  Press(&World, CloseCityMarketCommand{});
+  CHECK_FALSE(World.Find("city_market_0_trend").Visible);
 }

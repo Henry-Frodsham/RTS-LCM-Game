@@ -396,7 +396,7 @@ TEST_CASE("City management tab - MARKET opens a window in the middle of the "
   for (std::size_t i = 0; i < TestGoods().size(); ++i) {
     const std::string Line = "city_market_" + std::to_string(i);
     const UiElement Label = World.Find(Line + "_label");
-    const UiElement Amount = World.Find(Line + "_supply");
+    const UiElement Amount = World.Find(Line + "_price");
     CHECK(Label.Visible);
     CHECK_EQ(Label.Caption, TestGoods()[i].Label);
     CHECK_EQ(Label.Parent, Box.Name);
@@ -451,7 +451,7 @@ TEST_CASE("City management tab - the market shows only the goods its last "
   CHECK_FALSE(World.Find("city_market_2_label").Visible);
   CHECK_FALSE(World.Find("city_market_8_label").Visible);
   // counts shorter than the goods show as none
-  CHECK_EQ(World.Find("city_market_0_supply").Caption, "0");
+  CHECK_EQ(World.Find("city_market_0_stock").Caption, "0");
 
   World.Tab.ShowResources(MarketReport{});
   CHECK_FALSE(World.Find("city_market_0_label").Visible);

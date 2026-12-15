@@ -11,7 +11,7 @@
 #include "ui/GenericButton.h"
 #include "ui/UIBackdrop.h"
 
-// the buildings window's CONSTRUCTION button and the construction window's
+// the city management tab's CONSTRUCTION button and the construction window's
 // X, pressed on the main thread, as they reach the instance's inbox
 struct OpenCityConstructionCommand {};
 struct CloseCityConstructionCommand {};

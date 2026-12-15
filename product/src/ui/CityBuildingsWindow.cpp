@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
-#include "ui/CityConstructionWindow.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
 
@@ -76,13 +75,6 @@ CityBuildingsWindow::CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox,
             Queue.Enqueue(CloseCityBuildingsCommand{});
           },
           Inbox, ThreadId),
-      ConstructionButton(
-          "city_buildings_construction", "CONSTRUCTION",
-          {kLeft + kWidth - kCloseInsetX * 3.f, kTop + kCloseInsetY}, Device,
-          [](EventQueue& Queue, float, float) {
-            Queue.Enqueue(OpenCityConstructionCommand{});
-          },
-          Inbox, ThreadId, 1.f),
       Bar("city_buildings_scroll", {kLeft + kBoxInsetX, kTop + kBoxTop},
           {kBarWidth, kBoxHeight}, ThreadId),
       Managing(Device, Inbox, ThreadId),
@@ -114,7 +106,6 @@ CityBuildingsWindow::CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox,
         {CellLeft(c), kTextInsetY}, {CellWidth(c), Style.TextHeight}));
   }
   Window.Carry({CloseButton.BoundedNames().front(),
-                ConstructionButton.BoundedNames().front(),
                 Bar.BoundedNames().front(), BoxName});
   Show(false);
 }

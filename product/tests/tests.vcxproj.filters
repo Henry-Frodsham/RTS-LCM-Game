@@ -219,6 +219,9 @@
     <ClCompile Include="PathfinderTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="LineChartTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PauseInputTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

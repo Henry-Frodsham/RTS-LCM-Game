@@ -29,7 +29,9 @@
 // (CityProjectsWindow), MARKET at its right its market window
 // (CityMarketWindow), BUILDINGS below PROJECTS its buildings window
 // (CityBuildingsWindow), and POPULATION below MARKET its population window
-// (CityPopulationWindow). one window is open at a time, and it closes with
+// (CityPopulationWindow), and CONSTRUCTION in a row of its own opens its
+// construction window (CityConstructionWindow), the one place that is
+// reached from. one window is open at a time, and it closes with
 // the tab.
 // at the bottom, a box of the city's worst problems, a line each
 // (FindProblems), or "No problems"
@@ -110,6 +112,7 @@ class CityManagementTab {
   std::unique_ptr<CityMarketWindow> Market;
   std::unique_ptr<GenericButton> BuildingsButton;
   std::unique_ptr<CityBuildingsWindow> Buildings;
+  std::unique_ptr<GenericButton> ConstructionButton;
   std::unique_ptr<CityConstructionWindow> Construction;
   std::unique_ptr<GenericButton> PopulationButton;
   std::unique_ptr<CityPopulationWindow> People;

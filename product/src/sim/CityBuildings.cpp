@@ -166,6 +166,7 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
   City.Staffing.assign(Count, 100);
   City.TradeWorth.assign(Count, 0);
   City.Traded.assign(Count, 0);
+  City.Stream.assign(Count, 0);
   City.Caravans.assign(Count, 0);
   City.WithoutUpkeep = std::clamp(Spec.WithoutUpkeep, int32_t{0}, int32_t{100});
   return City;
@@ -273,26 +274,58 @@ int64_t ConstructionPrice(const CityBuildingsComponent& City, int32_t Points,
       (Points * Asked + kMoneyPerCoin - 1) / kMoneyPerCoin, 1);
 }
 
-void PayConstructors(CityBuildingsComponent* City, int64_t Coins) {
-  std::vector<int64_t> Work(City->Buildings.size(), 0);
+namespace {
+// Amount shared among City's construction buildings by the work their levels
+// do, added to Into. false, sharing nothing, with none
+bool ShareByWork(const CityBuildingsComponent& City, int64_t Amount,
+                 std::vector<int64_t>* Into) {
+  std::vector<int64_t> Work(City.Buildings.size(), 0);
   int64_t Total = 0;
-  for (std::size_t i = 0; i < Work.size() && i < City->Traded.size(); ++i) {
-    const BuildingSpec& Building = City->Buildings[i];
+  for (std::size_t i = 0; i < Work.size() && i < Into->size(); ++i) {
+    const BuildingSpec& Building = City.Buildings[i];
     if (Building.Construction <= 0) continue;
-    Work[i] = int64_t{City->Levels[i]} * Building.Construction *
+    Work[i] = int64_t{City.Levels[i]} * Building.Construction *
               Building.StaffPerLevel();
     Total += Work[i];
   }
-  if (Total <= 0 || Coins <= 0) return;
-  int64_t Left = Coins * kMoneyPerCoin;
+  if (Total <= 0) return false;
+  int64_t Left = Amount;
   int64_t Weighed = Total;
-  for (std::size_t i = 0; i < Work.size() && i < City->Traded.size(); ++i) {
+  for (std::size_t i = 0; i < Work.size() && i < Into->size(); ++i) {
     if (Work[i] <= 0) continue;
     const int64_t Part = Weighed == Work[i] ? Left : Left * Work[i] / Weighed;
-    City->Traded[i] += Part;
+    (*Into)[i] += Part;
     Left -= Part;
     Weighed -= Work[i];
   }
+  return true;
+}
+
+// the part of City's escrow that Built construction earns its builders,
+// shared among them in Into
+void PayBuilt(CityBuildingsComponent* City, int64_t Built,
+              std::vector<int64_t>* Into) {
+  if (City->Escrow <= 0) return;
+  const int64_t Done = std::min(Built, City->Unbuilt);
+  // the last of the work earns what is left
+  const int64_t Fee =
+      Done >= City->Unbuilt
+          ? City->Escrow
+          : City->Escrow / City->Unbuilt * Done +
+                City->Escrow % City->Unbuilt * Done / City->Unbuilt;
+  if (Fee <= 0 || !ShareByWork(*City, Fee, Into)) return;
+  City->Escrow -= Fee;
+  City->Unbuilt -= Done;
+}
+}  // namespace
+
+void PayConstructors(CityBuildingsComponent* City, int64_t Coins,
+                     int32_t Points) {
+  if (Coins <= 0) return;
+  std::vector<int64_t> Probe(City->Buildings.size(), 0);
+  if (!ShareByWork(*City, 0, &Probe)) return;
+  City->Escrow += Coins * kMoneyPerCoin;
+  City->Unbuilt += int64_t{std::max(Points, 0)} * kWorkPerUnit;
 }
 
 bool FundLevel(CityBuildingsComponent* City, std::size_t i,
@@ -628,13 +661,22 @@ void WorkBuildings(entt::registry* Registry) {
       Buildings.PointCost =
           (BuildBill * kWorkPerUnit + BuiltTurn - 1) / BuiltTurn;
     }
-    // what its caravans brought in, or cost, since its last turn
+    // what its caravans brought in, or cost, since its last turn joins what
+    // is still to be paid, and a minute's share of it is paid out. the
+    // builders are paid the fees their work has earned
+    std::vector<int64_t> Fees(Buildings.Traded.size(), 0);
+    PayBuilt(&Buildings, BuiltTurn, &Fees);
+    Buildings.Stream.resize(Buildings.Traded.size(), 0);
     for (std::size_t i = 0; i < Buildings.Traded.size(); ++i) {
-      if (Buildings.Traded[i] == 0) continue;
-      Buildings.Profit[i] += Buildings.Traded[i] / Ticks;
-      Profits += PayOwners(Registry, Buildings.Owners[i],
-                           Buildings.Traded[i], Entity, &Dividends);
+      Buildings.Stream[i] += Buildings.Traded[i];
       Buildings.Traded[i] = 0;
+      const int64_t Share = PerMinuteShare(Buildings.Stream[i], 100, Ticks);
+      const int64_t Pays = Fees[i] + Share;
+      Buildings.Stream[i] -= Share;
+      if (Pays == 0) continue;
+      Buildings.Profit[i] += Pays / Ticks;
+      Profits += PayOwners(Registry, Buildings.Owners[i], Pays, Entity,
+                           &Dividends);
     }
     // a building with levels that can't pay its workers falls into
     // disrepair, a level at a time
@@ -980,7 +1022,7 @@ void InvestSavings(const std::vector<InvestingCity>& Cities, int32_t Ticks) {
   auto& Open = Target->City->Open;
   const auto Offer = std::find(Open.begin(), Open.end(), Best);
   if (Offer != Open.end()) Open.erase(Offer);
-  PayConstructors(Target->City, Cost);
+  PayConstructors(Target->City, Cost, Wanted.Points);
 }
 
 void InvestPools(entt::registry* Registry,

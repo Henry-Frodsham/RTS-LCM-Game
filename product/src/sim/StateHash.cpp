@@ -123,6 +123,9 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Pool);
       Hash.Add(City->TradeWorth);
       Hash.Add(City->Traded);
+      Hash.Add(City->Stream);
+      Hash.Add(City->Escrow);
+      Hash.Add(City->Unbuilt);
       Hash.Add(City->Caravans);
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);

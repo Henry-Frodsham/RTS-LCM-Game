@@ -30,8 +30,7 @@ struct CityBuildingManagePressedCommand {
 // with a line for each building built, at level 1 or more: its level, its
 // employment, its profit a minute (green or red by its sign), and a
 // MANAGE button opening its manage window (BuildingManageWindow) over this
-// one, and a CONSTRUCTION button at the top opening the construction window
-// (CityConstructionWindow) in its place. lines past the table's bottom are reached by scrolling
+// one. lines past the table's bottom are reached by scrolling
 class CityBuildingsWindow {
  public:
   CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -85,8 +84,6 @@ class CityBuildingsWindow {
   EventQueue* Inbox;
   UIBackdrop Window;
   GenericButton CloseButton;
-  // at the top right, left of the X: opens the city's construction window
-  GenericButton ConstructionButton;
   // down the box's left, beside its lines
   ScrollBar Bar;
   BuildingManageWindow Managing;

@@ -139,7 +139,8 @@ namespace {
 // what City's finished project adds: people it houses, goods it stores and
 // levels of its buildings. then none is under way
 void Finish(entt::registry* Registry, entt::entity City,
-            CityProjectsComponent* Projects, CityBuildingsComponent* Buildings) {
+            CityProjectsComponent* Projects,
+            CityBuildingsComponent* Buildings) {
   const CityProjectSpec& Built = Projects->Available[Projects->Active];
   if (auto* People = Registry->try_get<CityPopulationComponent>(City)) {
     if (People->Capacity != kNoCapacity) {

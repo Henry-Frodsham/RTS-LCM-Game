@@ -497,27 +497,81 @@ TEST_CASE("Construction - a city's constructors price a point at what it "
   CHECK_EQ(ConstructionPrice(City, 5, 77), 77);
 }
 
-TEST_CASE("Construction - paying constructors shares it by the work their "
-          "levels do, and keeps nothing for a city without them") {
-  BuildingsSpec Spec = Yard();
-  BuildingSpec Second = Spec.Buildings[0];
-  Second.Name = Second.Label = "second";
-  Second.Levels = 1;
-  Spec.Buildings.push_back(Second);
-  CityBuildingsComponent City = StartingBuildings(Spec, {});
-  // 2 levels and 1 of the same work: a third each way, nothing lost
-  PayConstructors(&City, 10);
-  REQUIRE_EQ(City.Traded.size(), 2u);
-  CHECK_EQ(City.Traded[0] + City.Traded[1], 10 * kMoneyPerCoin);
-  CHECK_GT(City.Traded[0], City.Traded[1]);
-  CHECK_EQ(City.Traded[1], 10 * kMoneyPerCoin / 3);
-  PayConstructors(&City, 0);
-  PayConstructors(&City, -5);
-  CHECK_EQ(City.Traded[0] + City.Traded[1], 10 * kMoneyPerCoin);
+TEST_CASE("Construction - paying constructors sets the fee aside against "
+          "the points to build, and keeps nothing for a city without them") {
+  CityBuildingsComponent City = StartingBuildings(Yard(), {});
+  PayConstructors(&City, 10, 4);
+  CHECK_EQ(City.Escrow, 10 * kMoneyPerCoin);
+  CHECK_EQ(City.Unbuilt, 4 * kWorkPerUnit);
+  PayConstructors(&City, 5, 2);
+  CHECK_EQ(City.Escrow, 15 * kMoneyPerCoin);
+  CHECK_EQ(City.Unbuilt, 6 * kWorkPerUnit);
+  PayConstructors(&City, 0, 3);
+  PayConstructors(&City, -5, 3);
+  CHECK_EQ(City.Escrow, 15 * kMoneyPerCoin);
+  CHECK_EQ(City.Unbuilt, 6 * kWorkPerUnit);
   CityBuildingsComponent Bare = StartingBuildings(Yard(), {});
   Bare.Levels[0] = 0;
-  PayConstructors(&Bare, 10);
-  CHECK_EQ(Bare.Traded[0], 0);
+  PayConstructors(&Bare, 10, 4);
+  CHECK_EQ(Bare.Escrow, 0);
+  CHECK_EQ(Bare.Unbuilt, 0);
+}
+
+TEST_CASE("Construction - builders are paid the fee evenly as the work is "
+          "done, all of it by the last") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 9);
+  auto& Buildings = Registry.get<CityBuildingsComponent>(Town);
+  Registry.get<CityPopulationComponent>(Town).Wages[kPeasants] = 100;
+  PayConstructors(&Buildings, 12, 3);
+  REQUIRE(Registry.get<CityProjectsComponent>(Town).Start("hall"));
+  // nothing is paid before any work is done
+  CHECK_EQ(Buildings.Escrow, 12 * kMoneyPerCoin);
+  int64_t Last = Buildings.Escrow;
+  int Paid = 0;
+  for (int i = 0; i < 1300 && Registry.get<CityProjectsComponent>(Town).Active
+                                    >= 0;
+       ++i) {
+    Tick(&Registry);
+    // never more than before, and what is left is in step with the work
+    CHECK_LE(Buildings.Escrow, Last);
+    if (Buildings.Escrow < Last) ++Paid;
+    Last = Buildings.Escrow;
+    if (Buildings.Unbuilt > 0) {
+      CHECK_LE(std::abs(Buildings.Escrow * 3 * kWorkPerUnit -
+                        Buildings.Unbuilt * 12 * kMoneyPerCoin),
+               3 * kWorkPerUnit + 12 * kMoneyPerCoin);
+    }
+  }
+  CHECK_EQ(Registry.get<CityProjectsComponent>(Town).Active, -1);
+  // over many turns, not in one
+  CHECK_GT(Paid, 10);
+  CHECK_EQ(Buildings.Escrow, 0);
+  CHECK_EQ(Buildings.Unbuilt, 0);
+}
+
+TEST_CASE("Construction - what caravans bring in is paid out a minute's "
+          "share a turn, a loss as it is a profit") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 9);
+  auto& Buildings = Registry.get<CityBuildingsComponent>(Town);
+  for (const int64_t Brought : {600 * kMoneyPerCoin, -600 * kMoneyPerCoin}) {
+    Buildings.Traded[0] = Brought;
+    Buildings.Stream[0] = 0;
+    Tick(&Registry);
+    // taken in, and only a share of it paid
+    CHECK_EQ(Buildings.Traded[0], 0);
+    CHECK_LT(std::abs(Buildings.Stream[0]), std::abs(Brought));
+    CHECK_GT(std::abs(Buildings.Stream[0]), std::abs(Brought) / 2);
+    CHECK_EQ(Buildings.Profit[0] > 0, Brought > 0);
+    // and each turn pays less than all that is left, so it runs down
+    int64_t Left = std::abs(Buildings.Stream[0]);
+    for (int i = 0; i < 100; ++i) {
+      Tick(&Registry);
+      CHECK_LT(std::abs(Buildings.Stream[0]), Left);
+      Left = std::abs(Buildings.Stream[0]);
+    }
+  }
 }
 
 TEST_CASE("Construction - a turn of building sets what a point costs, and "

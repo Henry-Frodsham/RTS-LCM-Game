@@ -367,6 +367,12 @@
     <ClInclude Include="src\ui\OverlaySystem.h">
       <Filter>ui</Filter>
     </ClInclude>
+    <ClInclude Include="src\ui\LineChart.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\MarketListing.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="src\ui\PieChart.h">
       <Filter>ui</Filter>
     </ClInclude>
@@ -622,6 +628,15 @@
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\OverlayModel.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\LineChart.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\MarketListing.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\OverlayLines.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\OverlayPies.cpp">

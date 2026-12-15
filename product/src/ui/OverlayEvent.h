@@ -361,6 +361,37 @@ struct OverlaySetPieEvent {
         Slices(std::move(Cut)) {}
 };
 
+// a line graph (LineChart.h) in the panel PanelName: its top left at Position
+// and Size across and down, both from the panel's top left, in the viewport's
+// 0-1 space. it shows nothing until it is given values (OverlaySetLineEvent)
+struct OverlayAddLineEvent {
+  std::string Name;
+  std::string PanelName;
+  std::vector<float> Position;
+  std::vector<float> Size;
+
+  OverlayAddLineEvent(std::string LineName, std::string Panel,
+                      std::vector<float> At, std::vector<float> Dimensions)
+      : Name(std::move(LineName)),
+        PanelName(std::move(Panel)),
+        Position(std::move(At)),
+        Size(std::move(Dimensions)) {}
+};
+
+// the values a line graph joins, left to right, drawn in Colour (a UI colour
+// or hex). none, or sending it again, replaces what it drew
+struct OverlaySetLineEvent {
+  std::string Name;
+  std::vector<int32_t> Values;
+  std::string Colour;
+
+  OverlaySetLineEvent(std::string LineName, std::vector<int32_t> Points,
+                      std::string Colouring)
+      : Name(std::move(LineName)),
+        Values(std::move(Points)),
+        Colour(std::move(Colouring)) {}
+};
+
 // a box to type into (UITextEntry): Width wide, a line of text tall, its top
 // left at Position. pressing it focuses it, showing a blinking caret after its
 // text, and pressing anywhere else unfocuses it. typed text (TypedTextCommand)

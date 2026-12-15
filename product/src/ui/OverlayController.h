@@ -125,6 +125,17 @@ class OverlayController {
   void PressPie(const std::string& Overlay, float X, float Y);
   // the pie in Overlay with a slice at the point, and the slice, or null
   Pie* PieAt(const std::string& Overlay, float X, float Y, int* Slice);
+  // a line graph (OverlayAddLineEvent), drawn as a strip a column inside its
+  // panel
+  struct LineGraph {
+    std::string Name;
+    float Width = 0.f;
+    float Height = 0.f;
+    // the strips made inside it, the first of them as many as it has spans
+    // shown
+    std::size_t Strips = 0;
+  };
+  std::vector<LineGraph> Lines;
   // a text entry (OverlayAddTextEntryEvent)
   struct TextEntry {
     std::string Box;
@@ -171,6 +182,8 @@ class OverlayController {
   void AddPie(OverlayAddPieEvent Event);
   void SetPie(OverlaySetPieEvent Event);
   void SetPiePress(OverlayPiePressEvent Event);
+  void AddLine(OverlayAddLineEvent Event);
+  void SetLine(OverlaySetLineEvent Event);
   void AddTextEntry(OverlayAddTextEntryEvent Event);
   void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused

@@ -178,6 +178,16 @@ struct CityBuildingsComponent {
   std::vector<int64_t> TradeWorth;
   std::vector<int64_t> Traded;
   std::vector<int32_t> Caravans;
+  // per trading building: what Traded has brought in and not yet paid its
+  // owners, which they are paid a minute's share of each turn, so a trip's
+  // profit reaches them steadily (WorkBuildings)
+  std::vector<int64_t> Stream;
+  // what the city's builders are owed for what it has paid to have built, in
+  // kMoneyPerCoin a coin, and the construction still to do for it, kWorkPerUnit
+  // a point. they are paid with the work, an even share of the fee for each
+  // share of the points (PayConstructors)
+  int64_t Escrow = 0;
+  int64_t Unbuilt = 0;
   // what each class has put into its player's investment pool and not yet
   // spent, in kMoneyPerCoin a coin (InvestSavings)
   std::array<int64_t, kSocialClassCount> Pool{};
@@ -317,9 +327,11 @@ inline constexpr int32_t kConstructionMargin = 20;
 int64_t ConstructionPrice(const CityBuildingsComponent& City, int32_t Points,
                           int64_t Cost);
 
-// pays Coins to City's construction buildings, each by the work its levels
-// do, as they are its constructors' to keep (nothing, with none)
-void PayConstructors(CityBuildingsComponent* City, int64_t Coins);
+// sets Coins aside for City's construction buildings, to be paid as Points of
+// construction are built, each building by the work its levels do, as they
+// are its constructors' to keep (nothing set aside, with none)
+void PayConstructors(CityBuildingsComponent* City, int64_t Coins,
+                     int32_t Points);
 
 // queues a level of building i of City, paid for by Funder, last in line, if
 // it has room for one more counting those queued already. false, changing

@@ -1193,6 +1193,42 @@ TEST_CASE("City management tab - the buildings, market and projects windows "
   CHECK_FALSE(World.Tab.BuildingsOpen());
 }
 
+TEST_CASE("City management tab - its action buttons make a grid: two "
+          "columns kept in line at their outer edges, a row each, and the "
+          "last across both") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  const UiElement Projects = World.Find("city_tab_projects");
+  const UiElement Market = World.Find("city_tab_market");
+  const UiElement Buildings = World.Find("city_tab_buildings");
+  const UiElement People = World.Find("city_tab_classes");
+  const UiElement Construction = World.Find("city_tab_construction");
+  const UiElement Actions = World.Find("city_tab_actions");
+  // a caption too wide for its column grows inwards, so widths are the
+  // font's to settle, and only the outer edges are held
+  for (const UiElement* Each : {&Projects, &Market, &Buildings, &People}) {
+    CHECK_GE(Each->Left, Actions.Left);
+    CHECK_LE(Each->Left + Each->Width, Actions.Left + Actions.Width);
+  }
+  CHECK(Buildings.Left == doctest::Approx(Projects.Left));
+  CHECK_LT(Projects.Left + Projects.Width, Market.Left);
+  CHECK_LT(Buildings.Left + Buildings.Width, People.Left);
+  CHECK(Market.Top == doctest::Approx(Projects.Top));
+  CHECK(People.Top == doctest::Approx(Buildings.Top));
+  CHECK_GT(Buildings.Top, Projects.Top);
+  // the same room each side of the columns, and the same gap between rows
+  CHECK(Projects.Left - Actions.Left ==
+        doctest::Approx(Actions.Left + Actions.Width - Market.Left -
+                        Market.Width));
+  CHECK(People.Left + People.Width ==
+        doctest::Approx(Market.Left + Market.Width));
+  CHECK(Construction.Top - Buildings.Top ==
+        doctest::Approx(Buildings.Top - Projects.Top));
+  CHECK(Construction.Left == doctest::Approx(Projects.Left));
+  CHECK(Construction.Left + Construction.Width ==
+        doctest::Approx(Market.Left + Market.Width));
+}
+
 // ------------------------------------------------------ population window
 
 TEST_CASE("City management tab - POPULATION opens a window in the middle "
@@ -1211,7 +1247,7 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   CHECK_FALSE(World.Find("city_population_window").Visible);
   CHECK_FALSE(World.Find("city_population_1_heads").Visible);
 
-  // under MARKET, its right edge as far in
+  // under MARKET, in its column
   const UiElement Button = World.Find("city_tab_classes");
   const UiElement Market = World.Find("city_tab_market");
   CHECK(Button.Visible);
@@ -1586,7 +1622,7 @@ TEST_CASE("City management tab - pressing a class's slice of the population "
 
 // ------------------------------------------------ the construction window
 
-TEST_CASE("Buildings - the buildings window's CONSTRUCTION button opens a "
+TEST_CASE("Buildings - the management tab's CONSTRUCTION button opens a "
           "window of what the city is building and who pays, and X closes "
           "it") {
   BuildingsWorld World;
@@ -1594,13 +1630,16 @@ TEST_CASE("Buildings - the buildings window's CONSTRUCTION button opens a "
   CityBuildingsEvent Sent = Report(1);
   Sent.Construction = {{"Mill", "Nobles of Sargot", 40, false, false},
                        {"Housing", "State", 0, true, false},
-                       {"Mill", "Investors", 0, false, true}};
+                       {"Mill", "Private investors", 0, false, true}};
   World.Tab.ShowBuildings(Sent);
   World.Press("city_tab_buildings");
   REQUIRE(World.Tab.BuildingsOpen());
   CHECK_FALSE(World.Tab.ConstructionOpen());
-  CHECK(World.Find("city_buildings_construction").Visible);
-  World.Press("city_buildings_construction");
+  // only the tab has the button, and it is there with no window open
+  CHECK(Overlays().GetModel().Find("city_buildings_construction_" +
+                                   std::to_string(World.Thread)) == nullptr);
+  CHECK(World.Find("city_tab_construction").Visible);
+  World.Press("city_tab_construction");
   CHECK(World.Tab.ConstructionOpen());
   CHECK_FALSE(World.Tab.BuildingsOpen());
   CHECK(World.Find("city_construction_window").Visible);
@@ -1618,8 +1657,7 @@ TEST_CASE("Buildings - the construction window has no lines for a city "
   World.Tab.ShowFor(std::string("Sargot"));
   CityBuildingsEvent Sent = Report(1);
   World.Tab.ShowBuildings(Sent);
-  World.Press("city_tab_buildings");
-  World.Press("city_buildings_construction");
+  World.Press("city_tab_construction");
   REQUIRE(World.Tab.ConstructionOpen());
   CHECK(Overlays().GetModel().Find("city_construction_0_what_" +
                                          std::to_string(World.Thread)) ==

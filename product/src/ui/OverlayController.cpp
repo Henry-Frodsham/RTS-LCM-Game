@@ -399,6 +399,11 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   }
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
+    // what a pressable element goes back to when it is let go of
+    OverlayInfo* Info = FindInfo(Event.NameOfExisting);
+    if (Info != nullptr && IsKnownMaterial(Event.NewMaterialName)) {
+      Info->BaseMaterial = Event.NewMaterialName;
+    }
   }
   Record("edit " + Event.NameOfExisting);
   Redraw(Event.NameOfExisting);

@@ -721,8 +721,11 @@ TEST_CASE("Caravans - a trading post's purses and takings reach its owners "
   const int64_t Before = MoneyOf(World.Registry, kPlayer);
   World.Run();
   WorkBuildings(&World.Registry);
-  CHECK_EQ(MoneyOf(World.Registry, kPlayer), Before - 100);
+  // the purse is taken in, and charged to them a minute's share a turn
   CHECK_EQ(World.Buildings().Traded[0], 0);
+  CHECK_LT(World.Buildings().Stream[0], 0);
+  CHECK_GE(MoneyOf(World.Registry, kPlayer), Before - 100);
+  CHECK_LE(World.Buildings().Stream[0] / kCoin, 0);
   CHECK_FALSE(World.Buildings().Buildings[0].IsService());
   RankBuildings(&World.Buildings(), World.Stock(World.Home).Prices);
   const int64_t Worth = World.Buildings().TradeWorth[0];
