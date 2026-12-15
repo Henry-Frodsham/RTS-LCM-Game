@@ -22,6 +22,7 @@ Python's standard library only.
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -204,7 +205,7 @@ def diverged(ui):
                   for e in o.get("elements", []) if e["diverged"])
 
 
-def watch_ui(path, heart, poll):
+def watch_ui(path, heart, poll, ignore):
     """a line for each element that starts or stops diverging, and for each
     event the UI is told of, as it comes"""
     seen, split = set(), set()
@@ -217,6 +218,8 @@ def watch_ui(path, heart, poll):
                 key = (note["frame"], note["what"])
                 if key not in seen:
                     seen.add(key)
+                    if ignore and re.search(ignore, note["what"]):
+                        continue
                     print(f"[{note['frame']}] {note['what']}", flush=True)
             now = set(diverged(ui))
             for name in sorted(now - split):
@@ -279,6 +282,10 @@ def main():
                         help="print the raw state and exit")
     parser.add_argument("--ui", action="store_true",
                         help="the UI's state (FILE's .ui.json) instead")
+    parser.add_argument("--ignore", default="FPS",
+                        help="with --ui, a regex for trail events not worth "
+                             "printing: the frame counter's text changes "
+                             "every frame (FPS)")
     parser.add_argument("--poll", type=float, default=0.5,
                         help="seconds between reads (0.5)")
     parser.add_argument("--stall", type=float, default=5.0,
@@ -287,6 +294,8 @@ def main():
                         help="with --once or --json, seconds to wait for "
                              "the game to write (5)")
     args = parser.parse_args()
+    # captions hold characters a Windows console's code page lacks
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     path = ui_path(args.file) if args.ui else args.file
     with Heartbeat(args.file) as heart:
         if args.once or args.json:
@@ -301,7 +310,7 @@ def main():
             return 0
         try:
             if args.ui:
-                watch_ui(path, heart, args.poll)
+                watch_ui(path, heart, args.poll, args.ignore)
             else:
                 watch(path, heart, args.poll, args.stall)
         except KeyboardInterrupt:
