@@ -1113,7 +1113,8 @@ TEST_CASE("Housing - a city with nothing to build has an empty construction "
 }
 
 TEST_CASE("Housing - the construction line is what is being built, then "
-          "what waits in the order it joined, then what is open") {
+          "what waits in the order it joined, and a level opened to "
+          "investors is not on it") {
   TownWorld World;
   const entt::entity Town = World.Found();
   LineUp(&World, Town);
@@ -1125,7 +1126,7 @@ TEST_CASE("Housing - the construction line is what is being built, then "
   Buildings.QueueDone = kWorkPerUnit;
   const std::vector<ConstructionItem> Line =
       ConstructionLine(&Buildings, &World.Projects(Town));
-  REQUIRE_EQ(Line.size(), 3u);
+  REQUIRE_EQ(Line.size(), 2u);
   CHECK_EQ(Line[0].Label, "mill");
   CHECK_FALSE(Line[0].Project);
   CHECK_EQ(Line[0].Funders, std::vector<Stake>{kFunder});
@@ -1133,8 +1134,7 @@ TEST_CASE("Housing - the construction line is what is being built, then "
   CHECK_EQ(Line[1].Label, "BUILD WALLS");
   CHECK(Line[1].Project);
   CHECK_EQ(Line[1].Percent, 0);
-  CHECK(Line[2].Open);
-  CHECK_EQ(Line[2].Label, "mill");
+  CHECK_EQ(Buildings.Open.size(), 1u);
 }
 
 TEST_CASE("Housing - a project under way heads the construction line, with "
@@ -1153,4 +1153,34 @@ TEST_CASE("Housing - a project under way heads the construction line, with "
   CHECK_EQ(Line[0].Percent, 25);
   CHECK_FALSE(Line[1].Project);
   CHECK_EQ(Line[1].Percent, 0);
+}
+
+TEST_CASE("Housing - a ground line runs from one end to the other in the "
+          "steps asked for, and a step count under one is one") {
+  const Vec3 From(0.f, 0.f, 0.f);
+  const Vec3 To(4.f, 0.f, 0.f);
+  const std::vector<GroundPoint> Line = GroundLine(From, To, 4, nullptr);
+  REQUIRE_EQ(Line.size(), 5u);
+  CHECK_EQ(Line.front().Position.x, doctest::Approx(0.f));
+  CHECK_EQ(Line[2].Position.x, doctest::Approx(2.f));
+  CHECK_EQ(Line.back().Position.x, doctest::Approx(4.f));
+  CHECK_EQ(GroundLine(From, To, 0, nullptr).size(), 2u);
+  CHECK_EQ(GroundLine(From, To, -3, nullptr).size(), 2u);
+}
+
+TEST_CASE("Housing - a ground line over the globe stands on the ground "
+          "between its ends, not through it") {
+  const Globe& World = TestGlobe();
+  const Vec3 From = World.GetTileSurfacePosition(0);
+  const Vec3 To =
+      World.GetTileSurfacePosition(World.GetTile(0).GetNeighbor(0));
+  const std::vector<GroundPoint> Line = GroundLine(From, To, 4, &World);
+  REQUIRE_EQ(Line.size(), 5u);
+  const float Lowest = World.GetRadius() * 0.95f;
+  const float Highest = World.GetRadius() * (1.f + Globe::kHeightScale);
+  for (const GroundPoint& Point : Line) {
+    const float Out = Distance(Point.Position, World.GetCenter());
+    CHECK_GE(Out, Lowest);
+    CHECK_LE(Out, Highest);
+  }
 }

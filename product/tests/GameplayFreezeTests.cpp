@@ -608,3 +608,148 @@ TEST_CASE("Player ids - a game gives them out once, and leaving it lets the "
   Factory.SendMoney();
   CHECK(SentToSeat() == std::vector<int64_t>{70});
 }
+
+// ---------------------------------------------------- turning with W, A, S, D
+
+namespace {
+// what the instance's camera was asked to turn by, summed over its frames
+struct OrbitWatch {
+  Instance& Kbm;
+  Vec2 Total{0.f, 0.f};
+  explicit OrbitWatch(Instance& I) : Kbm(I) {
+    Kbm.MainBus.Subscribe<UpstreamOrbitViewport2DEvent>(
+        [this](const UpstreamOrbitViewport2DEvent& Event) {
+          Total = Vec2(Total.x + Event.RelativeMotion.x,
+                       Total.y + Event.RelativeMotion.y);
+        });
+  }
+  // a number of frames with Held down, then Held let go of
+  Vec2 Hold(SDL_Keycode Held, int Frames = 5) {
+    Total = Vec2(0.f, 0.f);
+    Key(Held, true);
+    for (int i = 0; i < Frames; ++i) Kbm.Frame();
+    return Total;
+  }
+  void Key(SDL_Keycode Code, bool Down) {
+    SDL_KeyboardEvent Event{};
+    Event.type = Down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    Event.key = Code;
+    Event.down = Down;
+    Kbm.Game->LocalQueue->Enqueue(RawKBEvent(Event, !Down));
+  }
+};
+}  // namespace
+
+TEST_CASE("Keyboard orbit - W, A, S and D turn the globe down, right, up "
+          "and left, so the view goes up, left, down and right") {
+  Instance Kbm;
+  OrbitWatch Watch(Kbm);
+  Kbm.SetActive(true);
+  const Vec2 Up = Watch.Hold(SDLK_W);
+  Watch.Key(SDLK_W, false);
+  Kbm.Frame();
+  const Vec2 Left = Watch.Hold(SDLK_A);
+  Watch.Key(SDLK_A, false);
+  Kbm.Frame();
+  const Vec2 Down = Watch.Hold(SDLK_S);
+  Watch.Key(SDLK_S, false);
+  Kbm.Frame();
+  const Vec2 Right = Watch.Hold(SDLK_D);
+  Watch.Key(SDLK_D, false);
+  Kbm.Frame();
+  CHECK_GT(Up.y, 0.f);
+  CHECK_EQ(Up.x, 0.f);
+  CHECK_GT(Left.x, 0.f);
+  CHECK_EQ(Left.y, 0.f);
+  CHECK_LT(Down.y, 0.f);
+  CHECK_LT(Right.x, 0.f);
+  // and the same distance each way
+  CHECK_EQ(Up.y, -Down.y);
+  CHECK_EQ(Left.x, -Right.x);
+}
+
+TEST_CASE("Keyboard orbit - opposite keys cancel, and a key let go of stops "
+          "the turn") {
+  Instance Kbm;
+  OrbitWatch Watch(Kbm);
+  Kbm.SetActive(true);
+  Watch.Key(SDLK_A, true);
+  CHECK_EQ(Watch.Hold(SDLK_D).x, 0.f);
+  Watch.Key(SDLK_A, false);
+  Watch.Key(SDLK_D, false);
+  Kbm.Frame();
+  Watch.Total = Vec2(0.f, 0.f);
+  Kbm.Frame();
+  Kbm.Frame();
+  CHECK(Watch.Total == Vec2(0.f, 0.f));
+}
+
+TEST_CASE("Keyboard orbit - nothing turns outside a game") {
+  Instance Kbm;
+  OrbitWatch Watch(Kbm);
+  CHECK(Watch.Hold(SDLK_W) == Vec2(0.f, 0.f));
+}
+
+TEST_CASE("Keyboard orbit - locked while the wheel is open") {
+  Instance Kbm;
+  OrbitWatch Watch(Kbm);
+  Kbm.SetActive(true);
+  Kbm.Tap(SDLK_R);
+  REQUIRE(Kbm.Wheel->IsOpen());
+  CHECK(Watch.Hold(SDLK_D) == Vec2(0.f, 0.f));
+}
+
+TEST_CASE("Keyboard orbit - locked while a city's tab is open, and turning "
+          "again once it closes") {
+  Instance Kbm;
+  OrbitWatch Watch(Kbm);
+  Kbm.SetActive(true);
+  SelectionResult Result;
+  Result.Selection = {static_cast<entt::entity>(7)};
+  Result.City = std::string("Sargot");
+  Kbm.Game->LocalQueue->Enqueue(SelectionResultEvent(Result));
+  Kbm.Frame();
+  REQUIRE(Kbm.Shown("city_tab_actions")->Visible);
+  CHECK(Watch.Hold(SDLK_D) == Vec2(0.f, 0.f));
+  Watch.Key(SDLK_D, false);
+  Kbm.Frame();
+
+  Kbm.Game->LocalQueue->Enqueue(SelectionResultEvent(SelectionResult{}));
+  Kbm.Frame();
+  REQUIRE_FALSE(Kbm.Shown("city_tab_actions")->Visible);
+  CHECK_LT(Watch.Hold(SDLK_D).x, 0.f);
+}
+
+TEST_CASE("Keyboard orbit - letters typed into a name don't turn the globe, "
+          "and one held when typing began stops") {
+  Instance Kbm;
+  OrbitWatch Watch(Kbm);
+  Kbm.SetActive(true);
+  Kbm.Game->LocalQueue->Enqueue(AssignPlayerIdEvent{9});
+  SelectionResult Result;
+  Result.Ground.DidHit = true;
+  Result.Ground.HitPoint = Vec3(1.f, 0.f, 0.f);
+  Result.Ground.SurfaceNormal = Vec3::UnitY();
+  Result.Ground.HitBiome = BiomeType::Plains;
+  WheelOption Found;
+  Found.Kind = WheelActionKind::Spawn;
+  Found.Label = "CITY";
+  Found.Blueprint = "city";
+  Found.Archetype = EntityArchetype::City;
+  Found.Biomes = {BiomeType::Plains};
+  Result.Options = {Found};
+  Kbm.Game->LocalQueue->Enqueue(SelectionResultEvent(Result));
+  Kbm.Frame();
+  Kbm.Tap(SDLK_R);
+  Watch.Key(SDLK_W, true);
+  Kbm.Frame();
+  Kbm.Game->LocalQueue->Enqueue(WheelSlotPressedCommand(0));
+  Kbm.Frame();
+  REQUIRE(Kbm.Wheel->IsNamingCity());
+  Watch.Total = Vec2(0.f, 0.f);
+  Kbm.Frame();
+  Watch.Key(SDLK_A, true);
+  Kbm.Frame();
+  Kbm.Frame();
+  CHECK(Watch.Total == Vec2(0.f, 0.f));
+}

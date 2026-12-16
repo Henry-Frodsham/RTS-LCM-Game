@@ -53,6 +53,18 @@ float ZoneRadius(const ZoneSpec& Spec, int32_t BaseCapacity,
   return Spec.Radius * std::sqrt(Ratio);
 }
 
+std::vector<GroundPoint> GroundLine(const Vec3& From, const Vec3& To,
+                                    int Steps, const Globe* Ground) {
+  const int Count = std::max(Steps, 1);
+  std::vector<GroundPoint> Line;
+  Line.reserve(Count + 1);
+  for (int i = 0; i <= Count; ++i) {
+    const Vec3 Point = From + (To - From) * (static_cast<float>(i) / Count);
+    Line.push_back(Settle(Point, Point.Normalised(), Ground));
+  }
+  return Line;
+}
+
 int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity) {
   if (Spec.PeoplePerHouse <= 0 || Capacity <= 0) {
     return 0;
@@ -293,13 +305,5 @@ std::vector<ConstructionItem> ConstructionLine(
                           Buildings->QueueDone * 100 / Needed, 100));
   }
   for (auto& [At, Item] : Waiting) Line.push_back(std::move(Item));
-  if (Buildings != nullptr) {
-    for (const int32_t Offered : Buildings->Open) {
-      ConstructionItem Item;
-      Item.Label = Buildings->Buildings[Offered].Label;
-      Item.Open = true;
-      Line.push_back(std::move(Item));
-    }
-  }
   return Line;
 }

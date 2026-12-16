@@ -80,6 +80,16 @@ struct MoneyEvent {
   bool operator==(const MoneyEvent&) const = default;
 };
 
+// what the road last previewed would cost the player to lay. not Valid when
+// there is no road to the tile, which the player is shown nothing for
+struct RoadQuoteEvent {
+  bool Valid = false;
+  // every tile of it already has a road
+  bool Nothing = false;
+  bool Affordable = false;
+  int64_t Price = 0;
+};
+
 // the first of the player's own caravans they have selected, or none, sent
 // when it changes
 struct CaravanEvent {

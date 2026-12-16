@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -506,6 +507,166 @@ TEST_CASE("PreviewRoadCommand - a way the city can't lay hides the line") {
   OrderWorld Nobody;
   Nobody.Registry.remove<SelectedComponent>(Nobody.City);
   CHECK(Hidden(&Nobody, G.GetTileSurfacePosition(Nobody.Way.To), kPlayer));
+}
+
+TEST_CASE("SplitRoad - the tiles between the cities are shared, the near half "
+          "in order and the far half from the end city back") {
+  const RoadSplit Even = SplitRoad({1, 2, 3, 4, 5});
+  CHECK(Even.Near == std::vector<uint32_t>{1, 2});
+  CHECK(Even.Far == std::vector<uint32_t>{4, 3});
+  // an odd number between them: the middle tile goes to one city, the same
+  // one each time, and across paths both cities get it
+  int NearGot = 0;
+  int FarGot = 0;
+  for (uint32_t Mid = 0; Mid < 64; ++Mid) {
+    const RoadSplit Odd = SplitRoad({100, Mid + 200, 300, 400});
+    CHECK_EQ(Odd.Near.size() + Odd.Far.size(), 3u);
+    CHECK_EQ(Odd.Near.front(), 100u);
+    CHECK_EQ(Odd.Far.front(), 300u);
+    const RoadSplit Again = SplitRoad({100, Mid + 200, 300, 400});
+    CHECK_EQ(Odd.Near, Again.Near);
+    (Odd.Near.size() == 2 ? NearGot : FarGot)++;
+  }
+  CHECK_GT(NearGot, 0);
+  CHECK_GT(FarGot, 0);
+  // too short to share
+  CHECK(SplitRoad({1, 2}).Near == std::vector<uint32_t>{1, 2});
+  CHECK(SplitRoad({1, 2}).Far.empty());
+  CHECK(SplitRoad({7}).Far.empty());
+  CHECK(SplitRoad({}).Near.empty());
+}
+
+namespace {
+// a second city on the route's last tile, of Owner's, which can lay roads
+entt::entity AddPartner(OrderWorld* World, int Owner = kPlayer,
+                        bool Roads = true) {
+  const Globe& G = TestGlobe();
+  const entt::entity Partner = World->Registry.create();
+  World->Registry.emplace<TransformComponent>(
+      Partner, G.GetTileSurfacePosition(World->Way.To),
+      G.GetTileSurfaceNormal(World->Way.To));
+  World->Registry.emplace<OwnershipComponent>(Partner, Owner);
+  World->Registry.emplace<CityStockComponent>(Partner,
+                                              StartingStock(TestGoods()));
+  World->Registry.emplace<CityBuildingsComponent>(
+      Partner, StartingBuildings(BuildingsSpec{}, {}));
+  if (Roads) {
+    World->Registry.emplace<CityRoadsComponent>(Partner).Spec =
+        TestRoad();
+  }
+  return Partner;
+}
+}  // namespace
+
+TEST_CASE("BuildRoadCommand - a road ordered near another of the player's "
+          "cities goes to it, each city laying the half nearest it") {
+  OrderWorld World;
+  const entt::entity Partner = AddPartner(&World);
+  // a little way off the city, as a cursor would be
+  const Vec3 Near = TestGlobe().GetTileSurfacePosition(World.Way.To) +
+                    Vec3(0.001f, 0.f, 0.f) * TestGlobe().GetRadius();
+  World.Factory.Apply(BuildRoadCommand(kPlayer, Near));
+
+  const RoadSplit Expected = SplitRoad(World.Way.Path);
+  REQUIRE_EQ(World.Roads().Orders.size(), 1u);
+  CHECK(World.Roads().Orders.front().Path == Expected.Near);
+  CHECK_EQ(World.Roads().Orders.front().From, World.Way.From);
+  const auto& Theirs = World.Registry.get<CityRoadsComponent>(Partner);
+  REQUIRE_EQ(Theirs.Orders.size(), 1u);
+  CHECK(Theirs.Orders.front().Path == Expected.Far);
+  CHECK_EQ(Theirs.Orders.front().From, World.Way.To);
+  // each has its own place in its own line
+  CHECK_EQ(World.Registry.get<CityBuildingsComponent>(Partner).NextTicket, 1);
+  // the halves are within one tile of each other's size
+  CHECK_LE(std::abs(static_cast<int>(Expected.Near.size()) -
+                   static_cast<int>(Expected.Far.size())),
+           1);
+  // paid once, for every tile laid
+  CHECK_EQ(MoneyOf(World.Registry, kPlayer),
+           1000 - 10 * static_cast<int64_t>(Expected.Near.size() +
+                                            Expected.Far.size()));
+}
+
+TEST_CASE("BuildRoadCommand - another player's city, or one that can't "
+          "build roads, takes no share, and a road past the snap distance "
+          "goes where it was asked") {
+  const Globe& G = TestGlobe();
+  OrderWorld Foreign;
+  const entt::entity Theirs = AddPartner(&Foreign, 2);
+  Foreign.Order(Foreign.Way);
+  CHECK(Foreign.Roads().Orders.front().Path == Foreign.Way.Path);
+  CHECK(Foreign.Registry.get<CityRoadsComponent>(Theirs).Orders.empty());
+
+  OrderWorld Plain;
+  const entt::entity Quiet = AddPartner(&Plain, kPlayer, false);
+  Plain.Order(Plain.Way);
+  CHECK(Plain.Roads().Orders.front().Path == Plain.Way.Path);
+  CHECK_FALSE(Plain.Registry.all_of<CityRoadsComponent>(Quiet));
+
+  // a tile well clear of the partner is not the partner's
+  OrderWorld Far;
+  AddPartner(&Far);
+  const Vec3 PartnerAt = G.GetTileSurfacePosition(Far.Way.To);
+  for (uint32_t Tile = 0; Tile < G.GetTileCount(); ++Tile) {
+    const Vec3 At = G.GetTileSurfacePosition(Tile);
+    if ((At - PartnerAt).Length() < G.GetRadius() * 2.f * kRoadSnapFraction ||
+        Tile == Far.Way.From) {
+      continue;
+    }
+    Route Elsewhere = Far.Way;
+    Elsewhere.To = Tile;
+    Far.Order(Elsewhere);
+    if (!Far.Roads().Orders.empty()) {
+      CHECK(Far.Roads().Orders.front().Path.back() == Tile);
+      break;
+    }
+  }
+}
+
+TEST_CASE("PreviewRoadCommand - near another of the player's cities, the line "
+          "runs all the way to it") {
+  OrderWorld World;
+  AddPartner(&World);
+  const Vec3 Near = TestGlobe().GetTileSurfacePosition(World.Way.To) +
+                    Vec3(0.001f, 0.f, 0.f) * TestGlobe().GetRadius();
+  const std::vector<UpdatePathPreviewEvent> Lines =
+      Previewed(&World, PreviewRoadCommand(kPlayer, Near));
+  REQUIRE_EQ(Lines.size(), 1u);
+  CHECK(Lines[0].Visible);
+  CHECK(Lines[0].Points.back() ==
+        TestGlobe().GetTileSurfacePosition(World.Way.To));
+}
+
+TEST_CASE("BuildRoadCommand - cities lay their roads at the same time, "
+          "each from its own work and stone") {
+  OrderWorld World;
+  const entt::entity Partner = AddPartner(&World);
+  for (const entt::entity City : {World.City, Partner}) {
+    World.Registry.emplace<CityProjectsComponent>(City);
+    World.Registry.get<CityStockComponent>(City).Stock[kStone] = 100;
+  }
+  World.Order(World.Way);
+  REQUIRE_FALSE(World.Roads().Orders.empty());
+  auto& Theirs = World.Registry.get<CityRoadsComponent>(Partner);
+  REQUIRE_FALSE(Theirs.Orders.empty());
+
+  // only the near city has work to put into its road
+  World.Registry.get<CityBuildingsComponent>(World.City).Built =
+      2 * kWorkPerUnit;
+  std::vector<RoadLaid> Laid;
+  AdvanceCityProjects(&World.Registry, &Laid);
+  REQUIRE_EQ(Laid.size(), 1u);
+  CHECK(Laid[0].City == World.City);
+
+  // then both have, in the one tick, and the far city lays its own tile
+  World.Registry.get<CityBuildingsComponent>(World.City).Built =
+      2 * kWorkPerUnit;
+  World.Registry.get<CityBuildingsComponent>(Partner).Built = 2 * kWorkPerUnit;
+  Laid.clear();
+  AdvanceCityProjects(&World.Registry, &Laid);
+  CHECK(std::any_of(Laid.begin(), Laid.end(), [Partner](const RoadLaid& Each) {
+    return Each.City == Partner;
+  }));
 }
 
 TEST_CASE("BuildRoadCommand - once built, the road is on every tile of the "

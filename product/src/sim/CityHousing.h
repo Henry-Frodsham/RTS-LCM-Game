@@ -55,6 +55,12 @@ struct CityLayout {
 CityLayout LayOutCity(const Vec3& Centre, const Vec3& Up, float Radius,
                       int32_t Houses, const Globe* Ground);
 
+// the straight way from From to To as the ground under it: Steps stretches,
+// each point on Ground's drawn surface (or on the line itself with no
+// Ground). a road that follows the ground rather than cutting through it
+std::vector<GroundPoint> GroundLine(const Vec3& From, const Vec3& To,
+                                    int Steps, const Globe* Ground);
+
 // the houses a city of Capacity people has: none with no PeoplePerHouse
 int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity);
 

@@ -11,6 +11,25 @@
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
 
+RoadSplit SplitRoad(const std::vector<uint32_t>& Path) {
+  RoadSplit Split;
+  if (Path.size() < 3) {
+    Split.Near = Path;
+    return Split;
+  }
+  // the tiles between the cities, the last of Path being the end city's own
+  const std::size_t Between = Path.size() - 1;
+  // an odd number between them leaves a middle tile: it goes to either city,
+  // picked by a hash of the tile so every peer and every replay agrees
+  std::size_t NearCount = Between / 2;
+  if (Between % 2 == 1 && (((Path[NearCount] * 2654435761u) >> 16) & 1) != 0) {
+    ++NearCount;
+  }
+  Split.Near.assign(Path.begin(), Path.begin() + NearCount);
+  Split.Far.assign(Path.rbegin() + 1, Path.rend() - NearCount);
+  return Split;
+}
+
 BiomeMask BiomeMaskOf(const std::vector<BiomeType>& Biomes) {
   BiomeMask Mask = 0;
   for (const BiomeType Biome : Biomes) Mask |= BiomeBit(Biome);

@@ -29,7 +29,7 @@ constexpr float kPathPreviewHalfWidthFraction = 0.01f;
 // a road's ribbon: half as wide as the zone line, lifted just clear of the
 // ground along its normal
 constexpr float kRoadHalfWidthFraction = 0.0012f;
-constexpr float kRoadLiftFraction = 0.0015f;
+constexpr float kRoadLiftFraction = 0.002f;
 // the most vertices of roads one draw call takes, to fit a frame's scratch
 // space
 constexpr size_t kRoadVerticesPerDraw = 30000;
@@ -1490,22 +1490,29 @@ void RenderSystem::AddRoads(RoadsLaidEvent Event) {
   const float Radius = GlobeInt->GetGlobeRadius();
   const Vec3 Centre = GlobeInt->GetGlobeCentre();
   std::vector<std::vector<Vec3>>& Chunks = Roads[Event.OwnerID];
-  for (size_t i = 0; i + 1 < Event.Ends.size(); i += 2) {
-    // lifted off the ground along each end's normal, as the zone line is
-    const Vec3 A = Event.Ends[i] + (Event.Ends[i] - Centre).Normalised() *
-                                       (Radius * kRoadLiftFraction);
-    const Vec3 B = Event.Ends[i + 1] +
-                   (Event.Ends[i + 1] - Centre).Normalised() *
-                       (Radius * kRoadLiftFraction);
+  for (const std::vector<GroundPoint>& Stretch : Event.Stretches) {
+    if (Stretch.size() < 2) continue;
+    // lifted off the ground along its normal, and lying along its slope, as
+    // the zone line is
+    std::vector<Vec3> Line;
+    std::vector<Vec3> Ups;
+    for (const GroundPoint& Point : Stretch) {
+      Line.push_back(Point.Position + Point.Up * (Radius * kRoadLiftFraction));
+      Ups.push_back(Point.Up);
+    }
     const std::vector<Vec3> Strip = BuildPathPreviewRibbon(
-        {A, B}, Centre, Radius * kRoadHalfWidthFraction);
-    // the strip's four corners as two triangles, in a chunk with room for
-    // them
-    if (Chunks.empty() || Chunks.back().size() + 6 > kRoadVerticesPerDraw) {
+        Line, Centre, Radius * kRoadHalfWidthFraction, &Ups);
+    // each pair of strip corners to the next as two triangles, in a chunk
+    // with room for all of them
+    const size_t Vertices = (Strip.size() / 2 - 1) * 6;
+    if (Chunks.empty() ||
+        Chunks.back().size() + Vertices > kRoadVerticesPerDraw) {
       Chunks.emplace_back();
     }
-    for (const size_t Corner : {0, 1, 2, 2, 1, 3}) {
-      Chunks.back().push_back(Strip[Corner]);
+    for (size_t i = 0; i + 3 < Strip.size(); i += 2) {
+      for (const size_t Corner : {0, 1, 2, 2, 1, 3}) {
+        Chunks.back().push_back(Strip[i + Corner]);
+      }
     }
   }
 }

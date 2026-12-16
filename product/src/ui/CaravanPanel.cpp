@@ -11,11 +11,12 @@
 #include "ui/UiTable.h"
 
 namespace {
-// the panel in the bottom left, as wide as the city management tab, and the
+// the panel in the bottom right, as wide as the city management tab, and the
 // inventory window just above it
-constexpr float kLeft = 0.01f;
+constexpr float kMargin = 0.01f;
+constexpr float kWidth = kCityTabRight - kMargin;
+constexpr float kLeft = 1.f - kMargin - kWidth;
 constexpr float kTop = 0.81f;
-constexpr float kWidth = kCityTabRight - kLeft;
 constexpr float kHeight = 0.18f;
 constexpr float kInventoryHeight = 0.22f;
 constexpr float kInventoryTop = kTop - 0.01f - kInventoryHeight;

@@ -42,6 +42,9 @@ class PlayerUI {
   void ApplyCityResources(const MarketReport& Market);
   // the player's selected caravan, or none, on the caravan panel
   void ApplyCaravan(const std::optional<CaravanReport>& Caravan);
+  // a window or panel is open over the game: the city tab with its windows,
+  // or the caravan panel
+  bool HasPanelOpen() const;
   // scrolls the open window that scrolls (CityManagementTab::Scroll), or
   // returns false for the camera to zoom instead
   bool Scroll(float Notches);

@@ -278,7 +278,24 @@ class ECSHelper {
     CityBuildingsComponent* Buildings;
     uint32_t Start;
     std::vector<uint32_t> Path;
+    // the player's other city the road ends at, if it does, and its own
+    // tile: it lays the second half of the way (SplitRoad)
+    CityRoadsComponent* PartnerRoads = nullptr;
+    CityBuildingsComponent* PartnerBuildings = nullptr;
+    uint32_t PartnerStart = 0;
   };
+  // one city's half of a planned road, with what laying it costs: only the
+  // tiles with no road yet are charged
+  struct RoadShare {
+    CityRoadsComponent* Roads;
+    CityBuildingsComponent* Buildings;
+    uint32_t From;
+    std::vector<uint32_t> Path;
+    int32_t Points = 0;
+    int64_t Price = 0;
+  };
+  // the shares the plan is laid in, its path moved into them
+  std::vector<RoadShare> QuoteRoad(RoadPlan* Plan);
   // none if the city can't lay it: see BuildRoadCommand
   std::optional<RoadPlan> PlanCityRoad(int PlayerId, const Vec3& To,
                                        bool Report);

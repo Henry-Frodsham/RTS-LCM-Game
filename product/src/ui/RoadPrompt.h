@@ -2,6 +2,7 @@
 #pragma once
 #include "core/EventQueue.h"
 #include "input/InputTranslator.h"
+#include "sim/InstanceInboxEvent.h"
 #include "ui/GenericButton.h"
 #include "ui/UIGroupedBoundBox.h"
 #include "ui/UILabel.h"
@@ -19,6 +20,9 @@ class RoadPrompt {
   RoadPrompt(InputTranslator* Translator, EventQueue* Inbox, int ThreadId);
 
   void Show(Step Next);
+  // what the road being placed would cost, on both popups. nothing is shown
+  // for a quote that is not Valid
+  void ShowQuote(const RoadQuoteEvent& Quote);
   Step Current() const { return Shown; }
 
  private:
@@ -26,9 +30,11 @@ class RoadPrompt {
 
   UILabel EndTitle;
   UILabel EndHint;
+  UILabel EndPrice;
   UIGroupedBoundBox EndBox;
 
   UILabel BuildTitle;
+  UILabel BuildPrice;
   GenericButton Confirm;
   GenericButton Cancel;
   UIGroupedBoundBox BuildBox;

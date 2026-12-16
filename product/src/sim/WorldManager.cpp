@@ -31,6 +31,9 @@ namespace {
 // was last in a fight. long enough to read a bar that is being chipped away
 // and to see which way an attacker is pointing, short enough that a quiet map
 // is a clean one
+// the pieces a road's stretch is drawn in, so it follows the ground between
+// its tiles
+constexpr int kRoadSteps = 4;
 constexpr float kCombatIndicatorSeconds = 3.f;
 
 // how long a defender keeps facing the attacker that claimed it after that
@@ -264,16 +267,17 @@ void WorldManager::ShowRoads(const std::vector<RoadLaid>& Laid) {
     return;
   }
   // drawn for the player whose city laid each, in the order they were laid
-  std::map<int32_t, std::vector<Vec3>> Ends;
+  std::map<int32_t, std::vector<std::vector<GroundPoint>>> Lines;
   for (const RoadLaid& Each : Laid) {
     const auto* Owner = Registry.try_get<OwnershipComponent>(Each.City);
     if (Owner == nullptr) continue;
-    std::vector<Vec3>& Points = Ends[Owner->PlayerID];
-    Points.push_back(WorldGlobe->GetTileSurfacePosition(Each.Segment.From));
-    Points.push_back(WorldGlobe->GetTileSurfacePosition(Each.Segment.To));
+    Lines[Owner->PlayerID].push_back(GroundLine(
+        WorldGlobe->GetTileSurfacePosition(Each.Segment.From),
+        WorldGlobe->GetTileSurfacePosition(Each.Segment.To), kRoadSteps,
+        WorldGlobe));
   }
-  for (auto& [Player, Points] : Ends) {
-    Links.RenderQueue->Enqueue(RoadsLaidEvent(std::move(Points), Player));
+  for (auto& [Player, Stretches] : Lines) {
+    Links.RenderQueue->Enqueue(RoadsLaidEvent(std::move(Stretches), Player));
   }
 }
 

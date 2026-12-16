@@ -455,6 +455,15 @@ void InputTranslator::TranslateRawKB(RawKBEvent Event) {
     ApplyDigitalAction(Bound->second, !Event.KeyUp);
   }
 
+  // a key let go of is always let go of, but one pressed while text is being
+  // typed is not held
+  constexpr SDL_Keycode kOrbitKeys[] = {SDLK_W, SDLK_A, SDLK_S, SDLK_D};
+  for (size_t i = 0; i < OrbitKeysHeld.size(); ++i) {
+    if (Key == kOrbitKeys[i]) {
+      OrbitKeysHeld[i] = !Event.KeyUp && !CapturingText;
+    }
+  }
+
   // held modifier, not an action - see the AdditiveSelectKeys comment in
   // BuildKeyBindings. SDL repeats a held key, so this is written as an
   // assignment rather than a counter
@@ -737,6 +746,15 @@ void InputTranslator::BeginFrame() {
 }
 
 void InputTranslator::Update(float DeltaTime) {
+  KeyOrbit = Vec2(0.f, 0.f);
+  if (!KeyOrbitLocked) {
+    const float Turn = ControllerOrbitSensitivity * DeltaTime;
+    // the globe turns the opposite way to the key, so the player's view of
+    // it moves that way: W turns it down and the view goes up
+    KeyOrbit = Vec2(
+        (OrbitKeysHeld[1] - OrbitKeysHeld[3]) * Turn,
+        (OrbitKeysHeld[0] - OrbitKeysHeld[2]) * Turn);
+  }
   if (IsShoulderHeld(/*LeftShoulder=*/true)) {
     ScrollWheelY -= ShoulderZoomNotchesPerSecond * DeltaTime;
   }

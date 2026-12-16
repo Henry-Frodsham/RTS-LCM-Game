@@ -245,6 +245,25 @@ TEST_CASE("Road placement - CONFIRM orders the road to the locked end") {
   CHECK(World.Ordered().empty());
 }
 
+TEST_CASE("Road placement - CONFIRM is remembered once, for the click that "
+          "pressed it") {
+  RoadWheelWorld World;
+  CHECK_FALSE(World.Wheel.TakeRoadConfirmed());
+
+  World.PressBuildRoad();
+  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.Press(true);
+  CHECK(World.Wheel.TakeRoadConfirmed());
+  CHECK_FALSE(World.Wheel.TakeRoadConfirmed());
+}
+
+TEST_CASE("Road placement - CONFIRM with no road waiting is not remembered") {
+  RoadWheelWorld World;
+  World.Press(true);
+  CHECK_FALSE(World.Wheel.TakeRoadConfirmed());
+  CHECK(World.Ordered().empty());
+}
+
 TEST_CASE("Road placement - the interaction wheel bind cancels the road "
           "rather than opening the wheel, and so does BACK") {
   RoadWheelWorld World;

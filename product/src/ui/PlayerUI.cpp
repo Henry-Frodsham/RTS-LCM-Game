@@ -92,6 +92,10 @@ void PlayerUI::ApplyCityResources(const MarketReport& Market) {
   CityTab.ShowResources(Market);
 }
 
+bool PlayerUI::HasPanelOpen() const {
+  return CityTab.IsOpen() || Caravans.IsOpen();
+}
+
 bool PlayerUI::Scroll(float Notches) { return CityTab.Scroll(Notches); }
 
 void PlayerUI::ShowMoney(int64_t Money, int64_t Trend) {

@@ -70,6 +70,13 @@ class InputTranslator {
 
   bool HasRelativeMotion();
 
+  // this frame's turn of the camera from W, A, S and D held, in the radians
+  // GetRelativeMotion is in: A and W are positive, as a mouse dragged left
+  // or up would be, so the globe turns away from the key. none while locked,
+  // which a panel being open or text being typed does (SetKeyOrbitLocked)
+  Vec2 GetKeyOrbit() const { return KeyOrbit; }
+  void SetKeyOrbitLocked(bool Locked) { KeyOrbitLocked = Locked; }
+
   // ---- camera zoom ----
   // ZOOM CONTROL: the mouse scroll wheel and the LB/RB pad shoulder buttons
   // both drive the exact same value below. scrolling reports real notches
@@ -111,7 +118,10 @@ class InputTranslator {
   // while on, a key press goes to the focused text entry and not to its
   // binding: a city named "Quarry" mustn't press BACK. a key let go of is
   // still let go of, so nothing held when typing starts stays held
-  void SetTextCapture(bool On) { CapturingText = On; }
+  void SetTextCapture(bool On) {
+    CapturingText = On;
+    if (On) OrbitKeysHeld.fill(false);
+  }
 
   void ResizeViewPortDimensions(ResizedViewPortEvent Event);
 
@@ -270,4 +280,9 @@ class InputTranslator {
   std::vector<SDL_Keycode> AdditiveSelectKeys;
 
   float ScrollWheelY = 0.f;
+
+  // W, A, S and D, in that order, as held now
+  std::array<bool, 4> OrbitKeysHeld{};
+  Vec2 KeyOrbit{0.f, 0.f};
+  bool KeyOrbitLocked = false;
 };

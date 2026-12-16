@@ -215,7 +215,14 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
   const Globe* WorldGlobe = CurrentGlobe();
   const auto Tabs = TabCities();
   const auto Tab = Tabs.find(PlayerId);
-  if (WorldGlobe == nullptr || Tab == Tabs.end()) return std::nullopt;
+  if (WorldGlobe == nullptr) return std::nullopt;
+  const auto NoCity = [this, Report]() {
+    if (Report) {
+      ParentReporter->Report(ErrorDetail::CreateError(ErrorCode::ROAD_NO_CITY));
+    }
+    return std::nullopt;
+  };
+  if (Tab == Tabs.end()) return NoCity();
   const entt::entity City = Tab->second;
   const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(City);
   const auto* At = RegistryToUse->try_get<TransformComponent>(City);
@@ -223,9 +230,26 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
   auto* Buildings = RegistryToUse->try_get<CityBuildingsComponent>(City);
   if (Owner == nullptr || Owner->PlayerID != PlayerId || At == nullptr ||
       Roads == nullptr || Buildings == nullptr) {
-    return std::nullopt;
+    return NoCity();
   }
-  const auto Tiles = ResolveMoveTiles(At->Position, To);
+  // near enough one of the player's other cities, the road goes to it
+  entt::entity Partner = entt::null;
+  Vec3 Target = To;
+  float Nearest = WorldGlobe->GetRadius() * kRoadSnapFraction;
+  for (auto [Other, OtherOwner, OtherAt, OtherRoads, OtherBuildings] :
+       RegistryToUse
+           ->view<OwnershipComponent, TransformComponent, CityRoadsComponent,
+                  CityBuildingsComponent>()
+           .each()) {
+    const float Away = (OtherAt.Position - To).Length();
+    if (Other != City && OtherOwner.PlayerID == PlayerId &&
+        OtherRoads.Spec.Enabled() && Away <= Nearest) {
+      Nearest = Away;
+      Partner = Other;
+      Target = OtherAt.Position;
+    }
+  }
+  const auto Tiles = ResolveMoveTiles(At->Position, Target);
   if (!Tiles) {
     if (Report) {
       ParentReporter->Report(
@@ -237,6 +261,12 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
   RoadPlan Plan{Roads, Buildings, Start,
                 PlanRoad(*WorldGlobe, &Regions, &RoadsOf(RegistryToUse),
                          BiomeMaskOf(Roads->Spec.Biomes), Start, Goal)};
+  if (Partner != entt::null) {
+    Plan.PartnerRoads = RegistryToUse->try_get<CityRoadsComponent>(Partner);
+    Plan.PartnerBuildings =
+        RegistryToUse->try_get<CityBuildingsComponent>(Partner);
+    Plan.PartnerStart = Goal;
+  }
   if (Plan.Path.empty()) {
     // a road to where it already starts is no mistake, only nothing to do
     if (Report && Start != Goal) {
@@ -248,36 +278,82 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
   return Plan;
 }
 
+namespace {
+template <typename Shares>
+int64_t TotalPrice(const Shares& Of) {
+  int64_t Total = 0;
+  for (const auto& Each : Of) Total += Each.Price;
+  return Total;
+}
+
+template <typename Shares>
+bool NothingToBuild(const Shares& Of) {
+  return std::all_of(Of.begin(), Of.end(),
+                     [](const auto& Each) { return Each.Points == 0; });
+}
+}  // namespace
+
+// a road to another of the player's cities is shared between them, each
+// laying the half nearest it, and each paid for by its own constructors
+std::vector<ECSHelper::RoadShare> ECSHelper::QuoteRoad(RoadPlan* Plan) {
+  RoadSplit Split = Plan->PartnerRoads != nullptr
+                        ? SplitRoad(Plan->Path)
+                        : RoadSplit{std::move(Plan->Path), {}};
+  std::vector<RoadShare> Shares;
+  Shares.push_back({Plan->Roads, Plan->Buildings, Plan->Start,
+                    std::move(Split.Near)});
+  if (!Split.Far.empty()) {
+    Shares.push_back({Plan->PartnerRoads, Plan->PartnerBuildings,
+                      Plan->PartnerStart, std::move(Split.Far)});
+  }
+  for (RoadShare& Each : Shares) {
+    const int64_t NewCount = static_cast<int64_t>(
+        NewTiles(&RoadsOf(RegistryToUse), Each.Path));
+    Each.Points = static_cast<int32_t>(std::min<int64_t>(
+        NewCount * Each.Roads->Spec.Points,
+        std::numeric_limits<int32_t>::max()));
+    Each.Price = ConstructionPrice(*Each.Buildings, Each.Points,
+                                   NewCount * Each.Roads->Spec.Cost);
+  }
+  return Shares;
+}
+
 void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
   std::optional<RoadPlan> Plan =
       PlanCityRoad(Command.PlayerId, Command.Position, true);
   if (!Plan) return;
-  // only the tiles with no road yet cost anything
-  const int64_t NewCount =
-      static_cast<int64_t>(NewTiles(&RoadsOf(RegistryToUse), Plan->Path));
-  if (NewCount == 0) return;
-  const auto Clamped = [](int64_t Value) {
-    return static_cast<int32_t>(
-        std::min<int64_t>(Value, std::numeric_limits<int32_t>::max()));
-  };
-  const int32_t Points = Clamped(NewCount * Plan->Roads->Spec.Points);
-  const int64_t Price = ConstructionPrice(
-      *Plan->Buildings, Points, NewCount * Plan->Roads->Spec.Cost);
-  if (!Spend(RegistryToUse, Command.PlayerId, Price)) return;
-  PayConstructors(Plan->Buildings, Price, Points);
-  RoadOrder Order;
-  Order.Ticket = Plan->Buildings->NextTicket++;
-  Order.From = Plan->Start;
-  Order.Path = std::move(Plan->Path);
-  Plan->Roads->Orders.push_back(std::move(Order));
+  // a road to another of the player's cities is shared between them, each
+  // laying the half nearest it, and each paid for by its own constructors
+  std::vector<RoadShare> Shares = QuoteRoad(&*Plan);
+  const int64_t Total = TotalPrice(Shares);
+  if (NothingToBuild(Shares)) {
+    ParentReporter->Report(
+        ErrorDetail::CreateError(ErrorCode::ROAD_NOTHING_TO_BUILD));
+    return;
+  }
+  if (!Spend(RegistryToUse, Command.PlayerId, Total)) {
+    ParentReporter->Report(
+        ErrorDetail::CreateError(ErrorCode::ROAD_UNAFFORDABLE));
+    return;
+  }
+  for (RoadShare& Each : Shares) {
+    PayConstructors(Each.Buildings, Each.Price, Each.Points);
+    RoadOrder Order;
+    Order.Ticket = Each.Buildings->NextTicket++;
+    Order.From = Each.From;
+    Order.Path = std::move(Each.Path);
+    Each.Roads->Orders.push_back(std::move(Order));
+  }
 }
 
 // draws the way a road to Command.Position would go, from the city to the
-// tile, or hides the line if there is none
+// tile, or hides the line if there is none, and tells the player what it
+// would cost
 void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
-  const std::optional<RoadPlan> Plan =
+  std::optional<RoadPlan> Plan =
       PlanCityRoad(Command.PlayerId, Command.Position, false);
   std::vector<Vec3> Points;
+  RoadQuoteEvent Quote;
   if (Plan) {
     const Globe& WorldGlobe = *CurrentGlobe();
     Points.reserve(Plan->Path.size() + 1);
@@ -285,6 +361,16 @@ void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
     for (const uint32_t Tile : Plan->Path) {
       Points.push_back(WorldGlobe.GetTileSurfacePosition(Tile));
     }
+    const std::vector<RoadShare> Shares = QuoteRoad(&*Plan);
+    Quote.Valid = true;
+    Quote.Nothing = NothingToBuild(Shares);
+    Quote.Price = TotalPrice(Shares);
+    Quote.Affordable =
+        MoneyOf(*RegistryToUse, Command.PlayerId) >= Quote.Price;
+  }
+  const auto Inbox = PlayerInboxes.find(Command.PlayerId);
+  if (Inbox != PlayerInboxes.end()) {
+    Inbox->second->Enqueue(Quote);
   }
   Links.RenderQueue->Enqueue(
       UpdatePathPreviewEvent(std::move(Points), Plan.has_value(),

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/ErrorReporter.h"
 #include "ui/UiStyle.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
@@ -388,6 +389,7 @@ void InteractionWheel::BeginRoadPlacement() {
   Close();
   Road = RoadStep::PickEnd;
   LastRoadTile = InvalidTileID;
+  RoadPrompter->ShowQuote({});
   RoadPrompter->Show(RoadPrompt::Step::ConfirmEnd);
 }
 
@@ -417,16 +419,32 @@ void InteractionWheel::ConfirmRoadEnd(const GlobeRayHit& Hit) {
   RoadPrompter->Show(RoadPrompt::Step::BuildRoad);
 }
 
+void InteractionWheel::ApplyRoadQuote(const RoadQuoteEvent& Quote) {
+  // one that arrives after the road is dropped has nowhere to show
+  if (RoadPrompter && IsPlacingRoad()) {
+    RoadPrompter->ShowQuote(Quote);
+  }
+}
+
 void InteractionWheel::OnRoadBuildConfirmed() {
   if (Road != RoadStep::Confirm) {
+    ErrorReporter().Report(
+        ErrorDetail::CreateError(ErrorCode::ROAD_CONFIRM_NOT_PENDING));
     return;
   }
+  RoadConfirmed = true;
   Factory->CommandQueue->Enqueue(BuildRoadCommand(SimPlayerId, RoadEnd));
   EndRoadPlacement();
 }
 
 void InteractionWheel::OnRoadBuildCancelled() {
   StepBackRoad();
+}
+
+bool InteractionWheel::TakeRoadConfirmed() {
+  const bool Was = RoadConfirmed;
+  RoadConfirmed = false;
+  return Was;
 }
 
 bool InteractionWheel::StepBackRoad() {

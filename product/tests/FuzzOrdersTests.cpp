@@ -44,9 +44,9 @@ TEST_CASE("FuzzOrders - the same seed gives the same game") {
 // cities, caravans and roads included) differently: undefined behaviour,
 // uninitialised memory or a float rounded another way
 TEST_CASE("FuzzOrders - a game ends the same in every build") {
-  CHECK_EQ(Play(11, 2000).Hash, 0x1ae1fcef97ca7ac4ull);
-  CHECK_EQ(Play(12, 2000).Hash, 0x22e3bb78ad9d3627ull);
-  CHECK_EQ(Play(13, 2000).Hash, 0xed2741c3e8cffdc2ull);
+  CHECK_EQ(Play(11, 2000).Hash, 0xc5a4d718df33188aull);
+  CHECK_EQ(Play(12, 2000).Hash, 0xb79efc4eadd3cf1full);
+  CHECK_EQ(Play(13, 2000).Hash, 0xc1257691d8e34dc3ull);
 }
 
 TEST_CASE("FuzzOrders - the orders reach the world, and another seed gives "

@@ -84,8 +84,12 @@ class InteractionWheel {
   bool IsPickingRoadEnd() const { return Road == RoadStep::PickEnd; }
   void PreviewRoadEnd(const GlobeRayHit& Hit);
   void ConfirmRoadEnd(const GlobeRayHit& Hit);
+  // what the road previewed last would cost, from the simulation
+  void ApplyRoadQuote(const RoadQuoteEvent& Quote);
   void OnRoadBuildConfirmed();
   void OnRoadBuildCancelled();
+  // whether CONFIRM was pressed since this was last asked, and forgets it
+  bool TakeRoadConfirmed();
 
   // the id this player's units and commands carry in the simulation. the
   // instance number until the game starts and ids are given out
@@ -139,6 +143,7 @@ class InteractionWheel {
   // where the road ends, once the player has locked it
   Vec3 RoadEnd = Vec3::Zero();
   uint32_t LastRoadTile = InvalidTileID;
+  bool RoadConfirmed = false;
 
   // every unit this player currently has selected, as the simulation last
   // reported it. a click picks one, a box drag picks as many as it encloses,

@@ -111,6 +111,23 @@ std::vector<uint32_t> PlanRoad(const Globe& G, Pathfinder::RegionCache* Regions,
                                const RoadMap* Roads, BiomeMask Mask,
                                uint32_t From, uint32_t To);
 
+// how near a road's end, as a share of the globe's radius, must be to a city
+// of the player's for the road to go to the city
+inline constexpr float kRoadSnapFraction = 0.06f;
+
+// a road Path (the tiles after its start) that ends at a city, shared by the
+// city it starts from and the one it ends at: each lays half of the tiles
+// between the cities, working towards each other. Near is the first half in
+// order, Far the second, from the end city back (the end city's own tile is
+// left unlaid, as the start's is). the middle tile of an odd count goes to
+// either city, by a hash of the tile. a road of fewer than three tiles is
+// Near's alone
+struct RoadSplit {
+  std::vector<uint32_t> Near;
+  std::vector<uint32_t> Far;
+};
+RoadSplit SplitRoad(const std::vector<uint32_t>& Path);
+
 // how many of Path's tiles have no road yet
 std::size_t NewTiles(const RoadMap* Roads, const std::vector<uint32_t>& Path);
 
