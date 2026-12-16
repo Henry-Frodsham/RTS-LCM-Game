@@ -1,8 +1,12 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <BS_thread_pool.hpp>
+#include <atomic>  // NOLINT(build/include_order)
+#include <chrono>  // NOLINT(build/include_order)
 #include <future>  // NOLINT(build/include_order)
+#include <map>  // NOLINT(build/include_order)
 #include <memory>  // NOLINT(build/include_order)
+#include <string>  // NOLINT(build/include_order)
 #include <optional>  // NOLINT(build/include_order)
 #include <unordered_set>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
@@ -11,9 +15,12 @@
 #include "BaseState.h"
 #include "BrowserState.h"
 #include "core/ConfigEvent.h"
+#include "core/FrameWatchdog.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "GamePlayState.h"
+#include "input/FuzzInput.h"
+#include "input/FuzzPads.h"
 #include "input/InputAnalyser.h"
 #include "input/InputListener.h"
 #include "input/InputTranslator.h"
@@ -30,6 +37,7 @@
 #include "net/NetSession.h"
 #include "PausedState.h"
 #include "render/RenderSystem.h"
+#include "sim/FuzzOrders.h"
 #include "sim/SimClock.h"
 #include "sim/StateDump.h"
 #include "StateEvent.h"
@@ -84,6 +92,28 @@ class Application {
   // writes the game state while a watcher is open. world thread only
   std::unique_ptr<StateWatch> Watch;
   NetOptions StartupNet;
+
+  // the stability sweep (--fuzz): plays at random, as the same seed always
+  // plays, and closes when its time is up. none without the option
+  std::unique_ptr<FuzzInput> Fuzz;
+  std::unique_ptr<FuzzOrders> FuzzSim;
+  FuzzPads FuzzPadSet;
+  int FuzzPadsHeld = 0;
+  std::unique_ptr<FrameWatchdog> Watchdog;
+  std::chrono::steady_clock::time_point FuzzEnd;
+  AppState FuzzState = AppState::MENU;
+  int FuzzStateFrames = 0;
+  int FuzzGameFrames = 0;
+  // ticks run, on the world thread, which gives the orders
+  std::atomic<int> FuzzTicks{0};
+  // a frame of the sweep: moves the game through its screens, and plays it
+  void FuzzFrame();
+  bool FuzzOver() const;
+  void FuzzPressUi(int Width, int Height);
+  void FuzzWindow();
+  // what the sweep has pressed, by element name, listed when it ends
+  std::map<std::string, int> FuzzPressed;
+  int FuzzMinimisedFor = 0;
   // whether this machine is the lobby's host, for what the lobby shows
   bool Hosting = false;
   // online, in the lobby: how many machines are in, every machine's seats as

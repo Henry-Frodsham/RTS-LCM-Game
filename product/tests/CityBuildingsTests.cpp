@@ -1670,6 +1670,35 @@ TEST_CASE("Buildings - the construction window has no lines for a city "
   CHECK_FALSE(World.Find("city_construction_0_what").Visible);
 }
 
+TEST_CASE("Buildings - the construction window scrolls lines past its box, "
+          "and numbers them by their place in the line") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  for (int i = 0; i < 40; ++i) {
+    Sent.Construction.push_back(
+        {"Mill" + std::to_string(i), "State", 0, false, false});
+  }
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_construction");
+  REQUIRE(World.Tab.ConstructionOpen());
+  CHECK_EQ(World.Find("city_construction_0_what").Caption, "1. Mill0");
+  CHECK_EQ(World.Find("city_construction_0_progress").Caption, "0%");
+  CHECK_EQ(World.Find("city_construction_1_progress").Caption, "waiting");
+  CHECK(World.Find("city_construction_scroll").Visible);
+
+  CHECK(World.Tab.Scroll(-3.f));
+  CHECK_EQ(World.Find("city_construction_0_what").Caption, "4. Mill3");
+  CHECK_EQ(World.Find("city_construction_0_progress").Caption, "waiting");
+  // it stops at the first and at the last lines
+  World.Tab.Scroll(3000.f);
+  CHECK_EQ(World.Find("city_construction_0_what").Caption, "1. Mill0");
+  World.Tab.Scroll(-3000.f);
+  CHECK_NE(World.Find("city_construction_0_what").Caption, "1. Mill0");
+  World.Press("city_construction_close");
+  CHECK_FALSE(World.Find("city_construction_scroll").Visible);
+}
+
 TEST_CASE("Buildings - a building's manage window opens a level to "
           "investors, and not for a building with no room for one") {
   BuildingsWorld World;

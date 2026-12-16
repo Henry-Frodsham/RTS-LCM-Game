@@ -15,6 +15,7 @@
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
+#include "sim/Roads.h"
 #include "core/SimMath.h"
 #include "sim/UnitBanners.h"
 #include "sim/WheelOption.h"
@@ -65,6 +66,8 @@ struct SpawnCityCommand {
   // build. no zone, and nothing to build, by default
   ZoneSpec Zone;
   std::vector<CityProjectSpec> Projects;
+  // what roads it can build, if any (RoadSpec)
+  RoadSpec Road;
 
   SpawnCityCommand(std::string NodeN, std::string MeshN, std::string EntN,
                    Vec3 InitP, Vec3 Sn,
@@ -77,6 +80,25 @@ struct SpawnCityCommand {
         AllowedBiomes(std::move(Biomes)),
         UnitProdPerM(UPM),
         PlayerId(Id) {}
+};
+
+// the player's tab city (the city they selected first) lays a road from its
+// own tile to the one under Position, which its construction builds a tile at
+// a time (CityRoadsComponent). nothing happens if they don't own it, it
+// can't build roads, the ground or the way doesn't allow one, or they can't
+// afford it
+struct BuildRoadCommand {
+  int PlayerId;
+  Vec3 Position;
+  BuildRoadCommand(int Id, const Vec3& To) : PlayerId(Id), Position(To) {}
+};
+
+// draws the road BuildRoadCommand would order, as the path preview line, and
+// orders nothing. a way the city can't lay hides the line
+struct PreviewRoadCommand {
+  int PlayerId;
+  Vec3 Position;
+  PreviewRoadCommand(int Id, const Vec3& To) : PlayerId(Id), Position(To) {}
 };
 
 // the player's tab city (the city they selected first) starts the project

@@ -65,12 +65,6 @@ int64_t WageBill(const BuildingSpec& Building, const ClassCounts& Wages) {
   return Bill;
 }
 
-BiomeMask MaskOf(const std::vector<BiomeType>& Biomes) {
-  BiomeMask Mask = 0;
-  for (const BiomeType Biome : Biomes) Mask |= BiomeBit(Biome);
-  return Mask;
-}
-
 void AddInbound(CityStockComponent* Stock, int32_t Good, int32_t Amount) {
   if (Good < 0) return;
   Stock->Inbound.resize(Stock->Goods.size(), 0);
@@ -164,12 +158,13 @@ std::optional<float> TripLengths::Find(const Globe& G, BiomeMask Mask,
   return std::nullopt;
 }
 
-void TripLengths::Advance(const Globe& G, int Expansions) {
+void TripLengths::Advance(const Globe& G, int Expansions,
+                          const RoadMap* Roads) {
   if (Searches.empty() || For != &G) return;
   const auto First = Searches.begin();
   const auto [Mask, To] = First->first;
   Search& Each = First->second;
-  if (Pathfinder::Step(Each.State, G, Mask, Expansions) ==
+  if (Pathfinder::Step(Each.State, G, Mask, Expansions, Roads) ==
       PathStatus::InProgress) {
     return;
   }
@@ -347,7 +342,7 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
                  const Globe* G, Pathfinder::RegionCache* Regions,
                  TripLengths* Lengths) {
   if (G == nullptr) return;
-  Lengths->Advance(*G);
+  Lengths->Advance(*G, Pathfinder::kExpansionsPerTick, FindRoads(*Registry));
   auto Cities =
       Registry->view<CityBuildingsComponent, CityStockComponent,
                      CityPopulationComponent, TransformComponent,
@@ -359,21 +354,27 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
   const auto TileOf = [G](const Vec3& Position) {
     return G->FindTileAt(Position - G->GetCenter());
   };
+  // where a mover of Mask meets City: its own tile, or the anchorage of a
+  // city a ship can only reach by sea. InvalidTileID if it can't meet it
+  const auto LandingOf = [&](entt::entity City, BiomeMask Mask) {
+    return Pathfinder::Landing(
+        *G, Mask, TileOf(Cities.get<TransformComponent>(City).Position));
+  };
   // the player's other cities with the same goods that a caravan of
   // Building can walk to from Home, and whose way from there is known: the
   // same length either way, near enough
   const auto PartnersOf = [&](entt::entity Home, const BuildingSpec& Building) {
     std::vector<TradePartner> Partners;
-    const BiomeMask Mask = MaskOf(Building.Caravan.Biomes);
+    const BiomeMask Mask = BiomeMaskOf(Building.Caravan.Biomes);
     const std::vector<uint32_t>& Reach = Regions->Get(*G, Mask);
-    const uint32_t To = TileOf(Cities.get<TransformComponent>(Home).Position);
+    const uint32_t To = LandingOf(Home, Mask);
+    if (To == InvalidTileID) return Partners;
     const auto& Goods = Cities.get<CityStockComponent>(Home).Goods;
     for (const entt::entity Other :
          Owned[Cities.get<OwnershipComponent>(Home).PlayerID]) {
-      const uint32_t From =
-          TileOf(Cities.get<TransformComponent>(Other).Position);
+      const uint32_t From = LandingOf(Other, Mask);
       const auto& Stock = Cities.get<CityStockComponent>(Other);
-      if (Other == Home || Stock.Goods != Goods ||
+      if (Other == Home || From == InvalidTileID || Stock.Goods != Goods ||
           !Pathfinder::MayConnect(Reach, From, To)) {
         continue;
       }
@@ -398,12 +399,11 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
                             const BuildingSpec& Building,
                             float* HereToHome) {
     std::vector<HopPartner> Hops;
-    const BiomeMask Mask = MaskOf(Building.Caravan.Biomes);
+    const BiomeMask Mask = BiomeMaskOf(Building.Caravan.Biomes);
     const std::vector<uint32_t>& Reach = Regions->Get(*G, Mask);
-    const uint32_t HomeTile =
-        TileOf(Cities.get<TransformComponent>(Home).Position);
-    const uint32_t HereTile =
-        TileOf(Cities.get<TransformComponent>(Here).Position);
+    const uint32_t HomeTile = LandingOf(Home, Mask);
+    const uint32_t HereTile = LandingOf(Here, Mask);
+    if (HomeTile == InvalidTileID || HereTile == InvalidTileID) return Hops;
     const std::optional<float> Straight =
         Lengths->Find(*G, Mask, HereTile, HomeTile);
     if (!Straight || *Straight == TripLengths::kNoWay) return Hops;
@@ -412,9 +412,9 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
     for (const entt::entity Other :
          Owned[Cities.get<OwnershipComponent>(Home).PlayerID]) {
       const auto& Stock = Cities.get<CityStockComponent>(Other);
-      const uint32_t Tile =
-          TileOf(Cities.get<TransformComponent>(Other).Position);
-      if (Other == Home || Other == Here || Stock.Goods != Goods ||
+      const uint32_t Tile = LandingOf(Other, Mask);
+      if (Tile == InvalidTileID || Other == Home || Other == Here ||
+          Stock.Goods != Goods ||
           !Pathfinder::MayConnect(Reach, Tile, HereTile) ||
           !Pathfinder::MayConnect(Reach, Tile, HomeTile)) {
         continue;
@@ -507,10 +507,11 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
     }
     const uint32_t Here =
         TileOf(Caravans.get<TransformComponent>(Entity).Position);
+    const BiomeMask Walks =
+        BiomeMaskOf(Buildings.Buildings[i].Caravan.Biomes);
     const auto HeadFor = [&](entt::entity City) {
-      const uint32_t Goal =
-          TileOf(Cities.get<TransformComponent>(City).Position);
-      if (Goal != Here) {
+      const uint32_t Goal = LandingOf(City, Walks);
+      if (Goal != InvalidTileID && Goal != Here) {
         Registry->emplace_or_replace<PathRequestComponent>(Entity, Goal, Here);
       }
     };
@@ -520,8 +521,7 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
       HeadFor(Caravan.Home);
     };
     const int64_t Purse = Buildings.Buildings[i].Caravan.Purse * kMoneyPerCoin;
-    const bool AtHome =
-        Here == TileOf(Cities.get<TransformComponent>(Caravan.Home).Position);
+    const bool AtHome = Here == LandingOf(Caravan.Home, Walks);
     switch (Caravan.Leg) {
       case CaravanLeg::Home: {
         if (Buildings.Caravans[i] > StaffedLevels(Buildings, i)) {
@@ -564,9 +564,7 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
         }
         auto& Market = Cities.get<CityStockComponent>(Caravan.Market);
         AddInbound(&Market, Caravan.Good, -Caravan.Cargo);
-        const bool Arrived =
-            Here == TileOf(Cities.get<TransformComponent>(Caravan.Market)
-                               .Position);
+        const bool Arrived = Here == LandingOf(Caravan.Market, Walks);
         if (Arrived) {
           ++Caravan.Stops;
           Sell(&Market, &Caravan);

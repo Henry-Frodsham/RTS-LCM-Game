@@ -157,10 +157,19 @@
             "caravan": { "capacity": 10, "min_load": 3, "purse": 100, "speed": 0.2, "mesh": "caravan.gltf", "banner": "minor",
               "food": { "bread": 0.5 }, "stops": 2,
               "pick_radius": 0.01, "pick_height": 0.02,
-              "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Ice" ] } }
+              "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Ice" ] } },
+          { "name": "port", "label": "Port", "cost": 250, "points": 25,
+            "staff": { "skilled": 1, "peasants": 4 }, "levels": 0, "land": { "Ocean": 0.2 },
+            "upkeep": { "meat": 0.02, "tools": 0.01 },
+            "caravan": { "capacity": 30, "min_load": 6, "purse": 300, "speed": 0.3, "mesh": "caravan.gltf", "banner": "minor",
+              "food": { "bread": 0.15 }, "stops": 3,
+              "pick_radius": 0.012, "pick_height": 0.03,
+              "biomes": [ "Ocean" ] } }
         ]
       },
       "zone": { "radius": 0.03, "people_per_house": 25, "house_mesh": "house.gltf" },
+      "road": { "points": 2, "cost": 10, "good": "stone", "units": 1,
+        "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Ice" ] },
       "projects": [
         { "name": "housing", "label": "BUILD HOUSING", "points": 20, "capacity": 250, "cost": 150 },
         { "name": "workshops", "label": "BUILD WORKSHOPS", "points": 30, "capacity": 0, "cost": 100,

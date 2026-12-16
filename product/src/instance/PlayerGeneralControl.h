@@ -78,6 +78,13 @@ class PlayerGeneralControl {
   // a unit: hovering over one mid-preview is not a click on it
   void TriggerPreviewRayTrace();
 
+  // the ground under a point on the viewport. false if the camera or globe
+  // isn't known yet, or the ray misses the globe
+  bool GroundAt(float ScreenX, float ScreenY, GlobeRayHit* Out) const;
+
+  // the click that picks the end of the road being placed
+  void ConfirmRoadEnd(const ActionContext& Context);
+
   // the click half of a finished select gesture - one ray at where the cursor
   // came back up, sent to the simulation to pick with
   void TriggerSelectRayTrace(const ActionContext& Context, bool Additive);

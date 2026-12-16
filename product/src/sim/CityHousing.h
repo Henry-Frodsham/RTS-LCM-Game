@@ -9,6 +9,7 @@
 
 #include "core/SimMath.h"
 #include "sim/CityBuildings.h"
+#include "sim/Roads.h"
 
 class Globe;
 
@@ -108,13 +109,17 @@ struct CityProjectsComponent {
 // level (BuildQueuedLevel), and is lost with neither. what has waited longest,
 // a queued project or the first queued level, goes next. a project that
 // finishes adds its capacity to the city's people (CityPopulationComponent),
-// and its levels to its buildings (AddLevels). returns the cities whose
+// and its levels to its buildings (AddLevels). a road its city has been asked
+// for (CityRoadsComponent) is built in the same line, as it joined it, and
+// each stretch laid is added to Laid, if given. returns the cities whose
 // project finished, in entity order
-std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry);
+std::vector<entt::entity> AdvanceCityProjects(
+    entt::registry* Registry, std::vector<RoadLaid>* Laid = nullptr);
 
-// a thing a city is building or has waiting (ConstructionLine): a project,
-// which its state pays for, or a level, paid for by its Funders. Percent is
-// how far the one being built is, 0 to 100, and 0 for those waiting. a level
+// a thing a city is building or has waiting (ConstructionLine): a project or
+// a road, which its state pays for, or a level, paid for by its Funders.
+// Percent is how far the one being built is, 0 to 100, and 0 for those
+// waiting. a level
 // the state has opened to investors, who have yet to fund it, is Open
 struct ConstructionItem {
   std::string Label;
@@ -126,7 +131,8 @@ struct ConstructionItem {
 };
 
 // what City is building, then what waits, each as it joined the city's line,
-// and the levels opened to investors last. either component may be null
+// and the levels opened to investors last. any component may be null
 std::vector<ConstructionItem> ConstructionLine(
     const CityBuildingsComponent* Buildings,
-    const CityProjectsComponent* Projects);
+    const CityProjectsComponent* Projects,
+    const CityRoadsComponent* Roads = nullptr);

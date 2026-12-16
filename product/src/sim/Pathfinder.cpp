@@ -38,7 +38,7 @@ AStarState Pathfinder::BeginSearch(const Globe& G, uint32_t Start,
 }
 
 void Pathfinder::Want(AStarState& State, const Globe& G, BiomeMask Movable,
-                      uint32_t Start) {
+                      uint32_t Start, const RoadMap* Roads) {
   if (State.Goal == InvalidTileID || Start >= G.GetTileCount() ||
       Reached(State, Start)) {
     return;
@@ -62,7 +62,7 @@ void Pathfinder::Want(AStarState& State, const Globe& G, BiomeMask Movable,
       const float Cost =
           Neighbor->second.GScore +
           (G.GetTileSurfacePosition(NeighborID) - StartPos).Length() *
-              BiomeTravelCost(Biome);
+              TravelCost(Biome, Roads != nullptr && Roads->Has(NeighborID));
       if (Cost < Best.GScore) {
         Best = AStarTileRecord{Cost, NeighborID, true};
       }
@@ -81,7 +81,8 @@ bool Pathfinder::Reached(const AStarState& State, uint32_t Start) {
 }
 
 PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
-                            BiomeMask Movable, int MaxExpansions) {
+                            BiomeMask Movable, int MaxExpansions,
+                            const RoadMap* Roads) {
   if (State.Start == InvalidTileID || State.Goal == InvalidTileID) {
     return PathStatus::Failed;
   }
@@ -120,7 +121,9 @@ PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
     // same rule WorldManager::AdvanceMovingEntities walks by. the search
     // runs backwards, so the tile entered is Current
     const Vec3 CurrentPos = G.GetTileSurfacePosition(Current.TileID);
-    const float EnterCost = BiomeTravelCost(CurrentTile.GetBiome());
+    const float EnterCost =
+        TravelCost(CurrentTile.GetBiome(),
+                   Roads != nullptr && Roads->Has(Current.TileID));
     const float CurrentG = Record.GScore;
 
     for (uint8_t i = 0; i < CurrentTile.GetNeighborCount(); ++i) {
@@ -167,6 +170,26 @@ std::deque<uint32_t> Pathfinder::ReconstructPath(const AStarState& State,
 
 std::deque<uint32_t> Pathfinder::ReconstructPath(const AStarState& State) {
   return ReconstructPath(State, State.Start);
+}
+
+uint32_t Pathfinder::Landing(const Globe& G, BiomeMask Movable,
+                             uint32_t TileID) {
+  if (TileID >= G.GetTileCount()) {
+    return InvalidTileID;
+  }
+  const Tile& Here = G.GetTile(TileID);
+  if (MaskAllows(Movable, Here.GetBiome())) {
+    return TileID;
+  }
+  uint32_t Best = InvalidTileID;
+  for (uint8_t i = 0; i < Here.GetNeighborCount(); ++i) {
+    const uint32_t Neighbor = Here.GetNeighbor(i);
+    if (Neighbor < Best &&
+        MaskAllows(Movable, G.GetTile(Neighbor).GetBiome())) {
+      Best = Neighbor;
+    }
+  }
+  return Best;
 }
 
 std::vector<uint32_t> Pathfinder::LabelRegions(const Globe& G,

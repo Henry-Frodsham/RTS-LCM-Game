@@ -82,9 +82,12 @@ void OverlayController::SetLine(OverlaySetLineEvent Event) {
   LineGraph& Graph = *Found;
   const std::string Overlay = Panel->Overlay;
   // drawn in the style's fill colour rather than not at all
-  const std::string Colour = IsKnownMaterial(Event.Colour)
-                                 ? Event.Colour
-                                 : UiStyle::Game().ProgressFillColour;
+  // (a line with no colour of its own, as a market's with no net, is that
+  // without being reported)
+  const std::string Colour =
+      !Event.Colour.empty() && IsKnownMaterial(Event.Colour)
+          ? Event.Colour
+          : UiStyle::Game().ProgressFillColour;
   const std::vector<LineSpan> Spans =
       LineSpans(Event.Values, kLineColumns, kLineRows);
   const float ColumnWidth = Graph.Width / static_cast<float>(kLineColumns);

@@ -268,6 +268,20 @@ class ECSHelper {
   void StartCityProject(const StartCityProjectCommand& Command);
   void FundBuilding(const FundBuildingCommand& Command);
   void BuyShares(const BuySharesCommand& Command);
+  void BuildRoad(const BuildRoadCommand& Command);
+  void PreviewRoad(const PreviewRoadCommand& Command);
+
+  // a road the player's tab city could lay: where its way starts and the
+  // tiles after it
+  struct RoadPlan {
+    CityRoadsComponent* Roads;
+    CityBuildingsComponent* Buildings;
+    uint32_t Start;
+    std::vector<uint32_t> Path;
+  };
+  // none if the city can't lay it: see BuildRoadCommand
+  std::optional<RoadPlan> PlanCityRoad(int PlayerId, const Vec3& To,
+                                       bool Report);
   // the buildings of PlayerId's tab city, if they own it
   CityBuildingsComponent* OwnTabBuildings(int PlayerId);
 };

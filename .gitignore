@@ -50,3 +50,9 @@ CMakeUserPresets.json
 ~$*.doc*
 # CMake build folders (product/CMakePresets.json)
 build/
+product/sweep/
+product/sweep_hd/
+product/sweep_linux/
+product/sweep_rel/
+product/sweep_linux_asan/
+product/sweep_start/

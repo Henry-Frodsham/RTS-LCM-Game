@@ -805,10 +805,13 @@ void OverlayController::FitEntry(TextEntry* Entry) {
 }
 
 void OverlayController::FocusEntryAt(const std::string& Overlay, float X,
-                                     float Y) {
+                                     float Y, int Top) {
   for (TextEntry& Entry : Entries) {
     if (Entry.Overlay != Overlay) continue;
-    const bool Hit = Model.Contains(Entry.Box, X, Y);
+    // something drawn over the entry, a window it isn't in, takes the press
+    const UiElement* Box = Model.Find(Entry.Box);
+    const bool Hit = Box != nullptr && Top <= Box->Layer &&
+                     Model.Contains(Entry.Box, X, Y);
     if (Hit != Entry.Focused) {
       Entry.Focused = Hit;
       Entry.Blink = 0.f;
@@ -1221,9 +1224,7 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   // drawn over it, unfocuses it
   const int Top = TopLayerAt(*SpecificOverlay, Cntxt.MouseX, Cntxt.MouseY);
   if (!Cmd.Released) {
-    const bool Covered = Top > 0;
-    FocusEntryAt(SpecificOverlay->Name, Covered ? -1.f : Cntxt.MouseX,
-                 Covered ? -1.f : Cntxt.MouseY);
+    FocusEntryAt(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY, Top);
   }
 
   for (const std::string& Name : SpecificOverlay->Elements) {

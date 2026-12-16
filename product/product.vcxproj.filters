@@ -43,6 +43,12 @@
     <ClInclude Include="src\core\EventBus.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\FuzzRandom.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\FrameWatchdog.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\EventQueue.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -62,6 +68,12 @@
       <Filter>input</Filter>
     </ClInclude>
     <ClInclude Include="src\input\FrameRateAverage.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\input\FuzzPads.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\input\FuzzInput.h">
       <Filter>input</Filter>
     </ClInclude>
     <ClInclude Include="src\input\GameAction.h">
@@ -235,6 +247,9 @@
     <ClInclude Include="src\sim\EntityInteractionEvaluator.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\FuzzOrders.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\Globe.h">
       <Filter>sim</Filter>
     </ClInclude>
@@ -272,6 +287,9 @@
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\TraversalComponents.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sim\Roads.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\Treasury.h">
@@ -314,6 +332,9 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityNamePrompt.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\RoadPrompt.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityPopulationWindow.h">
@@ -432,6 +453,9 @@
     <ClCompile Include="src\core\ErrorReporter.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\FrameWatchdog.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="src\core\EventQueue.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -439,6 +463,12 @@
       <Filter>core</Filter>
     </ClCompile>
     <ClCompile Include="src\input\Cursor.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
+    <ClCompile Include="src\input\FuzzPads.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
+    <ClCompile Include="src\input\FuzzInput.cpp">
       <Filter>input</Filter>
     </ClCompile>
     <ClCompile Include="src\input\InputAnalyser.cpp">
@@ -546,6 +576,9 @@
     <ClCompile Include="src\sim\EntityInteraction.cpp">
       <Filter>sim</Filter>
     </ClCompile>
+    <ClCompile Include="src\sim\FuzzOrders.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
     <ClCompile Include="src\sim\Globe.cpp">
       <Filter>sim</Filter>
     </ClCompile>
@@ -565,6 +598,9 @@
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\Tile.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sim\Roads.cpp">
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\Treasury.cpp">
@@ -589,6 +625,9 @@
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityNamePrompt.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\RoadPrompt.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityPopulationWindow.cpp">

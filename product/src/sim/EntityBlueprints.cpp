@@ -589,6 +589,37 @@ bool ReadZone(const Json& Entry, const std::string& Where, ZoneSpec* Out,
   return true;
 }
 
+// a city's "road": the "points" of construction each tile takes, the "cost"
+// in coins of a tile if its city has no builders to price it, the "units" of
+// the good keyed "good" it uses up from the city's stock, and the "biomes" a
+// road may cross
+bool ReadRoad(const Json& Entry, const std::string& Where,
+              const std::vector<ResourceSpec>& Goods, RoadSpec* Out,
+              std::string* Error) {
+  const auto Found = Entry.find("road");
+  if (!Found->is_object()) {
+    return Fail(Error, Where + "'s \"road\" is not an object");
+  }
+  const std::string Inner = Where + "'s road";
+  if (!Read(*Found, "points", Inner, &Out->Points, Error) ||
+      !ReadMoney(*Found, "cost", Inner, &Out->Cost, Error) ||
+      !Read(*Found, "good", Inner, &Out->Good, Error) ||
+      !Read(*Found, "units", Inner, &Out->Units, Error) ||
+      !ReadBiomes(*Found, Inner, &Out->Biomes, Error)) {
+    return false;
+  }
+  if (Out->Points <= 0 || Out->Points > kMaxYield) {
+    return Fail(Error, Inner + "'s \"points\" are out of range");
+  }
+  if (Out->Units < 0 || Out->Units > kMaxYield) {
+    return Fail(Error, Inner + "'s \"units\" are out of range");
+  }
+  if (Out->Units > 0 && !FindResource(Goods, Out->Good)) {
+    return Fail(Error, Inner + " uses a good there is none of: " + Out->Good);
+  }
+  return true;
+}
+
 // a city's "projects": each a "name", a "label" for its button, the
 // "seconds" it takes and the "capacity" it adds when done, and optionally
 // the "materials" it takes from the stock to start, whole units of Goods by
@@ -793,6 +824,10 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
                       Error)) {
       return false;
     }
+    if (Entry.contains("road") &&
+        !ReadRoad(Entry, Where, Goods, &Out->Road, Error)) {
+      return false;
+    }
     return true;
   }
   if (Archetype == "unit") {
@@ -815,9 +850,10 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
     if (Entry.contains("buildings")) {
       return Fail(Error, Where + " is a unit, and only a city has buildings");
     }
-    if (Entry.contains("zone") || Entry.contains("projects")) {
-      return Fail(Error, Where + " is a unit, and only a city has a zone and "
-                                 "projects");
+    if (Entry.contains("zone") || Entry.contains("projects") ||
+        Entry.contains("road")) {
+      return Fail(Error, Where + " is a unit, and only a city has a zone, "
+                                 "projects and roads");
     }
     if (Out->Mesh.empty()) {
       return Fail(Error, Where + " is a unit, and has no \"mesh\"");

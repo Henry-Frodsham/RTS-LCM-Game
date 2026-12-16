@@ -354,3 +354,20 @@ TEST_CASE("UINumberEntry - it holds a number typed in digits, empty is 0, "
   CHECK_EQ(Huge.GetNumber(), UINumberEntry::kLargest);
   RS.RenderQueue->Reset();
 }
+
+TEST_CASE("UITextEntry - one in a window opened over the rest is focused by "
+          "a press on it, and not by one on the window beside it") {
+  Entry E(960);
+  const std::string Backdrop = "T_backdrop_960";
+  E.Control.AddBox(OverlayAddBoxEvent({0.1f, 0.2f}, {0.5f, 0.5f}, Backdrop,
+                                      UiStyle::Game().PopupColour,
+                                      OverlayOf(960), true, -100));
+  E.Control.AddWindow(
+      OverlayWindowEvent(Backdrop, OverlayOf(960), {E.Box}, 1));
+  E.Focus();
+  CHECK(E.CaretShown());
+  E.Unfocus();
+  // a press on the backdrop, off the entry, leaves it unfocused
+  E.Press(0.4f, 0.6f);
+  CHECK_FALSE(E.CaretShown());
+}

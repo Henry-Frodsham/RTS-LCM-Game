@@ -157,8 +157,9 @@ class OverlayController {
   // lays Entry out round its text, as wide as its focus allows, with its
   // caret after the text, shown if it is focused and the blink is on
   void FitEntry(TextEntry* Entry);
-  // focuses the entry in Overlay that the point is on, and no other
-  void FocusEntryAt(const std::string& Overlay, float X, float Y);
+  // focuses the entry in Overlay that the point is on, and no other. Top is
+  // the layer of what is topmost at the point: an entry under it isn't hit
+  void FocusEntryAt(const std::string& Overlay, float X, float Y, int Top);
 
   // the box Name and everything inside it cover as drawn, with its context's
   // styles already current. false if none of it shows

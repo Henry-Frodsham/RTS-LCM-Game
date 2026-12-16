@@ -3,6 +3,8 @@
 
 #include <fmt/format.h>
 
+#include <chrono>
+#include <cstdlib>
 #include <future>
 #include <memory>
 #include <string>
@@ -13,6 +15,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "core/ConfigManager.h"
+#include "input/PlayerNumbering.h"
 #include "net/LobbySeats.h"
 #include "ui/UiDump.h"
 
@@ -22,6 +25,12 @@ uint16_t ConfiguredDiscoveryPort(ConfigManager* Net) {
   return static_cast<uint16_t>(
       Net->GetValueOrDefault<unsigned int>("DiscoveryPort"));
 }
+}  // namespace
+
+namespace {
+// a sweep's game runs this much faster than the clock, so a few minutes of
+// it see what an hour of play would
+constexpr float kFuzzSpeed = 6.f;
 }  // namespace
 
 // in the order the members are declared, which is the order they are built
@@ -47,6 +56,182 @@ Application::Application(const NetOptions& Net)
   // reading it from the render side
   RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
   Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
+  if (Net.FuzzSeed) {
+    const auto Seed = static_cast<uint64_t>(*Net.FuzzSeed);
+    Fuzz = std::make_unique<FuzzInput>(
+        Seed, SDL_GetWindowID(RenderSingleton.GetSDLWindow()));
+    FuzzSim = std::make_unique<FuzzOrders>(Seed);
+    FuzzEnd = std::chrono::steady_clock::now() +
+              (Net.FuzzSeconds > 0 ? std::chrono::seconds(Net.FuzzSeconds)
+                                   : std::chrono::hours(24 * 365));
+    // a frame that takes this long is a hang. the debugger, if the sweep is
+    // run under one (tools/sweep.py), stops here with every thread's stack
+    Watchdog = std::make_unique<FrameWatchdog>(
+        std::chrono::seconds(60), []() {
+          fmt::print(stderr, "WATCHDOG: the main loop has stopped\n");
+#ifdef _MSC_VER
+          __debugbreak();
+#else
+          std::abort();
+#endif
+        });
+  }
+}
+
+// the window is made another size now and then, and minimised and brought
+// back, as a player's is
+void Application::FuzzWindow() {
+  SDL_Window* Window = RenderSingleton.GetSDLWindow();
+  if (FuzzMinimisedFor > 0) {
+    if (--FuzzMinimisedFor == 0) SDL_RestoreWindow(Window);
+    return;
+  }
+  const uint32_t Pick = Fuzz->Roll(1500);
+  if (Pick == 0) {
+    FuzzMinimisedFor = 20 + static_cast<int>(Fuzz->Roll(200));
+    SDL_MinimizeWindow(Window);
+  } else if (Pick == 1) {
+    SDL_SetWindowSize(Window, 16 + static_cast<int>(Fuzz->Roll(2400)),
+                      16 + static_cast<int>(Fuzz->Roll(1400)));
+  }
+}
+
+// a click on something the UI is showing, so its windows and buttons are
+// reached far oftener than random clicks would find them
+void Application::FuzzPressUi(int Width, int Height) {
+  const OverlayController* Ui = RenderSingleton.GetOverlayController();
+  if (Ui == nullptr) return;
+  const OverlayModel& Model = Ui->GetModel();
+  std::vector<UiBox> Shown;
+  std::vector<std::string> Names;
+  for (const std::string& Name : Model.OverlayOrder()) {
+    const UiOverlay* Overlay = Model.FindOverlay(Name);
+    if (Overlay == nullptr || !Overlay->Visible) continue;
+    std::vector<std::string> Pending = Overlay->Elements;
+    while (!Pending.empty()) {
+      const UiElement* Each = Model.Find(Pending.back());
+      Pending.pop_back();
+      if (Each == nullptr || !Each->Visible) continue;
+      Pending.insert(Pending.end(), Each->Children.begin(),
+                     Each->Children.end());
+      const UiBox Box = Model.DerivedBox(Each->Name);
+      if (Each->Kind == UiElementKind::Panel && Box.Width > 0.f &&
+          Box.Height > 0.f) {
+        Shown.push_back(Box);
+        Names.push_back(Each->Name);
+      }
+    }
+  }
+  if (Shown.empty()) return;
+  const uint32_t Chosen = Fuzz->Roll(static_cast<uint32_t>(Shown.size()));
+  const UiBox& Pick = Shown[Chosen];
+  ++FuzzPressed[Names[Chosen]];
+  const float W = static_cast<float>(Width);
+  const float H = static_cast<float>(Height);
+  for (const SDL_Event& Event :
+       Fuzz->ClickAt((Pick.Left + Pick.Width * 0.5f) * W,
+                     (Pick.Top + Pick.Height * 0.5f) * H, Fuzz->Roll(8) != 0)) {
+    Input.HandleEvent(Event);
+  }
+}
+
+bool Application::FuzzOver() const {
+  return Fuzz && std::chrono::steady_clock::now() >= FuzzEnd;
+}
+
+// the sweep walks the game's screens by its own events (the menu's play, the
+// lobby's start) and plays the game itself with random input, for a random
+// while, then goes back to the menu to do it all again. the options and
+// browser pages are left alone, so a run can't change config files or open
+// a port, and a page it reaches by chance is left after a while
+void Application::FuzzFrame() {
+  const AppState Now = StateManager.GetStateFor(PrimaryStateOwner());
+  if (Now != FuzzState) {
+    FuzzState = Now;
+    FuzzStateFrames = 0;
+    fmt::print(stderr, "FUZZ: state {} at tick {}\n", static_cast<int>(Now),
+               FuzzTicks.load());
+    // enough to see a game through, 30 s to 4 min at 60 frames a second
+    FuzzGameFrames = 1800 + static_cast<int>(Fuzz->Roll(12600));
+    for (const SDL_Event& Event : Fuzz->ReleaseAll()) Input.HandleEvent(Event);
+    if (FuzzMinimisedFor > 0) {
+      FuzzMinimisedFor = 0;
+      SDL_RestoreWindow(RenderSingleton.GetSDLWindow());
+    }
+  }
+  ++FuzzStateFrames;
+  constexpr int kSettle = 30;
+  constexpr int kLeaveAfter = 600;
+  // pads are plugged in for the lobby, press A to take seats, and are
+  // unplugged at the menu
+  if (Now == AppState::LOBBY && FuzzStateFrames == 1) {
+    FuzzPadSet.Plug(static_cast<int>(Fuzz->Roll(4)));
+  }
+  if (Now == AppState::LOBBY && FuzzStateFrames == 10) FuzzPadSet.PressA(true);
+  if (Now == AppState::LOBBY && FuzzStateFrames == 14) FuzzPadSet.PressA(false);
+  if (Now == AppState::MENU && FuzzStateFrames == 1) FuzzPadSet.UnplugAll();
+  switch (Now) {
+    case AppState::MENU:
+      if (FuzzStateFrames == kSettle) {
+        // now and then the options page first, which writes config files and
+        // sends the news of them to every thread
+        if (Fuzz->Roll(3) == 0) {
+          AppQueue->Enqueue(
+              ChangeStateEvent{AppState::MAIN_OPTION, PrimaryStateOwner()});
+        } else {
+          AppQueue->Enqueue(OpenLobbyEvent{NetOptions::Role::Offline});
+        }
+      }
+      break;
+    case AppState::LOBBY:
+      if (FuzzStateFrames == kSettle) AppQueue->Enqueue(StartGameEvent{});
+      break;
+    case AppState::GAME:
+    case AppState::PAUSE: {
+      int Width = 0;
+      int Height = 0;
+      SDL_GetWindowSize(RenderSingleton.GetSDLWindow(), &Width, &Height);
+      for (const SDL_Event& Event : Fuzz->Frame(Width, Height)) {
+        Input.HandleEvent(Event);
+      }
+      if (Fuzz->Roll(4) == 0) FuzzPressUi(Width, Height);
+      FuzzWindow();
+      // the pads are played, now and then pulled out, and put back and
+      // pressed to take their seat again
+      if (Fuzz->Roll(2) == 0) FuzzPadSet.Play(Fuzz->Dice());
+      if (Fuzz->Roll(1500) == 0 && FuzzPadSet.Count() > 0) {
+        FuzzPadSet.Unplug(
+            Fuzz->Roll(static_cast<uint32_t>(FuzzPadSet.Count())));
+      }
+      if (Fuzz->Roll(1000) == 0) {
+        FuzzPadSet.Plug(FuzzPadSet.Count() + 1);
+        FuzzPadsHeld = 4;
+        FuzzPadSet.PressA(true);
+      } else if (FuzzPadsHeld > 0 && --FuzzPadsHeld == 0) {
+        FuzzPadSet.PressA(false);
+      }
+      if (FuzzStateFrames > FuzzGameFrames) {
+        AppQueue->Enqueue(ChangeStateEvent{AppState::MENU});
+      }
+      break;
+    }
+    case AppState::LOADING:
+      break;
+    default: {
+      // the options page and the like: pressed at random for a while. only
+      // from the options page, as the menu's host and join would open a port
+      int Width = 0;
+      int Height = 0;
+      SDL_GetWindowSize(RenderSingleton.GetSDLWindow(), &Width, &Height);
+      if (Now == AppState::MAIN_OPTION && FuzzStateFrames % 5 == 0) {
+        FuzzPressUi(Width, Height);
+      }
+      if (FuzzStateFrames == kLeaveAfter) {
+        AppQueue->Enqueue(ChangeStateEvent{AppState::MENU});
+      }
+      break;
+    }
+  }
 }
 
 std::vector<BaseState*> Application::AllStates() {
@@ -423,7 +608,11 @@ InputListener& Application::UpdateAndReturn() {
 void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
-  while (!RenderSingleton.IsWindowClosed()) {
+  while (!RenderSingleton.IsWindowClosed() && !FuzzOver()) {
+    if (Fuzz) {
+      Watchdog->Beat();
+      FuzzFrame();
+    }
     std::vector<std::future<void>> Futures;
     Futures.reserve(1);
 
@@ -461,7 +650,8 @@ void Application::Loop() {
     // here, on the main thread, and the ticks run on a pool thread.
     // paused, no time passes for the world. a match can't be paused, the
     // other machines go on without this one's say
-    const int Due = (Paused && !Match) ? 0 : SimTicks.Advance(DT);
+    const float Elapsed = Fuzz ? DT * kFuzzSpeed : DT;
+    const int Due = (Paused && !Match) ? 0 : SimTicks.Advance(Elapsed);
     if (TicksRun.valid()) {
       // the last ticks are still running: the time is kept for once they
       // are done, rather than piling up more behind them
@@ -476,6 +666,15 @@ void Application::Loop() {
               ZoneScopedN("SimTick");
               bool Ran = true;
               if (!Match) {
+                if (FuzzSim && ++FuzzTicks % 4 == 0) {
+                  FuzzSim->Give(&WM, kOfflineFirstPlayerId);
+                }
+                if (FuzzSim && FuzzTicks % 200 == 0) {
+                  const auto Things =
+                      WM.GetRegistry().view<TransformComponent>().size();
+                  fmt::print(stderr, "FUZZ: tick {}, {} things in the world\n",
+                             FuzzTicks.load(), Things);
+                }
                 WM.Step();
               } else {
                 // false while waiting on another machine: the frame goes on
@@ -543,6 +742,9 @@ void Application::Loop() {
     FrameMark;
   }
   CollectTicks(true);
+  for (const auto& [Name, Count] : FuzzPressed) {
+    fmt::print(stderr, "FUZZ-UI: {} pressed {} times\n", Name, Count);
+  }
 }
 
 void Application::CollectTicks(bool Wait) {

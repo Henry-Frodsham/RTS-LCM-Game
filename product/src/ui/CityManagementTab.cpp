@@ -240,25 +240,9 @@ void CityManagementTab::Listen(
       [this](const CloseCityBuildingManageCommand&) {
         Buildings->CloseManage();
       });
-  InstanceBus.Subscribe<CityMarketOverviewPressedCommand>(
-      [this](const CityMarketOverviewPressedCommand& Press) {
-        if (Open && Market->IsOpen()) Market->Overview(Press.Slot);
-      });
-  InstanceBus.Subscribe<CityMarketFilterPressedCommand>(
-      [this](const CityMarketFilterPressedCommand& Press) {
-        if (Open && Market->IsOpen()) Market->SetFilter(Press.Filter);
-      });
-  InstanceBus.Subscribe<CityMarketSortPressedCommand>(
-      [this](const CityMarketSortPressedCommand&) {
-        if (Open && Market->IsOpen()) Market->StepSort();
-      });
   InstanceBus.Subscribe<CityMarketSearchCommand>(
       [this](const CityMarketSearchCommand& Typed) {
         if (Open && Market->IsOpen()) Market->SetSearch(Typed.Text);
-      });
-  InstanceBus.Subscribe<CloseCityMarketOverviewCommand>(
-      [this](const CloseCityMarketOverviewCommand&) {
-        Market->CloseOverview();
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });
@@ -391,6 +375,8 @@ bool CityManagementTab::Scroll(float Notches) {
     Market->Scroll(Notches);
   } else if (BuildingsOpen()) {
     Buildings->Scroll(Notches);
+  } else if (ConstructionOpen()) {
+    Construction->Scroll(Notches);
   } else {
     return false;
   }

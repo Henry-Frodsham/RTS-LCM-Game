@@ -75,65 +75,31 @@ MarketReport Market(const std::vector<int32_t>& Nets) {
 using Goods = std::vector<std::size_t>;
 }  // namespace
 
-TEST_CASE("CountGoods - all, those in want and those in surplus, a balanced "
-          "good being only the first") {
-  const MarketCounts Counts = CountGoods(Market({-300, 0, 150, 200, -1}));
-  CHECK_EQ(Counts.All, 5u);
-  CHECK_EQ(Counts.Short, 2u);
-  CHECK_EQ(Counts.Surplus, 2u);
-  CHECK_EQ(CountGoods(MarketReport{}).All, 0u);
-  // a good past the end of a count has none of it
+TEST_CASE("NetOf - a good past the end of a count has none of it") {
+  CHECK_EQ(NetOf(Market({100, -50}), 0), 100);
+  CHECK_EQ(NetOf(Market({100, -50}), 1), -50);
   CHECK_EQ(NetOf(Market({100}), 7), 0);
 }
 
-TEST_CASE("ListGoods - the filter lets through the goods in want or in "
-          "surplus, and none for a market with no goods") {
-  const MarketReport Report = Market({-300, 0, 150, 200, -100});
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::Catalogue, "") ==
+TEST_CASE("ListGoods - every good of a market, in the catalogue's order, "
+          "and none for a market with no goods") {
+  CHECK(ListGoods(Market({-300, 0, 150, 200, -100}), "") ==
         Goods{0, 1, 2, 3, 4});
-  CHECK(ListGoods(Report, MarketFilter::Short, MarketSort::Catalogue, "") ==
-        Goods{0, 4});
-  CHECK(ListGoods(Report, MarketFilter::Surplus, MarketSort::Catalogue,
-                  "") == Goods{2, 3});
-  CHECK(ListGoods(MarketReport{}, MarketFilter::All, MarketSort::NetUp, "")
-            .empty());
-}
-
-TEST_CASE("ListGoods - sorted by net, the most in want first or the most in "
-          "surplus first, equal nets keeping the catalogue's order") {
-  const MarketReport Report = Market({0, -300, 150, 0, -300});
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::NetUp, "") ==
-        Goods{1, 4, 0, 3, 2});
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::NetDown, "") ==
-        Goods{2, 0, 3, 1, 4});
+  CHECK(ListGoods(MarketReport{}, "").empty());
 }
 
 TEST_CASE("ListGoods - a search keeps the goods whose names hold it, "
-          "whatever the case, along with the filter") {
+          "whatever the case") {
   MarketReport Report = Market({-100, 100, 100});
   Report.Goods[0].Label = "Iron ore";
   Report.Goods[1].Label = "Ale";
   Report.Goods[2].Label = "Tools";
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::Catalogue, "OR") ==
-        Goods{0});
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::Catalogue, "o") ==
-        Goods{0, 2});
-  CHECK(ListGoods(Report, MarketFilter::Surplus, MarketSort::Catalogue,
-                  "o") == Goods{2});
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::Catalogue, "zzz")
-            .empty());
+  CHECK(ListGoods(Report, "OR") == Goods{0});
+  CHECK(ListGoods(Report, "o") == Goods{0, 2});
+  CHECK(ListGoods(Report, "zzz").empty());
   // the whole name, and more than the name, is no match
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::Catalogue, "ale") ==
-        Goods{1});
-  CHECK(ListGoods(Report, MarketFilter::All, MarketSort::Catalogue, "alexa")
-            .empty());
-}
-
-TEST_CASE("NextSort - the catalogue's order, then by net up, then down, and "
-          "round again") {
-  CHECK_EQ(NextSort(MarketSort::Catalogue), MarketSort::NetUp);
-  CHECK_EQ(NextSort(MarketSort::NetUp), MarketSort::NetDown);
-  CHECK_EQ(NextSort(MarketSort::NetDown), MarketSort::Catalogue);
+  CHECK(ListGoods(Report, "ale") == Goods{1});
+  CHECK(ListGoods(Report, "alexa").empty());
 }
 
 TEST_CASE("PriceHistory - a price is noted each time prices change, the "
@@ -232,6 +198,13 @@ TEST_CASE("OverlayController - a line graph is drawn in a panel as strips "
   CHECK_EQ(Strips.front()->Material, UiStyle::Game().ProgressFillColour);
   CHECK_LT(Strips.front()->Top, Strips.back()->Top);
   CHECK_EQ(Graph->Children.size(), Made);
+
+  // and so is one with no colour, as a market's good with no net has
+  RS.RenderQueue->Enqueue(OverlaySetLineEvent(Line, {9, 1}, ""));
+  RS.RenderQueue->Dispatch();
+  Strips = Drawn();
+  REQUIRE_FALSE(Strips.empty());
+  CHECK_EQ(Strips.front()->Material, UiStyle::Game().ProgressFillColour);
 
   // no values draws nothing, its strips kept to draw with again
   RS.RenderQueue->Enqueue(OverlaySetLineEvent(Line, {}, "#FF0000"));

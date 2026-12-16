@@ -120,12 +120,14 @@ class TripLengths {
   static constexpr float kNoWay = -1.f;
 
   // the length of the way From to To for a mover of Mask on G, or kNoWay.
-  // none while it is still being found, and asked for
+  // none while it is still being found, and asked for. the ways are as the
+  // roads were when they were found
   std::optional<float> Find(const Globe& G, BiomeMask Mask, uint32_t From,
                             uint32_t To);
   // steps the searches asked for, the first first, with at most Expansions
-  // node expansions
-  void Advance(const Globe& G, int Expansions = Pathfinder::kExpansionsPerTick);
+  // node expansions, over the roads of Roads if given
+  void Advance(const Globe& G, int Expansions = Pathfinder::kExpansionsPerTick,
+               const RoadMap* Roads = nullptr);
   void Clear();
   bool Searching() const { return !Searches.empty(); }
 

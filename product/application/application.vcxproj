@@ -19,6 +19,8 @@
     <ProjectGuid>{E8B2E232-1C22-4E6E-A71B-1D42C5298118}</ProjectGuid>
     <RootNamespace>application</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <!-- whole program optimisation can outgrow the 32-bit tools' memory -->
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">

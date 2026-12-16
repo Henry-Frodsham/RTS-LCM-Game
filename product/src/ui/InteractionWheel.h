@@ -4,6 +4,7 @@
 #include "input/InputTranslator.h"
 #include "ui/CityNamePrompt.h"
 #include "ui/InteractionWheelCallbackCommands.h"
+#include "ui/RoadPrompt.h"
 #include "render/RenderSystem.h"
 #include "sim/Tile.h"
 #include "ui/UnitSelection.h"
@@ -71,6 +72,21 @@ class InteractionWheel {
   void OnCityNameCancelled();
   bool IsNamingCity() const { return NamePrompt && NamePrompt->IsOpen(); }
 
+  // laying a road is two steps after BUILD ROAD is pressed, both shown by
+  // RoadPrompt. first the player picks the road's end: the path it would take
+  // follows the cursor (PreviewRoadEnd) until a click or trigger locks it
+  // (ConfirmRoadEnd). then they are asked "Build road?": CONFIRM orders it, and
+  // CANCEL goes back to picking the end. cancelling while picking the end, by
+  // the interaction wheel bind or BACK, drops the road. the world is not
+  // selectable meanwhile (IsPlacingRoad), so another city can't be picked
+  // in the middle of a road to it
+  bool IsPlacingRoad() const { return Road != RoadStep::None; }
+  bool IsPickingRoadEnd() const { return Road == RoadStep::PickEnd; }
+  void PreviewRoadEnd(const GlobeRayHit& Hit);
+  void ConfirmRoadEnd(const GlobeRayHit& Hit);
+  void OnRoadBuildConfirmed();
+  void OnRoadBuildCancelled();
+
   // the id this player's units and commands carry in the simulation. the
   // instance number until the game starts and ids are given out
   int PlayerId() const { return SimPlayerId; }
@@ -116,6 +132,13 @@ class InteractionWheel {
 
   // made by Listen, as its buttons need the inbox
   std::unique_ptr<CityNamePrompt> NamePrompt;
+  std::unique_ptr<RoadPrompt> RoadPrompter;
+
+  enum class RoadStep { None, PickEnd, Confirm };
+  RoadStep Road = RoadStep::None;
+  // where the road ends, once the player has locked it
+  Vec3 RoadEnd = Vec3::Zero();
+  uint32_t LastRoadTile = InvalidTileID;
 
   // every unit this player currently has selected, as the simulation last
   // reported it. a click picks one, a box drag picks as many as it encloses,
@@ -162,6 +185,12 @@ class InteractionWheel {
   bool CanAfford(const WheelOption& Option) const;
   void Spawn(const WheelOption& Option);
   void DestroySelection();
+  void BeginRoadPlacement();
+  // undoes the latest road step: the locked end is let go of, or the road
+  // dropped if it wasn't locked. false if no road was being placed
+  bool StepBackRoad();
+  void EndRoadPlacement();
+  void SendRoadPreview(const GlobeRayHit& Hit);
 
   bool Visibility = false;
 

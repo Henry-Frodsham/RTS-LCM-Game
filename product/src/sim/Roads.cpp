@@ -1,0 +1,116 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "sim/Roads.h"
+
+#include <algorithm>
+#include <deque>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "sim/CityBuildings.h"
+#include "sim/CityResources.h"
+#include "sim/Pathfinder.h"
+
+BiomeMask BiomeMaskOf(const std::vector<BiomeType>& Biomes) {
+  BiomeMask Mask = 0;
+  for (const BiomeType Biome : Biomes) Mask |= BiomeBit(Biome);
+  return Mask;
+}
+
+bool RoadMap::Add(uint32_t Tile) {
+  if (Has(Tile)) return false;
+  if (Tile >= Built.size()) Built.resize(std::size_t{Tile} + 1, 0);
+  Built[Tile] = 1;
+  Order.push_back(Tile);
+  ++Count;
+  return true;
+}
+
+void RoadMap::Clear() {
+  Built.clear();
+  Order.clear();
+  ++Count;
+}
+
+RoadMap& RoadsOf(entt::registry* Registry) {
+  if (RoadMap* Found = Registry->ctx().find<RoadMap>()) return *Found;
+  return Registry->ctx().emplace<RoadMap>();
+}
+
+const RoadMap* FindRoads(const entt::registry& Registry) {
+  return Registry.ctx().find<RoadMap>();
+}
+
+std::size_t CityRoadsComponent::Remaining() const {
+  std::size_t Left = 0;
+  for (const RoadOrder& Order : Orders) Left += Order.Path.size() - Order.Next;
+  return Left;
+}
+
+std::vector<uint32_t> PlanRoad(const Globe& G, Pathfinder::RegionCache* Regions,
+                               const RoadMap* Roads, BiomeMask Mask,
+                               uint32_t From, uint32_t To) {
+  const uint32_t Count = G.GetTileCount();
+  if (From == To || From >= Count || To >= Count ||
+      !MaskAllows(Mask, G.GetTile(To).GetBiome()) ||
+      !Pathfinder::MayConnect(Regions->Get(G, Mask), From, To)) {
+    return {};
+  }
+  AStarState Search = Pathfinder::BeginSearch(G, From, To);
+  if (Pathfinder::Step(Search, G, Mask, kRoadSearchExpansions, Roads) !=
+      PathStatus::Found) {
+    return {};
+  }
+  const std::deque<uint32_t> Path = Pathfinder::ReconstructPath(Search);
+  return {Path.begin(), Path.end()};
+}
+
+std::size_t NewTiles(const RoadMap* Roads, const std::vector<uint32_t>& Path) {
+  return static_cast<std::size_t>(
+      std::count_if(Path.begin(), Path.end(), [Roads](uint32_t Tile) {
+        return Roads == nullptr || !Roads->Has(Tile);
+      }));
+}
+
+namespace {
+// the index in Stock of the good called Key, or -1
+int32_t IndexOf(const CityStockComponent& Stock, const std::string& Key) {
+  for (std::size_t r = 0; r < Stock.Goods.size(); ++r) {
+    if (Stock.Goods[r].Key == Key) return static_cast<int32_t>(r);
+  }
+  return -1;
+}
+}  // namespace
+
+std::vector<RoadSegment> BuildRoad(RoadMap* Roads, CityRoadsComponent* City,
+                                   CityBuildingsComponent* Buildings,
+                                   CityStockComponent* Stock) {
+  std::vector<RoadSegment> Laid;
+  if (City->Orders.empty()) {
+    Buildings->Built = 0;
+    return Laid;
+  }
+  RoadOrder& Order = City->Orders.front();
+  Order.Done += Buildings->Built;
+  Buildings->Built = 0;
+  const int64_t Needed = int64_t{City->Spec.Points} * kWorkPerUnit;
+  const int32_t Good = IndexOf(*Stock, City->Spec.Good);
+  while (Order.Next < Order.Path.size()) {
+    const uint32_t Tile = Order.Path[Order.Next];
+    const uint32_t Before = Order.Next == 0 ? Order.From
+                                            : Order.Path[Order.Next - 1];
+    if (!Roads->Has(Tile)) {
+      const bool Stone = Good < 0 || Stock->Stock[Good] >= City->Spec.Units;
+      if (Order.Done < Needed || !Stone) break;
+      if (Good >= 0) Stock->Stock[Good] -= City->Spec.Units;
+      Order.Done -= Needed;
+      Roads->Add(Tile);
+      Laid.push_back({Before, Tile});
+    }
+    ++Order.Next;
+  }
+  if (Order.Next >= Order.Path.size()) {
+    City->Orders.erase(City->Orders.begin());
+  }
+  return Laid;
+}

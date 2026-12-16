@@ -1,0 +1,2 @@
+# FastNoise Lite hashes with signed overflow on purpose (Vendor/FastNoiseLite)
+signed-integer-overflow:FastNoiseLite.h

@@ -25,6 +25,7 @@
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
+#include "sim/Roads.h"
 #include "sim/Treasury.h"
 #include "sim/UnitComponents.h"
 
@@ -170,6 +171,9 @@ nlohmann::json DumpSimulation(const entt::registry& Registry, uint64_t Tick) {
     }
   }
   State["money"] = std::move(Money);
+  if (const RoadMap* Roads = Registry.ctx().find<RoadMap>()) {
+    State["roads"] = Roads->Tiles().size();
+  }
 
   std::vector<entt::entity> Entities;
   for (const entt::entity Entity : Registry.view<TransformComponent>()) {

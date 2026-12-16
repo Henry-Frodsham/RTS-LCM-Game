@@ -25,13 +25,9 @@ constexpr float kTop = 0.5f - kHeight * 0.5f;
 constexpr float kCloseInsetX = 0.015f;
 constexpr float kCloseInsetY = 0.03f;
 // the controls' strip under the title: its top, and its height, which the
-// chips and the search box are centred in
+// search box is centred in
 constexpr float kControlsTop = 0.06f;
 constexpr float kControlsHeight = 0.045f;
-// where across the window each chip starts, and the least each is wide, so
-// their captions' lengths never run one into the next
-constexpr std::array<float, 3> kChipLefts = {0.01f, 0.115f, 0.22f};
-constexpr float kChipWidth = 0.09f;
 // the search box: as wide as this, ending as far in from the window's right
 // as the table does, with its label to its left
 constexpr float kSearchWidth = 0.14f;
@@ -59,35 +55,18 @@ struct Column {
 enum ColumnIndex { kGood, kPrice, kTrend, kNet, kStock };
 constexpr std::array<Column, CityMarketWindow::kColumns> kTable = {{
     {"Good", "_label", 0.f},
-    {"Price", "_price", 0.22f},
-    {"Trend", "_trend", 0.36f},
-    {"Net", "_net", 0.6f},
-    {"Stock", "_stock", 0.75f},
+    {"Price", "_price", 0.25f},
+    {"Trend", "_trend", 0.4f},
+    {"Net", "_net", 0.68f},
+    {"Stock", "_stock", 0.84f},
 }};
-// where across the box the OVERVIEW buttons' column starts
-constexpr float kButtonsLeft = 0.86f;
 
 // where column c's text starts across the box, and where it ends
 float CellLeft(std::size_t c) {
   return kBoxWidth * kTable[c].Left + kTextInsetX;
 }
 float CellRight(std::size_t c) {
-  return kBoxWidth *
-         (c + 1 < kTable.size() ? kTable[c + 1].Left : kButtonsLeft);
-}
-
-// a chip's caption: what it filters, and how many goods it lets through
-std::string ChipCaption(std::size_t Chip, const MarketCounts& Counts) {
-  constexpr std::array<const char*, 3> kNames = {"All", "Short", "Surplus"};
-  const std::size_t Count[] = {Counts.All, Counts.Short, Counts.Surplus};
-  return std::string(kNames[Chip]) + " " + std::to_string(Count[Chip]);
-}
-
-// the sort heading's caption: its arrow up for the most in want first
-std::string SortCaption(MarketSort Sort) {
-  return Sort == MarketSort::NetUp     ? "NET ^"
-         : Sort == MarketSort::NetDown ? "NET v"
-                                       : "NET";
+  return kBoxWidth * (c + 1 < kTable.size() ? kTable[c + 1].Left : 1.f);
 }
 
 // a press, queued as a command for the instance to answer
@@ -109,7 +88,6 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
           Sends(CloseCityMarketCommand{}), Inbox, ThreadId),
       Bar("city_market_scroll", {kLeft + kBoxInsetX, kTop + kBoxTop},
           {kBarWidth, kBoxHeight}, ThreadId),
-      Viewing(Device, Inbox, ThreadId),
       OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
       StockName("city_market_stock_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
@@ -123,7 +101,6 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
   // heading band is behind it
   std::vector<float> Lefts;
   for (const Column& Each : kTable) Lefts.push_back(kBoxWidth * Each.Left);
-  Lefts.push_back(kBoxWidth * kButtonsLeft);
   for (std::string& Rule : DrawTableRules(
            {StockName, "city_market_rules", "_" + std::to_string(ThreadId),
             Lefts, kBoxWidth, kBoxHeight, kTextInsetY,
@@ -131,8 +108,6 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
     Parts.push_back(std::move(Rule));
   }
   for (std::size_t c = 0; c < kTable.size(); ++c) {
-    // the sort button stands in the net's heading
-    if (c == kNet) continue;
     const float Left = CellLeft(c);
     const float Right = CellRight(c);
     const std::string Name = std::string("city_market_heading") +
@@ -147,14 +122,6 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
   // the controls, centred down their strip
   const float ControlsMiddle = kTop + kControlsTop + kControlsHeight * 0.5f;
   std::vector<std::string> Carried = CloseButton.BoundedNames();
-  for (std::size_t c = 0; c < Chips.size(); ++c) {
-    Chips[c] = std::make_unique<GenericButton>(
-        "city_market_chip_" + std::to_string(c), "",
-        std::vector<float>{kLeft + kChipLefts[c], ControlsMiddle}, Device,
-        Sends(CityMarketFilterPressedCommand{static_cast<MarketFilter>(c)}),
-        Inbox, ThreadId, 0.f, -1.f, 0, kChipWidth);
-    Carried.push_back(Chips[c]->BoundedNames().front());
-  }
   const float SearchLeft = kLeft + kWidth - kBoxInsetX - kSearchWidth;
   const std::string LabelName =
       "city_market_search_label_" + std::to_string(ThreadId);
@@ -173,20 +140,9 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
       },
       Inbox, ThreadId, "", 16);
   Carried.push_back(SearchBox->BoundedNames().front());
-  // at the net heading's start, in the heading line
-  SortButton = std::make_unique<GenericButton>(
-      "city_market_sort", SortCaption(Sorting),
-      std::vector<float>{kLeft + kBoxLeft + kBoxWidth * kTable[kNet].Left +
-                             kTextInsetX * 0.5f,
-                         kTop + kBoxTop + kTextInsetY +
-                             Style.TextHeight * 0.5f},
-      Device, Sends(CityMarketSortPressedCommand{}), Inbox, ThreadId, 0.f,
-      Style.TextHeight * (kRowSpacing - 1.f) * 0.25f);
-  Carried.push_back(SortButton->BoundedNames().front());
   Carried.push_back(Bar.BoundedNames().front());
   Carried.push_back(StockName);
   Window.Carry(std::move(Carried));
-  ShowControls();
   Show(false);
 }
 
@@ -215,62 +171,20 @@ const CityMarketWindow::Line& CityMarketWindow::LineFor(std::size_t Index) {
           StockName, Row.Cells[c], "", "WHITE", {CellLeft(c), Top},
           {CellRight(c) - CellLeft(c) - kTextInsetX, Style.TextHeight}));
     }
-    // at the box's right, centred on its line with a quarter of the
-    // line's spare height clear above and below
-    Row.Button = std::make_unique<GenericButton>(
-        "city_market_overview_" + std::to_string(At), "OVERVIEW",
-        std::vector<float>{kLeft + kBoxLeft + kBoxWidth - kTextInsetX,
-                           kTop + kBoxTop + Top + Style.TextHeight * 0.5f},
-        Device,
-        [At](EventQueue& Queue, float, float) {
-          Queue.Enqueue(CityMarketOverviewPressedCommand{At});
-        },
-        Inbox, Thread, 1.f,
-        Style.TextHeight * (kRowSpacing - 1.f) * 0.25f);
-    Window.Carry(Row.Button->BoundedNames());
     Lines.push_back(std::move(Row));
     ShowLine(Lines.back(), false);
   }
   return Lines[Index];
 }
 
-void CityMarketWindow::Overview(std::size_t Slot) {
-  const std::size_t At = FirstShown() + Slot;
-  if (Slot >= Used || At >= Listed.size()) return;
-  const std::size_t Good = Listed[At];
-  Viewed = Good;
-  Viewing.Open(Market.Goods[Good].Label, SourceSlices(Market, Good),
-               StockText(Market, Good));
-}
-
 void CityMarketWindow::ShowMarket(const MarketReport& Report) {
   Market = Report;
   Prices.Record(Market.Prices);
-  if (Viewing.IsOpen()) {
-    if (Viewed < Market.Goods.size()) {
-      Viewing.Update(SourceSlices(Market, Viewed),
-                     StockText(Market, Viewed));
-    } else {
-      Viewing.Close();
-    }
-  }
-  Refresh();
-}
-
-void CityMarketWindow::SetFilter(MarketFilter Filter) {
-  Filtering = Filter;
-  Offset = 0.f;
   Refresh();
 }
 
 void CityMarketWindow::SetSearch(const std::string& Search) {
   Searching = Search;
-  Offset = 0.f;
-  Refresh();
-}
-
-void CityMarketWindow::StepSort() {
-  Sorting = NextSort(Sorting);
   Offset = 0.f;
   Refresh();
 }
@@ -292,27 +206,8 @@ float CityMarketWindow::MaxOffset() const {
   return Count > Fit() ? static_cast<float>(Count - Fit()) : 0.f;
 }
 
-void CityMarketWindow::ShowControls() {
-  const MarketCounts Counts = CountGoods(Market);
-  for (std::size_t c = 0; c < Chips.size(); ++c) {
-    const std::string Caption = ChipCaption(c, Counts);
-    if (Caption != ChipText[c]) {
-      ChipText[c] = Caption;
-      Chips[c]->SetText(Caption);
-    }
-    Chips[c]->SetColour(c == static_cast<std::size_t>(Filtering)
-                            ? UiStyle::Game().ChartColour(0)
-                            : UiStyle::Game().ButtonColour);
-  }
-  if (SortText != SortCaption(Sorting)) {
-    SortText = SortCaption(Sorting);
-    SortButton->SetText(SortText);
-  }
-}
-
 void CityMarketWindow::Refresh() {
-  Listed = ListGoods(Market, Filtering, Sorting, Searching);
-  ShowControls();
+  Listed = ListGoods(Market, Searching);
   Offset = std::min(Offset, MaxOffset());
   const std::size_t First = FirstShown();
   const std::size_t Rows = std::min(Listed.size(), Fit());
@@ -356,7 +251,6 @@ void CityMarketWindow::ShowLine(const Line& Row, bool Visible) const {
     RS.RenderQueue->Enqueue(
         ChangeOverlayVisibilityEvent(OverlayName, Cell, Visible));
   }
-  Row.Button->ChangeVisibility(Visible);
 }
 
 void CityMarketWindow::SetText(const std::string& Name,
@@ -372,8 +266,6 @@ void CityMarketWindow::Show(bool Visible) {
   Window.ChangeVisibility(Visible);
   CloseButton.ChangeVisibility(Visible);
   Bar.ChangeVisibility(Visible);
-  for (const auto& Chip : Chips) Chip->ChangeVisibility(Visible);
-  SortButton->ChangeVisibility(Visible);
   SearchBox->ChangeVisibility(Visible);
   RenderSystem& RS = RenderSystem::GetInstance();
   for (const std::string& Part : Parts) {
@@ -383,6 +275,5 @@ void CityMarketWindow::Show(bool Visible) {
   for (std::size_t i = 0; i < Used; ++i) {
     ShowLine(Lines[i], Visible);
   }
-  if (!Visible) Viewing.Close();
   Shown = Visible;
 }

@@ -486,7 +486,6 @@ TEST_CASE("Clear player - the instance is left as it was when it was first "
   // all of it is there
   CHECK_EQ(Kbm.Owner->Money, 150);
   CHECK_EQ(Kbm.Owner->Cities, 1);
-  CHECK_EQ(Kbm.Owner->AvailableCities, kStartingCities - 1);
   CHECK_EQ(Kbm.Owner->AvailableUnits, 3);
   CHECK(Kbm.Owner->UnitProdProg == 50.f);
   CHECK(Kbm.Wheel->IsNamingCity());
@@ -506,7 +505,6 @@ TEST_CASE("Clear player - the instance is left as it was when it was first "
   CHECK_EQ(Kbm.Owner->Money, 0);
   CHECK_EQ(Kbm.Owner->Cities, 0);
   CHECK_EQ(Kbm.Owner->Units, 0);
-  CHECK_EQ(Kbm.Owner->AvailableCities, kStartingCities);
   CHECK_EQ(Kbm.Owner->AvailableUnits, 1);
   CHECK(Kbm.Owner->UnitProdProg == 0.f);
   CHECK_FALSE(Kbm.Wheel->IsOpen());
@@ -538,7 +536,6 @@ TEST_CASE("Clear player - an instance that was never in a game is left as it "
   Kbm.Game->LocalQueue->Enqueue(ClearPlayerEvent{});
   CHECK_NOTHROW(Kbm.Frame());
 
-  CHECK_EQ(Kbm.Owner->AvailableCities, kStartingCities);
   CHECK_FALSE(Kbm.Wheel->IsOpen());
   CHECK_EQ(Kbm.Wheel->PlayerId(), Kbm.Thread);
   CHECK_EQ(Kbm.Shown("top_bar_money")->Caption, "Money: 0");

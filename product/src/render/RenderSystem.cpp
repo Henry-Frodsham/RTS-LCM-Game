@@ -26,12 +26,21 @@ namespace {
 // relative rather than a fixed world unit so it stays proportionate if the
 // globe is ever resized
 constexpr float kPathPreviewHalfWidthFraction = 0.01f;
+// a road's ribbon: half as wide as the zone line, lifted just clear of the
+// ground along its normal
+constexpr float kRoadHalfWidthFraction = 0.0012f;
+constexpr float kRoadLiftFraction = 0.0015f;
+// the most vertices of roads one draw call takes, to fit a frame's scratch
+// space
+constexpr size_t kRoadVerticesPerDraw = 30000;
 // a city's zone line: thinner than a path, and lifted off the ground so the
 // terrain between its corners doesn't hide it
 constexpr float kCityZoneHalfWidthFraction = 0.0015f;
 constexpr float kCityZoneLiftFraction = 0.002f;
-// how far a house sinks into the ground: a quarter of the game's house
-constexpr float kHouseSinkFraction = 0.003f;
+// how far a house sinks into the ground, as a share of its own height. not of
+// the globe's radius: a house is one size whatever the globe's, so a big
+// globe would bury it
+constexpr float kHouseSinkShare = 0.25f;
 // each house's shade of kHouse, so a cluster of them doesn't read as one
 // block: a few steps between darker and full
 constexpr int kHouseShades = 4;
@@ -584,6 +593,14 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
                     BGFX_STATE_PT_TRISTRIP | BGFX_STATE_DEPTH_TEST_LEQUAL);
   }
 
+  // roads, a draw to a chunk
+  for (const auto& [Owner, Chunks] : Roads) {
+    for (const std::vector<Vec3>& Triangles : Chunks) {
+      SubmitPositions(Triangles, Mat4::Identity(), static_cast<float>(Owner),
+                      RenderColours::kRoad, BGFX_STATE_DEPTH_TEST_LEQUAL);
+    }
+  }
+
   for (const auto& [Owner, Preview] : PathPreviews) {
     if (!Preview.Visible) continue;
     SubmitPositions(Preview.Strip, Mat4::Identity(),
@@ -1029,6 +1046,8 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::ChangeCameraDepth, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdatePathPreviewEvent>(
       std::bind(&RenderSystem::UpdatePathPreview, this, std::placeholders::_1));
+  RenderBus->Subscribe<RoadsLaidEvent>(
+      std::bind(&RenderSystem::AddRoads, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdateCityZoneEvent>(
       std::bind(&RenderSystem::UpdateCityZone, this, std::placeholders::_1));
 
@@ -1142,6 +1161,12 @@ void CollectFacingArrows(
       Arrows.push_back(Transform.TransformPoint(Point));
     }
   }
+}
+
+Mat4 HouseTransform(const GroundPoint& House, float MeshHeight) {
+  return Mat4::FromTransform(
+      House.Position - House.Up * (MeshHeight * kHouseSinkShare),
+      Quat::RotationBetween(Vec3::UnitY(), House.Up).Normalised(), 1.f);
 }
 
 void CollectUnitInstances(
@@ -1457,6 +1482,34 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   Preview.Visible = true;
 }
 
+void RenderSystem::AddRoads(RoadsLaidEvent Event) {
+  if (Event.Clear) {
+    Roads.clear();
+    return;
+  }
+  const float Radius = GlobeInt->GetGlobeRadius();
+  const Vec3 Centre = GlobeInt->GetGlobeCentre();
+  std::vector<std::vector<Vec3>>& Chunks = Roads[Event.OwnerID];
+  for (size_t i = 0; i + 1 < Event.Ends.size(); i += 2) {
+    // lifted off the ground along each end's normal, as the zone line is
+    const Vec3 A = Event.Ends[i] + (Event.Ends[i] - Centre).Normalised() *
+                                       (Radius * kRoadLiftFraction);
+    const Vec3 B = Event.Ends[i + 1] +
+                   (Event.Ends[i + 1] - Centre).Normalised() *
+                       (Radius * kRoadLiftFraction);
+    const std::vector<Vec3> Strip = BuildPathPreviewRibbon(
+        {A, B}, Centre, Radius * kRoadHalfWidthFraction);
+    // the strip's four corners as two triangles, in a chunk with room for
+    // them
+    if (Chunks.empty() || Chunks.back().size() + 6 > kRoadVerticesPerDraw) {
+      Chunks.emplace_back();
+    }
+    for (const size_t Corner : {0, 1, 2, 2, 1, 3}) {
+      Chunks.back().push_back(Strip[Corner]);
+    }
+  }
+}
+
 void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.City);
   if (!Objects) return;
@@ -1475,18 +1528,15 @@ void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
                                       Line, GlobeInt->GetGlobeCentre(),
                                       Radius * kCityZoneHalfWidthFraction,
                                       &Ups);
-  Zone.Houses.clear();
-  for (const GroundPoint& House : Event.Houses) {
-    // tilted with the ground, and sunk a little into it, so a box on a
-    // slope has no gap under its downhill edge
-    Zone.Houses.push_back(Mat4::FromTransform(
-        House.Position - House.Up * (Radius * kHouseSinkFraction),
-        Quat::RotationBetween(Vec3::UnitY(), House.Up).Normalised(), 1.f));
-  }
   // houses with no mesh to draw them in are left out, reported
-  Zone.HouseMesh = !Event.HouseMesh.empty() && EnsureMeshLoaded(Event.HouseMesh)
-                       ? Event.HouseMesh
-                       : std::string();
+  Zone.Houses.clear();
+  Zone.HouseMesh.clear();
+  if (Event.HouseMesh.empty() || !EnsureMeshLoaded(Event.HouseMesh)) return;
+  Zone.HouseMesh = Event.HouseMesh;
+  const float Height = Meshes.at(Event.HouseMesh).BoundsMax.y;
+  for (const GroundPoint& House : Event.Houses) {
+    Zone.Houses.push_back(HouseTransform(House, Height));
+  }
 }
 
 void RenderSystem::ChangeCameraOrbit(ChangeCameraOrbitAngleEvent Event) {

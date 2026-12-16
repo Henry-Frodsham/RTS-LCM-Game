@@ -365,7 +365,7 @@ TEST_CASE("City management tab - the market shows each good's net a "
   Report.Prices = Rates();
   Tab.ShowResources(Report);
   Overlays();
-  CHECK_EQ(Find("city_market_sort_text", Thread).Caption, "NET");
+  CHECK_EQ(Find("city_market_heading_net", Thread).Caption, "Net");
   const UiElement& Wood = Find("city_market_0_net", Thread);
   CHECK_EQ(Wood.Caption, "+0.5");
   CHECK_EQ(Wood.TextColour, "#6FCF6F");

@@ -297,13 +297,12 @@ TEST_CASE("City naming - the name goes over the wire with the command") {
 // ------------------------------------------------------------ the prompt
 
 TEST_CASE("City naming - founding a city asks for its name before anything "
-          "is placed, and spends the allowance") {
+          "is placed") {
   WheelWorld World;
   World.PressCity();
   CHECK(World.Wheel.IsNamingCity());
   CHECK_FALSE(World.Wheel.IsOpen());
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, kStartingCities - 1);
 
   const UiElement* Title = Drawn("city_name_title_text", World.Thread);
   REQUIRE(Title != nullptr);
@@ -336,22 +335,19 @@ TEST_CASE("City naming - OK with nothing typed takes the default name") {
   CHECK(World.Cities() == std::vector<std::string>{"City 1"});
 }
 
-TEST_CASE("City naming - cancelling founds nothing and gives the allowance "
-          "back") {
+TEST_CASE("City naming - cancelling founds nothing") {
   WheelWorld World;
   World.PressCity();
   World.InstanceInbox.Enqueue(CityNameCancelledCommand{});
   World.RoundTrip();
   CHECK_FALSE(World.Wheel.IsNamingCity());
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, kStartingCities);
 
   // a confirm or cancel with no city waiting does nothing
   World.InstanceInbox.Enqueue(CityNameConfirmedCommand{});
   World.InstanceInbox.Enqueue(CityNameCancelledCommand{});
   World.RoundTrip();
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, kStartingCities);
 }
 
 TEST_CASE("City naming - BACK cancels the naming") {
@@ -362,7 +358,6 @@ TEST_CASE("City naming - BACK cancels the naming") {
   World.RoundTrip();
   CHECK_FALSE(World.Wheel.IsNamingCity());
   CHECK(World.Cities().empty());
-  CHECK_EQ(World.Owner.AvailableCities, kStartingCities);
 }
 
 TEST_CASE("City naming - while naming, keys type rather than press their "

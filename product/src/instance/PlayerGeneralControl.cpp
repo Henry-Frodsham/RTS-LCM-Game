@@ -27,7 +27,9 @@ ControlFrame PlayerGeneralControl::Update(float Dt) {
   // orbiting the camera - orbiting only applies with nothing selected
   const bool Selected = InteractionWheelToNotify->HasSelection();
   const bool Holding = PlayerTranslator->HoldingRMBorLT();
-  const bool Previewing = Selected && Holding;
+  // a road being placed has the preview line and the clicks to itself
+  const bool Previewing =
+      Selected && Holding && !InteractionWheelToNotify->IsPlacingRoad();
 
   // the wheel hears the gesture has started or ended before it hears what
   // the gesture found: a preview only counts ground found while it is
@@ -35,9 +37,10 @@ ControlFrame PlayerGeneralControl::Update(float Dt) {
   // when both went round a queue
   InteractionWheelToNotify->SetPreviewActive(Previewing);
 
-  if (Previewing) {
+  if (Previewing || InteractionWheelToNotify->IsPickingRoadEnd()) {
     TriggerPreviewRayTrace();
-  } else if (PlayerTranslator->HasRelativeMotion() && Holding) {
+  }
+  if (!Previewing && PlayerTranslator->HasRelativeMotion() && Holding) {
     Frame.OrbitCamera = true;
   }
 
@@ -70,7 +73,7 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
       break;
 
     case DragPhase::Update:
-      if (GestureOnUi) break;
+      if (GestureOnUi || InteractionWheelToNotify->IsPlacingRoad()) break;
       // only published once the gesture is a box (see
       // InputTranslator::UpdateSelectDrag), so reaching here is the band
       // earning its place on screen
@@ -83,6 +86,12 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
       SelectionRectangle->ChangeVisibility(false);
       if (GestureOnUi) {
         GestureOnUi = false;
+      } else if (InteractionWheelToNotify->IsPlacingRoad()) {
+        // nothing is picked while a road is placed, so another city can't be
+        // selected mid-way. a click picks the road's end
+        if (!Cmd.ExceededThreshold) {
+          ConfirmRoadEnd(Cmd.Context);
+        }
       } else if (Cmd.ExceededThreshold) {
         TriggerBoxSelect(Cmd);
       } else {
@@ -171,20 +180,32 @@ void PlayerGeneralControl::TriggerBoxSelect(const DragSelectCommand& Cmd) {
 void PlayerGeneralControl::TriggerPreviewRayTrace() {
   const std::vector<float> Cursor =
       PlayerTranslator->GetNormalizedCursorPosition();
-  SimRay Ray;
-  if (Cursor.size() < 2 || !CursorRay(Cursor[0], Cursor[1], &Ray)) {
+  GlobeRayHit Hit;
+  if (Cursor.size() < 2 || !GroundAt(Cursor[0], Cursor[1], &Hit)) {
     return;
   }
-
-  // the globe the camera was drawn over, sent with it. never changed once
-  // built, so it can be read here
-  const Globe* World = LatestGlobe;
-  if (!World) {
-    return;
-  }
-
-  const GlobeRayHit Hit = CastWorldRayAtGlobe(*World, Ray);
-  if (Hit.DidHit) {
+  if (InteractionWheelToNotify->IsPickingRoadEnd()) {
+    InteractionWheelToNotify->PreviewRoadEnd(Hit);
+  } else {
     InteractionWheelToNotify->PreviewGround(Hit);
+  }
+}
+
+// the globe is the one the camera was drawn over, sent with it. never changed
+// once built, so it can be read here
+bool PlayerGeneralControl::GroundAt(float ScreenX, float ScreenY,
+                                    GlobeRayHit* Out) const {
+  SimRay Ray;
+  if (!LatestGlobe || !CursorRay(ScreenX, ScreenY, &Ray)) {
+    return false;
+  }
+  *Out = CastWorldRayAtGlobe(*LatestGlobe, Ray);
+  return Out->DidHit;
+}
+
+void PlayerGeneralControl::ConfirmRoadEnd(const ActionContext& Context) {
+  GlobeRayHit Hit;
+  if (GroundAt(Context.MouseX, Context.MouseY, &Hit)) {
+    InteractionWheelToNotify->ConfirmRoadEnd(Hit);
   }
 }

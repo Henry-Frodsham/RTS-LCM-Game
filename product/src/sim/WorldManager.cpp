@@ -21,6 +21,7 @@
 #include "sim/Caravans.h"
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
+#include "sim/Roads.h"
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
@@ -50,6 +51,7 @@ void AdvanceSearches(entt::registry& Registry, const Globe& G,
                      WorldManager::SearchMap* Searches, uint64_t* Turn,
                      DoneFn Done) {
   auto View = Registry.view<Request, MovableComponent>();
+  const RoadMap* Roads = FindRoads(Registry);
 
   // which searches are still wanted, and from where. a unit that has been
   // given another order since stops counting towards its old one
@@ -69,7 +71,8 @@ void AdvanceSearches(entt::registry& Registry, const Globe& G,
     if (New) {
       Found->second = Pathfinder::BeginSearch(G, Req.StartTile, Req.GoalTile);
     } else {
-      Pathfinder::Want(Found->second, G, Mover.MovableBiomes, Req.StartTile);
+      Pathfinder::Want(Found->second, G, Mover.MovableBiomes, Req.StartTile,
+                       Roads);
     }
     Wanted.insert(Key);
   }
@@ -97,8 +100,8 @@ void AdvanceSearches(entt::registry& Registry, const Globe& G,
     const size_t First = (*Turn)++ % Running.size();
     for (size_t i = 0; i < Stepped; ++i) {
       const size_t At = (First + i) % Running.size();
-      Exhausted[At] = Pathfinder::Step(*Running[At], G, Masks[At], Budget) ==
-                      PathStatus::Failed;
+      Exhausted[At] = Pathfinder::Step(*Running[At], G, Masks[At], Budget,
+                                      Roads) == PathStatus::Failed;
     }
   }
 
@@ -228,9 +231,11 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   WorkBuildings(&Registry);
   RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
               &CompFactory->PathRegions(), &Trips);
-  for (const entt::entity Built : AdvanceCityProjects(&Registry)) {
+  std::vector<RoadLaid> Laid;
+  for (const entt::entity Built : AdvanceCityProjects(&Registry, &Laid)) {
     CompFactory->RefreshCityZone(Built);
   }
+  ShowRoads(Laid);
   AdvancePathRequests();
   AdvancePathPreviewRequests();
   AdvanceMovingEntities(DT);
@@ -244,6 +249,32 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   CompFactory->SendCityBuildings();
   CompFactory->SendCaravans();
   CompFactory->SendMoney();
+}
+
+void WorldManager::ShowRoads(const std::vector<RoadLaid>& Laid) {
+  const RoadMap* Roads = FindRoads(Registry);
+  if (Roads == nullptr || Roads->Changes() == RoadChanges) {
+    return;
+  }
+  // the ways found with the roads as they were are found again
+  RoadChanges = Roads->Changes();
+  Trips.Clear();
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
+  if (WorldGlobe == nullptr) {
+    return;
+  }
+  // drawn for the player whose city laid each, in the order they were laid
+  std::map<int32_t, std::vector<Vec3>> Ends;
+  for (const RoadLaid& Each : Laid) {
+    const auto* Owner = Registry.try_get<OwnershipComponent>(Each.City);
+    if (Owner == nullptr) continue;
+    std::vector<Vec3>& Points = Ends[Owner->PlayerID];
+    Points.push_back(WorldGlobe->GetTileSurfacePosition(Each.Segment.From));
+    Points.push_back(WorldGlobe->GetTileSurfacePosition(Each.Segment.To));
+  }
+  for (auto& [Player, Points] : Ends) {
+    Links.RenderQueue->Enqueue(RoadsLaidEvent(std::move(Points), Player));
+  }
 }
 
 void WorldManager::AdvancePathRequests() {
@@ -308,6 +339,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
   }
 
   constexpr float kArrivalEpsilonSq = 1e-6f;
+  const RoadMap* Roads = FindRoads(Registry);
 
   auto View = Registry.view<MovableComponent, TransformComponent>();
   for (auto [Entity, Mover, Transform] : View.each()) {
@@ -330,8 +362,9 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       const Vec3 TargetPos = WorldGlobe->GetTileSurfacePosition(NextTile);
       const Vec3 Delta = TargetPos - Transform.Position;
       const float DistSq = Delta.SquaredLength();
-      const float Cost =
-          BiomeTravelCost(WorldGlobe->GetTile(NextTile).GetBiome());
+      const float Cost = TravelCost(
+          WorldGlobe->GetTile(NextTile).GetBiome(),
+          Roads != nullptr && Roads->Has(NextTile));
 
       if (DistSq > kArrivalEpsilonSq) {
         // ComputeSurfaceFacing projects onto the tangent plane of the surface

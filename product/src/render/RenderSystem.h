@@ -136,6 +136,11 @@ static_assert(sizeof(UnitInstance) % 16 == 0);
 using UnitInstanceBatches =
     std::unordered_map<std::string, std::vector<UnitInstance>>;
 
+// where a house whose mesh is MeshHeight tall is drawn: tilted with the ground
+// and sunk a little into it, so a box on a slope has no gap under its
+// downhill edge
+Mat4 HouseTransform(const GroundPoint& House, float MeshHeight);
+
 // every unit in Units with a mesh in Meshes whose bounding sphere is in
 // Frustum, by mesh, and every city's houses in the same way. houses are
 // everyone's: their owner is -1, which vs_unit shows every viewer alike.
@@ -225,6 +230,10 @@ class RenderSystem {
   // is drawn on its own player's viewport only, as a unit's selection colour
   // is (see AddOwnerShipToEnt)
   std::unordered_map<int, PathPreviewObject> PathPreviews;
+  // the roads each player has laid, as the triangles of their ribbons in
+  // chunks that each fit one draw, drawn on that player's viewport only
+  // (RoadsLaidEvent)
+  std::map<int, std::vector<std::vector<Vec3>>> Roads;
 
   WindowDescription RenderWindowSettings;
 
@@ -371,6 +380,7 @@ class RenderSystem {
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
+  void AddRoads(RoadsLaidEvent Event);
   void UpdateCityZone(UpdateCityZoneEvent Event);
 
   // an options page rewrote VideoSettings or GlobeSettings - reread it, so a

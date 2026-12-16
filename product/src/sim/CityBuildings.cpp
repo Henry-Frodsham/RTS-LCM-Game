@@ -14,6 +14,7 @@
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/Deposits.h"
 #include "sim/Globe.h"
+#include "sim/Roads.h"
 #include "sim/SimClock.h"
 #include "sim/Treasury.h"
 
@@ -227,23 +228,6 @@ void FoundingStakes(CityBuildingsComponent* City,
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     People->Savings[c] -= Spent[c] * kMoneyPerCoin;
   }
-}
-
-int32_t LargestStaff(const CityBuildingsComponent& City, std::size_t Class) {
-  int32_t Most = 0;
-  for (const BuildingSpec& Building : City.Buildings) {
-    Most = std::max(Most, Building.Staff[Class]);
-  }
-  return Most;
-}
-
-bool RoomToGrow(const CityBuildingsComponent& City, const ClassCounts& Heads,
-                std::size_t Class) {
-  const int32_t Level = LargestStaff(City, Class);
-  if (Level <= 0) return true;
-  const int64_t Without = Unplaced(City, Heads)[Class];
-  return Without < Level ||
-         Without * 100 < int64_t{Heads[Class]} * kGrowthRoomPercent;
 }
 
 int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
@@ -547,10 +531,12 @@ void WorkBuildings(entt::registry* Registry) {
       Buildings.TicksToRank = kTicksBetweenRanks;
     }
     const auto* Projects = Registry->try_get<CityProjectsComponent>(Entity);
+    const auto* Roads = Registry->try_get<CityRoadsComponent>(Entity);
     Buildings.Constructing =
         (Projects != nullptr &&
          (Projects->Active >= 0 || !Projects->Queued.empty())) ||
-        !Buildings.Queue.empty();
+        !Buildings.Queue.empty() ||
+        (Roads != nullptr && !Roads->Orders.empty());
     FillBuildings(&Buildings, People.Heads);
     const std::size_t Count = Stock.Goods.size();
     // the share of Wanted, out of kWhole, that the stock holds on top of
@@ -812,6 +798,15 @@ void WorkBuildings(entt::registry* Registry) {
     }
     Stock.Taxes = Saturated(Taxes / Ticks);
     DriftWages(&People, Buildings, Ticks);
+    // a road to lay wants a minute's stone, so its market keeps some by
+    const auto* Laying = Registry->try_get<CityRoadsComponent>(Entity);
+    for (std::size_t r = 0; Laying != nullptr && !Laying->Orders.empty() &&
+                            r < Stock.Goods.size();
+         ++r) {
+      if (Stock.Goods[r].Key == Laying->Spec.Good) {
+        Demand[r] += int64_t{Laying->Spec.Units} * 100;
+      }
+    }
     const auto* Owner = Registry->try_get<OwnershipComponent>(Entity);
     for (std::size_t r = 0; r < Count; ++r) {
       const int64_t Gone = Stock.Used[r] / kWorkPerUnit;

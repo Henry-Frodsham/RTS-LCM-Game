@@ -161,7 +161,6 @@ struct CityPopulationComponent {
 CityPopulationComponent StartingPopulation(const PopulationSpec& Spec);
 
 // one tick of growth for every city with room for more, as fast as its
-// needs are met: none with none of them met. a city with buildings waits
-// while the class its next head would join has no room to grow in them
-// (RoomToGrow)
+// needs are met: none with none of them met. jobs don't hold it back: heads
+// without work pull wages down (DriftWages), which draws investment
 void GrowCities(entt::registry* Registry);

@@ -10,6 +10,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/Caravans.h"
+#include "sim/Roads.h"
 #include "sim/Treasury.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
@@ -130,6 +131,18 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);
     }
+    // only a city with roads to build says anything, so a game with none
+    // hashes as it did before there were any
+    if (const auto* City = Registry.try_get<CityRoadsComponent>(Entity);
+        City != nullptr && !City->Orders.empty()) {
+      for (const RoadOrder& Order : City->Orders) {
+        Hash.Add(Order.Ticket);
+        Hash.Add(Order.From);
+        Hash.Add(Order.Path);
+        Hash.Add(Order.Next);
+        Hash.Add(Order.Done);
+      }
+    }
     if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {
       Hash.Add(City->Stock);
       Hash.Add(City->Storage);
@@ -160,6 +173,11 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(PlayerId);
       Hash.Add(Money);
     }
+  }
+  // every tile with a road, in the order they were built
+  if (const RoadMap* Roads = Registry.ctx().find<RoadMap>();
+      Roads != nullptr && !Roads->Tiles().empty()) {
+    Hash.Add(Roads->Tiles());
   }
   return Hash.Value();
 }

@@ -95,6 +95,8 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
           [this](const FundBuildingCommand& C) { FundBuilding(C); },
           [this](const BuySharesCommand& C) { BuyShares(C); },
+          [this](const BuildRoadCommand& C) { BuildRoad(C); },
+          [this](const PreviewRoadCommand& C) { PreviewRoad(C); },
       },
       Command);
 }
@@ -205,6 +207,90 @@ void ECSHelper::BuyShares(const BuySharesCommand& Command) {
   }
 }
 
+// the way the player's tab city would lay a road to the tile under To. an
+// order with no way is reported; a preview, which is asked for on every tile
+// the cursor crosses, is not
+std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
+    int PlayerId, const Vec3& To, bool Report) {
+  const Globe* WorldGlobe = CurrentGlobe();
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(PlayerId);
+  if (WorldGlobe == nullptr || Tab == Tabs.end()) return std::nullopt;
+  const entt::entity City = Tab->second;
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(City);
+  const auto* At = RegistryToUse->try_get<TransformComponent>(City);
+  auto* Roads = RegistryToUse->try_get<CityRoadsComponent>(City);
+  auto* Buildings = RegistryToUse->try_get<CityBuildingsComponent>(City);
+  if (Owner == nullptr || Owner->PlayerID != PlayerId || At == nullptr ||
+      Roads == nullptr || Buildings == nullptr) {
+    return std::nullopt;
+  }
+  const auto Tiles = ResolveMoveTiles(At->Position, To);
+  if (!Tiles) {
+    if (Report) {
+      ParentReporter->Report(
+          ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
+    }
+    return std::nullopt;
+  }
+  const auto [Start, Goal] = *Tiles;
+  RoadPlan Plan{Roads, Buildings, Start,
+                PlanRoad(*WorldGlobe, &Regions, &RoadsOf(RegistryToUse),
+                         BiomeMaskOf(Roads->Spec.Biomes), Start, Goal)};
+  if (Plan.Path.empty()) {
+    // a road to where it already starts is no mistake, only nothing to do
+    if (Report && Start != Goal) {
+      ParentReporter->Report(
+          ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
+    }
+    return std::nullopt;
+  }
+  return Plan;
+}
+
+void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
+  std::optional<RoadPlan> Plan =
+      PlanCityRoad(Command.PlayerId, Command.Position, true);
+  if (!Plan) return;
+  // only the tiles with no road yet cost anything
+  const int64_t NewCount =
+      static_cast<int64_t>(NewTiles(&RoadsOf(RegistryToUse), Plan->Path));
+  if (NewCount == 0) return;
+  const auto Clamped = [](int64_t Value) {
+    return static_cast<int32_t>(
+        std::min<int64_t>(Value, std::numeric_limits<int32_t>::max()));
+  };
+  const int32_t Points = Clamped(NewCount * Plan->Roads->Spec.Points);
+  const int64_t Price = ConstructionPrice(
+      *Plan->Buildings, Points, NewCount * Plan->Roads->Spec.Cost);
+  if (!Spend(RegistryToUse, Command.PlayerId, Price)) return;
+  PayConstructors(Plan->Buildings, Price, Points);
+  RoadOrder Order;
+  Order.Ticket = Plan->Buildings->NextTicket++;
+  Order.From = Plan->Start;
+  Order.Path = std::move(Plan->Path);
+  Plan->Roads->Orders.push_back(std::move(Order));
+}
+
+// draws the way a road to Command.Position would go, from the city to the
+// tile, or hides the line if there is none
+void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
+  const std::optional<RoadPlan> Plan =
+      PlanCityRoad(Command.PlayerId, Command.Position, false);
+  std::vector<Vec3> Points;
+  if (Plan) {
+    const Globe& WorldGlobe = *CurrentGlobe();
+    Points.reserve(Plan->Path.size() + 1);
+    Points.push_back(WorldGlobe.GetTileSurfacePosition(Plan->Start));
+    for (const uint32_t Tile : Plan->Path) {
+      Points.push_back(WorldGlobe.GetTileSurfacePosition(Tile));
+    }
+  }
+  Links.RenderQueue->Enqueue(
+      UpdatePathPreviewEvent(std::move(Points), Plan.has_value(),
+                             Command.PlayerId));
+}
+
 void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
   CityBuildingsComponent* City = OwnTabBuildings(Command.PlayerId);
   if (City == nullptr) return;
@@ -282,6 +368,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.StartingStock = Blueprint->StartingStock;
       City.Zone = Blueprint->Zone;
       City.Projects = Blueprint->Projects;
+      City.Road = Blueprint->Road;
       Placed = SpawnCity(City);
       break;
     }
@@ -338,7 +425,12 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
   }
 
   bool AnyDestroyable = false;
+  bool CanRoad = false;
   for (const entt::entity Entity : Selected) {
+    const auto* Roads = RegistryToUse->try_get<CityRoadsComponent>(Entity);
+    const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Entity);
+    CanRoad = CanRoad || (Roads != nullptr && Roads->Spec.Enabled() &&
+                          Owner != nullptr && Owner->PlayerID == PlayerId);
     if (const ProducesUnitsComponent* Producer =
             RegistryToUse->try_get<ProducesUnitsComponent>(Entity)) {
       for (const std::string& Name : Producer->Trains) {
@@ -347,6 +439,12 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
     }
     AnyDestroyable =
         AnyDestroyable || RegistryToUse->all_of<DestroyableComponent>(Entity);
+  }
+  if (CanRoad) {
+    WheelOption Road;
+    Road.Kind = WheelActionKind::Road;
+    Road.Label = "BUILD ROAD";
+    Options.push_back(std::move(Road));
   }
   if (AnyDestroyable) {
     WheelOption Destroy;
@@ -804,7 +902,8 @@ void ECSHelper::SendCityBuildings() {
     CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,
                              Buildings->Security);
     for (const ConstructionItem& Item : ConstructionLine(
-             Buildings, RegistryToUse->try_get<CityProjectsComponent>(City))) {
+             Buildings, RegistryToUse->try_get<CityProjectsComponent>(City),
+             RegistryToUse->try_get<CityRoadsComponent>(City))) {
       Event.Construction.push_back(
           {Item.Label,
            Item.Open      ? "Private investors"
@@ -1113,6 +1212,8 @@ void ECSHelper::ClearWorld() {
   // a game played after this is the game a new simulation would play
   RegistryToUse->storage<entt::entity>().clear();
   ClearMoney(RegistryToUse);
+  RoadsOf(RegistryToUse).Clear();
+  Links.RenderQueue->Enqueue(RoadsLaidEvent({}, 0, true));
   CommandQueue->Clear();
   LocalQueue->Clear();
   // every player is forgotten until the next game registers their inbox

@@ -71,6 +71,8 @@ class WorldManager {
   // the simulation's state, to read: for its hash (StateHash.h). world
   // thread only
   const entt::registry& GetRegistry() const { return Registry; }
+  // and to change, for the stability sweep to fund its player (FuzzOrders)
+  entt::registry& GetRegistry() { return Registry; }
 
  private:
   // what ApplyCommandsNow and ApplyLocalCommands run: Apply, then the
@@ -105,6 +107,9 @@ class WorldManager {
   // advances any in-progress pathfinding searches, splitting a per-tick
   // expansion budget between them (see Pathfinder::ExpansionsPerSearch)
   void AdvancePathRequests();
+  // tells the render side of the roads Laid, and the caravans' ways to be
+  // found again if there are any
+  void ShowRoads(const std::vector<RoadLaid>& Laid);
   SearchMap MoveSearches;
   SearchMap PreviewSearches;
   // how many ticks have stepped each kind's searches, for taking turns when
@@ -114,6 +119,9 @@ class WorldManager {
   // the ways between cities caravans weigh trips by, with a budget of their
   // own so trade can't slow anyone's move (RunCaravans)
   TripLengths Trips;
+  // the roads' changes the ways in Trips were found with, which are found
+  // again once there are more (RoadMap::Changes)
+  uint64_t RoadChanges = 0;
 
   // same budget-limited stepping as AdvancePathRequests, but for hold-to-
   // preview drags (MovableComponent::PreviewPath) - stays silent on

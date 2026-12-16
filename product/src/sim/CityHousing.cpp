@@ -11,6 +11,7 @@
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/Globe.h"
+#include "sim/Roads.h"
 #include "sim/SimClock.h"
 
 namespace {
@@ -165,15 +166,39 @@ void Finish(entt::registry* Registry, entt::entity City,
 }
 }  // namespace
 
-std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
+std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry,
+                                              std::vector<RoadLaid>* Laid) {
   std::vector<entt::entity> Finished;
   for (auto [Entity, Projects] :
        Registry->view<CityProjectsComponent>().each()) {
     auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
+    auto* Roads = Registry->try_get<CityRoadsComponent>(Entity);
+    const std::int64_t RoadTicket =
+        Roads != nullptr && !Roads->Orders.empty()
+            ? Roads->Orders.front().Ticket
+            : std::numeric_limits<std::int64_t>::max();
+    // a road is built when no project is under way, and neither a queued
+    // project nor a queued level joined the line before it
+    const bool ProjectFirst =
+        !Projects.Queued.empty() &&
+        (Projects.QueuedAt.empty() || Projects.QueuedAt.front() < RoadTicket);
+    const bool RoadFirst =
+        RoadTicket != std::numeric_limits<std::int64_t>::max() &&
+        Projects.Active < 0 && !ProjectFirst &&
+        (Buildings == nullptr || Buildings->Queue.empty() ||
+         RoadTicket < Buildings->Queue.front().Ticket);
     if (Buildings != nullptr) {
       if (Projects.Active >= 0) {
         Projects.Done += Buildings->Built;
         Buildings->Built = 0;
+      } else if (RoadFirst) {
+        auto* Stock = Registry->try_get<CityStockComponent>(Entity);
+        if (Stock != nullptr) {
+          for (const RoadSegment& Segment : BuildRoad(
+                   &RoadsOf(Registry), Roads, Buildings, Stock)) {
+            if (Laid != nullptr) Laid->push_back({Entity, Segment});
+          }
+        }
       } else {
         BuildQueuedLevel(Buildings);
       }
@@ -185,7 +210,10 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
     // then what has waited longest goes next: a queued project, or the first
     // queued level, built from the next tick on. a project's cost was paid
     // when it joined the queue
-    if (Projects.Active < 0 && !Projects.Queued.empty() &&
+    const bool RoadWaits =
+        RoadTicket != std::numeric_limits<std::int64_t>::max() &&
+        !Projects.QueuedAt.empty() && Projects.QueuedAt.front() > RoadTicket;
+    if (Projects.Active < 0 && !Projects.Queued.empty() && !RoadWaits &&
         (Buildings == nullptr || Buildings->Queue.empty() ||
          Projects.QueuedAt.empty() ||
          Projects.QueuedAt.front() < Buildings->Queue.front().Ticket)) {
@@ -203,7 +231,7 @@ std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
 
 std::vector<ConstructionItem> ConstructionLine(
     const CityBuildingsComponent* Buildings,
-    const CityProjectsComponent* Projects) {
+    const CityProjectsComponent* Projects, const CityRoadsComponent* Roads) {
   std::vector<ConstructionItem> Line;
   // the ticket each waiting thing joined by, to put them in order
   std::vector<std::pair<int64_t, ConstructionItem>> Waiting;
@@ -222,6 +250,20 @@ std::vector<ConstructionItem> ConstructionLine(
       Item.Label = Projects->Available[Projects->Queued[q]].Label;
       Item.Project = true;
       Waiting.push_back({At, std::move(Item)});
+    }
+  }
+  if (Roads != nullptr) {
+    for (const RoadOrder& Order : Roads->Orders) {
+      ConstructionItem Item;
+      Item.Label = "Road, " + std::to_string(Order.Path.size() - Order.Next) +
+                   " tiles";
+      Item.Project = true;
+      // a road is shown as far as it is laid, once it has been started
+      Item.Percent = Order.Path.empty()
+                         ? 0
+                         : static_cast<int32_t>(Order.Next * 100 /
+                                                Order.Path.size());
+      Waiting.push_back({Order.Ticket, std::move(Item)});
     }
   }
   if (Buildings != nullptr) {

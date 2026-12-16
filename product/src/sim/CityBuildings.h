@@ -270,21 +270,6 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
 void FoundingStakes(CityBuildingsComponent* City,
                     CityPopulationComponent* People, entt::entity Entity);
 
-// the most heads of Class one level of any of City's buildings employs
-int32_t LargestStaff(const CityBuildingsComponent& City, std::size_t Class);
-
-// the percent of a class's heads that may be without a place before it
-// stops growing (RoomToGrow)
-inline constexpr int32_t kGrowthRoomPercent = 20;
-
-// whether Class may grow given City's places for it, with Heads as they
-// are: one no building employs always may, and any other while its heads
-// without a place (Unplaced) are fewer than kGrowthRoomPercent of it, or
-// than a level of its largest building's staff, so investors see enough to
-// fill a new level and build it before more arrive
-bool RoomToGrow(const CityBuildingsComponent& City, const ClassCounts& Heads,
-                std::size_t Class);
-
 // adds Levels to City's building called Name, up to its cap. the levels
 // added, none for a building it hasn't
 int32_t AddLevels(CityBuildingsComponent* City, const std::string& Name,
@@ -416,7 +401,8 @@ inline constexpr int64_t kSpendPercent = 10;
 
 // how fast wages move: a percent a second. they fall only while more than
 // kIdleSlackPercent of a class is out of work, as some always are between
-// a city growing and its new places being built
+// a city growing and its new places being built. cheaper work earns more
+// for its cost (BestInvestment), so unemployment draws new levels
 inline constexpr int32_t kWageDriftPercent = 1;
 inline constexpr int32_t kIdleSlackPercent = 10;
 
