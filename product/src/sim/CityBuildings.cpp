@@ -687,6 +687,8 @@ void WorkBuildings(entt::registry* Registry) {
       constexpr auto kLand = static_cast<std::size_t>(SocialClass::Peasants);
       const int32_t Farmers = std::clamp(Buildings.Idle[kLand], int32_t{0},
                                          Village->Spec.FoodSlots);
+      // working the land is a job
+      Buildings.Idle[kLand] -= Farmers;
       const Amounts Made = Times(Village->Spec.Food, Farmers * Ticks, Count);
       for (std::size_t r = 0; r < Count; ++r) {
         Supply[r] += Made[r] / Ticks;

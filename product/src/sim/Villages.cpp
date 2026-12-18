@@ -77,8 +77,10 @@ void BindVillages(entt::registry* Registry) {
         Parent != nullptr
             ? Registry->try_get<OwnershipComponent>(Village.Parent)
             : nullptr;
+    // copied first: emplacing may grow the pool Owner points into
     if (Owner != nullptr) {
-      Registry->emplace_or_replace<OwnershipComponent>(Entity, *Owner);
+      const int Player = Owner->PlayerID;
+      Registry->emplace_or_replace<OwnershipComponent>(Entity, Player);
     }
   }
   for (auto [Entity, Caravan, Owner] :

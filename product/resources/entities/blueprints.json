@@ -6,7 +6,8 @@
   "found_without_selection": [ "city" ],
   "banner_tiers": {
     "major": { "shrink_from": 1.6, "shrink_to": 4.0, "min_scale": 0.6 },
-    "minor": { "shrink_from": 1.6, "hide_from": 2.6 }
+    "minor": { "shrink_from": 1.6, "hide_from": 2.6 },
+    "village": { "size": 0.75, "shrink_from": 1.6, "hide_from": 2.4 }
   },
   "resources": [
     { "key": "wood", "label": "Wood", "base_price": 10 },
@@ -243,7 +244,7 @@
       "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Jungle", "Steppe", "Hills" ],
       "pick_radius": 0.012,
       "pick_height": 0.015,
-      "banner": "minor",
+      "banner": "village",
       "destroyable": true,
       "units_per_minute": 0,
       "storage": 100,

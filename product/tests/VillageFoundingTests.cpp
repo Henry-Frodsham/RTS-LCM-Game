@@ -419,7 +419,17 @@ TEST_CASE("Village banner - the game's villages have a banner that hides "
   REQUIRE(Village != nullptr);
   REQUIRE(Village->Banner.has_value());
   REQUIRE(City->Banner.has_value());
-  CHECK(Village->Banner->Tier.Hides());
-  CHECK_FALSE(City->Banner->Tier.Hides());
-  CHECK_LE(Village->Banner->Tier.ShrinkFrom, City->Banner->Tier.ShrinkFrom);
+  const BannerTier& Small = Village->Banner->Tier;
+  const BannerTier& Large = City->Banner->Tier;
+  CHECK(Small.Hides());
+  CHECK_FALSE(Large.Hides());
+  // smaller than a city's close up, and gone while a city's still shows
+  CHECK_LT(BannerScale(Small, 1.f), BannerScale(Large, 1.f));
+  CHECK_EQ(BannerScale(Small, Small.HideFrom), 0.f);
+  CHECK_GT(BannerScale(Large, Small.HideFrom), 0.f);
+  // and a caravan's stays as it was
+  const EntityBlueprint* Unit = Real->Find("unit");
+  REQUIRE(Unit != nullptr);
+  REQUIRE(Unit->Banner.has_value());
+  CHECK_NE(Unit->Banner->Tier, Small);
 }

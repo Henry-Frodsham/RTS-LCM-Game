@@ -29,12 +29,14 @@ inline constexpr float kMinBannerScale = 0.4f;
 // how a tier's banners shrink, as the camera's distance from the globe's
 // centre in globe radii. one that hides shrinks and fades from ShrinkFrom to
 // nothing at HideFrom. one that never hides shrinks from ShrinkFrom to
-// MinScale at ShrinkTo and stays there. the default does neither
+// MinScale at ShrinkTo and stays there. the default does neither. Size is
+// its full size, of a whole banner's, which all of that scales
 struct BannerTier {
   float ShrinkFrom = std::numeric_limits<float>::max();
   float HideFrom = std::numeric_limits<float>::max();
   float ShrinkTo = std::numeric_limits<float>::max();
   float MinScale = kMinBannerScale;
+  float Size = 1.f;
   bool operator==(const BannerTier&) const = default;
   bool Hides() const { return HideFrom < std::numeric_limits<float>::max(); }
 };
@@ -97,7 +99,7 @@ inline constexpr size_t kMaxBanners = 64;
 // a banner's size at a camera Distance from the globe's centre, in radii: full
 // size up to ShrinkFrom, then shrinking steadily to nothing at HideFrom (gone
 // from there on), or to the tier's MinScale at ShrinkTo if it never goes
-inline float BannerScale(const BannerTier& Tier, float Distance) {
+inline float BannerShrink(const BannerTier& Tier, float Distance) {
   if (Distance >= Tier.HideFrom) {
     return 0.f;
   }
@@ -116,10 +118,15 @@ inline float BannerScale(const BannerTier& Tier, float Distance) {
   return 1.f - Through * (1.f - Tier.MinScale);
 }
 
+// as BannerShrink, at the tier's Size
+inline float BannerScale(const BannerTier& Tier, float Distance) {
+  return Tier.Size * BannerShrink(Tier, Distance);
+}
+
 // how opaque a banner is: a banner that goes fades as it shrinks, one that
 // stays never does
 inline float BannerOpacity(const BannerTier& Tier, float Distance) {
-  return Tier.Hides() ? BannerScale(Tier, Distance) : 1.f;
+  return Tier.Hides() ? BannerShrink(Tier, Distance) : 1.f;
 }
 
 // every entity with a banner, in entity order, as the world has it now

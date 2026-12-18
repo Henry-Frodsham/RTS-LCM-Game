@@ -88,6 +88,17 @@ TEST_CASE("Banners - a tier that never goes shrinks to its floor, solid") {
   CHECK_EQ(BannerOpacity(City, 1e6f), 1.f);
 }
 
+TEST_CASE("Banners - a tier's size scales its banners all the way, but not "
+          "how solid they are") {
+  BannerTier Small{2.f, 4.f};
+  Small.Size = 0.5f;
+  CHECK_EQ(BannerScale(Small, 1.f), 0.5f);
+  CHECK(BannerScale(Small, 3.f) == doctest::Approx(0.25f));
+  CHECK(BannerOpacity(Small, 3.f) == doctest::Approx(0.5f));
+  CHECK_EQ(BannerOpacity(Small, 1.f), 1.f);
+  CHECK_EQ(BannerScale(Small, 4.f), 0.f);
+}
+
 TEST_CASE("Banners - the default tier never shrinks or goes") {
   const BannerTier Major;
   CHECK_EQ(BannerScale(Major, 1.f), 1.f);
@@ -482,6 +493,13 @@ TEST_CASE("Banners - a tier can shrink to a floor instead of going") {
   CHECK_EQ(BannerScale(Tier, 3.f), 0.6f);
   CHECK_EQ(BannerScale(Tier, 1e6f), 0.6f);
   CHECK_EQ(BannerOpacity(Tier, 1e6f), 1.f);
+  CHECK_EQ(Tier.Size, 1.f);
+  const std::optional<EntityCatalogue> Sized = EntityCatalogue::Parse(
+      CatalogueWith(R"( "banner_tiers": { "t": { "size": 0.5 } },)",
+                    R"(, "banner": "t")"),
+      nullptr);
+  REQUIRE(Sized.has_value());
+  CHECK_EQ(Sized->Find("c")->Banner->Tier.Size, 0.5f);
 }
 
 TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
@@ -518,6 +536,12 @@ TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
                           "shrink_to": 2, "min_scale": 2 } },)",
                       ""))
             .find("above one") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "size": 1.5 } },)", ""))
+            .find("size") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "size": 0 } },)", ""))
+            .find("above zero") != std::string::npos);
   RefusalOf(CatalogueWith(R"( "banner_tiers": [ 1 ],)", ""));
   RefusalOf(CatalogueWith(Tiers(), R"(, "banner": 3)"));
 }

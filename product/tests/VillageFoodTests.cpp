@@ -96,6 +96,38 @@ TEST_CASE("Village food - a building's workers don't farm, so only the idle "
   CHECK_EQ(Employed.Meat(), Before);
 }
 
+TEST_CASE("Village food - its farmers are not unemployed, so a village "
+          "with no more idle than its slots has no unemployment") {
+  Settled Village(10, 3, 5);
+  Village.Work(kTicksPerMinute);
+  const auto& Buildings =
+      Village.Registry.get<CityBuildingsComponent>(Village.Entity);
+  const auto& People =
+      Village.Registry.get<CityPopulationComponent>(Village.Entity);
+  const auto& Stock = Village.Registry.get<CityStockComponent>(Village.Entity);
+  CHECK_EQ(Buildings.Idle[kPeasants], 2);
+  const auto Unemployed = [&]() {
+    for (const CityProblem& Problem :
+         FindProblems(Buildings, People, Stock)) {
+      if (Problem.Kind == ProblemKind::Idle) return true;
+    }
+    return false;
+  };
+  CHECK(Unemployed());
+
+  Settled Fed(8, 3, 5);
+  Fed.Work(kTicksPerMinute);
+  CHECK_EQ(Fed.Registry.get<CityBuildingsComponent>(Fed.Entity)
+               .Idle[kPeasants],
+           0);
+  for (const CityProblem& Problem :
+       FindProblems(Fed.Registry.get<CityBuildingsComponent>(Fed.Entity),
+                    Fed.Registry.get<CityPopulationComponent>(Fed.Entity),
+                    Fed.Registry.get<CityStockComponent>(Fed.Entity))) {
+    CHECK(Problem.Kind != ProblemKind::Idle);
+  }
+}
+
 TEST_CASE("Village food - a village with no slots, or no food, makes "
           "nothing on its land") {
   Settled NoSlots(10, 3, 0);

@@ -711,7 +711,8 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
 
 // the catalogue's "banner_tiers": each a name for how its banners shrink
 // (BannerTier). all optional. a tier that shrinks either hides, further out
-// ("hide_from"), or stops shrinking at "min_scale" ("shrink_to")
+// ("hide_from"), or stops shrinking at "min_scale" ("shrink_to"). "size" is
+// its banners' full size, at most a whole banner
 bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
   const auto Found = Root.find("banner_tiers");
   if (Found == Root.end()) {
@@ -734,8 +735,13 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
         (Entry.contains("shrink_to") &&
          !ReadPositive(Entry, "shrink_to", Where, &Tier.ShrinkTo, Error)) ||
         (Entry.contains("min_scale") &&
-         !ReadPositive(Entry, "min_scale", Where, &Tier.MinScale, Error))) {
+         !ReadPositive(Entry, "min_scale", Where, &Tier.MinScale, Error)) ||
+        (Entry.contains("size") &&
+         !ReadPositive(Entry, "size", Where, &Tier.Size, Error))) {
       return false;
+    }
+    if (Tier.Size > 1.f) {
+      return Fail(Error, Where + "'s \"size\" is above one");
     }
     if (Tier.MinScale > 1.f) {
       return Fail(Error, Where + "'s \"min_scale\" is above one");

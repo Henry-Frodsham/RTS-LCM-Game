@@ -234,7 +234,7 @@ struct CityBuildingsComponent {
   // kNoGood
   std::vector<int32_t> Output;
   std::vector<int32_t> ShortOf;
-  // each class's heads left without a job
+  // each class's heads left without a job: a village's farmers have one
   ClassCounts Idle{};
   // what the filled guard posts, and any other, keep
   int32_t Security = 0;
