@@ -58,6 +58,9 @@
     <ClCompile Include="PerfZonesTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="FramePacerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PopulateTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

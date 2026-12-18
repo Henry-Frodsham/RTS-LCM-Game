@@ -103,6 +103,8 @@ class Application {
   FuzzPads FuzzPadSet;
   int FuzzPadsHeld = 0;
   std::unique_ptr<FrameWatchdog> Watchdog;
+  // frames a second the loop is held to, 0 for as many as it can draw
+  int MaxFps = 0;
   // played from outside (--drive), or null
   std::unique_ptr<DriveRunner> Drive;
   std::chrono::steady_clock::time_point FuzzEnd;

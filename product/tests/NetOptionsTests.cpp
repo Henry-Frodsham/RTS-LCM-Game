@@ -58,6 +58,11 @@ TEST_CASE("ParseNetOptions - a sweep's seed and length") {
   REQUIRE(Driven.has_value());
   CHECK_EQ(Driven->DrivePath, "run1");
   CHECK_FALSE(ParseNetOptions({"--drive"}).has_value());
+  CHECK_EQ(Off->MaxFps, 0);
+  CHECK_EQ(ParseNetOptions({"--max-fps", "60"})->MaxFps, 60);
+  CHECK_FALSE(ParseNetOptions({"--max-fps", "0"}).has_value());
+  CHECK_FALSE(ParseNetOptions({"--max-fps", "fast"}).has_value());
+  CHECK_FALSE(ParseNetOptions({"--max-fps"}).has_value());
 }
 
 TEST_CASE("ParseNetOptions - anything it can't read is refused, and "

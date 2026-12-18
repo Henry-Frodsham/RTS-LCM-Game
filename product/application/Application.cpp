@@ -15,6 +15,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "core/ConfigManager.h"
+#include "core/FramePacer.h"
 #include "core/PerfZones.h"
 #include "input/PlayerNumbering.h"
 #include "net/LobbySeats.h"
@@ -57,6 +58,7 @@ Application::Application(const NetOptions& Net)
   // reading it from the render side
   RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
   Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
+  MaxFps = Net.MaxFps;
   if (!Net.DrivePath.empty()) {
     Drive = std::make_unique<DriveRunner>(
         this, Net.DrivePath, SDL_GetWindowID(RenderSingleton.GetSDLWindow()));
@@ -614,6 +616,7 @@ void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
   auto LastFrameStart = std::chrono::steady_clock::now();
+  auto PacedFrameStart = LastFrameStart;
   while (!RenderSingleton.IsWindowClosed() && !FuzzOver() &&
          !(Drive && Drive->Quitting())) {
     if (Fuzz) {
@@ -776,6 +779,15 @@ void Application::Loop() {
     PERF_ZONE("frame/WaitForWorkers");
     for (auto& Future : Futures) {
       Future.wait();
+    }
+    if (MaxFps > 0) {
+      PERF_ZONE("frame/Pace");
+      const auto Now = std::chrono::steady_clock::now();
+      const auto Wait = FrameWait(Now - PacedFrameStart, MaxFps);
+      if (Wait > std::chrono::nanoseconds::zero()) {
+        std::this_thread::sleep_for(Wait);
+      }
+      PacedFrameStart = std::chrono::steady_clock::now();
     }
     FrameMark;
   }

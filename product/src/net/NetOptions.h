@@ -25,6 +25,8 @@ inline constexpr const char* kDefaultWatchPath = "state.json";
 //   --drive DIR            plays from commands written to DIR/commands.jsonl,
 //                          in a window that is never shown, and answers in
 //                          DIR/results.jsonl (DriveRunner.h, tools/drive.py)
+//   --max-fps N            draws no more than N frames a second, sleeping
+//                          between them. unlimited by default
 struct NetOptions {
   enum class Role { Offline, Host, Join };
   Role Mode = Role::Offline;
@@ -36,6 +38,7 @@ struct NetOptions {
   std::optional<int> FuzzSeed;
   int FuzzSeconds = 0;
   std::string DrivePath;
+  int MaxFps = 0;
 };
 
 // the options in Args (argv without the program's name). nothing, reported,

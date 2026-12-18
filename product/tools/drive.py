@@ -41,7 +41,7 @@ class Game:
         self.pid_file = os.path.join(run_dir, "game.pid")
         self.seen = 0
 
-    def start(self, config):
+    def start(self, config, extra=()):
         source = os.path.join(ROOT, "x64", config)
         if os.path.exists(self.pid_file):
             self.stop()
@@ -55,7 +55,7 @@ class Game:
         os.makedirs(self.drive_dir, exist_ok=True)
         log = open(os.path.join(self.run_dir, "game.log"), "w")
         proc = subprocess.Popen(
-            [os.path.join(self.run_dir, "application.exe"), "--drive", self.drive_dir],
+            [os.path.join(self.run_dir, "application.exe"), "--drive", self.drive_dir, *extra],
             cwd=self.run_dir, stdout=log, stderr=subprocess.STDOUT)
         with open(self.pid_file, "w") as handle:
             handle.write(str(proc.pid))
@@ -187,6 +187,7 @@ def main():
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--dir", default=os.path.join(ROOT, "drive_run"))
     parser.add_argument("--config", default="Release")
+    parser.add_argument("--max-fps", help="start the game with --max-fps N")
     parser.add_argument("--json", action="store_true", help="print a measure as JSON")
     options, rest = parser.parse_known_args()
     if not rest or rest[0] in ("-h", "--help"):
@@ -195,7 +196,7 @@ def main():
     game = Game(options.dir)
     verb, args = rest[0], rest[1:]
     if verb == "start":
-        print("started, pid", game.start(options.config))
+        print("started, pid", game.start(options.config, ["--max-fps", options.max_fps] if options.max_fps else []))
     elif verb == "stop":
         game.stop()
     elif verb == "script":
@@ -205,7 +206,7 @@ def main():
     elif verb == "bench":
         with open(args[0]) as handle:
             commands = expand(json.load(handle), os.path.dirname(os.path.abspath(args[0])))
-        game.start(options.config)
+        game.start(options.config, ["--max-fps", options.max_fps] if options.max_fps else [])
         try:
             run_script(game, commands, quiet=not options.json)
         finally:

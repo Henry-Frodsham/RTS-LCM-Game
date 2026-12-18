@@ -55,6 +55,9 @@
     <ClInclude Include="src\core\PerfZones.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\FramePacer.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\SampleStats.h">
       <Filter>core</Filter>
     </ClInclude>
