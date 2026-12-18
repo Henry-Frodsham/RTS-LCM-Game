@@ -5,7 +5,9 @@
 #include <utility>
 #include <vector>
 
+#include "sim/Caravans.h"
 #include "sim/CityPopulation.h"
+#include "sim/CommonGameObjectComponents.h"
 
 std::vector<entt::entity> VillagesOf(const entt::registry& Registry,
                                      entt::entity City) {
@@ -46,5 +48,19 @@ void BindVillages(entt::registry* Registry) {
             : nullptr;
     People.Capacity =
         VillageCapacity(Village.Spec, Parent != nullptr ? Parent->Total() : 0);
+    const auto* Owner =
+        Parent != nullptr
+            ? Registry->try_get<OwnershipComponent>(Village.Parent)
+            : nullptr;
+    if (Owner != nullptr) {
+      Registry->emplace_or_replace<OwnershipComponent>(Entity, *Owner);
+    }
+  }
+  for (auto [Entity, Caravan, Owner] :
+       Registry->view<CaravanComponent, OwnershipComponent>().each()) {
+    const auto* Home = Registry->valid(Caravan.Home)
+                           ? Registry->try_get<OwnershipComponent>(Caravan.Home)
+                           : nullptr;
+    if (Home != nullptr) Owner.PlayerID = Home->PlayerID;
   }
 }

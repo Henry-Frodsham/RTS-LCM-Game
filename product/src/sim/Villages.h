@@ -59,6 +59,7 @@ int32_t VillageCapacity(const VillageSpec& Spec, int32_t ParentHeads);
 int32_t TradeDiscount(const entt::registry& Registry, entt::entity A,
                       entt::entity B);
 
-// each village's capacity, from its parent's heads as they are now. a
-// village whose parent is gone keeps its floor
+// each village's capacity, from its parent's heads as they are now, and its
+// owner, its parent's. a caravan's owner is its home's. a village whose
+// parent is gone keeps its floor and its last owner
 void BindVillages(entt::registry* Registry);

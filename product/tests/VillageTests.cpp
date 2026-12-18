@@ -5,7 +5,10 @@
 #include <string>
 #include <vector>
 
+#include "sim/Caravans.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
+#include "sim/CommonGameObjectComponents.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
@@ -222,4 +225,53 @@ TEST_CASE("Villages - a trade discount is read, and one past the whole is "
            std::string::npos);
   CHECK_NE(Refusal(WithVillage(Base + "-1 }")).find("trade_discount"),
            std::string::npos);
+}
+
+TEST_CASE("Villages - a village is always its parent's owner's, and so are "
+          "the caravans of any settlement") {
+  entt::registry Registry;
+  const entt::entity City = Settlement(&Registry, 100);
+  Registry.emplace<OwnershipComponent>(City, 1);
+  const entt::entity Hamlet = Village(&Registry, City, Spec(20, 10));
+  const entt::entity Caravan = Registry.create();
+  Registry.emplace<CaravanComponent>(Caravan).Home = Hamlet;
+  Registry.emplace<OwnershipComponent>(Caravan, 3);
+  BindVillages(&Registry);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Hamlet).PlayerID, 1);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Caravan).PlayerID, 1);
+
+  // the city changes hands, and its village and caravans go with it
+  Registry.get<OwnershipComponent>(City).PlayerID = 2;
+  BindVillages(&Registry);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Hamlet).PlayerID, 2);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Caravan).PlayerID, 2);
+
+  // a village's own owner never sticks
+  Registry.get<OwnershipComponent>(Hamlet).PlayerID = 5;
+  BindVillages(&Registry);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Hamlet).PlayerID, 2);
+
+  // with its parent gone, it keeps its last owner, and a caravan whose home
+  // is gone keeps its own
+  Registry.destroy(City);
+  BindVillages(&Registry);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Hamlet).PlayerID, 2);
+  Registry.destroy(Hamlet);
+  BindVillages(&Registry);
+  CHECK_EQ(Registry.get<OwnershipComponent>(Caravan).PlayerID, 2);
+}
+
+TEST_CASE("Villages - a village's building shares stay its people's and its "
+          "parent's people's when the city changes hands") {
+  entt::registry Registry;
+  const entt::entity City = Settlement(&Registry, 100);
+  Registry.emplace<OwnershipComponent>(City, 1);
+  const entt::entity Hamlet = Village(&Registry, City, Spec(20, 10));
+  auto& Buildings = Registry.emplace<CityBuildingsComponent>(Hamlet);
+  Buildings.Owners = {{Stake{}, Stake{City, 2, 100}}};
+  Registry.get<OwnershipComponent>(City).PlayerID = 2;
+  BindVillages(&Registry);
+  // a stake is held by a settlement's class, not by a player
+  CHECK_EQ(Buildings.Owners[0][1], (Stake{City, 2, 100}));
+  CHECK(Buildings.Owners[0][0].IsState());
 }
