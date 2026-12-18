@@ -49,6 +49,15 @@
     <ClInclude Include="src\core\FrameWatchdog.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\PerfZones.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\SampleStats.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sim\Populate.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\EventQueue.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -455,6 +464,12 @@
     </ClCompile>
     <ClCompile Include="src\core\FrameWatchdog.cpp">
       <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\PerfZones.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sim\Populate.cpp">
+      <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\core\EventQueue.cpp">
       <Filter>core</Filter>

@@ -53,6 +53,11 @@ TEST_CASE("ParseNetOptions - a sweep's seed and length") {
   REQUIRE(Fuzzed->FuzzSeed.has_value());
   CHECK_EQ(*Fuzzed->FuzzSeed, 0);
   CHECK_EQ(Fuzzed->FuzzSeconds, 90);
+  CHECK(Off->DrivePath.empty());
+  const auto Driven = ParseNetOptions({"--drive", "run1"});
+  REQUIRE(Driven.has_value());
+  CHECK_EQ(Driven->DrivePath, "run1");
+  CHECK_FALSE(ParseNetOptions({"--drive"}).has_value());
 }
 
 TEST_CASE("ParseNetOptions - anything it can't read is refused, and "

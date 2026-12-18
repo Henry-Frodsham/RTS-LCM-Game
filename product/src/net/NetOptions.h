@@ -22,6 +22,9 @@ inline constexpr const char* kDefaultWatchPath = "state.json";
 //                          (FuzzInput.h, tools/sweep.py), for as long as
 //   --fuzz-seconds N       N seconds, then closes. 0, the default, is
 //                          until the window is closed
+//   --drive DIR            plays from commands written to DIR/commands.jsonl,
+//                          in a window that is never shown, and answers in
+//                          DIR/results.jsonl (DriveRunner.h, tools/drive.py)
 struct NetOptions {
   enum class Role { Offline, Host, Join };
   Role Mode = Role::Offline;
@@ -32,6 +35,7 @@ struct NetOptions {
   int WatchEvery = kDefaultWatchEvery;
   std::optional<int> FuzzSeed;
   int FuzzSeconds = 0;
+  std::string DrivePath;
 };
 
 // the options in Args (argv without the program's name). nothing, reported,

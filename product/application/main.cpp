@@ -38,6 +38,11 @@ int main(int argc, char** argv) {
   }
 #endif
 
+  if (!Options->DrivePath.empty()) {
+    // played from outside, so there is nobody to look at it, and a window
+    // taking focus would be in the way of whoever is at the machine
+    RenderSystem::GetInstance().UseHiddenWindow();
+  }
   auto MainApp = std::make_unique<Application>(*Options);
 
   MainApp->Start();

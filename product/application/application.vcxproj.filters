@@ -16,6 +16,9 @@
     <ClInclude Include="Application.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="DriveRunner.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ApplicationStateManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -58,6 +61,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Application.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DriveRunner.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ApplicationStateManager.cpp">

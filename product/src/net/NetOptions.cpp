@@ -33,7 +33,8 @@ std::optional<NetOptions> ParseNetOptions(
     const std::string Value = HasValue ? Args[Index + 1] : "";
     if (Option != "--host" && Option != "--join" && Option != "--port" &&
         Option != "--watch" && Option != "--watch-every" &&
-        Option != "--fuzz" && Option != "--fuzz-seconds") {
+        Option != "--fuzz" && Option != "--fuzz-seconds" &&
+        Option != "--drive") {
       Problem = fmt::format("{} isn't an option", Option);
     } else if (!HasValue) {
       Problem = fmt::format("{} needs a value", Option);
@@ -43,6 +44,8 @@ std::optional<NetOptions> ParseNetOptions(
       const std::optional<int> Every = Number(Value, 1, 72000);
       if (!Every) Problem = fmt::format("--watch-every {}: 1 to 72000", Value);
       Options.WatchEvery = Every.value_or(kDefaultWatchEvery);
+    } else if (Option == "--drive") {
+      Options.DrivePath = Value;
     } else if (Option == "--fuzz") {
       Options.FuzzSeed = Number(Value, 0, INT_MAX);
       if (!Options.FuzzSeed) Problem = fmt::format("{} isn't a seed", Value);

@@ -186,3 +186,29 @@ std::vector<SDL_Event> FuzzInput::ReleaseAll() {
   HeldKeys.clear();
   return Events;
 }
+
+SDL_Event FuzzInput::MoveTo(float X, float Y) {
+  const SDL_Event Event = Motion(X, Y, X - CursorX, Y - CursorY);
+  CursorX = X;
+  CursorY = Y;
+  return Event;
+}
+
+SDL_Event FuzzInput::Wheel(float Dy) {
+  SDL_Event Event = Base(SDL_EVENT_MOUSE_WHEEL);
+  Event.wheel.windowID = WindowId;
+  Event.wheel.y = Dy;
+  Event.wheel.integer_y = static_cast<Sint32>(Dy);
+  Event.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+  Event.wheel.mouse_x = CursorX;
+  Event.wheel.mouse_y = CursorY;
+  return Event;
+}
+
+SDL_Event FuzzInput::Text(const std::string& Words) {
+  Typed.push_back(Words);
+  SDL_Event Event = Base(SDL_EVENT_TEXT_INPUT);
+  Event.text.windowID = WindowId;
+  Event.text.text = Typed.back().c_str();
+  return Event;
+}

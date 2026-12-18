@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
@@ -221,37 +222,73 @@ bool WorldManager::ApplyBetweenTicks(const std::function<void()>& Apply) {
 }
 
 void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
-  if (Commands != nullptr) {
-    CompFactory->ApplyCommands(*Commands);
-  } else {
-    CompFactory->ApplyQueuedCommands();
+  {
+    PERF_ZONE("sim/ApplyCommands");
+    if (Commands != nullptr) {
+      CompFactory->ApplyCommands(*Commands);
+    } else {
+      CompFactory->ApplyQueuedCommands();
+    }
   }
   // after spawns, so a unit placed this tick can fight in it, and before
   // combat, which only reads the ranges
-  RefreshUnitRanges();
-  EvaluateTickerComponents(DT);
-  GrowCities(&Registry);
-  WorkBuildings(&Registry);
-  RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
-              &CompFactory->PathRegions(), &Trips);
-  std::vector<RoadLaid> Laid;
-  for (const entt::entity Built : AdvanceCityProjects(&Registry, &Laid)) {
-    CompFactory->RefreshCityZone(Built);
+  {
+    PERF_ZONE("sim/RefreshUnitRanges");
+    RefreshUnitRanges();
   }
-  ShowRoads(Laid);
-  AdvancePathRequests();
-  AdvancePathPreviewRequests();
-  AdvanceMovingEntities(DT);
-  TurnUnitsToFaceAttackers(DT);
-  RefreshUnitIndicators(DT);
+  {
+    PERF_ZONE("sim/Combat");
+    EvaluateTickerComponents(DT);
+  }
+  {
+    PERF_ZONE("sim/GrowCities");
+    GrowCities(&Registry);
+  }
+  {
+    PERF_ZONE("sim/WorkBuildings");
+    WorkBuildings(&Registry);
+  }
+  {
+    PERF_ZONE("sim/Caravans");
+    RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
+                &CompFactory->PathRegions(), &Trips);
+  }
+  std::vector<RoadLaid> Laid;
+  {
+    PERF_ZONE("sim/CityProjects");
+    for (const entt::entity Built : AdvanceCityProjects(&Registry, &Laid)) {
+      CompFactory->RefreshCityZone(Built);
+    }
+  }
+  {
+    PERF_ZONE("sim/ShowRoads");
+    ShowRoads(Laid);
+  }
+  {
+    PERF_ZONE("sim/PathSearches");
+    AdvancePathRequests();
+    AdvancePathPreviewRequests();
+  }
+  {
+    PERF_ZONE("sim/Movement");
+    AdvanceMovingEntities(DT);
+    TurnUnitsToFaceAttackers(DT);
+  }
+  {
+    PERF_ZONE("sim/UnitIndicators");
+    RefreshUnitIndicators(DT);
+  }
   // last, so a player hears one total for the tick
-  CompFactory->SendUnitProgress();
-  CompFactory->SendCityPopulations();
-  CompFactory->SendCityResources();
-  CompFactory->SendCityProjects();
-  CompFactory->SendCityBuildings();
-  CompFactory->SendCaravans();
-  CompFactory->SendMoney();
+  {
+    PERF_ZONE("sim/SendToPlayers");
+    CompFactory->SendUnitProgress();
+    CompFactory->SendCityPopulations();
+    CompFactory->SendCityResources();
+    CompFactory->SendCityProjects();
+    CompFactory->SendCityBuildings();
+    CompFactory->SendCaravans();
+    CompFactory->SendMoney();
+  }
 }
 
 void WorldManager::ShowRoads(const std::vector<RoadLaid>& Laid) {

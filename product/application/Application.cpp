@@ -15,6 +15,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "core/ConfigManager.h"
+#include "core/PerfZones.h"
 #include "input/PlayerNumbering.h"
 #include "net/LobbySeats.h"
 #include "ui/UiDump.h"
@@ -56,6 +57,10 @@ Application::Application(const NetOptions& Net)
   // reading it from the render side
   RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
   Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
+  if (!Net.DrivePath.empty()) {
+    Drive = std::make_unique<DriveRunner>(
+        this, Net.DrivePath, SDL_GetWindowID(RenderSingleton.GetSDLWindow()));
+  }
   if (Net.FuzzSeed) {
     const auto Seed = static_cast<uint64_t>(*Net.FuzzSeed);
     Fuzz = std::make_unique<FuzzInput>(
@@ -608,7 +613,9 @@ InputListener& Application::UpdateAndReturn() {
 void Application::Loop() {
   RenderSystem& RenderSingleton = RenderSystem::GetInstance();
   InputAnalyser& InputAnalysisSingleton = InputAnalyser::GetInstance();
-  while (!RenderSingleton.IsWindowClosed() && !FuzzOver()) {
+  auto LastFrameStart = std::chrono::steady_clock::now();
+  while (!RenderSingleton.IsWindowClosed() && !FuzzOver() &&
+         !(Drive && Drive->Quitting())) {
     if (Fuzz) {
       Watchdog->Beat();
       FuzzFrame();
@@ -619,6 +626,15 @@ void Application::Loop() {
     // ticks that have just finished are drawn this frame: their positions
     // are already on the render queue
     CollectTicks(false);
+    if (Drive) {
+      // after the ticks are collected, so with none running the commands may
+      // read the world
+      const auto Started = std::chrono::steady_clock::now();
+      Drive->Frame(
+          std::chrono::duration<double, std::milli>(Started - LastFrameStart)
+              .count());
+      LastFrameStart = Started;
+    }
     // the last frame's length: this one is only measured once it is drawn
     float DT = RenderSingleton.GetDeltaTime();
 
@@ -629,28 +645,37 @@ void Application::Loop() {
     // them at once
     {
       ZoneScopedN("InputUpdate");
+      PERF_ZONE("frame/Input");
       Input.Update();
       ShowLobbySeats();
     }
     {
       ZoneScopedN("InstancesUpdate");
+      PERF_ZONE("frame/Instances");
       Instances.ReviseAndUpdate(DT);
     }
 
     // an instance registered by the update above has no pages yet, and both it
     // and the render system it builds them through are only safe to touch from
     // this thread
-    SyncInstanceStates();
+    {
+      PERF_ZONE("frame/SyncInstanceStates");
+      SyncInstanceStates();
+    }
 
     // what the instances just asked of this thread, the camera included
-    AppQueue->Dispatch();
+    {
+      PERF_ZONE("frame/AppQueue");
+      AppQueue->Dispatch();
+    }
 
     // the simulation moves in fixed ticks, as many as this frame's time
     // makes due - often none at a high frame rate. the clock is only touched
     // here, on the main thread, and the ticks run on a pool thread.
     // paused, no time passes for the world. a match can't be paused, the
     // other machines go on without this one's say
-    const float Elapsed = Fuzz ? DT * kFuzzSpeed : DT;
+    const float Elapsed =
+        Fuzz ? DT * kFuzzSpeed : (Drive ? DT * Drive->Speed() : DT);
     const int Due = (Paused && !Match) ? 0 : SimTicks.Advance(Elapsed);
     if (TicksRun.valid()) {
       // the last ticks are still running: the time is kept for once they
@@ -660,10 +685,12 @@ void Application::Loop() {
       TicksSubmitted = Due;
       TicksRun = Workers.submit_task([this, Due]() {
         ZoneScopedN("SimTicks");
+        PERF_ZONE("sim/TickBatch");
         return RunTicks(
             Due,
             [this]() {
               ZoneScopedN("SimTick");
+              PERF_ZONE("sim/Tick");
               bool Ran = true;
               if (!Match) {
                 if (FuzzSim && ++FuzzTicks % 4 == 0) {
@@ -675,7 +702,14 @@ void Application::Loop() {
                   fmt::print(stderr, "FUZZ: tick {}, {} things in the world\n",
                              FuzzTicks.load(), Things);
                 }
+                const auto TickStart = std::chrono::steady_clock::now();
                 WM.Step();
+                if (Drive) {
+                  Drive->NoteTick(std::chrono::duration<double, std::milli>(
+                                      std::chrono::steady_clock::now() -
+                                      TickStart)
+                                      .count());
+                }
               } else {
                 // false while waiting on another machine: the frame goes on
                 Ran = Match->TryStep(&WM);
@@ -709,6 +743,7 @@ void Application::Loop() {
     // one, which is as far as the simulation has got
     {
       ZoneScopedN("RenderFrame");
+      PERF_ZONE("frame/RenderFrame");
       RenderSingleton.RenderFrame(TicksRun.valid() && TicksSubmitted > 0
                                       ? 1.f
                                       : SimTicks.Alpha());
@@ -726,16 +761,19 @@ void Application::Loop() {
     Futures.push_back(
         Workers.submit_task([&InputAnalysisSingleton, DT]() {
           ZoneScopedN("InputAnalysis");
+          PERF_ZONE("frame/InputAnalysis");
           InputAnalysisSingleton.Update(DT);
         }));
 
     {
       ZoneScopedN("StateUI");
+      PERF_ZONE("frame/StateUI");
       StateManager.MaintainActiveStateUI();
     }
 
     // time here is the main thread idle, held up by the pool
     ZoneScopedN("WaitForWorkers");
+    PERF_ZONE("frame/WaitForWorkers");
     for (auto& Future : Futures) {
       Future.wait();
     }

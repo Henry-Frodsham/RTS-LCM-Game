@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "render/BgfxDevice.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
@@ -367,6 +368,7 @@ void RenderSystem::RenderFrame(float TickAlpha) {
 
   if (SDLWindow && !WindowClosed) {
     {
+      PERF_ZONE("render/Queue");
       ScopedAddMs Timer(&Timings.QueueMs);
       RenderQueue->Dispatch();
     }
@@ -384,9 +386,18 @@ void RenderSystem::RenderFrame(float TickAlpha) {
         }
       }
     }
-    PlaceUnitsBetweenTicks(TickAlpha);
-    GlobeInt->Update();
-    UpdateUnitIndicators();
+    {
+      PERF_ZONE("render/PlaceUnits");
+      PlaceUnitsBetweenTicks(TickAlpha);
+    }
+    {
+      PERF_ZONE("render/GlobeUpdate");
+      GlobeInt->Update();
+    }
+    {
+      PERF_ZONE("render/UnitIndicators");
+      UpdateUnitIndicators();
+    }
 
     if (Gpu) {
       int Width = 0, Height = 0;
@@ -394,21 +405,36 @@ void RenderSystem::RenderFrame(float TickAlpha) {
       if (Width != BackbufferWidth || Height != BackbufferHeight) {
         ResizeTo(Width, Height);
       }
-      UploadWaiting();
-      CollectFacingArrows(UnitObjects, &ArrowScratch);
-      const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
-      for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
-        const size_t SceneView = Index * kViewsPerViewPort;
-        if (SceneView + 1 >= MaxViews) {
-          break;
-        }
-        DrawViewPort(ViewPorts[Index].get(),
-                     static_cast<bgfx::ViewId>(SceneView),
-                     static_cast<bgfx::ViewId>(SceneView + 1));
+      {
+        PERF_ZONE("render/Upload");
+        UploadWaiting();
       }
-      bgfx::frame();
+      {
+        PERF_ZONE("render/FacingArrows");
+        CollectFacingArrows(UnitObjects, &ArrowScratch);
+      }
+      const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
+      {
+        PERF_ZONE("render/DrawViewPorts");
+        for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
+          const size_t SceneView = Index * kViewsPerViewPort;
+          if (SceneView + 1 >= MaxViews) {
+            break;
+          }
+          DrawViewPort(ViewPorts[Index].get(),
+                       static_cast<bgfx::ViewId>(SceneView),
+                       static_cast<bgfx::ViewId>(SceneView + 1));
+        }
+      }
+      {
+        PERF_ZONE("render/bgfxFrame");
+        bgfx::frame();
+      }
     }
-    PublishCameraSnapshots();
+    {
+      PERF_ZONE("render/CameraSnapshots");
+      PublishCameraSnapshots();
+    }
     Timings.TotalMs = std::chrono::duration<double, std::milli>(
                           std::chrono::steady_clock::now() - FrameStart)
                           .count();

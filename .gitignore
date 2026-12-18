@@ -56,3 +56,5 @@ product/sweep_linux/
 product/sweep_rel/
 product/sweep_linux_asan/
 product/sweep_start/
+
+drive_run/

@@ -33,11 +33,18 @@ class FuzzInput {
   // releases whatever is held down, for a sweep that is changing screens
   std::vector<SDL_Event> ReleaseAll();
 
+  // single events, for what drives the game from outside (tools/drive.py):
+  // the cursor moves to (X, Y), a button or key goes down or up, the wheel
+  // turns, text is typed
+  SDL_Event MoveTo(float X, float Y);
+  SDL_Event Button(Uint8 Which, bool Down) const;
+  SDL_Event Key(SDL_Keycode Code, bool Down) const;
+  SDL_Event Wheel(float Dy);
+  SDL_Event Text(const std::string& Words);
+
  private:
   SDL_Event Base(SDL_EventType Type) const;
   SDL_Event Motion(float X, float Y, float Dx, float Dy) const;
-  SDL_Event Button(Uint8 Which, bool Down) const;
-  SDL_Event Key(SDL_Keycode Code, bool Down) const;
 
   FuzzRandom Random;
   SDL_WindowID WindowId;

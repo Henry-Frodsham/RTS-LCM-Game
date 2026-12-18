@@ -19,6 +19,7 @@
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "GamePlayState.h"
+#include "DriveRunner.h"
 #include "input/FuzzInput.h"
 #include "input/FuzzPads.h"
 #include "input/InputAnalyser.h"
@@ -44,6 +45,8 @@
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
 class Application {
+  friend class DriveRunner;
+
  public:
   // Net is how the command line asked this machine to play: offline, which
   // leaves the choice to the menu, or straight into hosting or joining
@@ -100,6 +103,8 @@ class Application {
   FuzzPads FuzzPadSet;
   int FuzzPadsHeld = 0;
   std::unique_ptr<FrameWatchdog> Watchdog;
+  // played from outside (--drive), or null
+  std::unique_ptr<DriveRunner> Drive;
   std::chrono::steady_clock::time_point FuzzEnd;
   AppState FuzzState = AppState::MENU;
   int FuzzStateFrames = 0;
