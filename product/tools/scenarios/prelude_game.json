@@ -1,0 +1,8 @@
+[
+  {"cmd": "wait", "element": "menu_play_1"},
+  {"cmd": "click", "element": "menu_play_1"},
+  {"cmd": "wait", "element": "lobby_apply_1"},
+  {"cmd": "click", "element": "lobby_apply_1"},
+  {"cmd": "wait", "state": "GAME", "timeout": 120},
+  {"cmd": "wait", "frames": 120}
+]

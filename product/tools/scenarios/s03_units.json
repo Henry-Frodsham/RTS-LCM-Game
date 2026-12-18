@@ -1,0 +1,13 @@
+[
+  {"cmd": "include", "file": "prelude_game.json"},
+  {"cmd": "populate", "blueprint": "unit", "count": 1500, "cluster": 12, "seed": 4},
+  {"cmd": "wait", "seconds": 2},
+  {"cmd": "world"},
+  {"cmd": "measure", "seconds": 8, "label": "1500 units idle, clustered"},
+  {"cmd": "drag", "from": [5, 60], "to": [1910, 930], "frames": 10},
+  {"cmd": "wait", "seconds": 1},
+  {"cmd": "measure", "seconds": 8, "label": "1500 units idle, selected (box over whole screen)"},
+  {"cmd": "order_move", "seed": 3},
+  {"cmd": "measure", "seconds": 12, "label": "1500 units group move order + marching"},
+  {"cmd": "measure", "seconds": 8, "label": "after the order"}
+]

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
@@ -147,6 +148,7 @@ void OverlayController::SetVisible(const std::string& Name, bool Visible) {
 // that one only. one made for no device, or for a device with no viewport, is
 // drawn over every viewport once something is put in it
 void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
+  PERF_ZONE("ui/CreateOverlay");
   RenderSystem& Render = RenderSystem::GetInstance();
   ViewPortController* Viewport = Event.InstanceViewPort;
   if (Viewport == nullptr && Event.InstanceDevice != nullptr) {
@@ -180,6 +182,7 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
 
 // add a 2d mesh to the scene, to a preexisting overlay
 void OverlayController::AddBox(OverlayAddBoxEvent Event) {
+  PERF_ZONE("ui/AddBox");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -218,6 +221,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
 
 // add text to scene, standalone by default. attached to a transparent panel
 void OverlayController::AddText(OverlayAddTextEvent Event) {
+  PERF_ZONE("ui/AddText");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -271,6 +275,7 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
 }
 
 void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
+  PERF_ZONE("ui/AddTextToPanel");
   const UiElement* Parent = Model.Find(Event.PanelName);
   if (Parent == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
@@ -322,6 +327,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
 // a slider's fill purely visual while still letting it be resized via
 // EditPanel, since element names are global regardless of nesting
 void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
+  PERF_ZONE("ui/AddBoxToPanel");
   const UiElement* Parent = Model.Find(Event.PanelName);
   if (Parent == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
@@ -366,6 +372,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
 }
 
 void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
+  PERF_ZONE("ui/EditPanel");
   if (Model.FindOverlay(Event.OverlayToFindIn) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -411,6 +418,7 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
 }
 
 void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
+  PERF_ZONE("ui/FitPanelToText");
   if (Model.FindOverlay(Event.OverlayToFindIn) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -458,6 +466,7 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
 }
 
 void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
+  PERF_ZONE("ui/ApplyFit");
   UiElement* Panel = Model.Find(Fit.PanelName);
   UiElement* Text = Model.Find(Fit.TextName);
   if (Panel == nullptr || Text == nullptr) {
@@ -496,6 +505,7 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
 }
 
 void OverlayController::RefitContext(Rml::Context* Context) {
+  PERF_ZONE("ui/RefitContext");
   for (const auto& [PanelName, Fit] : Fits) {
     const Rml::Element* Drawn = Mirror.Find(Model, PanelName);
     if (Drawn != nullptr && Drawn->GetContext() == Context) {
@@ -509,6 +519,7 @@ void OverlayController::RefitContext(Rml::Context* Context) {
 }
 
 void OverlayController::AddWindow(OverlayWindowEvent Event) {
+  PERF_ZONE("ui/AddWindow");
   const UiElement* Panel = Model.Find(Event.WindowName);
   if (Panel == nullptr || Panel->Overlay != Event.OverlayToUse) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
@@ -638,6 +649,7 @@ bool OverlayController::DragWindow(const std::string& Overlay,
 }
 
 void OverlayController::GroupElements(OverlayGroupEvent Event) {
+  PERF_ZONE("ui/GroupElements");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -699,6 +711,7 @@ bool CaretBlinkOn(float Blink) {
 }  // namespace
 
 void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
+  PERF_ZONE("ui/AddTextEntry");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -916,6 +929,7 @@ UiBox Union(const UiBox& A, const UiBox& B) {
 }  // namespace
 
 bool OverlayController::DrawnExtent(const std::string& Name, UiBox* Extent) {
+  PERF_ZONE("ui/DrawnExtent");
   const UiElement* Element = Model.Find(Name);
   if (Element == nullptr || !Element->Visible) {
     return false;
@@ -946,6 +960,28 @@ bool OverlayController::DrawnExtent(const std::string& Name, UiBox* Extent) {
 }
 
 void OverlayController::RefitGroups(const std::string& Overlay) {
+  if (!Batching) {
+    RefitGroupsNow(Overlay);
+  } else if (std::find(RefitsWanted.begin(), RefitsWanted.end(), Overlay) ==
+             RefitsWanted.end()) {
+    RefitsWanted.push_back(Overlay);
+  }
+}
+
+void OverlayController::EndBatch() {
+  Batching = false;
+  // every overlay at once covers any one of them
+  std::vector<std::string> Wanted = std::move(RefitsWanted);
+  RefitsWanted.clear();
+  if (std::find(Wanted.begin(), Wanted.end(), "") != Wanted.end()) {
+    RefitGroupsNow("");
+    return;
+  }
+  for (const std::string& Overlay : Wanted) RefitGroupsNow(Overlay);
+}
+
+void OverlayController::RefitGroupsNow(const std::string& Overlay) {
+  PERF_ZONE("ui/RefitGroups");
   const UiStyle& Style = UiStyle::Game();
   // captions are measured with their styles current, and one layout of the
   // context does for all of them: one each made a page of sliders crawl
@@ -990,6 +1026,7 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
 }
 
 void OverlayController::EditText(OverlayEditTextEvent Event) {
+  PERF_ZONE("ui/EditText");
   if (Model.FindOverlay(Event.OverlayToFindIn) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -1061,6 +1098,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
 
 void OverlayController::ChangeOverlayVisibility(
     ChangeOverlayVisibilityEvent Event) {
+  PERF_ZONE("ui/ChangeOverlayVisibility");
   if (Model.FindOverlay(Event.OverlayName) == nullptr) {
     OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_NOT_FOUND));

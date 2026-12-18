@@ -370,7 +370,9 @@ void RenderSystem::RenderFrame(float TickAlpha) {
     {
       PERF_ZONE("render/Queue");
       ScopedAddMs Timer(&Timings.QueueMs);
+      if (OverlayControl) OverlayControl->BeginBatch();
       RenderQueue->Dispatch();
+      if (OverlayControl) OverlayControl->EndBatch();
     }
     if (OverlayControl) {
       OverlayControl->AdvanceCaret(DeltaTime);

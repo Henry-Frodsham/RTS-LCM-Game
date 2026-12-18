@@ -72,6 +72,12 @@ class OverlayController {
   // fits every shown group in Overlay, or in every overlay for an empty
   // name, round its members as they are now
   void RefitGroups(const std::string& Overlay);
+  void RefitGroupsNow(const std::string& Overlay);
+  // inside a batch a refit is only asked for, and done once when it ends:
+  // opening a window shows hundreds of elements, and refitting after each
+  // laid the whole context out again each time
+  bool Batching = false;
+  std::vector<std::string> RefitsWanted;
   // a window dragged by its margin (OverlayWindowEvent)
   struct Window {
     std::string Name;
@@ -170,6 +176,12 @@ class OverlayController {
 
   // Contexts says which RmlUi context an overlay is drawn in
   explicit OverlayController(OverlayMirror::ContextFinder Contexts);
+
+  // the events handled between Begin and End have their groups fitted once,
+  // at End, as they are then, rather than after each. a handler called
+  // outside one fits at once
+  void BeginBatch() { Batching = true; }
+  void EndBatch();
 
   void AddBox(OverlayAddBoxEvent Event);
 

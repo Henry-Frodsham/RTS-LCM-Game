@@ -1,0 +1,12 @@
+[
+  {"cmd": "wait", "frames": 60},
+  {"cmd": "measure", "seconds": 5, "label": "menu idle"},
+  {"cmd": "click", "element": "menu_play_1"},
+  {"cmd": "wait", "element": "lobby_apply_1"},
+  {"cmd": "measure", "seconds": 5, "label": "lobby idle"},
+  {"cmd": "click", "element": "lobby_back_1"},
+  {"cmd": "wait", "state": "MENU"},
+  {"cmd": "click", "element": "menu_option_1"},
+  {"cmd": "wait", "state": "MAIN_OPTION"},
+  {"cmd": "measure", "seconds": 5, "label": "options page"}
+]

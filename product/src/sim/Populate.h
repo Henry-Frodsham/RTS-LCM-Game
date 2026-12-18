@@ -15,5 +15,18 @@
 // to pay. a city is placed as a player would, so it needs the money and a
 // selection that offers it (none is the usual one). world thread, or while
 // no tick is running
+//
+// ClusterDegrees above 0 puts them all within that angle of one place, as an
+// army stands, and not strewn over the globe
 int QueuePopulation(WorldManager* World, int PlayerId,
-                    const std::string& Blueprint, int Count, uint64_t Seed);
+                    const std::string& Blueprint, int Count, uint64_t Seed,
+                    float ClusterDegrees = 0.f);
+
+// orders up to Count of PlayerId's units that can walk to one place, picked
+// from Seed, as a group order from the wheel does. returns how many were
+// ordered
+int QueueGroupMove(WorldManager* World, int PlayerId, int Count, uint64_t Seed);
+
+// selects the Index-th city (in entity order) of PlayerId, as a click on it
+// would, so its management tab opens. false if there is no such city
+bool QueueSelectCity(WorldManager* World, int PlayerId, int Index);

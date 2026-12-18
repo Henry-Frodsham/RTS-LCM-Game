@@ -1,0 +1,215 @@
+[
+ {
+  "cmd": "include",
+  "file": "prelude_game.json"
+ },
+ {
+  "cmd": "money",
+  "amount": 10000000
+ },
+ {
+  "cmd": "populate",
+  "blueprint": "city",
+  "count": 20,
+  "seed": 2
+ },
+ {
+  "cmd": "populate",
+  "blueprint": "unit",
+  "count": 300,
+  "cluster": 10,
+  "seed": 3
+ },
+ {
+  "cmd": "wait",
+  "seconds": 3
+ },
+ {
+  "cmd": "select",
+  "index": 0
+ },
+ {
+  "cmd": "wait",
+  "element": "city_tab_projects_1"
+ },
+ {
+  "cmd": "measure",
+  "frames": 240,
+  "label": "open projects",
+  "zones": 12,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_tab_projects_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 120,
+  "label": "close projects",
+  "zones": 6,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_projects_close_1"
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 240,
+  "label": "open market",
+  "zones": 12,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_tab_market_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 120,
+  "label": "close market",
+  "zones": 6,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_market_close_1"
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 240,
+  "label": "open buildings",
+  "zones": 12,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_tab_buildings_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 120,
+  "label": "close buildings",
+  "zones": 6,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_buildings_close_1"
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 240,
+  "label": "open population",
+  "zones": 12,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_tab_classes_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 120,
+  "label": "close population",
+  "zones": 6,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_population_close_1"
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 240,
+  "label": "open construction",
+  "zones": 12,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_tab_construction_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "frames": 120,
+  "label": "close construction",
+  "zones": 6,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "city_construction_close_1"
+   }
+  ]
+ }
+]

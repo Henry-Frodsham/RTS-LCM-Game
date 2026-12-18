@@ -155,6 +155,19 @@ def table(answer):
     return "\n".join(lines)
 
 
+def expand(commands, folder):
+    """{"cmd": "include", "file": F} stands for the commands in F, found beside the script"""
+    out = []
+    for command in commands:
+        if command.get("cmd") == "include":
+            path = os.path.join(folder, command["file"])
+            with open(path) as handle:
+                out.extend(expand(json.load(handle), os.path.dirname(path)))
+        else:
+            out.append(command)
+    return out
+
+
 def run_script(game, commands, quiet=False):
     results = []
     for command in commands:
@@ -188,10 +201,10 @@ def main():
     elif verb == "script":
         game.attach()
         with open(args[0]) as handle:
-            run_script(game, json.load(handle))
+            run_script(game, expand(json.load(handle), os.path.dirname(os.path.abspath(args[0]))))
     elif verb == "bench":
         with open(args[0]) as handle:
-            commands = json.load(handle)
+            commands = expand(json.load(handle), os.path.dirname(os.path.abspath(args[0])))
         game.start(options.config)
         try:
             run_script(game, commands, quiet=not options.json)

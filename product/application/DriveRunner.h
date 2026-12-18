@@ -5,7 +5,8 @@
 #include <chrono>      // NOLINT(build/c++11)
 #include <deque>       // NOLINT(build/include_order)
 #include <functional>  // NOLINT(build/include_order)
-#include <mutex>       // NOLINT(build/c++11)
+#include <memory>
+#include <mutex>  // NOLINT(build/c++11)
 #include <nlohmann/json.hpp>
 #include <optional>  // NOLINT(build/include_order)
 #include <string>    // NOLINT(build/include_order)
@@ -46,11 +47,15 @@ class DriveRunner {
     int Age = 0;  // frames since it began
     std::chrono::steady_clock::time_point Began;
     nlohmann::json Memo = nlohmann::json::object();
+    // a measure's commands run while it records (its "during"), one at a time
+    std::unique_ptr<Active> Child;
   };
 
   void ReadNewCommands();
   void Answer(const nlohmann::json& Cmd, nlohmann::json Result);
   std::optional<nlohmann::json> Run(Active* Now);
+  // lets go of what a command left held when it is cut short
+  void Abandon(const Active& Cut);
 
   // the commands
   nlohmann::json DescribeState();

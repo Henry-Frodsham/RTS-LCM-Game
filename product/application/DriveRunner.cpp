@@ -7,18 +7,20 @@
 #include <cmath>
 #include <filesystem>  // NOLINT(build/c++17)
 #include <fstream>
+#include <memory>
 #include <numeric>
-#include <string>
 #include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+// clang-format off
 #include <windows.h>
-
 #include <psapi.h>
+// clang-format on
 #endif
 
 #include "Application.h"
@@ -35,13 +37,20 @@ namespace {
 
 const char* NameOf(AppState State) {
   switch (State) {
-    case GAME: return "GAME";
-    case MENU: return "MENU";
-    case PAUSE: return "PAUSE";
-    case MAIN_OPTION: return "MAIN_OPTION";
-    case LOADING: return "LOADING";
-    case LOBBY: return "LOBBY";
-    case BROWSER: return "BROWSER";
+    case GAME:
+      return "GAME";
+    case MENU:
+      return "MENU";
+    case PAUSE:
+      return "PAUSE";
+    case MAIN_OPTION:
+      return "MAIN_OPTION";
+    case LOADING:
+      return "LOADING";
+    case LOBBY:
+      return "LOBBY";
+    case BROWSER:
+      return "BROWSER";
   }
   return "?";
 }
@@ -230,6 +239,21 @@ std::optional<json> DriveRunner::Run(Active* Now) {
     if (!WorldReadable()) return std::nullopt;
     return Populate(Now->Cmd);
   }
+  if (Name == "order_move" || Name == "select") {
+    if (!WorldReadable()) return std::nullopt;
+    const int Player = Now->Cmd.value("player", kOfflineFirstPlayerId);
+    if (Name == "select") {
+      if (!QueueSelectCity(&App->WM, Player, Now->Cmd.value("index", 0))) {
+        return Failure("no such city");
+      }
+      return json{{"ok", true}};
+    }
+    const int Ordered =
+        QueueGroupMove(&App->WM, Player, Now->Cmd.value("count", 100000),
+                       Now->Cmd.value("seed", 1));
+    if (Ordered == 0) return Failure("no units to order");
+    return json{{"ok", true}, {"ordered", Ordered}};
+  }
   if (Name == "money") {
     if (!WorldReadable()) return std::nullopt;
     const int Player = Now->Cmd.value("player", kOfflineFirstPlayerId);
@@ -357,6 +381,19 @@ std::optional<json> DriveRunner::Click(Active* Now) {
   return json{{"ok", true}, {"clicked", Now->Memo["at"]}};
 }
 
+void DriveRunner::Abandon(const Active& Cut) {
+  const std::string Name = Cut.Cmd["cmd"].get<std::string>();
+  if (Name == "key") {
+    for (const SDL_Keycode Code :
+         KeysNamed(Cut.Cmd.value("key", std::string()))) {
+      Inject({Events.Key(Code, false)});
+    }
+  } else if (Name == "drag") {
+    Inject({Events.Button(SDL_BUTTON_LEFT, false),
+            Events.Button(SDL_BUTTON_RIGHT, false)});
+  }
+}
+
 std::optional<json> DriveRunner::PressKey(Active* Now) {
   const json& Cmd = Now->Cmd;
   const std::vector<SDL_Keycode> Codes =
@@ -453,10 +490,39 @@ std::optional<json> DriveRunner::Measure(Active* Now) {
   const double Seconds = std::chrono::duration<double>(
                              std::chrono::steady_clock::now() - Now->Began)
                              .count();
-  const bool Done = Cmd.contains("seconds")
-                        ? Seconds >= Cmd["seconds"].get<double>()
-                        : Now->Age > Cmd.value("frames", 300);
+  // what is done while it records
+  bool DuringDone = true;
+  if (Cmd.contains("during")) {
+    const json& List = Cmd["during"];
+    const size_t Next = Now->Memo.value("next", size_t{0});
+    if (!Now->Child && Next < List.size()) {
+      Now->Child = std::make_unique<Active>();
+      Now->Child->Cmd = List[Next];
+      Now->Child->Began = std::chrono::steady_clock::now();
+      Now->Memo["next"] = Next + 1;
+    }
+    if (Now->Child) {
+      const std::optional<json> Result = Run(Now->Child.get());
+      ++Now->Child->Age;
+      if (Result) {
+        if (!Result->value("ok", false)) Now->Memo["errors"].push_back(*Result);
+        Now->Child.reset();
+      }
+    }
+    DuringDone =
+        !Now->Child && Now->Memo.value("next", size_t{0}) >= List.size();
+  }
+  bool Done = DuringDone;
+  if (Cmd.contains("seconds")) {
+    Done = Seconds >= Cmd["seconds"].get<double>();
+  } else if (Cmd.contains("frames") || !Cmd.contains("during")) {
+    Done = Now->Age > Cmd.value("frames", 300);
+  }
   if (!Done) return std::nullopt;
+  if (Now->Child) {
+    Abandon(*Now->Child);
+    Now->Child.reset();
+  }
 
   perf::SetRecording(false);
   const std::vector<PerfSample> Zones = perf::TakeSamples();
@@ -485,6 +551,7 @@ std::optional<json> DriveRunner::Measure(Active* Now) {
   return json{
       {"ok", true},
       {"label", Cmd.value("label", std::string())},
+      {"during_errors", Now->Memo.value("errors", json::array())},
       {"seconds", Rounded(Seconds)},
       {"frames", Rec.Frame.size()},
       {"fps", Rounded(Frames / std::max(Seconds, 1e-6))},
@@ -533,7 +600,7 @@ json DriveRunner::Populate(const json& Cmd) {
   const int Player = Cmd.value("player", kOfflineFirstPlayerId);
   const int Queued = QueuePopulation(
       &App->WM, Player, Cmd.value("blueprint", std::string("unit")),
-      Cmd.value("count", 100), Cmd.value("seed", 1));
+      Cmd.value("count", 100), Cmd.value("seed", 1), Cmd.value("cluster", 0.f));
   if (Queued == 0)
     return Failure("nothing queued: no globe yet or no such blueprint");
   return {{"ok", true}, {"queued", Queued}};
