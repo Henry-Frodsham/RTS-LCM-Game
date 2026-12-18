@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/DetMath.h"
 #include "core/FuzzRandom.h"
 #include "sim/CityComponents.h"
 #include "sim/CommonGameObjectComponents.h"
@@ -38,7 +39,9 @@ int QueuePopulation(WorldManager* World, int PlayerId,
     Middle = Random.Roll(Surface->GetTileCount());
     if (Fits(Middle)) break;
   }
-  const float Reach = std::cos(ClusterDegrees * 3.14159265f / 180.f);
+  // as far from the middle as an angle
+  const float Reach =
+      ClusterDegrees * static_cast<float>(DetMath::kPi) / 180.f;
   int Queued = 0;
   // a globe may have little of the biome: give up after a fair look
   for (int Try = 0; Queued < Count && Try < Count * 50; ++Try) {
@@ -46,8 +49,10 @@ int QueuePopulation(WorldManager* World, int PlayerId,
     const BiomeType Biome = Surface->GetTile(Tile).GetBiome();
     if (!Fits(Tile)) continue;
     if (ClusterDegrees > 0.f &&
-        Surface->GetTileSurfaceNormal(Tile).Dot(
-            Surface->GetTileSurfaceNormal(Middle)) < Reach) {
+        DetMath::Acos(std::clamp(
+            Surface->GetTileSurfaceNormal(Tile).Dot(
+                Surface->GetTileSurfaceNormal(Middle)),
+            -1.f, 1.f)) > Reach) {
       continue;
     }
     const Vec3 At =
