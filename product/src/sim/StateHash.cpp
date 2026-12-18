@@ -105,6 +105,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(Village->Spec.FoodSlots);
       for (const int32_t Each : Village->Spec.Food) Hash.Add(Each);
       Hash.Add(Village->Spec.Construction);
+      Hash.Add(Village->Spec.TradeDiscount);
     }
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);

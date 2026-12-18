@@ -2,6 +2,7 @@
 #include "sim/Villages.h"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include "sim/CityPopulation.h"
@@ -23,6 +24,17 @@ int32_t VillageCapacity(const VillageSpec& Spec, int32_t ParentHeads) {
                         100;
   return static_cast<int32_t>(
       std::max<int64_t>(Share, std::max(Spec.Floor, int32_t{0})));
+}
+
+int32_t TradeDiscount(const entt::registry& Registry, entt::entity A,
+                      entt::entity B) {
+  for (const auto [Village, City] : {std::pair{A, B}, std::pair{B, A}}) {
+    const auto* Bound = Registry.try_get<VillageComponent>(Village);
+    if (Bound != nullptr && Bound->Parent == City) {
+      return Bound->Spec.TradeDiscount;
+    }
+  }
+  return 0;
 }
 
 void BindVillages(entt::registry* Registry) {

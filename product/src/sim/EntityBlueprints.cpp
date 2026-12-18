@@ -803,6 +803,13 @@ bool ReadVillage(const Json& Entry, const std::string& Where,
   if (Out->FoodSlots < 0 || Out->FoodSlots > kMaxYield) {
     return Fail(Error, Inner + "'s \"food_slots\" is out of range");
   }
+  if (Found.contains("trade_discount") &&
+      !Read(Found, "trade_discount", Inner, &Out->TradeDiscount, Error)) {
+    return false;
+  }
+  if (Out->TradeDiscount < 0 || Out->TradeDiscount > 100) {
+    return Fail(Error, Inner + "'s \"trade_discount\" is not 0 to 100");
+  }
   if (Found.contains("construction")) {
     float Points = 0.f;
     if (!Read(Found, "construction", Inner, &Points, Error)) return false;

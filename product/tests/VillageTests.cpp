@@ -181,3 +181,45 @@ TEST_CASE("Villages - a blueprint without a village is no village") {
   REQUIRE_MESSAGE(Catalogue.has_value(), Why);
   CHECK_FALSE(Catalogue->Find("c")->Village.has_value());
 }
+
+TEST_CASE("Villages - a caravan trip between a village and its own parent is "
+          "discounted, either way round, and no other trip is") {
+  entt::registry Registry;
+  const entt::entity City = Settlement(&Registry, 100);
+  const entt::entity Other = Settlement(&Registry, 100);
+  VillageSpec Discounted = Spec(20, 10);
+  Discounted.TradeDiscount = 40;
+  const entt::entity Hamlet = Village(&Registry, City, Discounted);
+  const entt::entity Elsewhere = Village(&Registry, Other, Discounted);
+  CHECK_EQ(TradeDiscount(Registry, Hamlet, City), 40);
+  CHECK_EQ(TradeDiscount(Registry, City, Hamlet), 40);
+  CHECK_EQ(TradeDiscount(Registry, Hamlet, Other), 0);
+  CHECK_EQ(TradeDiscount(Registry, Hamlet, Elsewhere), 0);
+  CHECK_EQ(TradeDiscount(Registry, City, Other), 0);
+  CHECK_EQ(TradeDiscount(Registry, City, entt::null), 0);
+
+  // and the discount is in the state hash
+  entt::registry Plain;
+  Village(&Plain, Settlement(&Plain, 100), Spec(20, 10));
+  Village(&Plain, Settlement(&Plain, 100), Spec(20, 10));
+  entt::registry Cheaper;
+  Village(&Cheaper, Settlement(&Cheaper, 100), Spec(20, 10));
+  Village(&Cheaper, Settlement(&Cheaper, 100), Discounted);
+  CHECK_NE(HashSimulation(Plain), HashSimulation(Cheaper));
+}
+
+TEST_CASE("Villages - a trade discount is read, and one past the whole is "
+          "refused") {
+  const std::string Base =
+      R"({ "max_per_city": 1, "cap_share": 10, "floor": 1, "radius": 1,
+           "cost": 1, "settlers": 1, "trade_discount": )";
+  std::string Why;
+  const std::optional<EntityCatalogue> Read =
+      EntityCatalogue::Parse(WithVillage(Base + "25 }"), &Why);
+  REQUIRE_MESSAGE(Read.has_value(), Why);
+  CHECK_EQ(Read->Find("v")->Village->TradeDiscount, 25);
+  CHECK_NE(Refusal(WithVillage(Base + "101 }")).find("trade_discount"),
+           std::string::npos);
+  CHECK_NE(Refusal(WithVillage(Base + "-1 }")).find("trade_discount"),
+           std::string::npos);
+}

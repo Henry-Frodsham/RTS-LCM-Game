@@ -20,7 +20,8 @@
 // Settlers of them, by the village's mix. up to FoodSlots of its idle
 // peasants work its own land, no building needed, each making Food a minute
 // (hundredths of each good, as a building's PerMinute). it builds its queued
-// levels itself, Construction hundredths of a point a minute
+// levels itself, Construction hundredths of a point a minute. a caravan's
+// trip between it and its parent costs TradeDiscount percent less
 struct VillageSpec {
   int32_t MaxPerCity = 0;
   int32_t CapShare = 0;
@@ -31,6 +32,7 @@ struct VillageSpec {
   int32_t FoodSlots = 0;
   ResourceCounts Food;
   int32_t Construction = 0;
+  int32_t TradeDiscount = 0;
   bool operator==(const VillageSpec&) const = default;
 };
 
@@ -51,6 +53,11 @@ std::vector<entt::entity> VillagesOf(const entt::registry& Registry,
 
 // the people a village of Spec holds when its parent has ParentHeads
 int32_t VillageCapacity(const VillageSpec& Spec, int32_t ParentHeads);
+
+// the percent off a caravan trip between A and B: a village's discount with
+// its parent, either way round, and none between any others
+int32_t TradeDiscount(const entt::registry& Registry, entt::entity A,
+                      entt::entity B);
 
 // each village's capacity, from its parent's heads as they are now. a
 // village whose parent is gone keeps its floor
