@@ -913,3 +913,26 @@ TEST_CASE("UnitIndicatorController - banners and bars draw under the "
   // stacks as a whole over the banners'
   CHECK_LT(World->GetZIndex(), Ui->GetZIndex());
 }
+
+TEST_CASE("OverlayController - fits in a batch wait for its end, and come "
+          "to what they do one at a time") {
+  OverlayController& Control = Controller();
+  const std::string Overlay = "T948_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  FitButton(Control, Overlay, "T948_Alone", "Play Game", 0.01f, 0.005f);
+  const UiElement* Alone = Control.GetModel().Find("T948_Alone");
+  const float Expect = Alone->Width;
+  REQUIRE_GT(Expect, 0.f);
+
+  Control.BeginBatch();
+  FitButton(Control, Overlay, "T948_Batched", "Play Game", 0.01f, 0.005f);
+  FitButton(Control, Overlay, "T948_Short", "Play", 0.01f, 0.005f);
+  const UiElement* Batched = Control.GetModel().Find("T948_Batched");
+  const UiElement* Short = Control.GetModel().Find("T948_Short");
+  CHECK_EQ(Batched->Width, 0.f);  // not fitted yet
+  Control.EndBatch();
+  CHECK_EQ(Batched->Width, Expect);
+  CHECK_EQ(Batched->Height, Alone->Height);
+  CHECK_GT(Short->Width, 0.f);
+  CHECK_LT(Short->Width, Batched->Width);
+}

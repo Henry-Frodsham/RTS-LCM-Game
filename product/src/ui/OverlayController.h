@@ -51,7 +51,8 @@ class OverlayController {
   // by overlay, the draggable element a held press began on. it is sent
   // every press until the release, wherever the cursor goes
   std::unordered_map<std::string, std::string> Grabbed;
-  void ApplyFit(const OverlayFitPanelToTextEvent& Fit);
+  // UpdateFirst: bring the caption's styles up to date before measuring it
+  void ApplyFit(const OverlayFitPanelToTextEvent& Fit, bool UpdateFirst = true);
 
   // false, reported, for a material that isn't one of the UI's colours
   bool IsKnownMaterial(const std::string& Material) const;
@@ -78,6 +79,9 @@ class OverlayController {
   // laid the whole context out again each time
   bool Batching = false;
   std::vector<std::string> RefitsWanted;
+  // panels whose fit waits for the batch's end, so their captions are all
+  // measured after one layout of the context, not one each
+  std::vector<std::string> FitsWanted;
   // a window dragged by its margin (OverlayWindowEvent)
   struct Window {
     std::string Name;

@@ -460,12 +460,20 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     Event.Centre[1] += Holder->OffsetY;
   }
   Record("fit " + Event.PanelName + " to " + Event.TextName);
-  ApplyFit(Event);
-  RefitGroups(Event.OverlayToFindIn);
-  Fits.insert_or_assign(Event.PanelName, std::move(Event));
+  const std::string PanelName = Event.PanelName;
+  const std::string Overlay = Event.OverlayToFindIn;
+  Fits.insert_or_assign(PanelName, std::move(Event));
+  if (!Batching) {
+    ApplyFit(Fits.at(PanelName));
+  } else if (std::find(FitsWanted.begin(), FitsWanted.end(), PanelName) ==
+             FitsWanted.end()) {
+    FitsWanted.push_back(PanelName);
+  }
+  RefitGroups(Overlay);
 }
 
-void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
+void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit,
+                                 bool UpdateFirst) {
   PERF_ZONE("ui/ApplyFit");
   UiElement* Panel = Model.Find(Fit.PanelName);
   UiElement* Text = Model.Find(Fit.TextName);
@@ -479,7 +487,8 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
   const float PadX = Fit.Padding[0] * Mirror.HeightToWidth(Model, Fit.TextName);
   const float PadY = Fit.Padding[1];
   float PanelWidth = std::max(
-      Mirror.MeasureCaption(Model, Fit.TextName) + (PadX * 2.f), Fit.MinWidth);
+      Mirror.MeasureCaption(Model, Fit.TextName, UpdateFirst) + (PadX * 2.f),
+      Fit.MinWidth);
   float PanelHeight = Text->CharHeight + (PadY * 2.f);
   // a square takes the longer side for both
   if (Fit.Square) {
@@ -970,6 +979,20 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
 
 void OverlayController::EndBatch() {
   Batching = false;
+  // fitting moves boxes, never a font, so one layout serves every measure
+  std::vector<std::string> Fitting = std::move(FitsWanted);
+  FitsWanted.clear();
+  Rml::Context* UpToDate = nullptr;
+  for (const std::string& PanelName : Fitting) {
+    const auto Fit = Fits.find(PanelName);
+    const Rml::Element* Drawn = Mirror.Find(Model, PanelName);
+    if (Fit == Fits.end() || Drawn == nullptr) continue;
+    if (Drawn->GetContext() != UpToDate) {
+      UpToDate = Drawn->GetContext();
+      UpToDate->Update();
+    }
+    ApplyFit(Fit->second, false);
+  }
   // every overlay at once covers any one of them
   std::vector<std::string> Wanted = std::move(RefitsWanted);
   RefitsWanted.clear();
