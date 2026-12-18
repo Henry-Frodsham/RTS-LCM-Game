@@ -1220,10 +1220,18 @@ void ECSHelper::SendCityBuildings() {
                    ? Stock->Goods[Good].Label
                    : std::string();
       };
+      const std::vector<entt::entity> Villages =
+          VillagesOf(*RegistryToUse, City);
       for (const CityProblem& Problem :
-           FindProblems(*Buildings, *People, *Stock)) {
+           FindProblems(*Buildings, *People, *Stock,
+                        VillageProblems(*RegistryToUse, City))) {
         std::string Subject;
-        if (Problem.Kind == ProblemKind::Slowed) {
+        if (Problem.Kind == ProblemKind::VillageShort ||
+            Problem.Kind == ProblemKind::VillageFull) {
+          const auto* Name = RegistryToUse->try_get<CityNameComponent>(
+              Villages[Problem.Subject]);
+          if (Name != nullptr) Subject = Name->Name;
+        } else if (Problem.Kind == ProblemKind::Slowed) {
           Subject = Buildings->Buildings[Problem.Subject].Label;
         } else if (Problem.Subject >= 0) {
           Subject = kSocialClassNames[Problem.Subject].Label;
@@ -1231,6 +1239,22 @@ void ECSHelper::SendCityBuildings() {
         Event.Problems.push_back({Problem.Kind, Subject,
                                   GoodLabel(Problem.Good), Problem.Amount,
                                   Problem.NoneComing});
+      }
+    }
+    if (const auto* Village = RegistryToUse->try_get<VillageComponent>(City);
+        Village != nullptr && RegistryToUse->valid(Village->Parent)) {
+      if (const auto* Name =
+              RegistryToUse->try_get<CityNameComponent>(Village->Parent)) {
+        Event.Parent = Name->Name;
+      }
+    }
+    if (const auto* Founds =
+            RegistryToUse->try_get<FoundsVillagesComponent>(City)) {
+      const EntityBlueprint* Blueprint = Catalogue.Find(Founds->Blueprint);
+      if (Blueprint != nullptr && Blueprint->Village) {
+        Event.Villages =
+            static_cast<int32_t>(VillagesOf(*RegistryToUse, City).size());
+        Event.MaxVillages = Blueprint->Village->MaxPerCity;
       }
     }
     SendIfChanged(PlayerId, Event, &SentBuildings);

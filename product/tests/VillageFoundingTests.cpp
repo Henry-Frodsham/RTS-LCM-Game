@@ -10,6 +10,7 @@
 
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
+#include "TestPlayerInbox.h"
 #include "core/ErrorReporter.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityComponents.h"
@@ -17,6 +18,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"
+#include "sim/InstanceInboxEvent.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/TransformComponent.h"
 #include "sim/Treasury.h"
@@ -328,4 +330,96 @@ TEST_CASE("Catalogue - a city founds villages only from a village blueprint "
     CHECK_EQ(Building.StaffPerLevel(), Building.Staff[kPeasants]);
     CHECK_LE(Building.StaffPerLevel(), Village->Village->Settlers);
   }
+}
+
+TEST_CASE("Village problems - a village short of a basic good or at its cap "
+          "is a problem of its city's, each village a line of its own") {
+  VillageWorld World;
+  World.Found(World.Site);
+  World.Found(World.Second, "camp");
+  REQUIRE_EQ(World.Villages().size(), 2u);
+  CHECK(VillageProblems(World.Registry, World.City).empty());
+
+  auto& First = World.People(World.Villages()[0]);
+  auto& Second = World.People(World.Villages()[1]);
+  First.Met[kPeasants] = kWholeShare / 2;
+  First.Lacking[kPeasants] = 1;
+  Second.Met[kPeasants] = kWholeShare / 4;
+  Second.Lacking[kPeasants] = 1;
+  Second.Capacity = Second.Total();
+  using P = CityProblem;
+  using K = ProblemKind;
+  const std::vector<CityProblem> Villages =
+      VillageProblems(World.Registry, World.City);
+  CHECK_EQ(Villages, std::vector<CityProblem>{{K::VillageShort, 0, 1, 50},
+                                              {K::VillageShort, 1, 1, 25},
+                                              {K::VillageFull, 1, kNoGood,
+                                               Second.Capacity}});
+  // after the city's own, and before its unemployed, two villages short of
+  // the same good two lines
+  CityBuildingsComponent Buildings;
+  CityPopulationComponent People;
+  CityStockComponent Stock;
+  People.Capacity = 10;
+  People.Heads[kPeasants] = 10;
+  std::vector<CityProblem> Found =
+      FindProblems(Buildings, People, Stock, Villages);
+  CHECK_EQ(Found, std::vector<CityProblem>{{K::HousingFull},
+                                           {K::VillageShort, 0, 1, 50},
+                                           {K::VillageShort, 1, 1, 25}});
+  // a village has no villages
+  CHECK(VillageProblems(World.Registry, World.Villages()[0]).empty());
+}
+
+TEST_CASE("Village problems - the tab of a city names its villages' problems "
+          "and counts its villages, and a village's names its parent") {
+  VillageWorld World;
+  TestPlayerInbox Inbox;
+  Inbox.RegisterWith(&World.Factory, kMe);
+  World.Factory.SendCityBuildings();
+  std::vector<CityBuildingsEvent> Sent = Inbox.TakeBuildings();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK_EQ(Sent[0].Villages, 0);
+  CHECK_EQ(Sent[0].MaxVillages, 2);
+  CHECK(Sent[0].Parent.empty());
+
+  World.Found(World.Site);
+  const entt::entity Village = World.Villages()[0];
+  World.People(Village).Capacity = World.People(Village).Total();
+  World.Factory.SendCityBuildings();
+  Sent = Inbox.TakeBuildings();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK_EQ(Sent[0].Villages, 1);
+  const auto Full = std::find_if(
+      Sent[0].Problems.begin(), Sent[0].Problems.end(),
+      [](const ProblemReport& P) {
+        return P.Kind == ProblemKind::VillageFull;
+      });
+  REQUIRE(Full != Sent[0].Problems.end());
+  CHECK_EQ(Full->Subject, "Sargot Camp");
+
+  World.Registry.remove<SelectedComponent>(World.City);
+  World.Registry.emplace<SelectedComponent>(Village, kMe);
+  World.Factory.SendCityBuildings();
+  Sent = Inbox.TakeBuildings();
+  REQUIRE_EQ(Sent.size(), 1u);
+  CHECK_EQ(Sent[0].Parent, "Sargot");
+  CHECK_EQ(Sent[0].MaxVillages, 0);
+}
+
+TEST_CASE("Village banner - the game's villages have a banner that hides "
+          "when the camera is far, and its cities one that doesn't") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Real =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Real.has_value(), Why);
+  const EntityBlueprint* City = Real->Find("city");
+  REQUIRE(City != nullptr);
+  const EntityBlueprint* Village = Real->Find(City->Villages);
+  REQUIRE(Village != nullptr);
+  REQUIRE(Village->Banner.has_value());
+  REQUIRE(City->Banner.has_value());
+  CHECK(Village->Banner->Tier.Hides());
+  CHECK_FALSE(City->Banner->Tier.Hides());
+  CHECK_LE(Village->Banner->Tier.ShrinkFrom, City->Banner->Tier.ShrinkFrom);
 }

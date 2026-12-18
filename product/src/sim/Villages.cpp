@@ -39,6 +39,31 @@ int32_t TradeDiscount(const entt::registry& Registry, entt::entity A,
   return 0;
 }
 
+std::vector<CityProblem> VillageProblems(const entt::registry& Registry,
+                                         entt::entity City) {
+  std::vector<CityProblem> Found;
+  const std::vector<entt::entity> Villages = VillagesOf(Registry, City);
+  for (std::size_t v = 0; v < Villages.size(); ++v) {
+    const auto* People =
+        Registry.try_get<CityPopulationComponent>(Villages[v]);
+    if (People == nullptr) continue;
+    const auto Index = static_cast<int32_t>(v);
+    for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+      if (People->Heads[c] > 0 && People->Met[c] < kWholeShare) {
+        Found.push_back({ProblemKind::VillageShort, Index, People->Lacking[c],
+                         People->Met[c] * 100 / kWholeShare});
+        break;
+      }
+    }
+    if (People->Capacity != kNoCapacity &&
+        People->Total() >= People->Capacity) {
+      Found.push_back(
+          {ProblemKind::VillageFull, Index, kNoGood, People->Capacity});
+    }
+  }
+  return Found;
+}
+
 void BindVillages(entt::registry* Registry) {
   for (auto [Entity, Village, People] :
        Registry->view<VillageComponent, CityPopulationComponent>().each()) {

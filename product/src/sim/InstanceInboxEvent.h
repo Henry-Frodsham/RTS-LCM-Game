@@ -185,6 +185,11 @@ struct CityBuildingsEvent {
   ClassCounts Wages{};
   // its worst problems, worst first
   std::vector<ProblemReport> Problems;
+  // a village's parent city, or for a city that founds villages, how many it
+  // has of the most it may: none and none for neither
+  std::string Parent;
+  int32_t Villages = 0;
+  int32_t MaxVillages = 0;
   CityBuildingsEvent(std::vector<BuildingReport> Reports,
                      const ClassCounts& Jobless, int32_t Kept)
       : Buildings(std::move(Reports)), Idle(Jobless), Security(Kept) {}

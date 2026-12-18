@@ -509,6 +509,10 @@ enum class ProblemKind : uint8_t {
   Slowed,
   StoreFull,
   HousingFull,
+  // one of its villages (Subject indexes VillagesOf) short of a basic good,
+  // or with all the people its cap holds
+  VillageShort,
+  VillageFull,
   Idle
 };
 struct CityProblem {
@@ -524,9 +528,10 @@ struct CityProblem {
 // the most problems a city's tab shows
 inline constexpr std::size_t kMaxProblems = 3;
 
-// a city's worst kMaxProblems problems as of its last tick of work: each
-// kind in ProblemKind's order, the worst of a kind first, and a tie in
-// order of class, building or good
-std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
-                                      const CityPopulationComponent& People,
-                                      const CityStockComponent& Stock);
+// a city's worst kMaxProblems problems as of its last tick of work, its
+// villages' (VillageProblems) among them: each kind in ProblemKind's order,
+// the worst of a kind first, and a tie in order of class, building or good
+std::vector<CityProblem> FindProblems(
+    const CityBuildingsComponent& Buildings,
+    const CityPopulationComponent& People, const CityStockComponent& Stock,
+    const std::vector<CityProblem>& Villages = {});

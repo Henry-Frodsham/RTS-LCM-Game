@@ -24,9 +24,10 @@
 // size down the left of their viewport, with a header box across its top
 // holding the city's name, centred. a name too long for the header ends in
 // "...". below it a box of the city's people: their total out of the most
-// its housing holds, then its security. below that a box of actions:
-// PROJECTS at its left opens the city's projects window
-// (CityProjectsWindow), MARKET at its right its market window
+// its housing holds, then its security, then for a village its parent city,
+// or for a city that founds villages how many it has of the most it may.
+// below that a box of actions: PROJECTS at its left opens the city's
+// projects window (CityProjectsWindow), MARKET at its right its market window
 // (CityMarketWindow), BUILDINGS below PROJECTS its buildings window
 // (CityBuildingsWindow), and POPULATION below MARKET its population window
 // (CityPopulationWindow), and CONSTRUCTION in a row of its own opens its
@@ -117,6 +118,8 @@ class CityManagementTab {
   std::unique_ptr<CityPopulationWindow> People;
   std::string TotalName;
   std::string SecurityName;
+  std::string BoundLabelName;
+  std::string BoundName;
   // everything on the panel, shown and hidden with it
   std::vector<std::string> Parts;
   int Thread;

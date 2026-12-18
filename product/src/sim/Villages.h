@@ -6,6 +6,7 @@
 
 #include <entt/entt.hpp>
 
+#include "sim/CityBuildings.h"
 #include "sim/CityResources.h"
 
 // villages (docs/CityEconomy.md, milestone 3): small settlements bound to a
@@ -58,6 +59,12 @@ int32_t VillageCapacity(const VillageSpec& Spec, int32_t ParentHeads);
 // its parent, either way round, and none between any others
 int32_t TradeDiscount(const entt::registry& Registry, entt::entity A,
                       entt::entity B);
+
+// what is wrong in City's villages, for its tab (FindProblems): each village
+// short of a basic good, and each holding all the people its cap allows,
+// Subject its index in VillagesOf
+std::vector<CityProblem> VillageProblems(const entt::registry& Registry,
+                                         entt::entity City);
 
 // each village's capacity, from its parent's heads as they are now, and its
 // owner, its parent's. a caravan's owner is its home's. a village whose

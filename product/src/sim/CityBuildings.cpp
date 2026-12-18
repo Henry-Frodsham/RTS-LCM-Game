@@ -1132,10 +1132,11 @@ void TradeMarkets(entt::registry* Registry,
   }
 }
 
-std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
-                                      const CityPopulationComponent& People,
-                                      const CityStockComponent& Stock) {
-  std::vector<CityProblem> Found;
+std::vector<CityProblem> FindProblems(
+    const CityBuildingsComponent& Buildings,
+    const CityPopulationComponent& People, const CityStockComponent& Stock,
+    const std::vector<CityProblem>& Villages) {
+  std::vector<CityProblem> Found = Villages;
   const auto NoneComing = [&Stock](int32_t Good) {
     const auto r = static_cast<std::size_t>(Good);
     return Good >= 0 && (r >= Stock.Inbound.size() || Stock.Inbound[r] <= 0);
@@ -1198,6 +1199,12 @@ std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
     };
     const bool Repeated = std::any_of(
         Distinct.begin(), Distinct.end(), [&](const CityProblem& Other) {
+          // each village a line of its own
+          if (Problem.Kind == ProblemKind::VillageShort ||
+              Problem.Kind == ProblemKind::VillageFull) {
+            return Other.Kind == Problem.Kind &&
+                   Other.Subject == Problem.Subject;
+          }
           return Other.Good == Problem.Good &&
                  (Other.Kind == Problem.Kind ||
                   (Shortage(Other.Kind) && Shortage(Problem.Kind)));
