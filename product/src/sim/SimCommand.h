@@ -24,7 +24,7 @@ using SimCommand =
                  MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand,
                  FaceTowardsCommand, StartCityProjectCommand,
                  FundBuildingCommand, BuySharesCommand, BuildRoadCommand,
-                 PreviewRoadCommand>;
+                 PreviewRoadCommand, FoundVillageCommand>;
 
 // the player a command is from. every command names one
 inline int PlayerOf(const SimCommand& Command) {

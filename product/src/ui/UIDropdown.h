@@ -39,6 +39,11 @@ class UIDropdown : public UIElement {
   // ignored
   void SetChosen(size_t Index);
 
+  // lists only the options Allowed marks (by index, any past its end left
+  // out), in their own order, and chooses the first of them if the one
+  // chosen isn't among them. with none allowed, every option is listed
+  void Restrict(const std::vector<bool>& Allowed);
+
   // drawn over everything else, below what pressing outside the list hits
   static constexpr int kCatchLayer = 1;
   static constexpr int kListLayer = 2;
@@ -55,6 +60,8 @@ class UIDropdown : public UIElement {
     // the list opens over the button instead of under it
     bool Up = false;
     std::vector<std::string> Rows;
+    // by option: whether it is listed (Restrict). sized once, as the rows are
+    std::vector<std::atomic<bool>> Listed;
     std::string Catcher;
   };
   std::shared_ptr<DropdownState> State;
@@ -64,5 +71,7 @@ class UIDropdown : public UIElement {
   static void Fit(const std::string& Box, const DropdownState& Shared,
                   size_t Row);
   static void ShowList(const DropdownState& Shared, bool Shown);
+  // fits each listed row under the button, one after another
+  static void FitRows(const DropdownState& Shared);
   static void ShowChosen(const DropdownState& Shared);
 };

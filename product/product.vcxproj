@@ -238,6 +238,9 @@
     <ClCompile Include="src\ui\CityNamePrompt.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="src\ui\VillagePrompt.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="src\ui\RoadPrompt.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -661,6 +664,9 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityNamePrompt.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\VillagePrompt.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\RoadPrompt.h">

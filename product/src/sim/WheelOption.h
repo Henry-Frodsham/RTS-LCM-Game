@@ -19,7 +19,19 @@
 // - Road: a selected city of the player's can build roads
 //   (CityRoadsComponent), to an end the player then picks on the ground
 //   (InteractionWheel::BeginRoadPlacement)
-enum class WheelActionKind : uint8_t { Spawn, Destroy, Road };
+// - Village: the player's tab city may found another village
+//   (FoundVillageCommand), on the ground the player last clicked, in one of
+//   Choices that suits the ground (VillagePrompt)
+enum class WheelActionKind : uint8_t { Spawn, Destroy, Road, Village };
+
+// a specialisation a village may be founded with: its building's name and
+// label, and the biomes it may stand on
+struct VillageChoice {
+  std::string Name;
+  std::string Label;
+  std::vector<BiomeType> Biomes;
+  bool operator==(const VillageChoice&) const = default;
+};
 
 struct WheelOption {
   WheelActionKind Kind = WheelActionKind::Destroy;
@@ -31,12 +43,17 @@ struct WheelOption {
   std::string Blueprint;
   EntityArchetype Archetype = EntityArchetype::Unit;
   std::vector<BiomeType> Biomes;
-  // and what placing one costs (EntityBlueprint::Cost)
+  // and what placing one costs (EntityBlueprint::Cost). a village's
+  // blueprint, biomes and cost are these too
   int64_t Cost = 0;
+
+  // Village only: what it may specialise in
+  std::vector<VillageChoice> Choices;
 
   bool operator==(const WheelOption& Other) const {
     return Kind == Other.Kind && Label == Other.Label &&
            Blueprint == Other.Blueprint && Archetype == Other.Archetype &&
-           Biomes == Other.Biomes && Cost == Other.Cost;
+           Biomes == Other.Biomes && Cost == Other.Cost &&
+           Choices == Other.Choices;
   }
 };

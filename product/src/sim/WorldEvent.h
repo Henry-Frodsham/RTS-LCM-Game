@@ -101,6 +101,30 @@ struct PreviewRoadCommand {
   PreviewRoadCommand(int Id, const Vec3& To) : PlayerId(Id), Position(To) {}
 };
 
+// the player's tab city (the city they selected first) founds a village on the
+// tile under Position, specialised in its village blueprint's building called
+// Specialisation, paid from their treasury, and moves its first heads there
+// (ECSHelper::FoundVillage). nothing happens, and why is reported, if they
+// don't own it, it can found no more villages, the tile is too far, crowded,
+// touches the sea or doesn't suit the specialisation, the city hasn't the
+// heads to spare, or they can't afford it. the names are labels for the
+// render side, as SpawnBlueprintCommand's
+struct FoundVillageCommand {
+  int PlayerId;
+  Vec3 Position;
+  std::string Specialisation;
+  std::string NodeName;
+  std::string EntityName;
+  FoundVillageCommand(int Id, const Vec3& At, std::string Building,
+                      std::string NodeN = "village",
+                      std::string EntN = "village")
+      : PlayerId(Id),
+        Position(At),
+        Specialisation(std::move(Building)),
+        NodeName(std::move(NodeN)),
+        EntityName(std::move(EntN)) {}
+};
+
 // the player's tab city (the city they selected first) starts the project
 // its blueprint calls Project. nothing happens if they don't own it, it is
 // building something already, or it can't build that. with Queue, a project

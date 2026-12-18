@@ -114,7 +114,8 @@ void GameInstance::Run(float DT) {
   // or clicked
   InstanceTranslator->SetKeyOrbitLocked(
       !GameplayActive || PlayerUIOverlay->HasPanelOpen() ||
-      InstanceUIWheel->IsOpen() || InstanceUIWheel->IsNamingCity());
+      InstanceUIWheel->IsOpen() || InstanceUIWheel->IsNamingCity() ||
+      InstanceUIWheel->IsFoundingVillage());
   InstanceTranslator->Update(DT);
   for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
     if (GameplayActive ||

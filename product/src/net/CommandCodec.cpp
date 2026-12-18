@@ -210,6 +210,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits(Building.HasLevels);
     for (const int32_t Weight : Building.Land) W.Bits<int32_t>(Weight);
     W.Bits(Building.Coastal);
+    W.Biomes(Building.Biomes);
     W.Counts(Building.PerMinute);
     W.Counts(Building.Inputs);
     W.Counts(Building.Upkeep);
@@ -344,6 +345,13 @@ void Write(Writer& W, const PreviewRoadCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Vec(C.Position);
 }
+void Write(Writer& W, const FoundVillageCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Vec(C.Position);
+  W.Text(C.Specialisation);
+  W.Text(C.NodeName);
+  W.Text(C.EntityName);
+}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -411,6 +419,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.HasLevels = R.Bits<bool>();
         for (int32_t& Weight : Building.Land) Weight = R.Bits<int32_t>();
         Building.Coastal = R.Bits<bool>();
+        Building.Biomes = R.Biomes();
         Building.PerMinute = R.Counts();
         Building.Inputs = R.Counts();
         Building.Upkeep = R.Counts();
@@ -556,6 +565,13 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       const int Id = R.Bits<int32_t>();
       return PreviewRoadCommand(Id, R.Vec());
     }
+    case 16: {
+      const int Id = R.Bits<int32_t>();
+      const Vec3 At = R.Vec();
+      std::string Building = R.Text(), Node = R.Text(), Name = R.Text();
+      return FoundVillageCommand(Id, At, std::move(Building), std::move(Node),
+                                 std::move(Name));
+    }
     default:
       return std::nullopt;
   }
@@ -565,7 +581,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 16,
+  static_assert(std::variant_size_v<SimCommand> == 17,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

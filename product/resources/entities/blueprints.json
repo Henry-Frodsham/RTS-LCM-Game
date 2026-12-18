@@ -57,6 +57,7 @@
       "destroyable": true,
       "units_per_minute": 30,
       "trains": [ "unit", "boat" ],
+      "villages": "village",
       "storage": 200,
       "starting_stock": 50,
       "population": {
@@ -260,8 +261,34 @@
             "comfort": { "pottery": 0.01, "salt|ice": 0.01 } }
         }
       },
+      "buildings": {
+        "rings": 0,
+        "without_upkeep": 50,
+        "list": [
+          { "name": "lumber_camp", "label": "Lumber camp", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Forest", "Jungle", "Tundra" ], "per_minute": { "wood": 0.51 }, "upkeep": { "tools": 0.01 } },
+          { "name": "quarry", "label": "Quarry", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Plains", "Desert", "Hills", "Steppe", "Tundra" ], "per_minute": { "stone": 0.51 }, "upkeep": { "tools": 0.01 } },
+          { "name": "farm", "label": "Farm", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Plains", "Steppe", "Forest" ], "per_minute": { "grain": 1.27 }, "upkeep": { "tools": 0.01 } },
+          { "name": "ranch", "label": "Ranch", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Plains", "Steppe", "Hills" ], "per_minute": { "meat": 0.22, "wool": 0.22 }, "upkeep": { "tools": 0.01 } },
+          { "name": "mine", "label": "Mine", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Hills", "Desert" ], "per_minute": { "iron": 0.2 }, "upkeep": { "tools": 0.01 } },
+          { "name": "vineyard", "label": "Vineyard", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Hills", "Plains" ], "per_minute": { "wine": 0.3 }, "upkeep": { "tools": 0.01 } },
+          { "name": "sand_pit", "label": "Sand pit", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Desert", "Steppe" ], "per_minute": { "sand": 1.0 }, "upkeep": { "tools": 0.01 } },
+          { "name": "spice_farm", "label": "Spice farm", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Jungle" ], "per_minute": { "spices": 0.09 }, "upkeep": { "tools": 0.01 } },
+          { "name": "stud_farm", "label": "Stud farm", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Steppe" ], "per_minute": { "horses": 0.08 }, "upkeep": { "tools": 0.01 } },
+          { "name": "amber_pit", "label": "Amber pit", "cost": 100, "points": 10, "staff": { "peasants": 5 }, "levels": 1,
+            "biomes": [ "Tundra" ], "per_minute": { "amber": 0.06 }, "upkeep": { "tools": 0.01 } }
+        ]
+      },
       "zone": { "radius": 0.012, "people_per_house": 25, "house_mesh": "house.gltf" },
-      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20 }
+      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20, "radius": 3, "cost": 100, "settlers": 10 }
     },
     {
       "name": "unit",

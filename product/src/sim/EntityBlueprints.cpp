@@ -523,6 +523,10 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
         !Read(Item, "coastal", Building, &Spec.Coastal, Error)) {
       return false;
     }
+    if (Item.contains("biomes") &&
+        !ReadBiomes(Item, Building, &Spec.Biomes, Error)) {
+      return false;
+    }
     const std::array<std::pair<const char*, ResourceCounts*>, 3> Rates = {{
         {"per_minute", &Spec.PerMinute},
         {"inputs", &Spec.Inputs},
@@ -756,7 +760,9 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
 
 // a village's "village": the "max_per_city" villages one city may have (at
 // least 1), and the people it holds: "cap_share" percent of its parent's
-// heads (0 to 100), and never fewer than its "floor"
+// heads (0 to 100), and never fewer than its "floor". it is founded within
+// "radius" tiles of its parent (at least 1), for "cost", with "settlers"
+// heads (at least 1) moved from its parent
 bool ReadVillage(const Json& Entry, const std::string& Where,
                  VillageSpec* Out, std::string* Error) {
   const Json& Found = Entry["village"];
@@ -764,8 +770,18 @@ bool ReadVillage(const Json& Entry, const std::string& Where,
   if (!Found.is_object()) return Fail(Error, Inner + " is not an object");
   if (!Read(Found, "max_per_city", Inner, &Out->MaxPerCity, Error) ||
       !Read(Found, "cap_share", Inner, &Out->CapShare, Error) ||
-      !Read(Found, "floor", Inner, &Out->Floor, Error)) {
+      !Read(Found, "floor", Inner, &Out->Floor, Error) ||
+      !Read(Found, "radius", Inner, &Out->Radius, Error) ||
+      !Read(Found, "settlers", Inner, &Out->Settlers, Error) ||
+      !ReadMoney(Found, "cost", Inner, &Out->Cost, Error)) {
     return false;
+  }
+  if (Out->Radius < 1 || Out->Radius > kMaxRings) {
+    return Fail(Error, Inner + "'s \"radius\" is not 1 to " +
+                           std::to_string(kMaxRings));
+  }
+  if (Out->Settlers < 1 || Out->Settlers > kMaxYield) {
+    return Fail(Error, Inner + "'s \"settlers\" is out of range");
   }
   if (Out->MaxPerCity < 1 || Out->MaxPerCity > kMaxYield) {
     return Fail(Error, Inner + "'s \"max_per_city\" is out of range");
@@ -879,6 +895,10 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadVillage(Entry, Where, &Out->Village.emplace(), Error)) {
       return false;
     }
+    if (Entry.contains("villages") &&
+        !Read(Entry, "villages", Where, &Out->Villages, Error)) {
+      return false;
+    }
     return true;
   }
   if (Archetype == "unit") {
@@ -905,6 +925,10 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         Entry.contains("road") || Entry.contains("village")) {
       return Fail(Error, Where + " is a unit, and only a city has a zone, "
                                  "projects, roads or a village");
+    }
+    if (Entry.contains("villages")) {
+      return Fail(Error, Where + " is a unit, and only a city founds "
+                                 "villages");
     }
     if (Out->Mesh.empty()) {
       return Fail(Error, Where + " is a unit, and has no \"mesh\"");
@@ -971,6 +995,18 @@ std::optional<EntityCatalogue> EntityCatalogue::Parse(const std::string& Text,
     }
   }
   for (const EntityBlueprint& Blueprint : Catalogue.Blueprints) {
+    // a city founds villages from a village blueprint with something to
+    // specialise in
+    if (!Blueprint.Villages.empty()) {
+      const EntityBlueprint* Village = Catalogue.Find(Blueprint.Villages);
+      if (Village == nullptr || !Village->Village ||
+          Village->Buildings.Buildings.empty()) {
+        Fail(Error, "blueprint \"" + Blueprint.Name +
+                        "\" founds villages from \"" + Blueprint.Villages +
+                        "\", which is no village with buildings");
+        return std::nullopt;
+      }
+    }
     for (const std::string& Name : Blueprint.Trains) {
       if (!Names.count(Name)) {
         Fail(Error, "blueprint \"" + Blueprint.Name +

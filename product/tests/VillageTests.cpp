@@ -17,6 +17,9 @@ VillageSpec Spec(int32_t CapShare, int32_t Floor) {
   Out.MaxPerCity = 3;
   Out.CapShare = CapShare;
   Out.Floor = Floor;
+  Out.Radius = 2;
+  Out.Cost = 75;
+  Out.Settlers = 8;
   return Out;
 }
 
@@ -124,7 +127,8 @@ TEST_CASE("Villages - a blueprint's village is read whole, and one out of "
           "range is refused") {
   std::string Why;
   const std::optional<EntityCatalogue> Catalogue = EntityCatalogue::Parse(
-      WithVillage(R"({ "max_per_city": 3, "cap_share": 20, "floor": 15 })"),
+      WithVillage(R"({ "max_per_city": 3, "cap_share": 20, "floor": 15,
+                       "radius": 2, "cost": 75, "settlers": 8 })"),
       &Why);
   REQUIRE_MESSAGE(Catalogue.has_value(), Why);
   const EntityBlueprint* Read = Catalogue->Find("v");
@@ -136,18 +140,28 @@ TEST_CASE("Villages - a blueprint's village is read whole, and one out of "
                .find("max_per_city"),
            std::string::npos);
   CHECK_NE(Refusal(WithVillage(
-                       R"({ "max_per_city": 0, "cap_share": 20, "floor": 1 })"))
+                       R"({ "max_per_city": 0, "cap_share": 20, "floor": 1 , "radius": 1, "cost": 1, "settlers": 1 })"))
                .find("out of range"),
            std::string::npos);
   CHECK_NE(Refusal(WithVillage(
-               R"({ "max_per_city": 1, "cap_share": 101, "floor": 1 })"))
+               R"({ "max_per_city": 1, "cap_share": 101, "floor": 1 , "radius": 1, "cost": 1, "settlers": 1 })"))
                .find("0 to 100"),
            std::string::npos);
   CHECK_NE(Refusal(WithVillage(
-               R"({ "max_per_city": 1, "cap_share": 10, "floor": -1 })"))
+               R"({ "max_per_city": 1, "cap_share": 10, "floor": -1 , "radius": 1, "cost": 1, "settlers": 1 })"))
                .find("floor"),
            std::string::npos);
   CHECK_NE(Refusal(WithVillage("3")).find("not an object"),
+           std::string::npos);
+  CHECK_NE(Refusal(WithVillage(
+               R"({ "max_per_city": 1, "cap_share": 10, "floor": 1,
+                    "radius": 0, "cost": 1, "settlers": 1 })"))
+               .find("radius"),
+           std::string::npos);
+  CHECK_NE(Refusal(WithVillage(
+               R"({ "max_per_city": 1, "cap_share": 10, "floor": 1,
+                    "radius": 1, "cost": 1, "settlers": 0 })"))
+               .find("settlers"),
            std::string::npos);
   CHECK_NE(Refusal(WithVillage(
                R"({ "max_per_city": 1, "cap_share": 10, "floor": 1 })",

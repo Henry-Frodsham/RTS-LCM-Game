@@ -3,6 +3,7 @@
 #include "sim/ECSHelper.h"
 #include "input/InputTranslator.h"
 #include "ui/CityNamePrompt.h"
+#include "ui/VillagePrompt.h"
 #include "ui/InteractionWheelCallbackCommands.h"
 #include "ui/RoadPrompt.h"
 #include "render/RenderSystem.h"
@@ -72,6 +73,14 @@ class InteractionWheel {
   void OnCityNameCancelled();
   bool IsNamingCity() const { return NamePrompt && NamePrompt->IsOpen(); }
 
+  // a village founded from the wheel waits for its specialisation
+  // (VillagePrompt), and is sent once it is confirmed
+  void OnVillageConfirmed();
+  void OnVillageCancelled();
+  bool IsFoundingVillage() const {
+    return Villager && Villager->IsOpen();
+  }
+
   // laying a road is two steps after BUILD ROAD is pressed, both shown by
   // RoadPrompt. first the player picks the road's end: the path it would take
   // follows the cursor (PreviewRoadEnd) until a click or trigger locks it
@@ -137,6 +146,8 @@ class InteractionWheel {
   // made by Listen, as its buttons need the inbox
   std::unique_ptr<CityNamePrompt> NamePrompt;
   std::unique_ptr<RoadPrompt> RoadPrompter;
+  // made the first time VILLAGE is pressed, with that option's choices
+  std::unique_ptr<VillagePrompt> Villager;
 
   enum class RoadStep { None, PickEnd, Confirm };
   RoadStep Road = RoadStep::None;
@@ -191,6 +202,8 @@ class InteractionWheel {
   void Spawn(const WheelOption& Option);
   void DestroySelection();
   void BeginRoadPlacement();
+  // asks for the specialisation of a village on the ground last clicked
+  void BeginVillage(const WheelOption& Option);
   // undoes the latest road step: the locked end is let go of, or the road
   // dropped if it wasn't locked. false if no road was being placed
   bool StepBackRoad();

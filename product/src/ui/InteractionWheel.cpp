@@ -46,6 +46,10 @@ void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
       [this](const CityNameConfirmedCommand&) { OnCityNameConfirmed(); });
   InstanceBus.Subscribe<CityNameCancelledCommand>(
       [this](const CityNameCancelledCommand&) { OnCityNameCancelled(); });
+  InstanceBus.Subscribe<VillageConfirmedCommand>(
+      [this](const VillageConfirmedCommand&) { OnVillageConfirmed(); });
+  InstanceBus.Subscribe<VillageCancelledCommand>(
+      [this](const VillageCancelledCommand&) { OnVillageCancelled(); });
   RoadPrompter = std::make_unique<RoadPrompt>(DeviceState, Inbox, ThreadID);
   InstanceBus.Subscribe<RoadBuildConfirmedCommand>(
       [this](const RoadBuildConfirmedCommand&) { OnRoadBuildConfirmed(); });
@@ -59,6 +63,35 @@ void InteractionWheel::OnCityNameConfirmed() {
   }
   if (std::optional<SpawnBlueprintCommand> City = NamePrompt->Confirm()) {
     Factory->CommandQueue->Enqueue(std::move(*City));
+  }
+}
+
+void InteractionWheel::OnVillageConfirmed() {
+  if (!Villager) return;
+  if (std::optional<FoundVillageCommand> Village =
+          Villager->Confirm(SimPlayerId)) {
+    Factory->CommandQueue->Enqueue(std::move(*Village));
+  }
+}
+
+void InteractionWheel::OnVillageCancelled() {
+  if (!Villager || !Villager->Cancel()) return;
+  if (Visibility) {
+    ShowOpenWheel();
+  }
+}
+
+// the specialisations that suit the ground last clicked are offered; with
+// none, or no ground, nothing is asked. the simulation checks the rest
+// (ECSHelper::FoundVillage)
+void InteractionWheel::BeginVillage(const WheelOption& Option) {
+  if (!HasGround || !CanAfford(Option) || ButtonInbox == nullptr) return;
+  if (!Villager) {
+    Villager = std::make_unique<VillagePrompt>(DeviceState, ButtonInbox,
+                                               ThreadID, Option.Choices);
+  }
+  if (Villager->Open(Position, SelectedBiome)) {
+    Close();
   }
 }
 
@@ -96,6 +129,10 @@ void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
   }
   if (IsNamingCity()) {
     OnCityNameCancelled();
+    return;
+  }
+  if (IsFoundingVillage()) {
+    OnVillageCancelled();
     return;
   }
   Factory->LocalQueue->Enqueue(ClearSelectionCommand(SimPlayerId));
@@ -198,6 +235,9 @@ void InteractionWheel::Reset() {
   if (NamePrompt) {
     NamePrompt->Cancel();
   }
+  if (Villager) {
+    Villager->Cancel();
+  }
   if (RoadPrompter) {
     RoadPrompter->Show(RoadPrompt::Step::Hidden);
   }
@@ -297,6 +337,9 @@ void InteractionWheel::HideAllSlots() {
 }
 
 bool InteractionWheel::CanAfford(const WheelOption& Option) const {
+  if (Option.Kind == WheelActionKind::Village) {
+    return GamePlayer->Money >= Option.Cost;
+  }
   if (Option.Kind != WheelActionKind::Spawn) {
     return true;
   }
@@ -327,6 +370,9 @@ void InteractionWheel::OnSlotPressed(WheelSlotPressedCommand Cmd) {
       break;
     case WheelActionKind::Road:
       BeginRoadPlacement();
+      break;
+    case WheelActionKind::Village:
+      BeginVillage(Option);
       break;
   }
 }

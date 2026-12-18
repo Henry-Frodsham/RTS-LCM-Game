@@ -82,6 +82,13 @@ enum ErrorCode : uint32_t {
   ROAD_CONFIRM_NOT_PENDING = 4047,
   ROAD_CONFIRM_CLICKED_THROUGH = 4048,
   OVERLAY_MIRROR_DRIFT = 4049,
+  VILLAGE_NO_CITY = 4050,
+  VILLAGE_NO_SLOT = 4051,
+  VILLAGE_BAD_SITE = 4052,
+  VILLAGE_TOO_FAR = 4053,
+  VILLAGE_CROWDED = 4054,
+  VILLAGE_NO_SETTLERS = 4055,
+  VILLAGE_UNAFFORDABLE = 4056,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -359,6 +366,40 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::OVERLAY_MIRROR_DRIFT, ErrorLevel::ERR,
       "an overlay element is drawn differently from the model",
       "OverlayMirror"}},
+    {ErrorCode::VILLAGE_NO_CITY,
+     {ErrorCode::VILLAGE_NO_CITY, ErrorLevel::ERR,
+      "a village was ordered but the player has no selected city of their "
+      "own that can found one, so none was founded",
+      "ECSHelper"}},
+    {ErrorCode::VILLAGE_NO_SLOT,
+     {ErrorCode::VILLAGE_NO_SLOT, ErrorLevel::ERR,
+      "a village was ordered for a city that has all the villages it may "
+      "have, so none was founded",
+      "ECSHelper"}},
+    {ErrorCode::VILLAGE_BAD_SITE,
+     {ErrorCode::VILLAGE_BAD_SITE, ErrorLevel::ERR,
+      "a village was ordered on ground its specialisation can't stand on, "
+      "or that touches the sea, so none was founded",
+      "ECSHelper"}},
+    {ErrorCode::VILLAGE_TOO_FAR,
+     {ErrorCode::VILLAGE_TOO_FAR, ErrorLevel::ERR,
+      "a village was ordered too far from its city, so none was founded",
+      "ECSHelper"}},
+    {ErrorCode::VILLAGE_CROWDED,
+     {ErrorCode::VILLAGE_CROWDED, ErrorLevel::ERR,
+      "a village was ordered on ground another settlement already stands "
+      "on, so none was founded",
+      "ECSHelper"}},
+    {ErrorCode::VILLAGE_NO_SETTLERS,
+     {ErrorCode::VILLAGE_NO_SETTLERS, ErrorLevel::ERR,
+      "a village was ordered from a city without the heads to settle it, "
+      "so none was founded",
+      "ECSHelper"}},
+    {ErrorCode::VILLAGE_UNAFFORDABLE,
+     {ErrorCode::VILLAGE_UNAFFORDABLE, ErrorLevel::ERR,
+      "a village was ordered that the player cannot afford, so none was "
+      "founded",
+      "ECSHelper"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

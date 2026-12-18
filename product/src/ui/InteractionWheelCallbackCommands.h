@@ -16,6 +16,11 @@ struct WheelSlotPressedCommand {
 struct CityNameConfirmedCommand {};
 struct CityNameCancelledCommand {};
 
+// the village prompt (VillagePrompt) was answered, on the main thread: OK
+// founds the village with the specialisation chosen, CANCEL drops it
+struct VillageConfirmedCommand {};
+struct VillageCancelledCommand {};
+
 // the road prompt (RoadPrompt) asked "Build road?", and its CONFIRM or CANCEL
 // button was pressed, on the main thread
 struct RoadBuildConfirmedCommand {};

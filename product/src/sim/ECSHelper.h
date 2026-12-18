@@ -270,6 +270,14 @@ class ECSHelper {
   void BuyShares(const BuySharesCommand& Command);
   void BuildRoad(const BuildRoadCommand& Command);
   void PreviewRoad(const PreviewRoadCommand& Command);
+  void FoundVillage(const FoundVillageCommand& Command);
+  // a city of Blueprint (a city archetype) for PlayerId, as the wheel places
+  // one, named Name
+  SpawnCityCommand CityFrom(const EntityBlueprint& Blueprint,
+                            const std::string& NodeName,
+                            const std::string& EntityName,
+                            const Vec3& Position, const Vec3& Up,
+                            int PlayerId, const std::string& Name) const;
 
   // a road the player's tab city could lay: where its way starts and the
   // tiles after it

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -12,11 +13,16 @@
 
 // as a village's blueprint gives it: the most villages one city may have, and
 // the people a village holds: CapShare percent of its parent city's heads,
-// and never fewer than Floor
+// and never fewer than Floor. one is founded within Radius tiles of its
+// parent, costs its player Cost, and takes its first heads from its parent:
+// Settlers of them, by the village's mix
 struct VillageSpec {
   int32_t MaxPerCity = 0;
   int32_t CapShare = 0;
   int32_t Floor = 0;
+  int32_t Radius = 0;
+  int64_t Cost = 0;
+  int32_t Settlers = 0;
   bool operator==(const VillageSpec&) const = default;
 };
 
@@ -24,6 +30,11 @@ struct VillageComponent {
   // the city it is bound to
   entt::entity Parent = entt::null;
   VillageSpec Spec;
+};
+
+// a city that may found villages from the blueprint called Blueprint
+struct FoundsVillagesComponent {
+  std::string Blueprint;
 };
 
 // the villages bound to City, in entity order

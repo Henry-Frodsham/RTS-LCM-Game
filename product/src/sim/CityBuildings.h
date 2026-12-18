@@ -101,6 +101,9 @@ struct BuildingSpec {
   std::array<int32_t, kBiomeCount> Land{};
   // may stand only in a city with sea in its land, without a cap
   bool Coastal = false;
+  // a village's specialisation: the biomes a village founded with it may
+  // stand on (Villages.h). none for any other building
+  std::vector<BiomeType> Biomes;
   ResourceCounts PerMinute{};
   ResourceCounts Inputs{};
   ResourceCounts Upkeep{};

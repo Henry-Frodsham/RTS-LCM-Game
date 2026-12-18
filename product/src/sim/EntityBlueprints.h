@@ -73,6 +73,10 @@ struct EntityBlueprint {
   // a village's, from its optional "village": a city with one is a village,
   // bound to a city (Villages.h)
   std::optional<VillageSpec> Village;
+  // a city's: the village blueprint it founds villages from, from its
+  // optional "villages". none without it. a village's buildings are the
+  // specialisations it may be founded with, each where its "biomes" allow
+  std::string Villages;
 
   // a unit's
   float Health = 0.f;
