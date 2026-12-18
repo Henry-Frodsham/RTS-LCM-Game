@@ -77,6 +77,7 @@ class UnitIndicatorController {
     std::string AppliedCaption;
     std::string AppliedTextColour;
     float AppliedCharHeight;
+    float AppliedOpacity = 1.f;
     bool Visible;
   };
 

@@ -258,6 +258,8 @@ class OverlayController {
   void PlaceElement(const std::string& Name, float Left, float Top,
                     float Width, float Height);
   void SetVisible(const std::string& Name, bool Visible);
+  // how solid an element and what it holds is, 0 to 1
+  void SetOpacity(const std::string& Name, float Opacity);
   // recolours an element. a material that isn't one of the UI's colours is
   // reported and the element keeps the one it had
   void SetMaterial(const std::string& Name, const std::string& Material);

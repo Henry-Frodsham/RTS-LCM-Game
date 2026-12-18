@@ -144,6 +144,7 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
 
   SetBox(Entry, *Element);
   Prop("display", Element->Visible ? "block" : "none");
+  Prop("opacity", fmt::format("{}", Element->Opacity));
   if (Element->Layer != 0) {
     Prop("z-index", std::to_string(Element->Layer));
   }

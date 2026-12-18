@@ -705,9 +705,9 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
   return true;
 }
 
-// the catalogue's "banner_tiers": each a name for when its banners shrink and
-// go (BannerTier). optional, as is either distance in a tier, but a tier that
-// shrinks has to go somewhere further out
+// the catalogue's "banner_tiers": each a name for how its banners shrink
+// (BannerTier). all optional. a tier that shrinks either hides, further out
+// ("hide_from"), or stops shrinking at "min_scale" ("shrink_to")
 bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
   const auto Found = Root.find("banner_tiers");
   if (Found == Root.end()) {
@@ -726,14 +726,28 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
          !ReadPositive(Entry, "shrink_from", Where, &Tier.ShrinkFrom,
                        Error)) ||
         (Entry.contains("hide_from") &&
-         !ReadPositive(Entry, "hide_from", Where, &Tier.HideFrom, Error))) {
+         !ReadPositive(Entry, "hide_from", Where, &Tier.HideFrom, Error)) ||
+        (Entry.contains("shrink_to") &&
+         !ReadPositive(Entry, "shrink_to", Where, &Tier.ShrinkTo, Error)) ||
+        (Entry.contains("min_scale") &&
+         !ReadPositive(Entry, "min_scale", Where, &Tier.MinScale, Error))) {
       return false;
     }
-    if (Entry.contains("shrink_from") && !Entry.contains("hide_from")) {
-      return Fail(Error, Where + " shrinks but never hides");
+    if (Tier.MinScale > 1.f) {
+      return Fail(Error, Where + "'s \"min_scale\" is above one");
+    }
+    if (Entry.contains("shrink_from") && !Entry.contains("hide_from") &&
+        !Entry.contains("shrink_to")) {
+      return Fail(Error, Where + " shrinks but never stops");
+    }
+    if (Entry.contains("hide_from") && Entry.contains("shrink_to")) {
+      return Fail(Error, Where + " both hides and stops shrinking");
     }
     if (Tier.ShrinkFrom > Tier.HideFrom) {
       return Fail(Error, Where + " hides before it shrinks");
+    }
+    if (Tier.ShrinkFrom > Tier.ShrinkTo) {
+      return Fail(Error, Where + " stops shrinking before it starts");
     }
     (*Out)[Name] = Tier;
   }

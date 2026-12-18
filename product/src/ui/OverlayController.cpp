@@ -144,6 +144,13 @@ void OverlayController::SetVisible(const std::string& Name, bool Visible) {
   }
 }
 
+void OverlayController::SetOpacity(const std::string& Name, float Opacity) {
+  if (UiElement* Element = Model.Find(Name)) {
+    Element->Opacity = std::clamp(Opacity, 0.f, 1.f);
+    Redraw(Name);
+  }
+}
+
 // an overlay belongs to the viewport its device controls, and is drawn over
 // that one only. one made for no device, or for a device with no viewport, is
 // drawn over every viewport once something is put in it

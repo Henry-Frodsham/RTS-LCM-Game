@@ -59,17 +59,33 @@ entt::entity Nth(uint32_t N) { return static_cast<entt::entity>(N); }
 
 // ------------------------------------------------------------ the zoom
 
-TEST_CASE("Banners - a tier's banner is full size up close, shrinks, and "
-         "then goes") {
+TEST_CASE("Banners - a tier's banner is full size up close, shrinks and "
+         "fades, and then goes") {
   const BannerTier Minor{2.f, 4.f};
   CHECK_EQ(BannerScale(Minor, 1.1f), 1.f);
   CHECK_EQ(BannerScale(Minor, 2.f), 1.f);
-  // halfway between, halfway down to the smallest it gets
-  CHECK(BannerScale(Minor, 3.f) ==
-        doctest::Approx(1.f - 0.5f * (1.f - kMinBannerScale)));
-  CHECK(BannerScale(Minor, 3.999f) > kMinBannerScale - 1e-3f);
+  CHECK_EQ(BannerOpacity(Minor, 2.f), 1.f);
+  // halfway between, half size and half solid
+  CHECK(BannerScale(Minor, 3.f) == doctest::Approx(0.5f));
+  CHECK(BannerOpacity(Minor, 3.f) == doctest::Approx(0.5f));
+  CHECK(BannerScale(Minor, 3.999f) < 0.01f);
+  CHECK(BannerOpacity(Minor, 3.999f) < 0.01f);
   CHECK_EQ(BannerScale(Minor, 4.f), 0.f);
   CHECK_EQ(BannerScale(Minor, 100.f), 0.f);
+  CHECK_EQ(BannerOpacity(Minor, 100.f), 0.f);
+}
+
+TEST_CASE("Banners - a tier that never goes shrinks to its floor, solid") {
+  BannerTier City;
+  City.ShrinkFrom = 2.f;
+  City.ShrinkTo = 4.f;
+  City.MinScale = 0.5f;
+  CHECK_EQ(BannerScale(City, 2.f), 1.f);
+  CHECK(BannerScale(City, 3.f) == doctest::Approx(0.75f));
+  CHECK_EQ(BannerScale(City, 4.f), 0.5f);
+  CHECK_EQ(BannerScale(City, 1e6f), 0.5f);
+  CHECK_EQ(BannerOpacity(City, 3.f), 1.f);
+  CHECK_EQ(BannerOpacity(City, 1e6f), 1.f);
 }
 
 TEST_CASE("Banners - the default tier never shrinks or goes") {
@@ -146,7 +162,8 @@ TEST_CASE("Banners - zoomed out past a tier, its banners shrink and then "
 
   REQUIRE_EQ(Placed.size(), 1);
   CHECK_EQ(Placed[0].Index, 0);
-  CHECK(Placed[0].Scale == doctest::Approx(1.f - 0.5f * (1.f - 0.4f)));
+  CHECK(Placed[0].Scale == doctest::Approx(0.5f));
+  CHECK(Placed[0].Opacity == doctest::Approx(0.5f));
   CHECK(Placed[0].Height == doctest::Approx(kBannerHeight * Placed[0].Scale));
 }
 
@@ -454,6 +471,19 @@ TEST_CASE("Banners - a blueprint without one has no banner, and a tier "
   CHECK_EQ(BannerScale(Major->Find("c")->Banner->Tier, 1e6f), 1.f);
 }
 
+TEST_CASE("Banners - a tier can shrink to a floor instead of going") {
+  const std::optional<EntityCatalogue> Catalogue = EntityCatalogue::Parse(
+      CatalogueWith(R"( "banner_tiers": { "t": { "shrink_from": 1.5,
+                          "shrink_to": 3, "min_scale": 0.6 } },)",
+                    R"(, "banner": "t")"),
+      nullptr);
+  REQUIRE(Catalogue.has_value());
+  const BannerTier& Tier = Catalogue->Find("c")->Banner->Tier;
+  CHECK_EQ(BannerScale(Tier, 3.f), 0.6f);
+  CHECK_EQ(BannerScale(Tier, 1e6f), 0.6f);
+  CHECK_EQ(BannerOpacity(Tier, 1e6f), 1.f);
+}
+
 TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
          "make sense, is refused") {
   CHECK(RefusalOf(CatalogueWith(Tiers(), R"(, "banner": "huge")"))
@@ -463,7 +493,7 @@ TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
   CHECK(RefusalOf(CatalogueWith(
                       R"( "banner_tiers": { "t": { "shrink_from": 2 } },)",
                       ""))
-            .find("never hides") != std::string::npos);
+            .find("never stops") != std::string::npos);
   CHECK(RefusalOf(CatalogueWith(
                       R"( "banner_tiers": { "t": { "shrink_from": 3,
                           "hide_from": 2 } },)",
@@ -473,6 +503,21 @@ TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
                       R"( "banner_tiers": { "t": { "hide_from": -1 } },)",
                       ""))
             .find("above zero") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "hide_from": 3,
+                          "shrink_to": 4 } },)",
+                      ""))
+            .find("both") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "shrink_from": 3,
+                          "shrink_to": 2 } },)",
+                      ""))
+            .find("before it starts") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "shrink_from": 1,
+                          "shrink_to": 2, "min_scale": 2 } },)",
+                      ""))
+            .find("above one") != std::string::npos);
   RefusalOf(CatalogueWith(R"( "banner_tiers": [ 1 ],)", ""));
   RefusalOf(CatalogueWith(Tiers(), R"(, "banner": 3)"));
 }

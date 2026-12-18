@@ -177,6 +177,11 @@ void UnitIndicatorController::PlaceBanner(BannerSlot* Slot,
     Slot->AppliedTextColour = Look.Text;
   }
 
+  if (Placed.Opacity != Slot->AppliedOpacity) {
+    Overlays->SetOpacity(Slot->Plate, Placed.Opacity);
+    Slot->AppliedOpacity = Placed.Opacity;
+  }
+
   if (!Slot->Visible) {
     Overlays->SetVisible(Slot->Plate, true);
     Slot->Visible = true;

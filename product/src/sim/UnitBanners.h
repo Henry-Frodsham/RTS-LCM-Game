@@ -18,16 +18,25 @@
 // click against (ECSHelper::SelectAtCursor) - what you see is what you can
 // click, on every peer alike.
 //
-// zoomed out, a banner of a minor tier shrinks and then goes, leaving the
-// important ones (cities) to be read at a glance. the tiers are named in
-// resources/entities/blueprints.json, never here
+// zoomed out, a banner of a minor tier shrinks and fades away to nothing,
+// leaving the important ones (cities) to be read at a glance: those shrink to
+// a floor and stay. the tiers are named in resources/entities/blueprints.json,
+// never here
 
-// when a tier's banners shrink and go, as the camera's distance from the
-// globe's centre in globe radii. the default never does either
+// how small a banner that never goes shrinks to by default
+inline constexpr float kMinBannerScale = 0.4f;
+
+// how a tier's banners shrink, as the camera's distance from the globe's
+// centre in globe radii. one that hides shrinks and fades from ShrinkFrom to
+// nothing at HideFrom. one that never hides shrinks from ShrinkFrom to
+// MinScale at ShrinkTo and stays there. the default does neither
 struct BannerTier {
   float ShrinkFrom = std::numeric_limits<float>::max();
   float HideFrom = std::numeric_limits<float>::max();
+  float ShrinkTo = std::numeric_limits<float>::max();
+  float MinScale = kMinBannerScale;
   bool operator==(const BannerTier&) const = default;
+  bool Hides() const { return HideFrom < std::numeric_limits<float>::max(); }
 };
 
 // what a blueprint gives an entity's banner
@@ -65,8 +74,10 @@ struct PlacedBanner {
   float Top = 0.f;
   float Width = 0.f;
   float Height = 0.f;
-  // 1 at full size, down to kMinBannerScale before it goes
+  // 1 at full size, down to 0 as the banner goes or its tier's MinScale
   float Scale = 1.f;
+  // 1 opaque, down to 0 as a banner that goes fades with its size
+  float Opacity = 1.f;
 
   bool Contains(float X, float Y) const {
     return X >= Left && X <= Left + Width && Y >= Top && Y <= Top + Height;
@@ -80,14 +91,12 @@ inline constexpr float kBannerWidthInHeights = 2.6f;
 // the gap between a unit's top and its banner, which leaves room for the
 // health bar (UnitIndicatorController)
 inline constexpr float kBannerGap = 0.03f;
-// how small a shrinking banner gets before it goes
-inline constexpr float kMinBannerScale = 0.4f;
 // the most banners one viewport shows. past it the nearest are kept
 inline constexpr size_t kMaxBanners = 64;
 
-// a banner's size at a camera Distance from the globe's centre, in radii:
-// full size up to ShrinkFrom, shrinking steadily to kMinBannerScale at
-// HideFrom, and gone (0) from there on
+// a banner's size at a camera Distance from the globe's centre, in radii: full
+// size up to ShrinkFrom, then shrinking steadily to nothing at HideFrom (gone
+// from there on), or to the tier's MinScale at ShrinkTo if it never goes
 inline float BannerScale(const BannerTier& Tier, float Distance) {
   if (Distance >= Tier.HideFrom) {
     return 0.f;
@@ -95,9 +104,22 @@ inline float BannerScale(const BannerTier& Tier, float Distance) {
   if (Distance <= Tier.ShrinkFrom) {
     return 1.f;
   }
+  if (Tier.Hides()) {
+    return 1.f - (Distance - Tier.ShrinkFrom) /
+                     (Tier.HideFrom - Tier.ShrinkFrom);
+  }
+  if (Distance >= Tier.ShrinkTo) {
+    return Tier.MinScale;
+  }
   const float Through =
-      (Distance - Tier.ShrinkFrom) / (Tier.HideFrom - Tier.ShrinkFrom);
-  return 1.f - Through * (1.f - kMinBannerScale);
+      (Distance - Tier.ShrinkFrom) / (Tier.ShrinkTo - Tier.ShrinkFrom);
+  return 1.f - Through * (1.f - Tier.MinScale);
+}
+
+// how opaque a banner is: a banner that goes fades as it shrinks, one that
+// stays never does
+inline float BannerOpacity(const BannerTier& Tier, float Distance) {
+  return Tier.Hides() ? BannerScale(Tier, Distance) : 1.f;
 }
 
 // every entity with a banner, in entity order, as the world has it now
@@ -158,6 +180,7 @@ inline std::vector<PlacedBanner> LayOutBanners(
     PlacedBanner Placed;
     Placed.Index = Index;
     Placed.Scale = Scale;
+    Placed.Opacity = BannerOpacity(Banner.Tier, Distance);
     Placed.Height = kBannerHeight * Scale;
     Placed.Width = Placed.Height * kBannerWidthInHeights / Camera.Aspect;
     Placed.Left = X - Placed.Width * 0.5f;
