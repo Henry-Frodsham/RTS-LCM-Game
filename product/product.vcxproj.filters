@@ -310,6 +310,9 @@
     <ClInclude Include="src\sim\Treasury.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\Villages.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\UnitBanners.h">
       <Filter>sim</Filter>
     </ClInclude>
@@ -628,6 +631,9 @@
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\Treasury.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\sim\Villages.cpp">
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\WorldManager.cpp">

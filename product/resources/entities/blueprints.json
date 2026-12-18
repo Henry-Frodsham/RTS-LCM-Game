@@ -236,6 +236,34 @@
       ]
     },
     {
+      "name": "village",
+      "label": "VILLAGE",
+      "archetype": "city",
+      "biomes": [ "Desert", "Forest", "Plains", "Tundra", "Jungle", "Steppe", "Hills" ],
+      "pick_radius": 0.012,
+      "pick_height": 0.015,
+      "banner": "minor",
+      "destroyable": true,
+      "units_per_minute": 0,
+      "storage": 100,
+      "starting_stock": 20,
+      "population": {
+        "start": 10,
+        "seconds_per_person": 20,
+        "mix": { "peasants": 100 },
+        "wages": { "peasants": 1 },
+        "savings": { "peasants": 5 },
+        "taxes": { "peasants": 10 },
+        "needs": {
+          "peasants": {
+            "basic": { "bread|meat|fish": 0.06, "clothes": 0.01 },
+            "comfort": { "pottery": 0.01, "salt|ice": 0.01 } }
+        }
+      },
+      "zone": { "radius": 0.012, "people_per_house": 25, "house_mesh": "house.gltf" },
+      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20 }
+    },
+    {
       "name": "unit",
       "label": "UNIT",
       "archetype": "unit",

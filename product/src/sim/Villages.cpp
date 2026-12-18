@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Henry Frodsham
+#include "sim/Villages.h"
+
+#include <algorithm>
+#include <vector>
+
+#include "sim/CityPopulation.h"
+
+std::vector<entt::entity> VillagesOf(const entt::registry& Registry,
+                                     entt::entity City) {
+  std::vector<entt::entity> Found;
+  for (const auto [Entity, Village] :
+       Registry.view<const VillageComponent>().each()) {
+    if (Village.Parent == City) Found.push_back(Entity);
+  }
+  std::sort(Found.begin(), Found.end());
+  return Found;
+}
+
+int32_t VillageCapacity(const VillageSpec& Spec, int32_t ParentHeads) {
+  const int64_t Share = int64_t{std::max(ParentHeads, 0)} *
+                        std::clamp(Spec.CapShare, int32_t{0}, int32_t{100}) /
+                        100;
+  return static_cast<int32_t>(
+      std::max<int64_t>(Share, std::max(Spec.Floor, int32_t{0})));
+}
+
+void BindVillages(entt::registry* Registry) {
+  for (auto [Entity, Village, People] :
+       Registry->view<VillageComponent, CityPopulationComponent>().each()) {
+    const auto* Parent =
+        Registry->valid(Village.Parent)
+            ? Registry->try_get<CityPopulationComponent>(Village.Parent)
+            : nullptr;
+    People.Capacity =
+        VillageCapacity(Village.Spec, Parent != nullptr ? Parent->Total() : 0);
+  }
+}

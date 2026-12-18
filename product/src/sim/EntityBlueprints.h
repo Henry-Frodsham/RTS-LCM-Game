@@ -12,6 +12,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/UnitBanners.h"
+#include "sim/Villages.h"
 
 // every kind of entity a player can put on the globe, read from
 // resources/entities/blueprints.json (EntityCatalogue::DefaultPath). a new
@@ -69,6 +70,9 @@ struct EntityBlueprint {
   // how much of each good it starts with and keeps back, from its optional
   // "starting_stock": none without one
   int32_t StartingStock = 0;
+  // a village's, from its optional "village": a city with one is a village,
+  // bound to a city (Villages.h)
+  std::optional<VillageSpec> Village;
 
   // a unit's
   float Health = 0.f;

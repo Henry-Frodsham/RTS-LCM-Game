@@ -26,6 +26,7 @@
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
+#include "sim/Villages.h"
 
 namespace {
 // how long a unit keeps showing its health bar and facing arrow after it
@@ -242,6 +243,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   }
   {
     PERF_ZONE("sim/GrowCities");
+    BindVillages(&Registry);
     GrowCities(&Registry);
   }
   {

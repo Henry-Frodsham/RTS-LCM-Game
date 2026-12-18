@@ -858,10 +858,7 @@ TEST_CASE("Catalogue - the game's own city can build roads, and has a port "
   const std::optional<EntityCatalogue> Real =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Real.has_value(), Why);
-  const EntityBlueprint* City = nullptr;
-  for (const EntityBlueprint& Each : Real->All()) {
-    if (Each.Archetype == EntityArchetype::City) City = &Each;
-  }
+  const EntityBlueprint* City = Real->Find("city");
   REQUIRE(City != nullptr);
   CHECK(City->Road.Enabled());
   const auto Port = std::find_if(

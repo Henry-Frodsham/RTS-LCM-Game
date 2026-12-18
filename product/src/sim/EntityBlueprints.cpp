@@ -754,6 +754,31 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
   return true;
 }
 
+// a village's "village": the "max_per_city" villages one city may have (at
+// least 1), and the people it holds: "cap_share" percent of its parent's
+// heads (0 to 100), and never fewer than its "floor"
+bool ReadVillage(const Json& Entry, const std::string& Where,
+                 VillageSpec* Out, std::string* Error) {
+  const Json& Found = Entry["village"];
+  const std::string Inner = Where + "'s village";
+  if (!Found.is_object()) return Fail(Error, Inner + " is not an object");
+  if (!Read(Found, "max_per_city", Inner, &Out->MaxPerCity, Error) ||
+      !Read(Found, "cap_share", Inner, &Out->CapShare, Error) ||
+      !Read(Found, "floor", Inner, &Out->Floor, Error)) {
+    return false;
+  }
+  if (Out->MaxPerCity < 1 || Out->MaxPerCity > kMaxYield) {
+    return Fail(Error, Inner + "'s \"max_per_city\" is out of range");
+  }
+  if (Out->CapShare < 0 || Out->CapShare > 100) {
+    return Fail(Error, Inner + "'s \"cap_share\" is not 0 to 100");
+  }
+  if (Out->Floor < 0 || Out->Floor > kMaxYield) {
+    return Fail(Error, Inner + "'s \"floor\" is out of range");
+  }
+  return true;
+}
+
 bool ReadBlueprint(const Json& Entry, std::size_t Index,
                    const BannerTiers& Tiers,
                    const std::vector<ResourceSpec>& Goods,
@@ -850,6 +875,10 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadRoad(Entry, Where, Goods, &Out->Road, Error)) {
       return false;
     }
+    if (Entry.contains("village") &&
+        !ReadVillage(Entry, Where, &Out->Village.emplace(), Error)) {
+      return false;
+    }
     return true;
   }
   if (Archetype == "unit") {
@@ -873,9 +902,9 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return Fail(Error, Where + " is a unit, and only a city has buildings");
     }
     if (Entry.contains("zone") || Entry.contains("projects") ||
-        Entry.contains("road")) {
+        Entry.contains("road") || Entry.contains("village")) {
       return Fail(Error, Where + " is a unit, and only a city has a zone, "
-                                 "projects and roads");
+                                 "projects, roads or a village");
     }
     if (Out->Mesh.empty()) {
       return Fail(Error, Where + " is a unit, and has no \"mesh\"");

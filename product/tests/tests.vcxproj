@@ -373,6 +373,9 @@
     <ClCompile Include="UnitBannerTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="VillageTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="UnitIndicatorPolicyTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

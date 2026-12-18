@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Henry Frodsham
+#pragma once
+#include <cstdint>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+// villages (docs/CityEconomy.md, milestone 3): small settlements bound to a
+// city. a village is the same settlement entity as a city, with the same
+// market, people, buildings and caravans, and a VillageComponent naming the
+// city it is bound to. what differs is data: its blueprint's "village"
+
+// as a village's blueprint gives it: the most villages one city may have, and
+// the people a village holds: CapShare percent of its parent city's heads,
+// and never fewer than Floor
+struct VillageSpec {
+  int32_t MaxPerCity = 0;
+  int32_t CapShare = 0;
+  int32_t Floor = 0;
+  bool operator==(const VillageSpec&) const = default;
+};
+
+struct VillageComponent {
+  // the city it is bound to
+  entt::entity Parent = entt::null;
+  VillageSpec Spec;
+};
+
+// the villages bound to City, in entity order
+std::vector<entt::entity> VillagesOf(const entt::registry& Registry,
+                                     entt::entity City);
+
+// the people a village of Spec holds when its parent has ParentHeads
+int32_t VillageCapacity(const VillageSpec& Spec, int32_t ParentHeads);
+
+// each village's capacity, from its parent's heads as they are now. a
+// village whose parent is gone keeps its floor
+void BindVillages(entt::registry* Registry);
