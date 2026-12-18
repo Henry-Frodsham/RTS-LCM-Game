@@ -220,8 +220,8 @@ Hop BestHop(const CityStockComponent& Here, const CityStockComponent& Home,
 // made up to what its building's staffed levels give it (TermsAt), the ways
 // to its player's other cities weighed by Lengths (a city whose way isn't
 // found yet is passed over, and asked for), or goes if its building has
-// more caravans than its Fleet or has no levels, paying its purse back. one that has
-// arrived sells its cargo, then buys a cargo for its next market (BestHop)
+// more caravans than its Fleet or has no levels, paying its purse back. one
+// that has arrived sells its cargo, then buys a cargo for its next market (BestHop)
 // or for home, or at home pays its owners what its purse has gained. one
 // whose market is gone, or whose way is blocked, heads home; one whose home
 // is gone, or that can't get home, is lost. nothing happens without G
