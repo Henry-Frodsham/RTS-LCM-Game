@@ -49,7 +49,7 @@ TEST_CASE("Globe - SetTransform updates center and radius") {
 
 namespace {
 Vec3 VertexPosition(const VisualMeshBufferData& Data, size_t Index) {
-  const float* V = &Data.VertexData[Index * 9];
+  const float* V = &Data.Positions[Index * 3];
   return Vec3(V[0], V[1], V[2]);
 }
 }  // namespace
@@ -59,7 +59,8 @@ TEST_CASE("Globe - BuildVisualMeshData at refinement 1 is the tile mesh") {
   G.Generate(2, 1234);
   VisualMeshBufferData Data = G.BuildVisualMeshData(1);
   CHECK(Data.VertexCount == G.GetTileCount());
-  CHECK(Data.VertexData.size() == Data.VertexCount * 9);
+  CHECK(Data.Positions.size() == Data.VertexCount * 3);
+  CHECK(Data.Colours.size() == Data.VertexCount * 3);
   // an icosphere of frequency 2 has 20 * 2^2 faces
   CHECK_EQ(Data.IndexData.size(), 20 * 4 * 3);
 }
@@ -78,7 +79,8 @@ TEST_CASE("Globe - refinement splits each tile face into refinement^2") {
   const VisualMeshBufferData Fine = G.BuildVisualMeshData(3);
   CHECK_EQ(Fine.IndexData.size(), Coarse.IndexData.size() * 9);
   CHECK_GT(Fine.VertexCount, Coarse.VertexCount);
-  CHECK(Fine.VertexData.size() == Fine.VertexCount * 9);
+  CHECK(Fine.Positions.size() == Fine.VertexCount * 3);
+  CHECK(Fine.Colours.size() == Fine.VertexCount * 3);
 }
 
 TEST_CASE("Globe - refined mesh passes through every tile surface position") {
@@ -138,7 +140,8 @@ TEST_CASE("Globe - refined mesh is deterministic for a seed") {
   B.Generate(3, 777);
   const VisualMeshBufferData DataA = A.BuildVisualMeshData(3);
   const VisualMeshBufferData DataB = B.BuildVisualMeshData(3);
-  CHECK(DataA.VertexData == DataB.VertexData);
+  CHECK(DataA.Positions == DataB.Positions);
+  CHECK(DataA.Colours == DataB.Colours);
   CHECK(DataA.IndexData == DataB.IndexData);
 }
 

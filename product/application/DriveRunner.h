@@ -66,6 +66,7 @@ class DriveRunner {
   std::optional<nlohmann::json> Wait(Active* Now);
   std::optional<nlohmann::json> Measure(Active* Now);
   std::optional<nlohmann::json> NewGame(Active* Now);
+  std::optional<nlohmann::json> ScreenShot(Active* Now);
   nlohmann::json Populate(const nlohmann::json& Cmd);
   nlohmann::json DescribeWorld(const nlohmann::json& Cmd);
 

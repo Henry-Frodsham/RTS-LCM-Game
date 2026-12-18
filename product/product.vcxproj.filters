@@ -49,6 +49,9 @@
     <ClInclude Include="src\core\FrameWatchdog.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\ScreenShot.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\PerfZones.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -464,6 +467,9 @@
     </ClCompile>
     <ClCompile Include="src\core\FrameWatchdog.cpp">
       <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\ScreenShot.cpp">
+      <Filter>render</Filter>
     </ClCompile>
     <ClCompile Include="src\core\PerfZones.cpp">
       <Filter>core</Filter>

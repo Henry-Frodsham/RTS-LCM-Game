@@ -1,0 +1,242 @@
+[
+ {
+  "cmd": "include",
+  "file": "prelude_game.json"
+ },
+ {
+  "cmd": "money",
+  "amount": 10000000
+ },
+ {
+  "cmd": "populate",
+  "blueprint": "city",
+  "count": 20,
+  "seed": 2
+ },
+ {
+  "cmd": "populate",
+  "blueprint": "unit",
+  "count": 300,
+  "cluster": 10,
+  "seed": 3
+ },
+ {
+  "cmd": "wait",
+  "seconds": 3
+ },
+ {
+  "cmd": "measure",
+  "label": "spawn 1 city",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "populate",
+    "blueprint": "city",
+    "count": 1,
+    "seed": 99
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "select a city",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "select",
+    "index": 0
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "deselect (Escape)",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "key",
+    "key": "Escape",
+    "frames": 2
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "box select 300 units",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "drag",
+    "from": [
+     5,
+     60
+    ],
+    "to": [
+     1910,
+     930
+    ],
+    "frames": 8
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "pause (Escape)",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "key",
+    "key": "Escape",
+    "frames": 2
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "unpause (Escape)",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "key",
+    "key": "Escape",
+    "frames": 2
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "lens on",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "lens_enable_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "lens pick Gold",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "lens_pick_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 5
+   },
+   {
+    "cmd": "click",
+    "element": "lens_pick_option1_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "lens off",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "click",
+    "element": "lens_enable_1"
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ },
+ {
+  "cmd": "measure",
+  "label": "mouse wheel burst",
+  "zones": 10,
+  "during": [
+   {
+    "cmd": "wait",
+    "frames": 30
+   },
+   {
+    "cmd": "wheel",
+    "dy": -5
+   },
+   {
+    "cmd": "wheel",
+    "dy": 5
+   },
+   {
+    "cmd": "wait",
+    "frames": 150
+   }
+  ]
+ }
+]

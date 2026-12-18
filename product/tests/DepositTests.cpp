@@ -258,22 +258,24 @@ TEST_CASE("Globe deposits - a lens paints only the colours, as the deposit "
   const VisualMeshBufferData Mesh = World.BuildVisualMeshData(1);
 
   // off, or at nothing, it is as it was
-  CHECK(LensedVertexData(Mesh, World.GetDeposits(), -1) == Mesh.VertexData);
-  CHECK(LensedVertexData(Mesh, World.GetDeposits(), 2) == Mesh.VertexData);
+  std::vector<float> Lit = {1.f, 2.f, 3.f};  // what was there is replaced
+  LensedColours(Mesh, World.GetDeposits(), -1, &Lit);
+  CHECK(Lit == Mesh.Colours);
+  LensedColours(Mesh, World.GetDeposits(), 2, &Lit);
+  CHECK(Lit == Mesh.Colours);
 
-  const std::vector<float> Lit = LensedVertexData(Mesh, World.GetDeposits(), 0);
-  REQUIRE_EQ(Lit.size(), Mesh.VertexData.size());
+  LensedColours(Mesh, World.GetDeposits(), 0, &Lit);
+  REQUIRE_EQ(Lit.size(), Mesh.Colours.size());
   bool Changed = false;
   for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
-    for (std::size_t k = 0; k < 6; ++k) {
-      CHECK_EQ(Lit[i * 9 + k], Mesh.VertexData[i * 9 + k]);
-    }
     const LensColour Expect = LensColourFor(
         World.GetDeposits()[0], Mesh.Richness[i * 2],
-        {Mesh.VertexData[i * 9 + 6], Mesh.VertexData[i * 9 + 7],
-         Mesh.VertexData[i * 9 + 8]});
-    CHECK_EQ(Lit[i * 9 + 6], Expect.r);
-    Changed = Changed || Lit[i * 9 + 6] != Mesh.VertexData[i * 9 + 6];
+        {Mesh.Colours[i * 3], Mesh.Colours[i * 3 + 1],
+         Mesh.Colours[i * 3 + 2]});
+    CHECK_EQ(Lit[i * 3], Expect.r);
+    CHECK_EQ(Lit[i * 3 + 1], Expect.g);
+    CHECK_EQ(Lit[i * 3 + 2], Expect.b);
+    Changed = Changed || Lit[i * 3] != Mesh.Colours[i * 3];
   }
   CHECK(Changed);
 }

@@ -2,6 +2,7 @@
 #include "sim/Globe.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -512,7 +513,8 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
 
   VisualMeshBufferData Result;
   Result.VertexCount = Fine.Vertices.size();
-  Result.VertexData.resize(Result.VertexCount * 9);  // pos3 + normal3 + colour3
+  Result.Positions.resize(Result.VertexCount * 3);
+  Result.Colours.resize(Result.VertexCount * 3);
   Result.DepositCount = Deposits.size();
   Result.Richness.resize(Result.VertexCount * Deposits.size());
   for (size_t i = 0; i < Result.VertexCount; ++i) {
@@ -528,16 +530,14 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
     const Vec3 pos = Center + dir * (Radius * SurfaceScale(elevation));
     const Colour colour = BiomeToColour(biome);
 
-    float* v = &Result.VertexData[i * 9];
-    v[0] = pos.x;
-    v[1] = pos.y;
-    v[2] = pos.z;
-    v[3] = dir.x;
-    v[4] = dir.y;
-    v[5] = dir.z;
-    v[6] = colour.r;
-    v[7] = colour.g;
-    v[8] = colour.b;
+    float* p = &Result.Positions[i * 3];
+    p[0] = pos.x;
+    p[1] = pos.y;
+    p[2] = pos.z;
+    float* c = &Result.Colours[i * 3];
+    c[0] = colour.r;
+    c[1] = colour.g;
+    c[2] = colour.b;
 
     for (std::size_t d = 0; d < Deposits.size(); ++d) {
       Result.Richness[i * Deposits.size() + d] =
@@ -557,25 +557,33 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
   return Result;
 }
 
-std::vector<float> LensedVertexData(const VisualMeshBufferData& Mesh,
-                                    const std::vector<DepositSpec>& Deposits,
-                                    int32_t Lens) {
-  std::vector<float> Out = Mesh.VertexData;
+void LensedColours(const VisualMeshBufferData& Mesh,
+                   const std::vector<DepositSpec>& Deposits, int32_t Lens,
+                   std::vector<float>* Out) {
+  *Out = Mesh.Colours;
   if (Lens < 0 || static_cast<std::size_t>(Lens) >= Deposits.size() ||
       Mesh.DepositCount != Deposits.size()) {
-    return Out;
+    return;
   }
   const std::size_t Which = static_cast<std::size_t>(Lens);
-  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
-    float* v = &Out[i * 9];
-    const LensColour Lit = LensColourFor(
-        Deposits[Which], Mesh.Richness[i * Mesh.DepositCount + Which],
-        {v[6], v[7], v[8]});
-    v[6] = Lit.r;
-    v[7] = Lit.g;
-    v[8] = Lit.b;
+  // where there is a deposit the colour is the deposit's by richness, which
+  // takes 256 values, and not the biome's: worked out once each
+  std::array<LensColour, 256> ByRichness;
+  for (std::size_t Richness = 0; Richness < ByRichness.size(); ++Richness) {
+    ByRichness[Richness] = LensColourFor(
+        Deposits[Which], static_cast<uint8_t>(Richness), {0.f, 0.f, 0.f});
   }
-  return Out;
+  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
+    float* c = &(*Out)[i * 3];
+    const uint8_t Richness = Mesh.Richness[i * Mesh.DepositCount + Which];
+    const LensColour Lit = Richness == kNoDeposit
+                               ? LensColourFor(Deposits[Which], Richness,
+                                               {c[0], c[1], c[2]})
+                               : ByRichness[Richness];
+    c[0] = Lit.r;
+    c[1] = Lit.g;
+    c[2] = Lit.b;
+  }
 }
 
 Globe::SurfaceSample Globe::SampleSurface(const Vec3& Direction) const {

@@ -29,6 +29,7 @@
 #include "render/RenderTimings.h"
 #include "render/RmlUiBackend.h"
 #include "render/RenderEvent.h"
+#include "render/ScreenShot.h"
 #include "render/ShaderLibrary.h"
 #include "sim/SimulationLinks.h"
 #include "render/TickInterpolation.h"
@@ -267,16 +268,23 @@ class RenderSystem {
   // starts RmlUi and loads the UI font. false, reported, if it won't
   bool InitRmlUi();
   bgfx::VertexLayout MeshLayout;
-  bgfx::VertexLayout GlobeLayout;
+  // bgfx's errors, and the screenshots asked for with RequestScreenShot
+  ScreenShotSink ShotSink;
+  // the globe's colours, which are a vertex buffer of their own
+  bgfx::VertexLayout GlobeColourLayout;
   bgfx::VertexLayout PositionLayout;
   UnitInstanceBatches InstanceScratch;
   // this frame's facing arrows, gathered once and drawn in every view
   FacingArrowBatches ArrowScratch;
-  // dynamic, so the lens can recolour it
-  bgfx::DynamicVertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
-  // what the lens recolours it from: the globe's vertices as the biomes
-  // coloured them, with each one's richness, and the deposits they are of
+  // the globe's positions, which never change, and its colours, which the
+  // lens does, so only they are sent again
+  bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  bgfx::DynamicVertexBufferHandle GlobeColours = BGFX_INVALID_HANDLE;
+  // what the lens recolours it from: the globe's colours as the biomes
+  // coloured them, with each vertex's richness, and the deposits they are of
   VisualMeshBufferData GlobeMesh;
+  // the colours last painted, kept to be written over next time
+  std::vector<float> GlobePainted;
   std::vector<DepositSpec> GlobeDeposits;
   int32_t ActiveLens = -1;
   // paints the globe's buffer for ActiveLens
@@ -401,6 +409,11 @@ class RenderSystem {
   // which takes a fullscreen game or video the user has open out of
   // fullscreen. bgfx draws into a hidden window as it would a shown one
   void UseHiddenWindow() { HiddenWindow = true; }
+  // writes what the next frame draws to Path as a PNG, a frame or two later
+  // and from bgfx's thread. nothing without a GPU
+  void RequestScreenShot(const std::string& Path) {
+    if (Gpu) bgfx::requestScreenShot(BGFX_INVALID_HANDLE, Path.c_str());
+  }
 
   // frees the GPU's resources, closes the window and quits SDL. main calls
   // this before it returns: left to the singleton's destructor, it would run

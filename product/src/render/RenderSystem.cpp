@@ -341,6 +341,7 @@ void RenderSystem::Shutdown() {
       if (bgfx::isValid(Mesh.Indices)) bgfx::destroy(Mesh.Indices);
     }
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
     for (bgfx::UniformHandle Uniform :
          {OwnerUniform, ColourUniform, RmlSampler}) {
@@ -452,11 +453,10 @@ void RenderSystem::RenderFrame(float TickAlpha) {
 }
 
 void RenderSystem::PaintGlobe() {
-  if (!bgfx::isValid(GlobeVertices)) return;
-  const std::vector<float> Painted =
-      LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
-  const auto Bytes = static_cast<uint32_t>(Painted.size() * sizeof(float));
-  bgfx::update(GlobeVertices, 0, bgfx::copy(Painted.data(), Bytes));
+  if (!bgfx::isValid(GlobeColours)) return;
+  LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
+  const auto Bytes = static_cast<uint32_t>(GlobePainted.size() * sizeof(float));
+  bgfx::update(GlobeColours, 0, bgfx::copy(GlobePainted.data(), Bytes));
 }
 
 void RenderSystem::SetLens(SetLensEvent Event) {
@@ -479,6 +479,7 @@ void RenderSystem::UploadWaiting() {
   VisualMeshBufferData GlobeData;
   if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
@@ -490,12 +491,18 @@ void RenderSystem::UploadWaiting() {
     GlobeDeposits = GlobeInt->GetGlobe() != nullptr
                         ? GlobeInt->GetGlobe()->GetDeposits()
                         : std::vector<DepositSpec>{};
-    const std::vector<float> Painted =
-        LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
-    GlobeVertices = bgfx::createDynamicVertexBuffer(
-        bgfx::copy(Painted.data(),
-                   static_cast<uint32_t>(Painted.size() * sizeof(float))),
-        GlobeLayout);
+    GlobeVertices = bgfx::createVertexBuffer(
+        bgfx::copy(GlobeMesh.Positions.data(),
+                   static_cast<uint32_t>(GlobeMesh.Positions.size() *
+                                         sizeof(float))),
+        PositionLayout);
+    // the lens never moves a vertex
+    GlobeMesh.Positions = {};
+    LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
+    GlobeColours = bgfx::createDynamicVertexBuffer(
+        bgfx::copy(GlobePainted.data(),
+                   static_cast<uint32_t>(GlobePainted.size() * sizeof(float))),
+        GlobeColourLayout);
   }
 
   for (auto& [Name, Mesh] : Meshes) {
@@ -546,12 +553,14 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   // the unclaimed menu viewport, as Ogre's viewingPlayerID was
   const float Viewer = static_cast<float>(Controller->GetViewerPlayerId());
 
-  if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices)) {
+  if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices) &&
+      bgfx::isValid(GlobeColours)) {
     float Model[16];
     ToBgfx(Mat4::FromTransform(GlobeInt->GetGlobeCentre(), Quat(), 1.f),
            Model);
     bgfx::setTransform(Model);
     bgfx::setVertexBuffer(0, GlobeVertices);
+    bgfx::setVertexBuffer(1, GlobeColours);
     bgfx::setIndexBuffer(GlobeIndices);
     bgfx::setState(kSolidState);
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
@@ -829,6 +838,7 @@ bool RenderSystem::InitGpu() {
   // facing arrow (60 vertices) goes in it once per viewport, so bgfx's 6 MB
   // default runs out at about 2000 units in four viewports
   Setup.limits.transientVbSize = 32 << 20;
+  Setup.callback = &ShotSink;
   const SDL_PropertiesID Window = SDL_GetWindowProperties(SDLWindow);
 #if defined(_WIN32)
   Setup.platformData.nwh = SDL_GetPointerProperty(
@@ -884,10 +894,8 @@ bool RenderSystem::InitGpu() {
       .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
       .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
       .end();
-  // as Globe::BuildVisualMeshData lays one out
-  GlobeLayout.begin()
-      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-      .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+  // as Globe::BuildVisualMeshData lays the colours out
+  GlobeColourLayout.begin()
       .add(bgfx::Attrib::Color0, 3, bgfx::AttribType::Float)
       .end();
   PositionLayout.begin()

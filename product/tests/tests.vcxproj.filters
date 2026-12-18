@@ -45,6 +45,9 @@
     <ClCompile Include="FrameWatchdogTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ScreenShotTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PerfZonesTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

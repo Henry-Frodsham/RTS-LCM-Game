@@ -221,6 +221,7 @@ std::optional<json> DriveRunner::Run(Active* Now) {
   if (Name == "wait") return Wait(Now);
   if (Name == "measure") return Measure(Now);
   if (Name == "new_game") return NewGame(Now);
+  if (Name == "screenshot") return ScreenShot(Now);
   if (Name == "move" || Name == "wheel" || Name == "type") {
     if (Now->Age == 0) {
       const json& Cmd = Now->Cmd;
@@ -565,6 +566,28 @@ std::optional<json> DriveRunner::Measure(Active* Now) {
       {"tick_ms_per_second", Rounded(TickTotal / std::max(Seconds, 1e-6))},
       {"memory_mb", {Rounded(Rec.StartMemoryMb), Rounded(MemoryMb())}},
       {"zones", std::move(Table)}};
+}
+
+// what the game draws, read back from the GPU, to a PNG in the drive folder
+std::optional<json> DriveRunner::ScreenShot(Active* Now) {
+  const std::string Name = Now->Cmd.value("file", std::string("shot.png"));
+  const std::filesystem::path Path =
+      std::filesystem::absolute(std::filesystem::path(Dir) / Name);
+  if (Now->Age == 0) {
+    std::error_code Ignored;
+    std::filesystem::remove(Path, Ignored);
+    App->RenderSingleton.RequestScreenShot(Path.string());
+    return std::nullopt;
+  }
+  std::error_code Problem;
+  const auto Size = std::filesystem::file_size(Path, Problem);
+  // written by bgfx's thread, so it is whole once its size stops growing
+  if (!Problem && Size > 0 && Size == Now->Memo.value("size", uintmax_t{0})) {
+    return json{{"ok", true}, {"path", Path.string()}};
+  }
+  if (!Problem) Now->Memo["size"] = Size;
+  if (Now->Age > 600) return Failure("no screenshot was written");
+  return std::nullopt;
 }
 
 std::optional<json> DriveRunner::NewGame(Active* Now) {
