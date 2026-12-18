@@ -6,6 +6,8 @@
 
 #include <entt/entt.hpp>
 
+#include "sim/CityResources.h"
+
 // villages (docs/CityEconomy.md, milestone 3): small settlements bound to a
 // city. a village is the same settlement entity as a city, with the same
 // market, people, buildings and caravans, and a VillageComponent naming the
@@ -15,7 +17,9 @@
 // the people a village holds: CapShare percent of its parent city's heads,
 // and never fewer than Floor. one is founded within Radius tiles of its
 // parent, costs its player Cost, and takes its first heads from its parent:
-// Settlers of them, by the village's mix
+// Settlers of them, by the village's mix. up to FoodSlots of its idle
+// peasants work its own land, no building needed, each making Food a minute
+// (hundredths of each good, as a building's PerMinute)
 struct VillageSpec {
   int32_t MaxPerCity = 0;
   int32_t CapShare = 0;
@@ -23,6 +27,8 @@ struct VillageSpec {
   int32_t Radius = 0;
   int64_t Cost = 0;
   int32_t Settlers = 0;
+  int32_t FoodSlots = 0;
+  ResourceCounts Food;
   bool operator==(const VillageSpec&) const = default;
 };
 

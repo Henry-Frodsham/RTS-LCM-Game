@@ -764,7 +764,8 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
 // "radius" tiles of its parent (at least 1), for "cost", with "settlers"
 // heads (at least 1) moved from its parent
 bool ReadVillage(const Json& Entry, const std::string& Where,
-                 VillageSpec* Out, std::string* Error) {
+                 const std::vector<ResourceSpec>& Goods, VillageSpec* Out,
+                 std::string* Error) {
   const Json& Found = Entry["village"];
   const std::string Inner = Where + "'s village";
   if (!Found.is_object()) return Fail(Error, Inner + " is not an object");
@@ -792,7 +793,19 @@ bool ReadVillage(const Json& Entry, const std::string& Where,
   if (Out->Floor < 0 || Out->Floor > kMaxYield) {
     return Fail(Error, Inner + "'s \"floor\" is out of range");
   }
-  return true;
+  std::vector<std::string> Resources;
+  for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
+  Out->Food.assign(Resources.size(), 0);
+  if (Found.contains("food_slots") &&
+      !Read(Found, "food_slots", Inner, &Out->FoodSlots, Error)) {
+    return false;
+  }
+  if (Out->FoodSlots < 0 || Out->FoodSlots > kMaxYield) {
+    return Fail(Error, Inner + "'s \"food_slots\" is out of range");
+  }
+  return !Found.contains("food") ||
+         ReadTable(Found["food"], Inner + "'s food", Resources, 100.f,
+                   &Out->Food, Error);
 }
 
 bool ReadBlueprint(const Json& Entry, std::size_t Index,
@@ -892,7 +905,7 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return false;
     }
     if (Entry.contains("village") &&
-        !ReadVillage(Entry, Where, &Out->Village.emplace(), Error)) {
+        !ReadVillage(Entry, Where, Goods, &Out->Village.emplace(), Error)) {
       return false;
     }
     if (Entry.contains("villages") &&

@@ -288,7 +288,8 @@
         ]
       },
       "zone": { "radius": 0.012, "people_per_house": 25, "house_mesh": "house.gltf" },
-      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20, "radius": 3, "cost": 100, "settlers": 10 }
+      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20, "radius": 3, "cost": 100, "settlers": 10,
+                   "food_slots": 10, "food": { "bread": 0.15 } }
     },
     {
       "name": "unit",

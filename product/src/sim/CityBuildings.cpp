@@ -17,6 +17,7 @@
 #include "sim/Roads.h"
 #include "sim/SimClock.h"
 #include "sim/Treasury.h"
+#include "sim/Villages.h"
 
 int32_t BuildingSpec::StaffPerLevel() const {
   int32_t Total = 0;
@@ -675,6 +676,19 @@ void WorkBuildings(entt::registry* Registry) {
       Spent.Wages /= Ticks;
       Buildings.Profit[i] = Profit / Ticks;
       Profits += PayStakes(i, Profit);
+    }
+    // a village's idle peasants work its land, up to its food slots, and are
+    // paid what they make
+    if (const auto* Village = Registry->try_get<VillageComponent>(Entity)) {
+      constexpr auto kLand = static_cast<std::size_t>(SocialClass::Peasants);
+      const int32_t Farmers = std::clamp(Buildings.Idle[kLand], int32_t{0},
+                                         Village->Spec.FoodSlots);
+      const Amounts Made = Times(Village->Spec.Food, Farmers * Ticks, Count);
+      for (std::size_t r = 0; r < Count; ++r) {
+        Supply[r] += Made[r] / Ticks;
+        Stock.Progress[r] += Made[r];
+        if (r < Stock.Prices.size()) Pay[kLand] += Made[r] * Stock.Prices[r];
+      }
     }
     if (BuiltTurn > 0) {
       Buildings.PointCost =

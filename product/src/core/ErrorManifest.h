@@ -379,7 +379,7 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
     {ErrorCode::VILLAGE_BAD_SITE,
      {ErrorCode::VILLAGE_BAD_SITE, ErrorLevel::ERR,
       "a village was ordered on ground its specialisation can't stand on, "
-      "or that touches the sea, so none was founded",
+      "or whose zone would be in the sea, so none was founded",
       "ECSHelper"}},
     {ErrorCode::VILLAGE_TOO_FAR,
      {ErrorCode::VILLAGE_TOO_FAR, ErrorLevel::ERR,
