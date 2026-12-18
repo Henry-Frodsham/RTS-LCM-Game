@@ -255,3 +255,29 @@ TEST_CASE("Box select - every selectable inside, in entity order whatever "
   CHECK(SelectablesInBox(Registry, RightOfZero, Viewer, nullptr) ==
         std::vector<entt::entity>{First, Second});
 }
+
+TEST_CASE("PickSelectable - a city's zone is picked where the zone stands, "
+          "not only where the city does") {
+  entt::registry Registry;
+  const entt::entity City = PlaceSelectable(&Registry, Vec3(0.f, 0.f, 0.f));
+  auto& Shape = Registry.get<SelectableComponent>(City);
+  Shape.ZoneMiddle = Vec3(0.f, 0.f, 4.f);
+  Shape.ZoneRadius = 2.f;
+  const auto Along = [](float Z) {
+    return SimRay(Vec3(-10.f, 0.5f, Z), Vec3::UnitX());
+  };
+  // the city itself, its zone, and the ground between and beyond them
+  CHECK(PickSelectable(Registry, Along(0.f), kFarAway).Entity == City);
+  CHECK(PickSelectable(Registry, Along(4.f), kFarAway).Entity == City);
+  CHECK(PickSelectable(Registry, Along(5.5f), kFarAway).Entity == City);
+  CHECK_FALSE(PickSelectable(Registry, Along(1.5f), kFarAway).HasEntity());
+  CHECK_FALSE(PickSelectable(Registry, Along(7.f), kFarAway).HasEntity());
+  // the zone is nearer than the city along a ray that meets both
+  const SelectablePick Both = PickSelectable(
+      Registry, SimRay(Vec3(0.f, 0.5f, -10.f), Vec3::UnitZ()), kFarAway);
+  REQUIRE(Both.HasEntity());
+  CHECK(Both.Distance == doctest::Approx(9.5f));
+  // with no zone radius there is no zone
+  Shape.ZoneRadius = 0.f;
+  CHECK_FALSE(PickSelectable(Registry, Along(4.f), kFarAway).HasEntity());
+}

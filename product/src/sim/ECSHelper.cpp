@@ -104,6 +104,7 @@ void ECSHelper::Apply(const SimCommand& Command) {
 entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
   // the land it gathers from, as it stands when founded. none without a globe
   BiomeCounts Land{};
+  bool Coast = false;
   SpawnCityCommand Founded = Command;
   if (const Globe* WorldGlobe = CurrentGlobe()) {
     const std::vector<uint32_t> Tiles = TilesAround(
@@ -116,9 +117,20 @@ entt::entity ECSHelper::SpawnCity(const SpawnCityCommand& Command) {
     }
     // richer or poorer ground, richer or poorer buildings
     Founded.Buildings = WithRichness(Command.Buildings, *WorldGlobe, Tiles);
+    // a city with a zone is on the coast where its zone touches the sea, and
+    // one without where the sea is in its land
+    if (Command.Zone.Radius > 0.f) {
+      const int32_t Capacity = StartingPopulation(Command.Population).Capacity;
+      Coast = FitZone(Command.InitialPosition, Command.SurfaceNormal,
+                      ZoneRadius(Command.Zone, Capacity, Capacity),
+                      *WorldGlobe)
+                  .Coast;
+    } else {
+      Coast = Land[static_cast<std::size_t>(BiomeType::Ocean)] > 0;
+    }
   }
   const entt::entity City = EntityTemplates::BuildCity(
-      RegistryToUse, Links.RenderQueue, Founded, Land);
+      RegistryToUse, Links.RenderQueue, Founded, Land, Coast);
   RefreshCityZone(City);
   return City;
 }
@@ -130,13 +142,21 @@ void ECSHelper::RefreshCityZone(entt::entity City) {
   }
   const int32_t Capacity =
       RegistryToUse->get<CityPopulationComponent>(City).Capacity;
-  Zone->Radius = ZoneRadius(Zone->Spec, Zone->BaseCapacity, Capacity);
+  const auto& At = RegistryToUse->get<TransformComponent>(City);
+  // back from the sea, where there is one
+  ZoneFit Fit{At.Position,
+              ZoneRadius(Zone->Spec, Zone->BaseCapacity, Capacity), false};
+  if (const Globe* Ground = CurrentGlobe()) {
+    Fit = FitZone(At.Position, At.Up, Fit.Radius, *Ground);
+  }
+  Zone->Radius = Fit.Radius;
+  Zone->Middle = Fit.Middle;
   // a click anywhere on its ground picks it
   auto& Pick = RegistryToUse->get<SelectableComponent>(City);
-  Pick.Radius = std::max(Pick.Radius, Zone->Radius);
-  const auto& At = RegistryToUse->get<TransformComponent>(City);
+  Pick.ZoneMiddle = Zone->Middle;
+  Pick.ZoneRadius = Zone->Radius;
   CityLayout Layout =
-      LayOutCity(At.Position, At.Up, Zone->Radius,
+      LayOutCity(Zone->Middle, At.Up, Zone->Radius,
                  HousesFor(Zone->Spec, Capacity), CurrentGlobe());
   Links.RenderQueue->Enqueue(UpdateCityZoneEvent(
       City, std::move(Layout.Outline), std::move(Layout.Houses),
