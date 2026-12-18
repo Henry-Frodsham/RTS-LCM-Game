@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 
 namespace {
 // RmlUi's colours and textures are premultiplied
@@ -77,6 +78,7 @@ void RmlUiRenderer::Destroy() {
   if (bgfx::isValid(White)) {
     bgfx::destroy(White);
     White = BGFX_INVALID_HANDLE;
+    --LiveTextures;
   }
 }
 
@@ -118,6 +120,11 @@ void RmlUiRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle,
   if (Geometry == nullptr || !bgfx::isValid(Program)) {
     return;
   }
+  const bgfx::TextureHandle Bound = Texture != 0 ? ToTexture(Texture) : White;
+  // an invalid handle would index past bgfx's texture table
+  if (!bgfx::isValid(Bound)) {
+    return;
+  }
   // pixels, moved by Translation and the element's own transform, then
   // scaled down into the view's 0 to 1 space
   Rml::Matrix4f Model =
@@ -138,7 +145,7 @@ void RmlUiRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle,
   }
   bgfx::setVertexBuffer(0, Geometry->Vertices);
   bgfx::setIndexBuffer(Geometry->Indices);
-  bgfx::setTexture(0, Sampler, Texture != 0 ? ToTexture(Texture) : White);
+  bgfx::setTexture(0, Sampler, Bound);
   bgfx::setState(kRmlState);
   bgfx::submit(View, Program);
   ++Draws;
@@ -154,10 +161,19 @@ void RmlUiRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle Handle) {
 
 bgfx::TextureHandle RmlUiRenderer::MakeTexture(const Rml::byte* Rgba,
                                                int Width, int Height) {
-  return bgfx::createTexture2D(
+  const bgfx::TextureHandle Made = bgfx::createTexture2D(
       static_cast<uint16_t>(Width), static_cast<uint16_t>(Height), false, 1,
       bgfx::TextureFormat::RGBA8, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
       bgfx::copy(Rgba, static_cast<uint32_t>(Width * Height * 4)));
+  if (bgfx::isValid(Made)) {
+    ++LiveTextures;
+  } else {
+    Reporter.Report(ErrorDetail::CreateError(
+        ErrorCode::UI_LIBRARY_MESSAGE,
+        "texture creation failed, " + std::to_string(LiveTextures) +
+            " UI textures live"));
+  }
+  return Made;
 }
 
 Rml::TextureHandle RmlUiRenderer::LoadTexture(Rml::Vector2i& Dimensions,
@@ -178,6 +194,7 @@ Rml::TextureHandle RmlUiRenderer::GenerateTexture(
 void RmlUiRenderer::ReleaseTexture(Rml::TextureHandle Texture) {
   if (Texture != 0) {
     bgfx::destroy(ToTexture(Texture));
+    --LiveTextures;
   }
 }
 

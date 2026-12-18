@@ -616,6 +616,44 @@ TEST_CASE("Investment - a class's income is what a head took home a minute "
   CHECK_EQ(Sent.back().Living, People.Living);
 }
 
+TEST_CASE("Investment - the player is sent where each class's income comes "
+          "from: its wages less taxes as one part, then its dividends from "
+          "each building, and nothing for a class that earned none") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  auto& People = World.Registry.get<CityPopulationComponent>(Town);
+  People.Wages[kPeasants] = 300;
+  People.Taxes[kPeasants] = 10;
+  // the peasants own the whole of the mill, which pays them what it makes
+  World.Buildings(Town).Owners[0] = {
+      {Town, static_cast<int32_t>(kPeasants), 100}};
+  World.Buildings(Town).TicksToWork = 1;
+  WorkBuildings(&World.Registry);
+  const CityBuildingsComponent& Here = World.Buildings(Town);
+  REQUIRE_EQ(Here.Staffed[0][kPeasants], 2);
+  // 2 workers at 300 a tick, a tenth taken, over the turn
+  constexpr int64_t kWages = 540 * kTicksPerWork;
+  CHECK_EQ(Here.WagesTaken[kPeasants], kWages);
+  const int64_t Dividend = Here.Dividend[0][kPeasants];
+  REQUIRE_GT(Dividend, 0);
+
+  World.Factory.SendCityPopulations();
+  const std::vector<CityPopulationEvent> Sent =
+      World.Inbox.TakePopulationEvents();
+  REQUIRE_FALSE(Sent.empty());
+  CHECK(Sent.back().Earnings[kPeasants] ==
+        std::vector<SpreadShare>{{"Wages", kWages},
+                                 {"Mill dividends", Dividend}});
+  CHECK(Sent.back().Earnings[static_cast<std::size_t>(SocialClass::Skilled)]
+            .empty());
+
+  // with no one to work, a turn earns no wages, rather than keeping the last
+  People.Heads[kPeasants] = 0;
+  World.Buildings(Town).TicksToWork = 1;
+  WorkBuildings(&World.Registry);
+  CHECK_EQ(World.Buildings(Town).WagesTaken[kPeasants], 0);
+}
+
 // ---------------------------------------------------------------- funding
 
 TEST_CASE("Investment - the player funds a level of a building in their tab "
@@ -813,6 +851,7 @@ TEST_CASE("Investment - the player is sent where each class works, and for a "
   People.Invests[kNoble] = 20;
   CityBuildingsComponent& Here = World.Buildings(Town);
   Here.Staffed[0][kPeasants] = 4;
+  Here.Idle[kPeasants] = 3;
   // the nobles own 300 of the mill here, 100 more of the one in another city,
   // and a stake in it that isn't theirs, nor the state's
   Here.Owners[0].push_back({Town, static_cast<int32_t>(kNoble), 300});
@@ -826,7 +865,7 @@ TEST_CASE("Investment - the player is sent where each class works, and for a "
   const CityPopulationEvent& Event = Sent.back();
   CHECK_EQ(Event.Invests[kNoble], 20);
   CHECK(Event.Spread[kPeasants] ==
-        std::vector<SpreadShare>{{"Mill", 4}});
+        std::vector<SpreadShare>{{"Mill", 4}, {"Unemployed", 3}});
   CHECK(Event.Spread[kNoble] == std::vector<SpreadShare>{{"Mill", 400}});
   // a class with no work and no stakes has nothing
   CHECK(Event.Spread[static_cast<std::size_t>(SocialClass::Skilled)].empty());

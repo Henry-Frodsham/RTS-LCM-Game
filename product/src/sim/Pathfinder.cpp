@@ -125,6 +125,12 @@ PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
         TravelCost(CurrentTile.GetBiome(),
                    Roads != nullptr && Roads->Has(Current.TileID));
     const float CurrentG = Record.GScore;
+    // a road step is cheaper than the heuristic's bare-ground estimate. with
+    // roads about, scale it to the cheapest step, or the search heads straight
+    // for the goal and never detours onto a road
+    const float Weight = Roads != nullptr && !Roads->Tiles().empty()
+                             ? kHeuristicWeight * kRoadTravelCost
+                             : kHeuristicWeight;
 
     for (uint8_t i = 0; i < CurrentTile.GetNeighborCount(); ++i) {
       const uint32_t NeighborID = CurrentTile.GetNeighbor(i);
@@ -147,7 +153,7 @@ PathStatus Pathfinder::Step(AStarState& State, const Globe& G,
 
       const float Heuristic = (State.Aim - NeighborPos).Length();
       State.OpenSet.push(
-          AStarNode{NeighborID, TentativeG + kHeuristicWeight * Heuristic});
+          AStarNode{NeighborID, TentativeG + Weight * Heuristic});
     }
   }
 

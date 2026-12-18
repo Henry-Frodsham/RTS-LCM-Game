@@ -270,10 +270,7 @@ TEST_CASE("Banners - the world's banners come in entity order, with who "
 // ------------------------------------------------------------ the click
 
 namespace {
-const std::vector<BiomeType> kEveryBiome = {
-    BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
+const std::vector<BiomeType> kEveryBiome = AllBiomes();
 
 // a simulation on the test globe, with a camera hanging over tile 0
 struct BannerWorld {

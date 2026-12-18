@@ -24,6 +24,23 @@ int32_t BuildingSpec::StaffPerLevel() const {
   return Total;
 }
 
+CaravanTerms TermsAt(const CaravanSpec& Spec, int32_t Level) {
+  const int64_t Past = std::max<int64_t>(Level, 1) - 1;
+  const auto Grown = [&](int64_t Base) {
+    return Base + Base * std::max(Spec.Growth, 0) * Past / 100;
+  };
+  CaravanTerms Terms;
+  Terms.Capacity = static_cast<int32_t>(std::min<int64_t>(
+      Grown(Spec.Capacity), std::numeric_limits<int32_t>::max()));
+  Terms.Purse = Grown(Spec.Purse);
+  Terms.MinLoad = static_cast<int32_t>(std::min<int64_t>(
+      Grown(Spec.MinLoad), std::numeric_limits<int32_t>::max()));
+  const int64_t Left =
+      std::max<int64_t>(100 - std::max(Spec.Saving, 0) * Past, kRunningFloor);
+  Terms.Running = static_cast<int32_t>(std::max(Spec.Running, 0) * Left / 100);
+  return Terms;
+}
+
 bool BuildingSpec::IsLand() const {
   return std::any_of(Land.begin(), Land.end(),
                      [](int32_t Weight) { return Weight > 0; });
@@ -101,6 +118,10 @@ BuildingsSpec WithRichness(const BuildingsSpec& Spec, const Globe& World,
 }
 
 int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land) {
+  if (Building.Coastal) {
+    return Land[static_cast<std::size_t>(BiomeType::Ocean)] > 0 ? kNoLevelCap
+                                                                : 0;
+  }
   if (!Building.IsLand()) return kNoLevelCap;
   int64_t Hundredths = 0;
   for (std::size_t b = 0; b < kBiomeCount; ++b) {
@@ -162,6 +183,7 @@ CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
   City.Worth.assign(Count, 0);
   City.Profit.assign(Count, 0);
   City.Revenue.assign(Count, 0);
+  City.Dividend.assign(Count, {});
   City.Spent.assign(Count, {});
   City.Losing.assign(Count, 0);
   City.Staffing.assign(Count, 100);
@@ -579,6 +601,17 @@ void WorkBuildings(entt::registry* Registry) {
     Buildings.ShortOf.assign(Buildings.Buildings.size(), kNoGood);
     std::fill(Buildings.Profit.begin(), Buildings.Profit.end(), 0);
     std::fill(Buildings.Revenue.begin(), Buildings.Revenue.end(), 0);
+    Buildings.Dividend.assign(Buildings.Buildings.size(), {});
+    // pays building i's owners Amount, noting what that gave the classes here
+    const auto PayStakes = [&](std::size_t i, int64_t Amount) {
+      const auto Before = Dividends;
+      const int64_t Rest =
+          PayOwners(Registry, Buildings.Owners[i], Amount, Entity, &Dividends);
+      for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+        Buildings.Dividend[i][c] += Dividends[c] - Before[c];
+      }
+      return Rest;
+    };
     Buildings.Spent.assign(Buildings.Buildings.size(), {});
     // the construction this turn made, and what making it cost
     int64_t BuiltTurn = 0;
@@ -640,8 +673,7 @@ void WorkBuildings(entt::registry* Registry) {
       Spent.Upkeep /= Ticks;
       Spent.Wages /= Ticks;
       Buildings.Profit[i] = Profit / Ticks;
-      Profits += PayOwners(Registry, Buildings.Owners[i], Profit, Entity,
-                           &Dividends);
+      Profits += PayStakes(i, Profit);
     }
     if (BuiltTurn > 0) {
       Buildings.PointCost =
@@ -661,8 +693,7 @@ void WorkBuildings(entt::registry* Registry) {
       Buildings.Stream[i] -= Share;
       if (Pays == 0) continue;
       Buildings.Profit[i] += Pays / Ticks;
-      Profits += PayOwners(Registry, Buildings.Owners[i], Pays, Entity,
-                           &Dividends);
+      Profits += PayStakes(i, Pays);
     }
     // a building with levels that can't pay its workers falls into
     // disrepair, a level at a time
@@ -789,6 +820,7 @@ void WorkBuildings(entt::registry* Registry) {
       const int64_t Tax =
           Pay[c] * std::clamp(People.Taxes[c], int32_t{0}, int32_t{100}) / 100;
       People.Savings[c] += Pay[c] - Tax;
+      Buildings.WagesTaken[c] = Pay[c] - Tax;
       Taxes += Tax;
       // in kMoneyPerCoin a coin a turn, which is hundredths a minute a tick.
       // what it owns of the city's buildings pays it too, or costs it

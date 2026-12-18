@@ -19,10 +19,7 @@
 // the globe says the tile is
 
 namespace {
-const std::vector<BiomeType> kEveryBiome = {
-    BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
+const std::vector<BiomeType> kEveryBiome = AllBiomes();
 
 // a tile two steps from Start, so a walk to it passes through another tile
 uint32_t TileTwoStepsFrom(const Globe& G, uint32_t Start) {

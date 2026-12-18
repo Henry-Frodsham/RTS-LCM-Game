@@ -306,6 +306,11 @@ std::vector<ECSHelper::RoadShare> ECSHelper::QuoteRoad(RoadPlan* Plan) {
     Shares.push_back({Plan->PartnerRoads, Plan->PartnerBuildings,
                       Plan->PartnerStart, std::move(Split.Far)});
   }
+  if (Shares.size() == 2) {
+    Shares[0].Joins = Shares[1].Joins = true;
+    Shares[0].Join = Shares[1].Path.back();
+    Shares[1].Join = Shares[0].Path.back();
+  }
   for (RoadShare& Each : Shares) {
     const int64_t NewCount = static_cast<int64_t>(
         NewTiles(&RoadsOf(RegistryToUse), Each.Path));
@@ -342,6 +347,8 @@ void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
     Order.Ticket = Each.Buildings->NextTicket++;
     Order.From = Each.From;
     Order.Path = std::move(Each.Path);
+    Order.Joins = Each.Joins;
+    Order.Join = Each.Join;
     Each.Roads->Orders.push_back(std::move(Order));
   }
 }
@@ -781,7 +788,8 @@ void ECSHelper::SendIfChanged(int PlayerId, const Event& Now,
 
 namespace {
 // where each class of City's people works, by kind of building, or for a
-// class that invests, what it owns of each kind of building across every city
+// class that invests, what it owns of each kind of building across every city,
+// and where each class's income comes from, by kind of building
 void FillSpread(const entt::registry& Registry, entt::entity City,
                 const CityPopulationComponent& People,
                 CityPopulationEvent* Event) {
@@ -802,6 +810,15 @@ void FillSpread(const entt::registry& Registry, entt::entity City,
   const auto* Here = Registry.try_get<CityBuildingsComponent>(City);
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     std::vector<SpreadShare>& Spread = Event->Spread[c];
+    if (Here != nullptr && Here->WagesTaken[c] > 0) {
+      Event->Earnings[c].push_back({"Wages", Here->WagesTaken[c]});
+    }
+    for (std::size_t i = 0; Here != nullptr && i < Here->Dividend.size(); ++i) {
+      if (Here->Dividend[i][c] > 0) {
+        Event->Earnings[c].push_back(
+            {Here->Buildings[i].Label + " dividends", Here->Dividend[i][c]});
+      }
+    }
     if (People.Invests[c] > 0) {
       for (const auto& [Label, Paid] : Owned[c]) {
         Spread.push_back({Label, Paid});
@@ -812,6 +829,7 @@ void FillSpread(const entt::registry& Registry, entt::entity City,
           Spread.push_back({Here->Buildings[i].Label, Here->Staffed[i][c]});
         }
       }
+      if (Here->Idle[c] > 0) Spread.push_back({"Unemployed", Here->Idle[c]});
     }
   }
 }
@@ -983,6 +1001,13 @@ void ECSHelper::SendCityBuildings() {
         Report.Cost = ConstructionPrice(*Buildings, Spec.Points, Spec.Cost);
       }
       Report.BuyPrice = BuyOutPrice(*Buildings, i);
+      Report.Investing = std::any_of(
+          Buildings->Queue.begin(), Buildings->Queue.end(),
+          [i](const QueuedLevel& Level) {
+            return Level.Building == static_cast<int32_t>(i) &&
+                   std::any_of(Level.Funders.begin(), Level.Funders.end(),
+                               [](const Stake& S) { return !S.IsState(); });
+          });
       Reports.push_back(std::move(Report));
     }
     CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,

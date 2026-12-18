@@ -76,7 +76,7 @@ CityStockComponent Market(int32_t Price, int32_t Stone, int32_t Wanted) {
   return Stock;
 }
 
-// a port of one level, a worker each, its ships carrying 30
+// a port of one level, a worker each, its one ship carrying 30
 BuildingsSpec PortSpec() {
   BuildingSpec Port;
   Port.Name = Port.Label = "port";
@@ -86,6 +86,7 @@ BuildingsSpec PortSpec() {
   Port.PerMinute = Port.Inputs = Port.Upkeep = Rates();
   Port.Caravan = {30, 100, 0.5f, "unit.gltf", {BiomeType::Ocean}, 0.01f,
                   0.02f};
+  Port.Caravan.Fleet = 1;
   BuildingsSpec Spec;
   Spec.Buildings = {Port};
   return Spec;

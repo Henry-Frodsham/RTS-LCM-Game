@@ -291,6 +291,8 @@ class ECSHelper {
     CityBuildingsComponent* Buildings;
     uint32_t From;
     std::vector<uint32_t> Path;
+    bool Joins = false;
+    uint32_t Join = 0;
     int32_t Points = 0;
     int64_t Price = 0;
   };

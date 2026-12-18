@@ -44,6 +44,7 @@ SpawnCityCommand GoodsCity() {
   Smelter.Upkeep = {5, 0};
   Smelter.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 2;
   Smelter.HasLevels = true;
+  Smelter.Coastal = true;
   Smelter.Cost = 9876543210;
   Smelter.Points = 12;
   Smelter.Land[static_cast<std::size_t>(BiomeType::Forest)] = 150;

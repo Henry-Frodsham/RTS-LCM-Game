@@ -125,6 +125,10 @@ std::vector<RoadSegment> BuildRoad(RoadMap* Roads, CityRoadsComponent* City,
       Order.Done -= Needed;
       Roads->Add(Tile);
       Laid.push_back({Before, Tile});
+      if (Order.Joins && Order.Next + 1 == Order.Path.size() &&
+          Roads->Has(Order.Join)) {
+        Laid.push_back({Tile, Order.Join});
+      }
     }
     ++Order.Next;
   }

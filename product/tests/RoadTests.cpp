@@ -220,6 +220,28 @@ TEST_CASE("Roads - a search over roads finds a shorter way than one over "
   CHECK_LT(*Lengths.Find(G, Mask, Way.From, Way.To), Without);
 }
 
+TEST_CASE("Roads - a search takes a road when it is quicker, within the "
+          "heuristic's bound of the cost of walking the road itself") {
+  const Globe& G = TestGlobe();
+  const Route Way = FindRoute(G, 6);
+  REQUIRE_FALSE(Way.Path.empty());
+  const BiomeMask Mask = BiomeMaskOf(Land());
+  RoadMap Map;
+  float OnRoad = 0.f;
+  uint32_t Prev = Way.From;
+  for (const uint32_t Tile : Way.Path) {
+    Map.Add(Tile);
+    OnRoad += (G.GetTileSurfacePosition(Tile) - G.GetTileSurfacePosition(Prev))
+                  .Length() *
+              TravelCost(G.GetTile(Tile).GetBiome(), true);
+    Prev = Tile;
+  }
+  AStarState Search = Pathfinder::BeginSearch(G, Way.From, Way.To);
+  REQUIRE(Pathfinder::Step(Search, G, Mask, 100000, &Map) ==
+          PathStatus::Found);
+  CHECK_LE(Search.Tiles.at(Way.From).GScore, OnRoad + 1e-3f);
+}
+
 // ------------------------------------------------------------- building
 
 TEST_CASE("BuildRoad - each tile takes its points and its stone, laid in "
@@ -669,6 +691,33 @@ TEST_CASE("BuildRoadCommand - cities lay their roads at the same time, "
   }));
 }
 
+TEST_CASE("BuildRoadCommand - the two halves of a shared road are joined "
+          "across the middle") {
+  OrderWorld World;
+  const entt::entity Partner = AddPartner(&World);
+  for (const entt::entity City : {World.City, Partner}) {
+    World.Registry.emplace<CityProjectsComponent>(City);
+    World.Registry.get<CityStockComponent>(City).Stock[kStone] = 1000;
+  }
+  World.Order(World.Way);
+  const RoadSplit Split = SplitRoad(World.Way.Path);
+  REQUIRE_FALSE(Split.Far.empty());
+  std::vector<RoadLaid> Laid;
+  for (int i = 0; i < 200; ++i) {
+    for (const entt::entity City : {World.City, Partner}) {
+      World.Registry.get<CityBuildingsComponent>(City).Built =
+          2 * kWorkPerUnit;
+    }
+    AdvanceCityProjects(&World.Registry, &Laid);
+  }
+  CHECK(std::any_of(Laid.begin(), Laid.end(), [&Split](const RoadLaid& Each) {
+    return Each.Segment.From == Split.Near.back() &&
+               Each.Segment.To == Split.Far.back() ||
+           Each.Segment.From == Split.Far.back() &&
+               Each.Segment.To == Split.Near.back();
+  }));
+}
+
 TEST_CASE("BuildRoadCommand - once built, the road is on every tile of the "
           "route, and the same orders give the same state") {
   const auto Build = [] {
@@ -721,10 +770,7 @@ TEST_CASE("Roads - a unit walks a road tile at twice its speed") {
     const entt::entity Unit = WM.CompFactory->SpawnUnit(SpawnUnitCommand(
         "walker", "unit.gltf", "walker_ent", G.GetTileSurfacePosition(0),
         G.GetTileSurfaceNormal(0),
-        {BiomeType::Ocean, BiomeType::Plains, BiomeType::Forest,
-         BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-         BiomeType::Ice},
-        100.f, 0.1f, 5.f, 1, 1.f));
+        AllBiomes(), 100.f, 0.1f, 5.f, 1, 1.f));
     WM.Step();
     if (Road) {
       // the registry is the simulation's own: a test may set the ground up
@@ -828,12 +874,9 @@ TEST_CASE("Catalogue - the game's own city can build roads, and has a port "
       City->Buildings.Buildings.begin(), City->Buildings.Buildings.end(),
       [](const BuildingSpec& B) { return B.Name == "trading_post"; });
   REQUIRE(Post != City->Buildings.Buildings.end());
-  // more for less a tile
+  // more for less to run
   CHECK_GT(Port->Caravan.Capacity, Post->Caravan.Capacity);
-  int64_t PortFood = 0, PostFood = 0;
-  for (const int32_t Food : Port->Caravan.Food) PortFood += Food;
-  for (const int32_t Food : Post->Caravan.Food) PostFood += Food;
-  CHECK_LT(PortFood, PostFood);
+  CHECK_LT(Port->Caravan.Running, Post->Caravan.Running);
 }
 
 // ------------------------------------------------------------- the wheel

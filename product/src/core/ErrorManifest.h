@@ -81,6 +81,7 @@ enum ErrorCode : uint32_t {
   ROAD_UNAFFORDABLE = 4046,
   ROAD_CONFIRM_NOT_PENDING = 4047,
   ROAD_CONFIRM_CLICKED_THROUGH = 4048,
+  OVERLAY_MIRROR_DRIFT = 4049,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -354,6 +355,10 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
       "the click on the road CONFIRM button also reached the world behind it "
       "and picked there",
       "PlayerGeneralControl"}},
+    {ErrorCode::OVERLAY_MIRROR_DRIFT,
+     {ErrorCode::OVERLAY_MIRROR_DRIFT, ErrorLevel::ERR,
+      "an overlay element is drawn differently from the model",
+      "OverlayMirror"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

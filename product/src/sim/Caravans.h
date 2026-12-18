@@ -19,9 +19,11 @@ class EventQueue;
 class Globe;
 
 // caravans: how goods move between a player's cities, each city trading on
-// its own market (docs/CityEconomy.md, milestone 2). each staffed level of
-// a trading building (BuildingSpec::Caravan) has a caravan, a unit on the
-// map carrying its owners' coin. it makes round trips from home: it buys
+// its own market (docs/CityEconomy.md, milestone 2). a trading building
+// (BuildingSpec::Caravan) with a level staffed has a Fleet of caravans, units
+// on the map carrying their owners' coin, that carry more and cost less to
+// run as its levels rise (CaravanTerms). each makes round trips from home: it
+// buys
 // the good that pays best at home, walks to the market it sells best at,
 // sells, and buys a cargo to take on: to another of its player's markets if
 // that pays more than going home, up to its building's Stops markets, then
@@ -147,9 +149,9 @@ class TripLengths {
 int64_t TripTicks(float Length, float Speed);
 
 // what a caravan eats walking Distance, at Market's prices, in kMoneyPerCoin
-// a coin
+// a coin, at Running percent of what the spec's Food asks (CaravanTerms)
 int64_t FoodCost(const CityStockComponent& Market, const CaravanSpec& Caravan,
-                 float Distance);
+                 float Distance, int32_t Running = 100);
 
 // a market a caravan could trade with: its city, and the length of the way
 // to it (TripLengths)
@@ -176,10 +178,11 @@ struct Trip {
 // the trip that earns most from Home for a caravan of Building, its staff
 // paid Wages: the trade out and the best trade back together, less the
 // trip's wages and the food it eats, so a near trade of a small gain can beat
-// a far one of a larger. the first partner's on a tie
+// a far one of a larger. the first partner's on a tie. the caravan is as a
+// building of Level levels makes it (TermsAt)
 Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
               const ClassCounts& Wages,
-              const std::vector<TradePartner>& Partners);
+              const std::vector<TradePartner>& Partners, int32_t Level = 1);
 
 // a market a caravan in one could go on to rather than home: its city and
 // stock, the length of the way to it and of the way from it home
@@ -203,19 +206,21 @@ struct Hop {
 
 // the hop from Here of a caravan of Building with Purse (kMoneyPerCoin a
 // coin), whose way home from Here is HereToHome long, its staff paid Wages:
-// the partner that gains most, the first on a tie
+// the partner that gains most, the first on a tie, for a building of Level
+// levels
 Hop BestHop(const CityStockComponent& Here, const CityStockComponent& Home,
             const BuildingSpec& Building, const ClassCounts& Wages,
             int64_t Purse, float HereToHome,
-            const std::vector<HopPartner>& Partners);
+            const std::vector<HopPartner>& Partners, int32_t Level = 1);
 
 // each tick, after WorkBuildings: on a city's turn, each of its trading
-// buildings weighs its best trip (TradeWorth) and gains a caravan for each
-// level it staffs, its owners paying in its purse. a caravan at home sets
-// out on its best trip on its city's turn, the ways to its player's other
-// cities weighed by Lengths (a city whose way isn't found yet is passed
-// over, and asked for), or goes if its building has more
-// caravans than staffed levels, paying its purse back. one that has
+// buildings weighs its best trip (TradeWorth) and, with a level staffed,
+// gains caravans up to its Fleet, its owners paying in the purse of each. a
+// caravan at home sets out on its best trip on its city's turn, its purse
+// made up to what its building's staffed levels give it (TermsAt), the ways
+// to its player's other cities weighed by Lengths (a city whose way isn't
+// found yet is passed over, and asked for), or goes if its building has
+// more caravans than its Fleet or has no levels, paying its purse back. one that has
 // arrived sells its cargo, then buys a cargo for its next market (BestHop)
 // or for home, or at home pays its owners what its purse has gained. one
 // whose market is gone, or whose way is blocked, heads home; one whose home

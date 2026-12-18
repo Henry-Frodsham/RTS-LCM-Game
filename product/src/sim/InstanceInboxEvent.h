@@ -60,6 +60,9 @@ struct CityPopulationEvent {
   // city: those of its savings that went into buildings
   ClassCounts Invests{};
   std::array<std::vector<SpreadShare>, kSocialClassCount> Spread{};
+  // where each class's income comes from: its wages less taxes as one part,
+  // then the dividends of its stakes in each kind of building
+  std::array<std::vector<SpreadShare>, kSocialClassCount> Earnings{};
   explicit CityPopulationEvent(const ClassCounts& Counts,
                                int32_t Most = kNoCapacity,
                                const ClassCounts& Shares = AllMet())
@@ -148,6 +151,8 @@ struct BuildingReport {
   // Inputs by good, those it used
   std::vector<GoodCost> InputGoods;
   std::vector<OwnerShare> Owners;
+  // private investors are already building a level of it
+  bool Investing = false;
   bool operator==(const BuildingReport&) const = default;
 };
 // one of a city's problems (FindProblems), its job or class and its good

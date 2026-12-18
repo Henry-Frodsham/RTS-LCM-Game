@@ -52,6 +52,7 @@ ControlFrame PlayerGeneralControl::Update(float Dt) {
   WasPreviewing = Previewing;
 
   Frame.CursorMoved = PlayerTranslator->HasRelativeMotion();
+  Frame.HoveredBiome = BiomeUnderCursor();
   Frame.Zoom = PlayerTranslator->GetPreciseMouseWheelY() != 0.f;
   return Frame;
 }
@@ -207,6 +208,24 @@ bool PlayerGeneralControl::GroundAt(float ScreenX, float ScreenY,
   }
   *Out = CastWorldRayAtGlobe(*LatestGlobe, Ray);
   return Out->DidHit;
+}
+
+std::optional<BiomeType> PlayerGeneralControl::BiomeUnderCursor() const {
+  const std::vector<float> Cursor =
+      PlayerTranslator->GetNormalizedCursorPosition();
+  if (Cursor.size() < 2) {
+    return std::nullopt;
+  }
+  const bool OverUi = std::any_of(
+      LatestUiCover.begin(), LatestUiCover.end(),
+      [&Cursor](const ScreenRect& Box) {
+        return Box.Contains(Cursor[0], Cursor[1]);
+      });
+  GlobeRayHit Hit;
+  if (OverUi || !GroundAt(Cursor[0], Cursor[1], &Hit)) {
+    return std::nullopt;
+  }
+  return Hit.HitBiome;
 }
 
 void PlayerGeneralControl::ConfirmRoadEnd(const ActionContext& Context) {

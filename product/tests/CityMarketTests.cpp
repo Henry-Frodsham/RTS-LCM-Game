@@ -440,6 +440,7 @@ TEST_CASE("Market - the game's city starting out wants tools, weapons, "
   Work(&Registry, kTicksPerMinute);
   const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
   for (const char* Good : {"tools", "weapons", "armour", "iron"}) {
+    CAPTURE(std::string(Good));
     CHECK_GT(Stock.Demand[GameGood(*Game, Good)], 0);
   }
   REQUIRE_FALSE(Game->Resources().empty());

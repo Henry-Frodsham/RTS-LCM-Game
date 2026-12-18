@@ -141,6 +141,8 @@ uint64_t HashSimulation(const entt::registry& Registry) {
         Hash.Add(Order.Path);
         Hash.Add(Order.Next);
         Hash.Add(Order.Done);
+        Hash.Add(Order.Joins);
+        Hash.Add(Order.Join);
       }
     }
     if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {

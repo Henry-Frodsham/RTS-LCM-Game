@@ -21,6 +21,7 @@
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/Pathfinder.h"
+#include "sim/Roads.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
@@ -37,10 +38,11 @@ constexpr int64_t kCoin = kMoneyPerCoin;
 
 std::vector<BiomeType> Land() {
   return {BiomeType::Desert, BiomeType::Forest, BiomeType::Plains,
-          BiomeType::Tundra, BiomeType::Ice};
+          BiomeType::Tundra, BiomeType::Ice,    BiomeType::Jungle,
+          BiomeType::Swamp,  BiomeType::Steppe, BiomeType::Hills};
 }
 
-// a trading post of Levels levels, a worker each, its caravans carrying 10
+// a trading post of Levels levels, a worker each, its one caravan carrying 10
 // with a purse of 100
 BuildingsSpec PostSpec(int32_t Levels = 1) {
   BuildingSpec Post;
@@ -50,6 +52,7 @@ BuildingsSpec PostSpec(int32_t Levels = 1) {
   Post.HasLevels = true;
   Post.PerMinute = Post.Inputs = Post.Upkeep = Rates();
   Post.Caravan = {10, 100, 0.5f, "unit.gltf", Land(), 0.01f, 0.02f};
+  Post.Caravan.Fleet = 1;
   BuildingsSpec Spec;
   Spec.Buildings = {Post};
   return Spec;
@@ -955,11 +958,27 @@ TEST_CASE("Caravans - a caravan's minimum load and banner tier are read, "
       With(R"(, "stops": 3)", &Why);
   REQUIRE_MESSAGE(Hopping.has_value(), Why);
   CHECK_EQ(Hopping->Find("town")->Buildings.Buildings[0].Caravan.Stops, 3);
+  CHECK_EQ(Default.Fleet, 3);
+  CHECK_EQ(Default.Growth, 0);
+  CHECK_EQ(Default.Saving, 0);
+  CHECK_EQ(Default.Running, 100);
+  const std::optional<EntityCatalogue> Levelled = With(
+      R"(, "fleet": 2, "growth": 60, "saving": 4, "running": 50)", &Why);
+  REQUIRE_MESSAGE(Levelled.has_value(), Why);
+  const CaravanSpec& Scaled =
+      Levelled->Find("town")->Buildings.Buildings[0].Caravan;
+  CHECK_EQ(Scaled.Fleet, 2);
+  CHECK_EQ(Scaled.Growth, 60);
+  CHECK_EQ(Scaled.Saving, 4);
+  CHECK_EQ(Scaled.Running, 50);
 
   for (const char* Bad :
        {R"(, "min_load": 0)", R"(, "min_load": 11)", R"(, "min_load": "3")",
         R"(, "banner": "huge")", R"(, "banner": 4)",
         R"(, "stops": 0)", R"(, "stops": 17)", R"(, "stops": "2")",
+        R"(, "fleet": 0)", R"(, "fleet": 17)", R"(, "fleet": "3")",
+        R"(, "growth": -1)", R"(, "saving": -1)", R"(, "saving": 101)",
+        R"(, "running": -1)", R"(, "running": "50")",
         R"(, "food": { "gold": 1 })", R"(, "food": { "meat": -1 })",
         R"(, "food": { "meat": "a lot" })", R"(, "food": 3)"}) {
     CHECK_FALSE(With(Bad, &Why).has_value());
@@ -1089,4 +1108,175 @@ TEST_CASE("Caravans - one waiting in a city is hidden, and shown while it "
   CHECK(World.Caravan().Hidden);
   World.Run();
   CHECK(World.Caravan().Hidden);
+}
+
+// ------------------------------------------------------------- fleets
+
+TEST_CASE("Caravans - a caravan carries more and costs less to run with "
+          "each level, down to a floor, and a level below the first is the "
+          "first") {
+  CaravanSpec Spec;
+  Spec.Capacity = 10;
+  Spec.Purse = 100;
+  Spec.MinLoad = 3;
+  Spec.Growth = 60;
+  Spec.Saving = 4;
+  CaravanTerms Terms = TermsAt(Spec, 1);
+  CHECK_EQ(Terms.Capacity, 10);
+  CHECK_EQ(Terms.Purse, 100);
+  CHECK_EQ(Terms.MinLoad, 3);
+  CHECK_EQ(Terms.Running, 100);
+  Terms = TermsAt(Spec, 3);
+  CHECK_EQ(Terms.Capacity, 22);
+  CHECK_EQ(Terms.Purse, 220);
+  CHECK_EQ(Terms.MinLoad, 6);
+  CHECK_EQ(Terms.Running, 92);
+  CHECK_EQ(TermsAt(Spec, 0).Capacity, 10);
+  CHECK_EQ(TermsAt(Spec, -4).Running, 100);
+  // running costs stop falling at the floor
+  CHECK_EQ(TermsAt(Spec, 100).Running, kRunningFloor);
+  // a minimum load that fits the capacity at the first level fits at all
+  Spec.MinLoad = 10;
+  for (int32_t Level = 1; Level < 20; ++Level) {
+    CHECK_LE(TermsAt(Spec, Level).MinLoad, TermsAt(Spec, Level).Capacity);
+  }
+  // no growth or saving, nothing changes; and none is taken for a negative
+  Spec.Growth = Spec.Saving = -5;
+  CHECK_EQ(TermsAt(Spec, 9).Capacity, 10);
+  CHECK_EQ(TermsAt(Spec, 9).Running, 100);
+  // a spec's own running percent is what the first level costs
+  Spec.Running = 50;
+  CHECK_EQ(TermsAt(Spec, 1).Running, 50);
+  Spec.Saving = 10;
+  CHECK_EQ(TermsAt(Spec, 3).Running, 40);
+  CHECK_EQ(TermsAt(Spec, 100).Running, 25);
+}
+
+TEST_CASE("Caravans - a higher level's caravan trades more, for less to run") {
+  BuildingSpec Post = PostSpec().Buildings[0];
+  Post.Caravan.Growth = 100;
+  Post.Caravan.Saving = 10;
+  Post.Caravan.Food = Rates({{kMeat, 100}});
+  const CityStockComponent Home = Market(5, 100, 0);
+  const CityStockComponent Dear = Market(30, 0, 1000);
+  ClassCounts Wages{};
+  Wages[kPeasants] = 1;
+  const std::vector<TradePartner> Partners = {{static_cast<entt::entity>(1),
+                                               &Dear, 0.1f}};
+  const Trip One = BestTrip(Home, Post, Wages, Partners, 1);
+  const Trip Three = BestTrip(Home, Post, Wages, Partners, 3);
+  CHECK_EQ(One.Out.Amount, 10);
+  CHECK_EQ(Three.Out.Amount, 30);
+  CHECK_GT(Three.Earns, One.Earns);
+  CHECK_LT(Three.Food, One.Food);
+  CHECK_EQ(One.Food, FoodCost(Home, Post.Caravan, 0.2f));
+  CHECK_EQ(Three.Food, FoodCost(Home, Post.Caravan, 0.2f, 80));
+}
+
+TEST_CASE("Caravans - a post keeps its fleet however many levels it has, "
+          "and none until a level is staffed") {
+  for (const int32_t Levels : {1, 2, 5}) {
+    TradeWorld World;
+    World.Buildings().Buildings[0].Caravan.Fleet = 3;
+    World.Buildings().Levels[0] = Levels;
+    World.Buildings().Staffed[0][kPeasants] = Levels;
+    World.Run();
+    World.Run();
+    CHECK_EQ(World.Caravans().size(), 3u);
+    CHECK_EQ(World.Buildings().Caravans[0], 3);
+  }
+  TradeWorld Empty;
+  Empty.Buildings().Buildings[0].Caravan.Fleet = 3;
+  Empty.Buildings().Staffed[0] = ClassCounts{};
+  Empty.Run();
+  CHECK(Empty.Caravans().empty());
+}
+
+TEST_CASE("Caravans - a fleet's caravans carry what their post's levels "
+          "give them, and a smaller fleet's surplus is paid off at home") {
+  TradeWorld World;
+  CityBuildingsComponent& Buildings = World.Buildings();
+  Buildings.Buildings[0].Caravan.Fleet = 2;
+  Buildings.Buildings[0].Caravan.Growth = 100;
+  Buildings.Levels[0] = 2;
+  Buildings.Staffed[0][kPeasants] = 2;
+  World.Stock(World.Home).Stock[kStone] = 100;
+  World.Run();
+  REQUIRE_EQ(World.Caravans().size(), 2u);
+  int32_t Most = 0;
+  for (const entt::entity Each : World.Caravans()) {
+    Most = std::max(Most, World.Registry.get<CaravanComponent>(Each).Cargo);
+  }
+  // more than a first level's capacity of 10
+  CHECK_GT(Most, 10);
+  // each purse is twice a first level's, put in by its owners
+  CHECK_EQ(Buildings.Traded[0], -400 * kCoin);
+  // a smaller fleet: the idle ones go, the rest stay
+  World.Stock(World.Away).Demand[kStone] = 0;
+  for (const entt::entity Each : World.Caravans()) {
+    World.Registry.get<CaravanComponent>(Each).Leg = CaravanLeg::Home;
+    World.Registry.get<CaravanComponent>(Each).Cargo = 0;
+    World.Registry.get<CaravanComponent>(Each).Good = kNoGood;
+    World.Registry.remove<PathRequestComponent>(Each);
+  }
+  Buildings.Buildings[0].Caravan.Fleet = 1;
+  Buildings.TicksToWork = 1;
+  World.Run();
+  CHECK_EQ(World.Caravans().size(), 1u);
+  CHECK_EQ(Buildings.Caravans[0], 1);
+}
+
+TEST_CASE("Caravans - a caravan home between levels has its purse made up or "
+          "cut to the new level's, the owners paying or paid the difference") {
+  TradeWorld World;
+  World.Stock(World.Away).Demand[kStone] = 0;
+  World.Run();
+  REQUIRE_EQ(World.Caravan().Leg, CaravanLeg::Home);
+  CityBuildingsComponent& Buildings = World.Buildings();
+  Buildings.Traded[0] = 0;
+  Buildings.Buildings[0].Caravan.Growth = 100;
+  Buildings.Levels[0] = 3;
+  Buildings.Staffed[0][kPeasants] = 3;
+  World.Stock(World.Away).Demand[kStone] = 1000;
+  Buildings.TicksToWork = 1;
+  World.Run();
+  REQUIRE_EQ(World.Caravan().Leg, CaravanLeg::Out);
+  // 300 coins' purse, the 200 more put in by its owners
+  CHECK_EQ(Buildings.Traded[0], -200 * kCoin);
+  CHECK_GT(World.Caravan().Cargo, 10);
+}
+
+TEST_CASE("Caravans - the game's port has five times a trading post's "
+          "capacity at half the running cost, grows a half as much again "
+          "a level, and sails about as fast as a caravan walks a road") {
+  std::string Why;
+  const std::optional<EntityCatalogue> Game =
+      EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
+  REQUIRE_MESSAGE(Game.has_value(), Why);
+  const BuildingsSpec& Buildings = Game->Find("city")->Buildings;
+  const auto Find = [&Buildings](const char* Name) {
+    return std::find_if(Buildings.Buildings.begin(), Buildings.Buildings.end(),
+                        [Name](const BuildingSpec& Each) {
+                          return Each.Name == Name;
+                        });
+  };
+  const auto Post = Find("trading_post");
+  const auto Port = Find("port");
+  REQUIRE(Post != Buildings.Buildings.end());
+  REQUIRE(Port != Buildings.Buildings.end());
+  const CaravanSpec& Land = Post->Caravan;
+  const CaravanSpec& Sea = Port->Caravan;
+  CHECK_EQ(Land.Fleet, 3);
+  CHECK_EQ(Sea.Fleet, 3);
+  CHECK_EQ(Sea.Capacity, 5 * Land.Capacity);
+  CHECK_EQ(Sea.Purse, 5 * Land.Purse);
+  CHECK_EQ(Sea.Running * 2, Land.Running);
+  CHECK_EQ(Sea.Growth * 2, Land.Growth * 3);
+  CHECK_EQ(Sea.Saving * 2, Land.Saving * 3);
+  CHECK_EQ(Sea.Speed, doctest::Approx(Land.Speed / kRoadTravelCost));
+  // and at every level the port carries more for less
+  for (int32_t Level = 1; Level <= 5; ++Level) {
+    CHECK_GE(TermsAt(Sea, Level).Capacity, 5 * TermsAt(Land, Level).Capacity);
+    CHECK_LE(TermsAt(Sea, Level).Running, TermsAt(Land, Level).Running / 2);
+  }
 }

@@ -59,10 +59,7 @@ void CheckWalkable(const Globe& G, uint32_t From, uint32_t Goal,
   }
 }
 
-const std::vector<BiomeType> kEveryBiome = {
-    BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
+const std::vector<BiomeType> kEveryBiome = AllBiomes();
 
 entt::entity PlaceWalker(WorldManager* WM, const Globe& G, uint32_t Tile) {
   return WM->CompFactory->SpawnUnit(SpawnUnitCommand(

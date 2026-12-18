@@ -26,9 +26,9 @@ namespace {
 // relative rather than a fixed world unit so it stays proportionate if the
 // globe is ever resized
 constexpr float kPathPreviewHalfWidthFraction = 0.01f;
-// a road's ribbon: half as wide as the zone line, lifted just clear of the
-// ground along its normal
-constexpr float kRoadHalfWidthFraction = 0.0012f;
+// a road's ribbon: three quarters as wide as the zone line, lifted just
+// clear of the ground along its normal
+constexpr float kRoadHalfWidthFraction = 0.0018f;
 constexpr float kRoadLiftFraction = 0.002f;
 // the most vertices of roads one draw call takes, to fit a frame's scratch
 // space

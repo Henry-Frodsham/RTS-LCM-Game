@@ -215,8 +215,15 @@ void CityManagementTab::Listen(
         }
       });
   InstanceBus.Subscribe<CityBuildingFundPressedCommand>(
-      [this, Fund = std::move(Fund)](const CityBuildingFundPressedCommand&) {
+      [this, Fund](const CityBuildingFundPressedCommand&) {
         const std::optional<std::string> Building = Buildings->ToFund();
+        if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
+      });
+  InstanceBus.Subscribe<CityBuildingLineFundPressedCommand>(
+      [this, Fund = std::move(Fund)](
+          const CityBuildingLineFundPressedCommand& Press) {
+        const std::optional<std::string> Building =
+            Buildings->ToFundAt(Press.Slot);
         if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
       });
   InstanceBus.Subscribe<CityBuildingOpenPressedCommand>(

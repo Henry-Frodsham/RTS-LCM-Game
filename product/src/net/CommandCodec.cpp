@@ -209,6 +209,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits<int32_t>(Building.Levels);
     W.Bits(Building.HasLevels);
     for (const int32_t Weight : Building.Land) W.Bits<int32_t>(Weight);
+    W.Bits(Building.Coastal);
     W.Counts(Building.PerMinute);
     W.Counts(Building.Inputs);
     W.Counts(Building.Upkeep);
@@ -226,6 +227,10 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits<int32_t>(Building.Caravan.MinLoad);
     W.Counts(Building.Caravan.Food);
     W.Bits<int32_t>(Building.Caravan.Stops);
+    W.Bits<int32_t>(Building.Caravan.Fleet);
+    W.Bits<int32_t>(Building.Caravan.Growth);
+    W.Bits<int32_t>(Building.Caravan.Saving);
+    W.Bits<int32_t>(Building.Caravan.Running);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -405,6 +410,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Levels = R.Bits<int32_t>();
         Building.HasLevels = R.Bits<bool>();
         for (int32_t& Weight : Building.Land) Weight = R.Bits<int32_t>();
+        Building.Coastal = R.Bits<bool>();
         Building.PerMinute = R.Counts();
         Building.Inputs = R.Counts();
         Building.Upkeep = R.Counts();
@@ -422,6 +428,10 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Caravan.MinLoad = R.Bits<int32_t>();
         Building.Caravan.Food = R.Counts();
         Building.Caravan.Stops = R.Bits<int32_t>();
+        Building.Caravan.Fleet = R.Bits<int32_t>();
+        Building.Caravan.Growth = R.Bits<int32_t>();
+        Building.Caravan.Saving = R.Bits<int32_t>();
+        Building.Caravan.Running = R.Bits<int32_t>();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();

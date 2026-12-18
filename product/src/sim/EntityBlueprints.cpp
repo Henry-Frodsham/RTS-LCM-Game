@@ -7,8 +7,10 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -21,17 +23,6 @@ bool EntityBlueprint::AllowsBiome(BiomeType Biome) const {
 namespace {
 using Json = nlohmann::json;
 
-// as BiomeType names them, Count aside
-constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
-    {"Ocean", BiomeType::Ocean},
-    {"Plains", BiomeType::Plains},
-    {"Forest", BiomeType::Forest},
-    {"Desert", BiomeType::Desert},
-    {"Tundra", BiomeType::Tundra},
-    {"Mountain", BiomeType::Mountain},
-    {"Ice", BiomeType::Ice},
-}};
-
 // a day of game time
 constexpr float kMaxSecondsPerPerson = 86400.f;
 // bounds on a city's "buildings", so the work towards a unit fits in 64 bits
@@ -40,6 +31,7 @@ constexpr int32_t kMaxRings = 8;
 constexpr int32_t kMaxYield = 10000;
 // the most markets a caravan may trade in on a trip
 constexpr int32_t kMaxStops = 16;
+constexpr int32_t kMaxFleet = 16;
 // the most anything can cost, or a player start with, so sums of money stay
 // far inside 64 bits
 constexpr int64_t kMaxMoney = 1000000000000;
@@ -104,13 +96,11 @@ bool ReadBiomes(const Json& Entry, const std::string& Where,
     return Fail(Error, Where + " can stand on no biome at all");
   }
   for (const std::string& Name : Names) {
-    const auto Known =
-        std::find_if(kBiomeNames.begin(), kBiomeNames.end(),
-                     [&Name](const auto& Pair) { return Name == Pair.first; });
-    if (Known == kBiomeNames.end()) {
+    const std::optional<BiomeType> Known = BiomeFromName(Name);
+    if (!Known) {
       return Fail(Error, Where + " names a biome there is none of: " + Name);
     }
-    Out->push_back(Known->second);
+    Out->push_back(*Known);
   }
   return true;
 }
@@ -357,7 +347,10 @@ using BannerTiers = std::map<std::string, BannerTier>;
 // its banner, a banner that never shrinks without it, and an optional "food"
 // it eats for each unit of way it walks, in goods by key to the hundredth,
 // and an optional "stops": the most markets it trades in on a trip (1
-// without it)
+// without it). optional "fleet" is how many caravans it keeps (3), and
+// "growth", "saving" and "running" are percents (0, 0 and 100): what each
+// level past the first adds to what a caravan carries, and takes off its
+// running costs, and what they are at the first (CaravanSpec)
 bool ReadCaravan(const Json& Item, const std::string& Building,
                  const BannerTiers& Tiers,
                  const std::vector<std::string>& Resources, CaravanSpec* Out,
@@ -396,6 +389,19 @@ bool ReadCaravan(const Json& Item, const std::string& Building,
   if (Out->Stops < 1 || Out->Stops > kMaxStops) {
     return Fail(Error, Where + "'s \"stops\" is out of range");
   }
+  for (const auto& [Key, Field, Least, Most] :
+       {std::tuple<const char*, int32_t*, int32_t, int32_t>{
+            "fleet", &Out->Fleet, 1, kMaxFleet},
+        {"growth", &Out->Growth, 0, kMaxYield},
+        {"saving", &Out->Saving, 0, 100},
+        {"running", &Out->Running, 0, kMaxYield}}) {
+    if (Found.contains(Key) && !Read(Found, Key, Where, Field, Error)) {
+      return false;
+    }
+    if (*Field < Least || *Field > Most) {
+      return Fail(Error, Where + "'s \"" + Key + "\" is out of range");
+    }
+  }
   Out->Food.assign(Resources.size(), 0);
   if (Found.contains("food") &&
       !ReadTable(Found["food"], Where + "'s food", Resources, 100.f,
@@ -422,7 +428,8 @@ bool ReadCaravan(const Json& Item, const std::string& Building,
 // building, earlier ones first among equals. each has a "name", a "label",
 // the "staff" one level employs by class, and "levels" to start with, or
 // "land": the levels each tile of a biome allows, to the hundredth, or
-// both. "per_minute" is what one worker brings in of each resource, to the
+// both. "coastal" true lets it stand only where there is sea in the land,
+// at any number of levels. "per_minute" is what one worker brings in of each resource, to the
 // hundredth, "inputs" what one uses up doing so and "upkeep" what one wears
 // out, each naming Goods by key; "security" what one adds, and
 // "construction" the points of construction one makes a minute, to the
@@ -461,10 +468,7 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
   if (List == Found->end() || !List->is_array()) {
     return Fail(Error, Inner + " have no \"list\"");
   }
-  std::array<const char*, kBiomeCount> Biomes{};
-  for (const auto& [Name, Biome] : kBiomeNames) {
-    Biomes[static_cast<std::size_t>(Biome)] = Name;
-  }
+  const auto& Biomes = kBiomeNames;
   std::array<const char*, kSocialClassCount> Classes{};
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     Classes[c] = kSocialClassNames[c].Key;
@@ -513,6 +517,10 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
     if (Item.contains("land") &&
         !ReadTable(Item["land"], Building + "'s land", Biomes, 100.f,
                    &Spec.Land, Error)) {
+      return false;
+    }
+    if (Item.contains("coastal") &&
+        !Read(Item, "coastal", Building, &Spec.Coastal, Error)) {
       return false;
     }
     const std::array<std::pair<const char*, ResourceCounts*>, 3> Rates = {{

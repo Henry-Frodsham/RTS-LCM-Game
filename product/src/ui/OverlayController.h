@@ -256,4 +256,8 @@ class OverlayController {
   Rml::Element* FindDrawn(const std::string& Name) const {
     return Mirror.Find(Model, Name);
   }
+  // how Name is drawn differently from the model, or empty. for tests
+  std::string DrawnMismatch(const std::string& Name) const {
+    return Mirror.Mismatch(Model, Name);
+  }
 };

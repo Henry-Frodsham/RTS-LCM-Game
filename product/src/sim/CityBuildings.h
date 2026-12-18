@@ -39,7 +39,7 @@ inline constexpr int32_t kNoLevelCap = 2147483647;
 // as the city's stock covers them. it wears out Upkeep a minute, and works
 // slower without it (BuildingsSpec::WithoutUpkeep). both are what the city's
 // market sees demand for (CityResources.h). a trading building has a
-// Caravan, one for each level it staffs (Caravans.h)
+// Caravan, as many as its Fleet once a level is staffed (Caravans.h)
 
 // a trading building's caravans: drawn with Mesh, picked by a click within
 // PickRadius and PickHeight of where one stands, walking Biomes at Speed
@@ -49,7 +49,11 @@ inline constexpr int32_t kNoLevelCap = 2147483647;
 // its banner shrinks and goes (BannerTier). it eats Food, in hundredths of
 // each good for each unit of way it walks, bought at its home market's price
 // out of its purse. it may trade in up to Stops markets on a trip (1 is one
-// market, and home), each of its player's cities
+// market, and home), each of its player's cities. a building keeps Fleet
+// caravans however many levels it has. each level past the first adds Growth
+// percent of the first's Capacity, Purse and MinLoad to each, and takes Saving
+// percent off its running costs (food and wages), which are Running percent at
+// the first level and never fall below kRunningFloor percent of that
 struct CaravanSpec {
   int32_t Capacity = 0;
   int64_t Purse = 0;
@@ -62,8 +66,27 @@ struct CaravanSpec {
   BannerTier Banner;
   ResourceCounts Food{};
   int32_t Stops = 1;
+  int32_t Fleet = 3;
+  int32_t Growth = 0;
+  int32_t Saving = 0;
+  int32_t Running = 100;
   bool operator==(const CaravanSpec&) const = default;
 };
+
+inline constexpr int32_t kRunningFloor = 50;
+
+// what a caravan carries, risks and costs to run from a building of Level
+// levels (CaravanSpec). Running is a percent
+struct CaravanTerms {
+  int32_t Capacity = 0;
+  int64_t Purse = 0;
+  int32_t MinLoad = 1;
+  int32_t Running = 100;
+};
+
+// Spec as a building of Level levels makes it, a level below the first as the
+// first
+CaravanTerms TermsAt(const CaravanSpec& Spec, int32_t Level);
 
 struct BuildingSpec {
   std::string Name;
@@ -76,6 +99,8 @@ struct BuildingSpec {
   int32_t Levels = 0;
   bool HasLevels = false;
   std::array<int32_t, kBiomeCount> Land{};
+  // may stand only in a city with sea in its land, without a cap
+  bool Coastal = false;
   ResourceCounts PerMinute{};
   ResourceCounts Inputs{};
   ResourceCounts Upkeep{};
@@ -151,6 +176,12 @@ struct CityBuildingsComponent {
   std::vector<int64_t> Worth;
   std::vector<int64_t> Profit;
   std::vector<int64_t> Revenue;
+  // where each class's income came from on the last turn of work, summed
+  // over its ticks. the two add up to the class's Income times its heads
+  // times those ticks: its wages less taxes, and per building and class the
+  // dividends of its stakes in it
+  std::array<int64_t, kSocialClassCount> WagesTaken{};
+  std::vector<std::array<int64_t, kSocialClassCount>> Dividend;
   // and what that went on, as Profit is
   std::vector<BuildingCosts> Spent;
   std::vector<int32_t> Losing;
@@ -242,7 +273,8 @@ inline constexpr int32_t kTicksPerWork =
 void StaggerWork(CityBuildingsComponent* City, entt::entity Entity);
 
 // the most levels Building can have on Land: its Land hundredths a tile,
-// rounded down, or kNoLevelCap for a building that isn't a land building
+// rounded down, or kNoLevelCap for a building that isn't a land building.
+// a coastal building has no cap, but none at all without sea in Land
 int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land);
 
 // Spec with each building's PerMinute scaled by the percent of normal output

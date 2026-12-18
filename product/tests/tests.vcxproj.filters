@@ -66,6 +66,9 @@
     <ClCompile Include="RoadPlacementTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="BiomeVarietyTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="CaravansTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

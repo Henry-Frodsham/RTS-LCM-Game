@@ -125,7 +125,9 @@ void GameInstance::Run(float DT) {
 
   PlayerUIOverlay->Update();
   if (GameplayActive) {
-    ApplyControlFrame(PlayerControl->Update(DT));
+    const ControlFrame Frame = PlayerControl->Update(DT);
+    PlayerUIOverlay->ShowBiome(Frame.HoveredBiome);
+    ApplyControlFrame(Frame);
   } else {
     ControlFrame CursorOnly;
     CursorOnly.CursorMoved = InstanceTranslator->HasRelativeMotion();

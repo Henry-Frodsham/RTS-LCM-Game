@@ -53,6 +53,12 @@ class OverlayMirror {
   // the element mirroring Name, or null
   Rml::Element* Find(const OverlayModel& Model, const std::string& Name) const;
 
+  // how the drawn element differs from the model's, or empty if it is as the
+  // model has it: not drawn, or its place, size or visibility not as written.
+  // for catching a mirror that has drifted
+  std::string Mismatch(const OverlayModel& Model,
+                       const std::string& Name) const;
+
   // draws the overlay again in the context its viewport now has, for one
   // that was drawn over every viewport until it was given its own. RmlUi
   // can't move a document between contexts, so the old one is closed

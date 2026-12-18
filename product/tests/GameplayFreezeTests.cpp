@@ -198,10 +198,7 @@ TEST_CASE("Clear world - a player is forgotten, and told everything again "
 namespace {
 constexpr auto kPeasants = static_cast<std::size_t>(SocialClass::Peasants);
 
-const std::vector<BiomeType> kEveryBiome = {
-    BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
+const std::vector<BiomeType> kEveryBiome = AllBiomes();
 
 // one more unit than a tick steps path searches for, so that which search
 // waits its turn is part of what the simulation computes

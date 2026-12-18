@@ -86,6 +86,10 @@ struct RoadOrder {
   std::vector<uint32_t> Path;
   std::size_t Next = 0;
   int64_t Done = 0;
+  // the last tile of the other half of a shared road (SplitRoad), which this
+  // half's last tile is linked to once both have a road
+  bool Joins = false;
+  uint32_t Join = 0;
   bool operator==(const RoadOrder&) const = default;
 };
 

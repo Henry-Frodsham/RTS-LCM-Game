@@ -128,18 +128,25 @@ CityBuildingsWindow::Line& CityBuildingsWindow::LineFor(std::size_t Index) {
           {CellWidth(c), Style.TextHeight}));
     }
     // at the box's right, centred on its line with a quarter of the
-    // line's spare height clear above and below
+    // line's spare height clear above and below. FUND takes MANAGE's place
+    const std::vector<float> Place = {
+        kLeft + kBoxLeft + kBoxWidth - kTextInsetX,
+        kTop + kBoxTop + Top + Style.TextHeight * 0.5f};
+    const float Padding = Style.TextHeight * (kRowSpacing - 1.f) * 0.25f;
     Row.Button = std::make_unique<GenericButton>(
-        "city_buildings_manage_" + std::to_string(At), "MANAGE",
-        std::vector<float>{kLeft + kBoxLeft + kBoxWidth - kTextInsetX,
-                           kTop + kBoxTop + Top + Style.TextHeight * 0.5f},
-        Device,
+        "city_buildings_manage_" + std::to_string(At), "MANAGE", Place, Device,
         [At](EventQueue& Queue, float, float) {
           Queue.Enqueue(CityBuildingManagePressedCommand{At});
         },
-        Inbox, Thread, 1.f,
-        Style.TextHeight * (kRowSpacing - 1.f) * 0.25f);
+        Inbox, Thread, 1.f, Padding);
+    Row.Fund = std::make_unique<GenericButton>(
+        "city_buildings_fund_" + std::to_string(At), "", Place, Device,
+        [At](EventQueue& Queue, float, float) {
+          Queue.Enqueue(CityBuildingLineFundPressedCommand{At});
+        },
+        Inbox, Thread, 1.f, Padding);
     Window.Carry(Row.Button->BoundedNames());
+    Window.Carry(Row.Fund->BoundedNames());
     Lines.push_back(std::move(Row));
     ShowLine(Lines.back(), false);
   }
@@ -148,16 +155,33 @@ CityBuildingsWindow::Line& CityBuildingsWindow::LineFor(std::size_t Index) {
 
 void CityBuildingsWindow::Manage(std::size_t Slot) {
   const std::size_t Building = FirstShown() + Slot;
-  if (Slot >= Used || Building >= Reports.size()) return;
+  if (Slot >= Used || Building >= Reports.size() ||
+      Reports[Building].Level <= 0) {
+    return;
+  }
   Managing.Open(Reports[Building]);
 }
 
-void CityBuildingsWindow::ShowBuildings(const CityBuildingsEvent& Buildings) {
-  // a building not yet built has no line
-  Reports.clear();
-  for (const BuildingReport& Building : Buildings.Buildings) {
-    if (Building.Level > 0) Reports.push_back(Building);
+bool CityBuildingsWindow::CanFund(const BuildingReport& Building) {
+  return Building.Level <= 0 && Building.Cost > 0 && !Building.Investing;
+}
+
+std::optional<std::string> CityBuildingsWindow::ToFundAt(
+    std::size_t Slot) const {
+  const std::size_t Building = FirstShown() + Slot;
+  if (!Shown || Slot >= Used || Building >= Reports.size() ||
+      !CanFund(Reports[Building])) {
+    return std::nullopt;
   }
+  return Reports[Building].Name;
+}
+
+void CityBuildingsWindow::ShowBuildings(const CityBuildingsEvent& Buildings) {
+  // those built first, each group in the order sent
+  Reports = Buildings.Buildings;
+  std::stable_partition(
+      Reports.begin(), Reports.end(),
+      [](const BuildingReport& Building) { return Building.Level > 0; });
   Managing.Update(Reports);
   Refresh();
 }
@@ -182,21 +206,37 @@ void CityBuildingsWindow::Refresh() {
   Offset = std::min(Offset, MaxOffset());
   const std::size_t First = FirstShown();
   const std::size_t Shows = std::min(Reports.size(), Fit());
+  std::vector<bool> Changed(Shows, false);
   for (std::size_t i = 0; i < Shows; ++i) {
-    const Line& Row = LineFor(i);
+    Line& Row = LineFor(i);
     const BuildingReport& Building = Reports[First + i];
+    const bool Unbuilt = Building.Level <= 0;
+    const bool Fundable = CanFund(Building);
     SetText(Row.Cells[kBuilding], Building.Label);
     SetText(Row.Cells[kLevel], std::to_string(Building.Level));
-    SetText(Row.Cells[kEmployment], EmploymentText(Building));
-    SetText(Row.Cells[kProfit], PerMinuteText(Building.Profit),
-            SignColour(Building.Profit));
+    SetText(Row.Cells[kEmployment],
+            Unbuilt ? "n/a" : EmploymentText(Building));
+    SetText(Row.Cells[kProfit],
+            Unbuilt ? "n/a" : PerMinuteText(Building.Profit),
+            Unbuilt ? "" : SignColour(Building.Profit));
+    const std::string Funds = "FUND (" + std::to_string(Building.Cost) + ")";
+    if (Fundable && Funds != Row.Funds) {
+      Row.Funds = Funds;
+      Row.Fund->SetText(Funds);
+    }
+    // the buttons change with what the line shows
+    Changed[i] = Unbuilt != Row.Unbuilt || Fundable != Row.Fundable;
+    Row.Unbuilt = Unbuilt;
+    Row.Fundable = Fundable;
   }
   Bar.Show(First, Shows, Reports.size());
   const std::size_t Before = Used;
   Used = Shows;
   for (std::size_t i = 0; i < Lines.size(); ++i) {
-    // only lines that came or went change
-    if ((i < Used) != (i < Before)) ShowLine(Lines[i], Shown && i < Used);
+    // only lines that came or went, or changed their buttons, change
+    if ((i < Used) != (i < Before) || (i < Used && Changed[i])) {
+      ShowLine(Lines[i], Shown && i < Used);
+    }
   }
 }
 
@@ -215,7 +255,8 @@ void CityBuildingsWindow::ShowLine(const Line& Row, bool Visible) const {
     RS.RenderQueue->Enqueue(
         ChangeOverlayVisibilityEvent(OverlayName, Cell, Visible));
   }
-  Row.Button->ChangeVisibility(Visible);
+  Row.Button->ChangeVisibility(Visible && !Row.Unbuilt);
+  Row.Fund->ChangeVisibility(Visible && Row.Fundable);
 }
 
 void CityBuildingsWindow::Show(bool Visible) {
