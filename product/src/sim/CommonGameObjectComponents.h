@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 
+#include "core/SimMath.h"
 
 // who owns the entity, by player id. the simulation only ever names a player
 // by id: what it tells a player goes into a per-player result on ECSHelper,
@@ -44,8 +45,14 @@ struct DestroyableComponent {};
 //
 // a cylinder rather than the mesh's box, so a pick doesn't depend on which
 // way the mesh happens to be turned about its up axis
+//
+// a city also has the ground of its zone, a second cylinder of ZoneRadius
+// about ZoneMiddle, which may be off the city's own position (FitZone). none
+// while ZoneRadius is 0
 struct SelectableComponent {
   float Radius;
   float Height;
+  Vec3 ZoneMiddle;
+  float ZoneRadius = 0.f;
   SelectableComponent(float R, float H) : Radius(R), Height(H) {}
 };

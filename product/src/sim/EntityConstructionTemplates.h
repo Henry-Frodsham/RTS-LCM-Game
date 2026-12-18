@@ -86,11 +86,13 @@ inline void AddPickAndBanner(entt::registry* Registry, entt::entity Entity,
 }
 }  // namespace Detail
 
-// Land: the tiles round it, by biome (LandAround), which its jobs share
+// Land: the tiles round it, by biome (LandAround), which its jobs share.
+// Coast: its zone touches the sea (FitZone), so it may have a port
 inline entt::entity BuildCity(entt::registry* Registry,
                               EventQueue* RenderQueue,
                               const SpawnCityCommand& Command,
-                              const BiomeCounts& Land = {}) {
+                              const BiomeCounts& Land = {},
+                              bool Coast = false) {
   const entt::entity Entity = Detail::BuildGameObject(
       Registry, RenderQueue,
       {Command.NodeName, Command.MeshName, Command.EntityName,
@@ -110,7 +112,7 @@ inline entt::entity BuildCity(entt::registry* Registry,
                             Command.StartingStock));
   auto& People = Registry->get<CityPopulationComponent>(Entity);
   auto& Buildings = Registry->emplace<CityBuildingsComponent>(
-      Entity, StartingBuildings(Command.Buildings, Land, &People.Heads));
+      Entity, StartingBuildings(Command.Buildings, Land, &People.Heads, Coast));
   FoundingStakes(&Buildings, &People, Entity);
   StaggerWork(&Buildings, Entity);
   Registry->emplace<CityProjectsComponent>(Entity).Available =

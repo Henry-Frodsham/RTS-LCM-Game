@@ -101,9 +101,19 @@ inline SelectablePick PickSelectable(const entt::registry& Registry,
   auto Selectables = Registry.view<SelectableComponent, TransformComponent>();
   for (auto [Entity, Shape, Transform] : Selectables.each()) {
     float Distance = 0.f;
-    if (!IntersectRayUprightCylinder(Ray, Transform.Position, Transform.Up,
-                                     Shape.Radius, Shape.Height, &Distance)) {
+    const bool HitSelf = IntersectRayUprightCylinder(
+        Ray, Transform.Position, Transform.Up, Shape.Radius, Shape.Height,
+        &Distance);
+    float OnZone = 0.f;
+    const bool HitZone =
+        Shape.ZoneRadius > 0.f &&
+        IntersectRayUprightCylinder(Ray, Shape.ZoneMiddle, Transform.Up,
+                                    Shape.ZoneRadius, Shape.Height, &OnZone);
+    if (!HitSelf && !HitZone) {
       continue;
+    }
+    if (HitZone && (!HitSelf || OnZone < Distance)) {
+      Distance = OnZone;
     }
     const bool Closer = Distance < Pick.Distance;
     const bool TiedAndLower = Distance == Pick.Distance && Pick.HasEntity() &&
@@ -157,7 +167,10 @@ inline std::vector<entt::entity> SelectablesInBox(
       continue;
     }
     if (UprightCylinderTouchesVolume(Volume, Transform.Position, Transform.Up,
-                                     Shape.Radius, Shape.Height)) {
+                                     Shape.Radius, Shape.Height) ||
+        (Shape.ZoneRadius > 0.f &&
+         UprightCylinderTouchesVolume(Volume, Shape.ZoneMiddle, Transform.Up,
+                                      Shape.ZoneRadius, Shape.Height))) {
       Enclosed.push_back(Entity);
     }
   }

@@ -200,23 +200,27 @@ TEST_CASE("Construction - a land building's levels are capped by its land, "
   CHECK_EQ(StartingBuildings(Spec, {}).Levels, std::vector<int32_t>{2, 0});
 }
 
-TEST_CASE("Construction - a coastal building has no cap with any sea in its "
-          "land, and none at all without") {
+TEST_CASE("Construction - a coastal building has no cap on the coast, and "
+          "none at all off it, whatever sea is in its land") {
   BuildingSpec Port;
   Port.Coastal = true;
   Port.Staff[kPeasants] = 1;
   BiomeCounts Shore{};
   Shore[static_cast<std::size_t>(BiomeType::Ocean)] = 1;
-  CHECK_EQ(MaxLevels(Port, Shore), kNoLevelCap);
+  CHECK_EQ(MaxLevels(Port, Forest(9), true), kNoLevelCap);
+  CHECK_EQ(MaxLevels(Port, {}, true), kNoLevelCap);
+  CHECK_EQ(MaxLevels(Port, Shore, false), 0);
   CHECK_EQ(MaxLevels(Port, Forest(9)), 0);
   CHECK_EQ(MaxLevels(Port, {}), 0);
   // it isn't a land building, so it starts at its own levels
   CHECK_FALSE(Port.IsLand());
   BuildingsSpec Spec;
   Spec.Buildings = {Port};
-  CHECK_EQ(StartingBuildings(Spec, Shore).Levels, std::vector<int32_t>{0});
-  CHECK_EQ(StartingBuildings(Spec, Shore).MaxLevels,
+  CHECK_EQ(StartingBuildings(Spec, {}, nullptr, true).Levels,
+           std::vector<int32_t>{0});
+  CHECK_EQ(StartingBuildings(Spec, {}, nullptr, true).MaxLevels,
            std::vector<int32_t>{kNoLevelCap});
+  CHECK_EQ(StartingBuildings(Spec, Shore).MaxLevels, std::vector<int32_t>{0});
   CHECK_EQ(StartingBuildings(Spec, Forest(9)).MaxLevels,
            std::vector<int32_t>{0});
 }

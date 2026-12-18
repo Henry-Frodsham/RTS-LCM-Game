@@ -30,6 +30,8 @@ struct CityZoneComponent {
   // the capacity Spec.Radius is for, and the radius now
   int32_t BaseCapacity = 0;
   float Radius = 0.f;
+  // where the zone is centred: the city's own ground, or back from the sea
+  Vec3 Middle;
 };
 
 // a zone's radius once it houses Capacity: as much ground a head as it
@@ -54,6 +56,18 @@ struct CityLayout {
 };
 CityLayout LayOutCity(const Vec3& Centre, const Vec3& Up, float Radius,
                       int32_t Houses, const Globe* Ground);
+
+// a zone of Radius round Centre as it stands on Ground: pushed back from the
+// sea, so that none of it is in the water, and shrunk only where there is no
+// room on the land. Coast is whether the zone touches the sea. Up is the
+// surface normal at Centre
+struct ZoneFit {
+  Vec3 Middle;
+  float Radius = 0.f;
+  bool Coast = false;
+};
+ZoneFit FitZone(const Vec3& Centre, const Vec3& Up, float Radius,
+                const Globe& Ground);
 
 // the straight way from From to To as the ground under it: Steps stretches,
 // each point on Ground's drawn surface (or on the line itself with no

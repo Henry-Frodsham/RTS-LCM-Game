@@ -28,6 +28,59 @@ constexpr float kGoldenSin = 0.67549029f;
 constexpr float kHouseReach = 0.85f;
 // so a city whose capacity has no limit still has a drawable number
 constexpr int32_t kMaxHouses = 2000;
+// FitZone looks at kFitRings rings of kFitCorners points each, out to the
+// zone's line, and the middle. it slides the zone a kPushStep of its radius
+// away from the sea at most kPushSteps times, then shrinks it by kShrink and
+// tries again, at most kShrinkSteps times
+constexpr int kFitRings = 3;
+constexpr int kFitCorners = 24;
+constexpr float kFitCos = 0.96592583f;  // cos(2 pi / 24)
+constexpr float kFitSin = 0.25881905f;
+constexpr int kPushSteps = 32;
+constexpr float kPushStep = 0.125f;
+constexpr int kShrinkSteps = 8;
+constexpr float kShrink = 0.75f;
+
+struct Offset {
+  float Across;
+  float Along;
+};
+
+// the points of a zone FitZone looks at, as shares of its radius
+std::vector<Offset> FitOffsets() {
+  std::vector<Offset> Offsets = {{0.f, 0.f}};
+  for (int Ring = 1; Ring <= kFitRings; ++Ring) {
+    const float Share = static_cast<float>(Ring) / kFitRings;
+    float C = 1.f;
+    float S = 0.f;
+    for (int i = 0; i < kFitCorners; ++i) {
+      Offsets.push_back({C * Share, S * Share});
+      const float Turned = C * kFitCos - S * kFitSin;
+      S = C * kFitSin + S * kFitCos;
+      C = Turned;
+    }
+  }
+  return Offsets;
+}
+
+bool IsSea(const Globe& Ground, uint32_t Id) {
+  return Ground.GetTile(Id).GetBiome() == BiomeType::Ocean;
+}
+
+// the tile under Point, as the sim looks a tile up (ECSHelper::SpawnCity)
+uint32_t TileUnder(const Globe& Ground, const Vec3& Point) {
+  return Ground.FindTileAt(Point - Ground.GetCenter());
+}
+
+bool TouchesSea(const Globe& Ground, uint32_t Id) {
+  if (IsSea(Ground, Id)) return true;
+  const Tile& Here = Ground.GetTile(Id);
+  for (uint8_t i = 0; i < Here.GetNeighborCount(); ++i) {
+    const uint32_t To = Here.GetNeighbor(i);
+    if (To < Ground.GetTileCount() && IsSea(Ground, To)) return true;
+  }
+  return false;
+}
 
 // on Ground's drawn surface under Point, tilted with its slope, or Point
 // itself with Up off the globe
@@ -51,6 +104,53 @@ float ZoneRadius(const ZoneSpec& Spec, int32_t BaseCapacity,
   const float Ratio = static_cast<float>(std::max(Capacity, int32_t{0})) /
                       static_cast<float>(BaseCapacity);
   return Spec.Radius * std::sqrt(Ratio);
+}
+
+ZoneFit FitZone(const Vec3& Centre, const Vec3& Up, float Radius,
+                const Globe& Ground) {
+  const Vec3 Across = Up.Perpendicular();
+  const Vec3 Along = Up.Cross(Across).Normalised();
+  const std::vector<Offset> Offsets = FitOffsets();
+  ZoneFit Fit{Centre, Radius, false};
+  // the zone's tiles, and which of them are in the sea
+  const auto Look = [&](bool* Wet, float* PushAcross, float* PushAlong) {
+    Fit.Coast = false;
+    for (const Offset& Point : Offsets) {
+      const uint32_t Under = TileUnder(
+          Ground, Fit.Middle + Across * (Point.Across * Fit.Radius) +
+                      Along * (Point.Along * Fit.Radius));
+      Fit.Coast = Fit.Coast || TouchesSea(Ground, Under);
+      if (IsSea(Ground, Under)) {
+        *Wet = true;
+        *PushAcross -= Point.Across;
+        *PushAlong -= Point.Along;
+      }
+    }
+  };
+  for (int Shrunk = 0; Shrunk <= kShrinkSteps; ++Shrunk) {
+    Fit.Middle = Centre;
+    for (int Step = 0; Step < kPushSteps; ++Step) {
+      bool Wet = false;
+      float PushAcross = 0.f;
+      float PushAlong = 0.f;
+      Look(&Wet, &PushAcross, &PushAlong);
+      if (!Wet) return Fit;
+      const float Length = std::sqrt(PushAcross * PushAcross +
+                                     PushAlong * PushAlong);
+      // a zone wet all round has no way to go
+      if (Length <= 0.f) break;
+      Fit.Middle = Fit.Middle + (Across * PushAcross + Along * PushAlong) *
+                                    (kPushStep * Fit.Radius / Length);
+    }
+    if (Shrunk < kShrinkSteps) Fit.Radius *= kShrink;
+  }
+  // an islet smaller than the least zone: it stands on the city, as small as
+  // it goes
+  Fit.Middle = Centre;
+  bool Wet = false;
+  float Unused = 0.f;
+  Look(&Wet, &Unused, &Unused);
+  return Fit;
 }
 
 std::vector<GroundPoint> GroundLine(const Vec3& From, const Vec3& To,

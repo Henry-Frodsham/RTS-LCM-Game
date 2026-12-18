@@ -31,6 +31,8 @@
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
+#include "sim/Populate.h"
+#include "sim/WorldManager.h"
 #include "sim/TransformComponent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
@@ -661,7 +663,7 @@ TEST_CASE("Housing - a city is founded as a zone of houses with no mesh, "
   CHECK(Zone.Outline.front() == Zone.Outline.back());
   CHECK_EQ(World.Registry.get<CityZoneComponent>(Town).Radius,
            doctest::Approx(0.03f));
-  CHECK_EQ(World.Registry.get<SelectableComponent>(Town).Radius,
+  CHECK_EQ(World.Registry.get<SelectableComponent>(Town).ZoneRadius,
            doctest::Approx(0.03f));
   CHECK_EQ(World.People(Town).Capacity, 500);
 }
@@ -682,7 +684,7 @@ TEST_CASE("Housing - the player builds housing in the city on their tab, "
   const float Grown = 0.03f * std::sqrt(1.5f);
   CHECK_EQ(World.Registry.get<CityZoneComponent>(Town).Radius,
            doctest::Approx(Grown));
-  CHECK_EQ(World.Registry.get<SelectableComponent>(Town).Radius,
+  CHECK_EQ(World.Registry.get<SelectableComponent>(Town).ZoneRadius,
            doctest::Approx(Grown));
 }
 
@@ -1183,4 +1185,158 @@ TEST_CASE("Housing - a ground line over the globe stands on the ground "
     CHECK_GE(Out, Lowest);
     CHECK_LE(Out, Highest);
   }
+}
+
+// ----------------------------------------------------- a zone by the sea
+
+namespace {
+bool IsSeaTile(const Globe& World, uint32_t Tile) {
+  return World.GetTile(Tile).GetBiome() == BiomeType::Ocean;
+}
+
+// how far apart two neighbouring tiles of World stand
+float TileSpacing(const Globe& World) {
+  return Distance(World.GetTile(0).GetCenter(),
+                  World.GetTile(World.GetTile(0).GetNeighbor(0)).GetCenter()) *
+         World.GetRadius();
+}
+
+// whether a dense look over the disc of Radius round Middle finds sea
+bool SeaIn(const Globe& World, const Vec3& Middle, const Vec3& Up,
+           float Radius) {
+  const Vec3 Across = Up.Perpendicular();
+  const Vec3 Along = Up.Cross(Across).Normalised();
+  for (int X = -8; X <= 8; ++X) {
+    for (int Y = -8; Y <= 8; ++Y) {
+      if (X * X + Y * Y > 64) continue;
+      const Vec3 Point = Middle + Across * (Radius * X / 8.f) +
+                         Along * (Radius * Y / 8.f);
+      if (IsSeaTile(World, World.FindTileAt(Point - World.GetCenter()))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// where a city founded on Tile stands, and the way up there
+Vec3 Founding(const Globe& World, uint32_t Tile) {
+  return World.GetTileSurfacePosition(Tile) + World.GetCenter();
+}
+}  // namespace
+
+TEST_CASE("Housing - a zone by the sea is pushed back onto the land, at its "
+          "full size, and touches the sea") {
+  const Globe& World = TestGlobe();
+  const float Radius = TileSpacing(World) * 1.5f;
+  int Pushed = 0;
+  for (uint32_t Id = 0; Id < World.GetTileCount(); ++Id) {
+    if (IsSeaTile(World, Id)) continue;
+    const Vec3 Up = World.GetTile(Id).GetCenter();
+    const Vec3 At = Founding(World, Id);
+    if (!SeaIn(World, At, Up, Radius)) continue;
+    const ZoneFit Fit = FitZone(At, Up, Radius, World);
+    if (Fit.Radius == Radius) {
+      CHECK_FALSE(SeaIn(World, Fit.Middle, Up, Fit.Radius));
+      CHECK_NE(Distance(Fit.Middle, At), 0.f);
+      CHECK(Fit.Coast);
+      ++Pushed;
+    }
+  }
+  CHECK_GT(Pushed, 0);
+}
+
+TEST_CASE("Housing - a zone with no sea in it stays where it was, and is "
+          "on the coast only where it touches the sea") {
+  // the shared globe is too coarse to have land two tiles from the sea
+  Globe World;
+  World.Generate(8, 1234);
+  const float Radius = TileSpacing(World) * 0.1f;
+  int Dry = 0;
+  int Inland = 0;
+  for (uint32_t Id = 0; Id < World.GetTileCount(); ++Id) {
+    if (IsSeaTile(World, Id)) continue;
+    const ::Tile& Here = World.GetTile(Id);
+    const Vec3 At = Founding(World, Id);
+    if (SeaIn(World, At, Here.GetCenter(), Radius)) continue;
+    const ZoneFit Fit = FitZone(At, Here.GetCenter(), Radius, World);
+    CHECK(Fit.Middle == At);
+    CHECK_EQ(Fit.Radius, Radius);
+    ++Dry;
+    // so small a zone stays on its tile: it touches the sea if the tile does
+    bool Shore = false;
+    for (uint8_t i = 0; i < Here.GetNeighborCount(); ++i) {
+      Shore = Shore || IsSeaTile(World, Here.GetNeighbor(i));
+    }
+    CHECK_EQ(Fit.Coast, Shore);
+    if (!Shore) ++Inland;
+  }
+  CHECK_GT(Dry, 0);
+  CHECK_GT(Inland, 0);
+}
+
+TEST_CASE("Housing - a zone too big for the land it is on is shrunk until "
+          "it fits, or to the least there is, round the city") {
+  const Globe& World = TestGlobe();
+  const float Radius = TileSpacing(World) * 4.f;
+  int Shrunk = 0;
+  for (uint32_t Id = 0; Id < World.GetTileCount(); ++Id) {
+    if (IsSeaTile(World, Id)) continue;
+    const Vec3 Up = World.GetTile(Id).GetCenter();
+    const Vec3 At = Founding(World, Id);
+    const ZoneFit Fit = FitZone(At, Up, Radius, World);
+    CHECK_LE(Fit.Radius, Radius);
+    CHECK_GT(Fit.Radius, 0.f);
+    if (Fit.Radius < Radius) ++Shrunk;
+    // either dry, or no smaller zone was left to try
+    if (SeaIn(World, Fit.Middle, Up, Fit.Radius)) {
+      CHECK(Fit.Middle == At);
+      CHECK_LT(Fit.Radius, Radius * 0.2f);
+    }
+  }
+  CHECK_GT(Shrunk, 0);
+}
+
+TEST_CASE("Housing - fitting a zone twice gives the same answer") {
+  const Globe& World = TestGlobe();
+  const float Radius = TileSpacing(World) * 2.f;
+  for (uint32_t Id = 0; Id < World.GetTileCount(); Id += 7) {
+    const Vec3 Up = World.GetTile(Id).GetCenter();
+    const Vec3 At = Founding(World, Id);
+    const ZoneFit A = FitZone(At, Up, Radius, World);
+    const ZoneFit B = FitZone(At, Up, Radius, World);
+    CHECK(A.Middle == B.Middle);
+    CHECK_EQ(A.Radius, B.Radius);
+    CHECK_EQ(A.Coast, B.Coast);
+  }
+}
+
+TEST_CASE("Housing - a founded city may have a port exactly where its zone "
+          "touches the sea") {
+  DetachedRenderQueue NoRenderer;
+  SimulationLinks Links = NoRenderer.Links();
+  Links.World = &TestGlobe();
+  WorldManager WM(Links);
+  REQUIRE_GT(QueuePopulation(&WM, 1, "city", 60, 5), 0);
+  WM.Step();
+  int Coastal = 0;
+  for (auto [City, Zone, Buildings, At] :
+       WM.GetRegistry()
+           .view<const CityZoneComponent, const CityBuildingsComponent,
+                 const TransformComponent>()
+           .each()) {
+    const ZoneFit Fit =
+        FitZone(At.Position, At.Up,
+                ZoneRadius(Zone.Spec, Zone.BaseCapacity, Zone.BaseCapacity),
+                TestGlobe());
+    for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+      if (!Buildings.Buildings[i].Coastal) continue;
+      CHECK_EQ(Buildings.MaxLevels[i], Fit.Coast ? kNoLevelCap : 0);
+    }
+    // the city keeps the zone the fit gave it
+    CHECK(Zone.Middle == Fit.Middle);
+    CHECK_EQ(Zone.Radius, Fit.Radius);
+    if (Fit.Coast) ++Coastal;
+  }
+  CHECK_GT(Coastal, 0);
 }

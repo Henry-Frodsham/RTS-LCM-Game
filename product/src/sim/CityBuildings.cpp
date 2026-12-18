@@ -117,10 +117,10 @@ BuildingsSpec WithRichness(const BuildingsSpec& Spec, const Globe& World,
   return Out;
 }
 
-int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land) {
+int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land,
+                  bool Coast) {
   if (Building.Coastal) {
-    return Land[static_cast<std::size_t>(BiomeType::Ocean)] > 0 ? kNoLevelCap
-                                                                : 0;
+    return Coast ? kNoLevelCap : 0;
   }
   if (!Building.IsLand()) return kNoLevelCap;
   int64_t Hundredths = 0;
@@ -134,14 +134,15 @@ int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land) {
 
 CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
                                          const BiomeCounts& Land,
-                                         const ClassCounts* Heads) {
+                                         const ClassCounts* Heads,
+                                         bool Coast) {
   CityBuildingsComponent City;
   City.Buildings = Spec.Buildings;
   const int64_t Start = std::clamp(Spec.LandStart, int32_t{0}, int32_t{100});
   std::vector<int32_t> Most;
   for (std::size_t i = 0; i < City.Buildings.size(); ++i) {
     const BuildingSpec& Building = City.Buildings[i];
-    const int32_t Cap = MaxLevels(Building, Land);
+    const int32_t Cap = MaxLevels(Building, Land, Coast);
     const int64_t Levels = Building.HasLevels || !Building.IsLand()
                                ? std::max(Building.Levels, int32_t{0})
                                : (Cap * Start + 99) / 100;

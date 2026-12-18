@@ -274,8 +274,10 @@ void StaggerWork(CityBuildingsComponent* City, entt::entity Entity);
 
 // the most levels Building can have on Land: its Land hundredths a tile,
 // rounded down, or kNoLevelCap for a building that isn't a land building.
-// a coastal building has no cap, but none at all without sea in Land
-int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land);
+// a coastal building has no cap, but none at all unless its city is on the
+// Coast (its zone touches the sea, FitZone)
+int32_t MaxLevels(const BuildingSpec& Building, const BiomeCounts& Land,
+                  bool Coast = false);
 
 // Spec with each building's PerMinute scaled by the percent of normal output
 // the ground in Tiles gives its Deposit (RichnessAround), rounded, and kept at
@@ -288,10 +290,12 @@ BuildingsSpec WithRichness(const BuildingsSpec& Spec, const Globe& World,
 // Levels, or a land building without them at Spec.LandStart percent of its
 // cap, rounded up. never above its cap. with Heads, only as many of those
 // levels as its people can staff, given a level of each building in list
-// order, round and round, while the heads not yet placed fill it
+// order, round and round, while the heads not yet placed fill it. a city on
+// the Coast may have coastal buildings
 CityBuildingsComponent StartingBuildings(const BuildingsSpec& Spec,
                                          const BiomeCounts& Land,
-                                         const ClassCounts* Heads = nullptr);
+                                         const ClassCounts* Heads = nullptr,
+                                         bool Coast = false);
 
 // a new city's classes that invest (PopulationSpec::Invests) bid their
 // savings for founding stakes (FoundingStakes): each buys a share of every
