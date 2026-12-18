@@ -431,9 +431,9 @@ bool ReadCaravan(const Json& Item, const std::string& Building,
 // both. "coastal" true lets it stand only where there is sea in the land,
 // at any number of levels. "per_minute" is what one worker brings in of each
 // resource, to the hundredth, "inputs" what one uses up doing so and
-// "upkeep" what one wears out, each naming Goods by key; "security" what one adds, and
-// "construction" the points of construction one makes a minute, to the
-// hundredth. an optional "deposit" names the deposit it works (Deposits.h).
+// "upkeep" what one wears out, each naming Goods by key; "security" what
+// one adds, and "construction" the points of construction one makes a
+// minute, to the hundredth. an optional "deposit" names the deposit it works (Deposits.h).
 // a new level costs its optional "cost" and takes its optional
 // "points" of construction. a trading building has a "caravan" (ReadCaravan)
 bool ReadBuildings(const Json& Entry, const std::string& Where,
