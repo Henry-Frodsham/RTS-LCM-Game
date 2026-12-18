@@ -233,19 +233,23 @@ struct OverlayFitPanelToTextEvent {
   std::vector<float> Padding;
   float AnchorX = 0.5f;
   float MinWidth = 0.f;
+  // both sides made the longer of the two, for a box that is a square
+  bool Square = false;
 
   OverlayFitPanelToTextEvent(std::string Panel, std::string Text,
                              std::string OverlayToUse,
                              std::vector<float> CentredOn,
                              std::vector<float> EdgePadding,
-                             float Anchor = 0.5f, float Narrowest = 0.f)
+                             float Anchor = 0.5f, float Narrowest = 0.f,
+                             bool MakeSquare = false)
       : PanelName(Panel),
         TextName(Text),
         OverlayToFindIn(OverlayToUse),
         Centre(CentredOn),
         Padding(EdgePadding),
         AnchorX(Anchor),
-        MinWidth(Narrowest) {}
+        MinWidth(Narrowest),
+        Square(MakeSquare) {}
 };
 
 
@@ -355,6 +359,37 @@ struct OverlaySetPieEvent {
       : Name(std::move(PieName)),
         OverlayToUse(std::move(OverlayName)),
         Slices(std::move(Cut)) {}
+};
+
+// a line graph (LineChart.h) in the panel PanelName: its top left at Position
+// and Size across and down, both from the panel's top left, in the viewport's
+// 0-1 space. it shows nothing until it is given values (OverlaySetLineEvent)
+struct OverlayAddLineEvent {
+  std::string Name;
+  std::string PanelName;
+  std::vector<float> Position;
+  std::vector<float> Size;
+
+  OverlayAddLineEvent(std::string LineName, std::string Panel,
+                      std::vector<float> At, std::vector<float> Dimensions)
+      : Name(std::move(LineName)),
+        PanelName(std::move(Panel)),
+        Position(std::move(At)),
+        Size(std::move(Dimensions)) {}
+};
+
+// the values a line graph joins, left to right, drawn in Colour (a UI colour
+// or hex). none, or sending it again, replaces what it drew
+struct OverlaySetLineEvent {
+  std::string Name;
+  std::vector<int32_t> Values;
+  std::string Colour;
+
+  OverlaySetLineEvent(std::string LineName, std::vector<int32_t> Points,
+                      std::string Colouring)
+      : Name(std::move(LineName)),
+        Values(std::move(Points)),
+        Colour(std::move(Colouring)) {}
 };
 
 // a box to type into (UITextEntry): Width wide, a line of text tall, its top

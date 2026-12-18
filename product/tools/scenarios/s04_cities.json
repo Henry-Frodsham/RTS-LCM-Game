@@ -1,0 +1,12 @@
+[
+  {"cmd": "include", "file": "prelude_game.json"},
+  {"cmd": "money", "amount": 10000000},
+  {"cmd": "populate", "blueprint": "city", "count": 30, "seed": 2},
+  {"cmd": "wait", "seconds": 2},
+  {"cmd": "measure", "seconds": 10, "label": "30 cities, economy ticking"},
+  {"cmd": "speed", "factor": 8},
+  {"cmd": "wait", "seconds": 40},
+  {"cmd": "speed", "factor": 1},
+  {"cmd": "world"},
+  {"cmd": "measure", "seconds": 10, "label": "30 cities after 5 min of game time (caravans, roads)"}
+]

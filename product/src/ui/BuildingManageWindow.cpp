@@ -122,6 +122,13 @@ BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
             Queue.Enqueue(CityBuildingFundPressedCommand{});
           },
           Inbox, ThreadId, 0.f),
+      OpenButton(
+          "city_building_manage_open", "OPEN LEVEL",
+          {kLeft + kWidth * 0.5f, kButtonsMiddle}, Device,
+          [](EventQueue& Queue, float, float) {
+            Queue.Enqueue(CityBuildingOpenPressedCommand{});
+          },
+          Inbox, ThreadId, 0.5f),
       BuyButton(
           "city_building_manage_buy", "",
           {kLeft + kWidth - kInset, kButtonsMiddle}, Device,
@@ -170,6 +177,7 @@ BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
   }
   Window.Carry({CloseButton.BoundedNames().front(),
                 FundButton.BoundedNames().front(),
+                OpenButton.BoundedNames().front(),
                 BuyButton.BoundedNames().front(), BoxName, OwnershipName,
                 CostsName});
   Show(false);
@@ -224,6 +232,7 @@ void BuildingManageWindow::Refresh() {
     BuyButton.SetText(Buy);
   }
   FundButton.ChangeVisibility(Shown && ToFund().has_value());
+  OpenButton.ChangeVisibility(Shown && ToOpen().has_value());
   BuyButton.ChangeVisibility(Shown && ToBuy().has_value());
 }
 
@@ -267,5 +276,6 @@ void BuildingManageWindow::Show(bool Visible) {
   }
   Shown = Visible;
   FundButton.ChangeVisibility(Visible && ToFund().has_value());
+  OpenButton.ChangeVisibility(Visible && ToOpen().has_value());
   BuyButton.ChangeVisibility(Visible && ToBuy().has_value());
 }

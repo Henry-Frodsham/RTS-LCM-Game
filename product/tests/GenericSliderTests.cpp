@@ -156,10 +156,12 @@ OverlayController& SliderOverlays() {
   return *RS.GetOverlayController();
 }
 
-// a press, held (Released false) or let go, at X, Y on Thread's overlay
-void PressAt(int Thread, float X, float Y, bool Released) {
+// a press, held (Released false) or let go, at X, Y on Thread's overlay.
+// a press while one is already held is a hold repeat - the cursor moving
+// while the button stays down - as the input side really reports it
+void PressAt(int Thread, float X, float Y, bool Released, bool Repeat = false) {
   SliderOverlays().OverlayPressedCheck(PressActionCommand(
-      ActionContext(X, Y, !Released, Thread, nullptr), Released));
+      ActionContext(X, Y, !Released, Thread, nullptr), Released, Repeat));
 }
 
 // a slider from 0 to 100 along 0.2 to 0.6 across, 0.5 down, on Thread's
@@ -218,10 +220,11 @@ TEST_CASE("GenericSlider - a press on the track grabs the handle, which "
           "follows the cursor off the track until the release") {
   HeldSlider Held(121);
   PressAt(Held.Thread, 0.3f, 0.507f, false);
-  // well above and below the track, and past either end
-  PressAt(Held.Thread, 0.5f, 0.2f, false);
-  PressAt(Held.Thread, 0.9f, 0.9f, false);
-  PressAt(Held.Thread, 0.0f, 0.5f, false);
+  // well above and below the track, and past either end - hold repeats of
+  // the one press, which the grabbed handle answers all the same
+  PressAt(Held.Thread, 0.5f, 0.2f, false, true);
+  PressAt(Held.Thread, 0.9f, 0.9f, false, true);
+  PressAt(Held.Thread, 0.0f, 0.5f, false, true);
   Held.Queue.Dispatch();
   REQUIRE_EQ(Held.Values.size(), 4);
   CHECK(Held.Values[0] == doctest::Approx(25.f));
@@ -245,14 +248,15 @@ TEST_CASE("GenericSlider - the handle's overhang grabs it too, and a hidden "
   const UiElement Handle = Held.Find("held_slider_handle");
   // above the track, on the handle
   PressAt(Held.Thread, 0.4f, Handle.Top + 0.001f, false);
-  PressAt(Held.Thread, 0.5f, 0.1f, false);
+  PressAt(Held.Thread, 0.5f, 0.1f, false, true);
   Held.Queue.Dispatch();
   REQUIRE_EQ(Held.Values.size(), 2);
   CHECK(Held.Values[1] == doctest::Approx(75.f));
 
   Held.Slider.ChangeVisibility(false);
   SliderOverlays();
-  PressAt(Held.Thread, 0.3f, 0.1f, false);
+  // a hold repeat on a slider that went hidden mid drag lets go of it
+  PressAt(Held.Thread, 0.3f, 0.1f, false, true);
   Held.Queue.Dispatch();
   CHECK_EQ(Held.Values.size(), 2);
 }

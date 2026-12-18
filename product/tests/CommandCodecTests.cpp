@@ -33,6 +33,7 @@ SpawnCityCommand GoodsCity() {
   City.Population.Wages[static_cast<std::size_t>(SocialClass::Wealthy)] = 15;
   City.Projects = {{"house", "HOUSE", 25, 10, 1234567890123}};
   City.Projects[0].Levels = {{"smelter", 2}, {"mine", 1}};
+  City.Road = {3, 77, "ore", 4, {BiomeType::Plains, BiomeType::Ice}};
   BuildingSpec Smelter;
   Smelter.Name = "smelter";
   Smelter.Label = "Smelter";
@@ -43,6 +44,7 @@ SpawnCityCommand GoodsCity() {
   Smelter.Upkeep = {5, 0};
   Smelter.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 2;
   Smelter.HasLevels = true;
+  Smelter.Coastal = true;
   Smelter.Cost = 9876543210;
   Smelter.Points = 12;
   Smelter.Land[static_cast<std::size_t>(BiomeType::Forest)] = 150;
@@ -83,8 +85,10 @@ std::vector<QueuedCommand> OneOfEach() {
       Stamped(FaceTowardsCommand(
           4, {Unit, static_cast<entt::entity>(9)}, Vec3(0.5f, -1, 2))),
       Stamped(StartCityProjectCommand(2, "housing")),
-      Stamped(FundBuildingCommand(3, "farm")),
+      Stamped(FundBuildingCommand(3, "farm", true)),
       Stamped(BuySharesCommand(4, "mill")),
+      Stamped(BuildRoadCommand(5, Vec3(0.25f, -3.f, 8.f))),
+      Stamped(PreviewRoadCommand(6, Vec3(-0.5f, 2.f, 4.f))),
   };
 }
 

@@ -237,3 +237,63 @@ TEST_CASE("StateWatch - a file it can't write is reported, not thrown, and "
   CHECK_EQ(Watch.Ticks(), 2);
   std::filesystem::remove_all(Folder);
 }
+
+TEST_CASE("StateWatch - a UI write that fails is tried again every frame, "
+          "and reported only after kUiGiveUp of them") {
+  const std::filesystem::path Folder =
+      std::filesystem::temp_directory_path() / "state_watch_ui_blocked";
+  std::filesystem::remove_all(Folder);
+  std::filesystem::create_directories(Folder);
+  const std::filesystem::path Path = Folder / "state.json";
+  // the UI's path is a folder, so it can never be renamed over
+  std::filesystem::create_directories(Folder / "state.ui.json");
+  Beat(Path);
+  int Seconds = 0;
+  int Asked = 0;
+  const auto Dump = [&Asked]() { return nlohmann::json{{"asked", ++Asked}}; };
+  StateWatch Watch(Path.string(), 1, SecondsAfterBeat(&Seconds));
+  for (int i = 0; i < 20; ++i) Watch.OnFrame(Dump);
+  CHECK_EQ(Asked, 20);  // not once in 15 frames: every one, after the first
+  std::filesystem::remove(Folder / "state.ui.json");
+  Watch.OnFrame(Dump);  // and it recovers as soon as it can
+  CHECK(std::filesystem::exists(Folder / "state.ui.json"));
+  for (int i = 0; i < 9; ++i) Watch.OnFrame(Dump);
+  CHECK_EQ(Asked, 21);  // back to one frame in 15: none of these is due
+  std::filesystem::remove_all(Folder);
+}
+
+TEST_CASE("StateWatch - the UI is written beside the state on the first "
+          "frame and every kUiEveryFrames after, only while watched") {
+  const std::filesystem::path Path = FreshFile("state_watch_ui.json");
+  const std::filesystem::path Ui =
+      Path.parent_path() / "state_watch_ui.ui.json";
+  std::filesystem::remove(Ui);
+  std::filesystem::remove(Path.string() + ".watching");
+  int Seconds = 0;
+  int Dumped = 0;
+  const auto Dump = [&Dumped]() {
+    return nlohmann::json{{"dumped", ++Dumped}};
+  };
+  StateWatch Watch(Path.string(), 1, SecondsAfterBeat(&Seconds));
+
+  Watch.OnFrame(Dump);  // no watcher: nothing is even asked for
+  CHECK_EQ(Dumped, 0);
+  CHECK_FALSE(std::filesystem::exists(Ui));
+
+  Beat(Path);
+  // the frame counter went on while nobody watched, so the next due frame is
+  // the 16th, and the one after the 31st
+  for (uint64_t i = 1; i < StateWatch::kUiEveryFrames; ++i) Watch.OnFrame(Dump);
+  CHECK_EQ(Dumped, 0);
+  Watch.OnFrame(Dump);
+  CHECK_EQ(Dumped, 1);
+  CHECK_EQ(nlohmann::json::parse(ReadAll(Ui))["dumped"], 1);
+  CHECK_FALSE(std::filesystem::exists(Ui.string() + ".tmp"));
+  CHECK_FALSE(std::filesystem::exists(Path));  // the state's file is its own
+
+  Seconds = static_cast<int>(StateWatch::kWatcherGone.count()) + 1;  // gone
+  for (uint64_t i = 0; i < StateWatch::kUiEveryFrames; ++i) Watch.OnFrame(Dump);
+  CHECK_EQ(Dumped, 1);
+  Clean(Path);
+  std::filesystem::remove(Ui);
+}

@@ -2,6 +2,8 @@
 #pragma once
 #include <fmt/core.h>
 
+#include <cstdint>
+#include <deque>
 #include <functional>
 #include <stdexcept>
 #include <unordered_map>
@@ -35,6 +37,11 @@ class OverlayController {
   OverlayModel Model;
   OverlayMirror Mirror;
 
+  // what the UI was last told to do, for a watcher (UiDump.h)
+  std::deque<UiNote> Notes;
+  uint64_t FrameCount = 0;
+  void Record(std::string What);
+
   // the model's element as RmlUi draws it, after any change to it
   void Redraw(const std::string& Name) { Mirror.Sync(Model, Name); }
 
@@ -44,7 +51,8 @@ class OverlayController {
   // by overlay, the draggable element a held press began on. it is sent
   // every press until the release, wherever the cursor goes
   std::unordered_map<std::string, std::string> Grabbed;
-  void ApplyFit(const OverlayFitPanelToTextEvent& Fit);
+  // UpdateFirst: bring the caption's styles up to date before measuring it
+  void ApplyFit(const OverlayFitPanelToTextEvent& Fit, bool UpdateFirst = true);
 
   // false, reported, for a material that isn't one of the UI's colours
   bool IsKnownMaterial(const std::string& Material) const;
@@ -65,6 +73,15 @@ class OverlayController {
   // fits every shown group in Overlay, or in every overlay for an empty
   // name, round its members as they are now
   void RefitGroups(const std::string& Overlay);
+  void RefitGroupsNow(const std::string& Overlay);
+  // inside a batch a refit is only asked for, and done once when it ends:
+  // opening a window shows hundreds of elements, and refitting after each
+  // laid the whole context out again each time
+  bool Batching = false;
+  std::vector<std::string> RefitsWanted;
+  // panels whose fit waits for the batch's end, so their captions are all
+  // measured after one layout of the context, not one each
+  std::vector<std::string> FitsWanted;
   // a window dragged by its margin (OverlayWindowEvent)
   struct Window {
     std::string Name;
@@ -118,6 +135,17 @@ class OverlayController {
   void PressPie(const std::string& Overlay, float X, float Y);
   // the pie in Overlay with a slice at the point, and the slice, or null
   Pie* PieAt(const std::string& Overlay, float X, float Y, int* Slice);
+  // a line graph (OverlayAddLineEvent), drawn as a strip a column inside its
+  // panel
+  struct LineGraph {
+    std::string Name;
+    float Width = 0.f;
+    float Height = 0.f;
+    // the strips made inside it, the first of them as many as it has spans
+    // shown
+    std::size_t Strips = 0;
+  };
+  std::vector<LineGraph> Lines;
   // a text entry (OverlayAddTextEntryEvent)
   struct TextEntry {
     std::string Box;
@@ -139,8 +167,9 @@ class OverlayController {
   // lays Entry out round its text, as wide as its focus allows, with its
   // caret after the text, shown if it is focused and the blink is on
   void FitEntry(TextEntry* Entry);
-  // focuses the entry in Overlay that the point is on, and no other
-  void FocusEntryAt(const std::string& Overlay, float X, float Y);
+  // focuses the entry in Overlay that the point is on, and no other. Top is
+  // the layer of what is topmost at the point: an entry under it isn't hit
+  void FocusEntryAt(const std::string& Overlay, float X, float Y, int Top);
 
   // the box Name and everything inside it cover as drawn, with its context's
   // styles already current. false if none of it shows
@@ -151,6 +180,12 @@ class OverlayController {
 
   // Contexts says which RmlUi context an overlay is drawn in
   explicit OverlayController(OverlayMirror::ContextFinder Contexts);
+
+  // the events handled between Begin and End have their groups fitted once,
+  // at End, as they are then, rather than after each. a handler called
+  // outside one fits at once
+  void BeginBatch() { Batching = true; }
+  void EndBatch();
 
   void AddBox(OverlayAddBoxEvent Event);
 
@@ -164,11 +199,14 @@ class OverlayController {
   void AddPie(OverlayAddPieEvent Event);
   void SetPie(OverlaySetPieEvent Event);
   void SetPiePress(OverlayPiePressEvent Event);
+  void AddLine(OverlayAddLineEvent Event);
+  void SetLine(OverlaySetLineEvent Event);
   void AddTextEntry(OverlayAddTextEntryEvent Event);
   void FocusTextEntry(FocusTextEntryEvent Event);
   // typing, to whichever entry in the typist's overlay is focused
   void TypeText(TypedTextCommand Cmd);
-  // moves every focused entry's caret blink on by Seconds
+  // moves every focused entry's caret blink on by Seconds. once a frame, so
+  // it counts them too (Frames)
   void AdvanceCaret(float Seconds);
   // an entry is focused, so the platform should be sending typed text
   bool IsTyping() const;
@@ -225,8 +263,17 @@ class OverlayController {
   void SetMaterial(const std::string& Name, const std::string& Material);
 
   const OverlayModel& GetModel() const { return Model; }
+  // the last few things the UI was told to do (shows, hides, edits, fits and
+  // refits of groups), oldest first, each with the frame it came in
+  const std::deque<UiNote>& Trail() const { return Notes; }
+  // the frames drawn so far
+  uint64_t Frames() const { return FrameCount; }
   // the RmlUi element drawing Name, or null. for tests
   Rml::Element* FindDrawn(const std::string& Name) const {
     return Mirror.Find(Model, Name);
+  }
+  // how Name is drawn differently from the model, or empty. for tests
+  std::string DrawnMismatch(const std::string& Name) const {
+    return Mirror.Mismatch(Model, Name);
   }
 };

@@ -16,6 +16,7 @@
 #include "input/ActionCommand.h"
 #include "net/CommandCodec.h"
 #include "render/RenderSystem.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
@@ -249,6 +250,26 @@ TEST_CASE("Population - a city grows by one head every TicksPerPerson "
   }
   CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Total(), 102);
   CHECK_EQ(Registry.get<CityPopulationComponent>(Empty).Total(), 0);
+}
+
+TEST_CASE("Population - heads without work don't slow growth") {
+  entt::registry Registry;
+  const entt::entity Town = Registry.create();
+  Registry.emplace<CityPopulationComponent>(Town,
+                                            StartingPopulation(GameSpec()));
+  CityBuildingsComponent Buildings;
+  BuildingSpec Farm;
+  Farm.Staff[static_cast<std::size_t>(SocialClass::Peasants)] = 1;
+  Buildings.Buildings.push_back(Farm);
+  Buildings.Levels.push_back(1);
+  Buildings.MaxLevels.push_back(1);
+  Registry.emplace<CityBuildingsComponent>(Town, Buildings);
+
+  // 40 peasants for one place
+  for (int i = 0; i < 200; ++i) {
+    GrowCities(&Registry);
+  }
+  CHECK_EQ(Registry.get<CityPopulationComponent>(Town).Total(), 101);
 }
 
 TEST_CASE("Population - two simulations grow alike, and the state hash "

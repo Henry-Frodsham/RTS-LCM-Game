@@ -291,6 +291,25 @@ TEST_CASE("OverlayController - a pie is round about its centre, cut into its "
   CHECK(VisibleColours() ==
         std::set<std::string>{"#FF0000", UiStyle::Game().GroupColour(0)});
   CHECK(Model.Find("T3968_none") == nullptr);
+  // every strip is drawn as the model has it, and a strip whose drawing has
+  // drifted is found
+  for (const std::string& Strip : Pie->Children) {
+    CHECK_EQ(Control.DrawnMismatch(Strip), "");
+  }
+  CHECK_EQ(Control.DrawnMismatch("T3968_missing"), "");
+  Rml::Element* Drawn = Control.FindDrawn(Pie->Children.front());
+  REQUIRE(Drawn != nullptr);
+  Drawn->SetProperty(Rml::PropertyId::Left,
+                     Rml::Property(-5.f, Rml::Unit::VW));
+  CHECK_NE(Control.DrawnMismatch(Pie->Children.front()), "");
+  Drawn->SetProperty("display", "none");
+  CHECK_NE(Control.DrawnMismatch(Pie->Children.front()), "");
+  // put back, as nothing else would
+  const UiElement* First = Model.Find(Pie->Children.front());
+  Drawn->SetProperty(Rml::PropertyId::Left,
+                     Rml::Property(First->Left * 100.f, Rml::Unit::VW));
+  Drawn->SetProperty("display", "block");
+  CHECK_EQ(Control.DrawnMismatch(Pie->Children.front()), "");
   // the first slice clockwise from the top is the right half
   CHECK_EQ(Point(0.43f, 0.4f), "Left");
   const UiElement* Label = Model.Find(Tooltip);

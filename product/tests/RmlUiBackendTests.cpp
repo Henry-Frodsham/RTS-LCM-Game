@@ -125,6 +125,24 @@ TEST_CASE("RmlUiRenderer - a document is laid out and drawn through bgfx") {
   CHECK_EQ(Renderer.DrawsThisContext(), 0);
 }
 
+TEST_CASE("RmlUiRenderer - a draw with a texture bgfx can't resolve is "
+          "skipped") {
+  UiFixture F;
+  RmlUiRenderer& Renderer = F.RS.GetRmlRenderer();
+  const Rml::Vertex Corners[3] = {};
+  const int Order[3] = {0, 1, 2};
+  const Rml::CompiledGeometryHandle Geometry = Renderer.CompileGeometry(
+      Rml::Span<const Rml::Vertex>(Corners, 3), Rml::Span<const int>(Order, 3));
+
+  Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
+  // handle 0x10000 maps to bgfx's invalid index, 0xFFFF
+  Renderer.RenderGeometry(Geometry, Rml::Vector2f(0.f, 0.f), 0x10000);
+  CHECK_EQ(Renderer.DrawsThisContext(), 0);
+  Renderer.RenderGeometry(Geometry, Rml::Vector2f(0.f, 0.f), 0);
+  CHECK_EQ(Renderer.DrawsThisContext(), 1);
+  Renderer.ReleaseGeometry(Geometry);
+}
+
 TEST_CASE("RmlUiRenderer - the context's hit tests find the box where it was "
           "laid out, edges and all, and nothing outside it") {
   UiFixture F;
@@ -154,7 +172,9 @@ TEST_CASE("RmlUiRenderer - textures it can't make are refused, and images "
   const Rml::TextureHandle Made = Renderer.GenerateTexture(
       Rml::Span<const Rml::byte>(Whole, 16), Rml::Vector2i(2, 2));
   CHECK_NE(Made, 0u);
+  const int Live = Renderer.LiveTextureCount();
   Renderer.ReleaseTexture(Made);
+  CHECK_EQ(Renderer.LiveTextureCount(), Live - 1);
 
   CapturedCout Out;
   Rml::Vector2i Size(0, 0);

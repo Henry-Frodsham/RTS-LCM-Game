@@ -36,10 +36,7 @@ class Fnv1a {
   uint64_t Hash = 0xcbf29ce484222325ull;
 };
 
-const std::vector<BiomeType> kEveryBiome = {
-    BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
+const std::vector<BiomeType> kEveryBiome = AllBiomes();
 
 entt::entity Spawn(WorldManager* WM, const Globe& G, uint32_t Tile, int Owner,
                    float Range) {
@@ -73,7 +70,7 @@ TEST_CASE("Determinism - the test globe is the same on every platform") {
   for (uint32_t Id = 0; Id < G.GetTileCount(); Id += 7) {
     Hash.Add(G.FindTileAt(G.GetTile(Id).GetCenter() + Vec3(0.01f, 0.f, 0.f)));
   }
-  CHECK_EQ(Hash.Value(), 0x9733f2299718f943ull);
+  CHECK_EQ(Hash.Value(), 0xa5264d0160bece79ull);
 }
 
 TEST_CASE("Determinism - two armies crossing the globe and fighting end the "
@@ -128,5 +125,5 @@ TEST_CASE("Determinism - two armies crossing the globe and fighting end the "
   }
   CHECK_GT(Hurt, 0);
   CHECK_GT(Moved, 0);
-  CHECK_EQ(Hash.Value(), 0x51c104aaec538a7dull);
+  CHECK_EQ(Hash.Value(), 0x06ed1c039d9a790dull);
 }

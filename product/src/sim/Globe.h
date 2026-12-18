@@ -50,7 +50,11 @@ struct TileSpatialIndex {
 // Handing it to the GPU is the renderer's job (GlobeInterface), on the
 // main thread.
 struct VisualMeshBufferData {
-  std::vector<float> VertexData;     // pos3 + normal3 + colour3 per vertex
+  // 3 floats a vertex each, in separate buffers because the renderer draws
+  // the positions as they are and repaints the colours with the lens. the
+  // normals aren't kept: no shader reads them
+  std::vector<float> Positions;
+  std::vector<float> Colours;  // as the biomes colour them
   std::vector<uint32_t> IndexData;   // 3 per face
   size_t VertexCount = 0;
   // each vertex's richness in each deposit, as Globe::GetDeposits lists
@@ -60,12 +64,13 @@ struct VisualMeshBufferData {
   size_t DepositCount = 0;
 };
 
-// Mesh's vertex data with every colour replaced by how rich that vertex is in
+// Mesh's colours with each replaced by how rich that vertex is in
 // Deposits[Lens] (LensColourFor), the biomes' colours darkened where it holds
-// none. Mesh as it was for a Lens outside Deposits
-std::vector<float> LensedVertexData(const VisualMeshBufferData& Mesh,
-                                    const std::vector<DepositSpec>& Deposits,
-                                    int32_t Lens);
+// none, written to Out (which is resized, and may be reused between calls).
+// Mesh's colours as they were for a Lens outside Deposits
+void LensedColours(const VisualMeshBufferData& Mesh,
+                   const std::vector<DepositSpec>& Deposits, int32_t Lens,
+                   std::vector<float>* Out);
 
 class Globe {
  public:

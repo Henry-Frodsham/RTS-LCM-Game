@@ -23,7 +23,8 @@ using SimCommand =
                  ClearSelectionCommand, CancelPathPreviewCommand,
                  MoveUnitCommand, PreviewPathCommand, DestroyEntityCommand,
                  FaceTowardsCommand, StartCityProjectCommand,
-                 FundBuildingCommand, BuySharesCommand>;
+                 FundBuildingCommand, BuySharesCommand, BuildRoadCommand,
+                 PreviewRoadCommand>;
 
 // the player a command is from. every command names one
 inline int PlayerOf(const SimCommand& Command) {
@@ -72,6 +73,16 @@ class CommandInbox {
   bool Empty() {
     std::lock_guard<std::mutex> Lock(Mutex);
     return Pending.empty();
+  }
+
+  // drops everything waiting and starts counting ticks and sequences again,
+  // as a new inbox. the game these were given for is over, and nothing of it
+  // is carried into the next
+  void Clear() {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    Pending.clear();
+    OpenTick = 0;
+    NextSequence.clear();
   }
 
   // closes the open tick and hands over its commands, sorted by (tick,

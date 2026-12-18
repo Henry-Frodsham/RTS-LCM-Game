@@ -2,6 +2,7 @@
 #include "sim/Globe.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -59,19 +60,27 @@ struct Colour {
 Colour BiomeToColour(BiomeType biome) {
   switch (biome) {
     case BiomeType::Ocean:
-      return Colour{0.10f, 0.30f, 0.55f};
+      return Colour{0.05f, 0.17f, 0.32f};
     case BiomeType::Plains:
-      return Colour{0.45f, 0.65f, 0.25f};
+      return Colour{0.36f, 0.45f, 0.22f};
     case BiomeType::Forest:
-      return Colour{0.15f, 0.45f, 0.15f};
+      return Colour{0.16f, 0.30f, 0.14f};
     case BiomeType::Desert:
-      return Colour{0.80f, 0.70f, 0.40f};
+      return Colour{0.72f, 0.62f, 0.45f};
     case BiomeType::Tundra:
-      return Colour{0.75f, 0.75f, 0.80f};
+      return Colour{0.55f, 0.55f, 0.50f};
     case BiomeType::Mountain:
-      return Colour{0.45f, 0.40f, 0.38f};
+      return Colour{0.42f, 0.38f, 0.35f};
     case BiomeType::Ice:
-      return Colour{0.93f, 0.96f, 1.00f};
+      return Colour{0.93f, 0.95f, 0.97f};
+    case BiomeType::Jungle:
+      return Colour{0.09f, 0.26f, 0.13f};
+    case BiomeType::Swamp:
+      return Colour{0.24f, 0.30f, 0.20f};
+    case BiomeType::Steppe:
+      return Colour{0.55f, 0.50f, 0.32f};
+    case BiomeType::Hills:
+      return Colour{0.38f, 0.38f, 0.24f};
     default:
       return Colour{1.f, 1.f, 1.f};
   }
@@ -134,9 +143,15 @@ Climate ClimateAt(const ClimateNoise& Noise, const Vec3& Dir,
   constexpr float kIceBelow = 0.15f;
   constexpr float kTundraBelow = 0.3f;
   constexpr float kMountainAbove = 0.65f;
+  constexpr float kHillsAbove = 0.4f;
   constexpr float kDesertAbove = 0.5f;
   constexpr float kDesertMoistureBelow = 0.3f;
+  constexpr float kJungleAbove = 0.7f;
+  constexpr float kJungleMoistureAbove = 0.5f;
+  constexpr float kSwampBelow = 0.12f;  // low ground only, where water lies
+  constexpr float kSwampMoistureAbove = 0.62f;
   constexpr float kForestMoistureAbove = 0.55f;
+  constexpr float kSteppeMoistureBelow = 0.38f;
 
   const float Latitude = LatitudeFraction(Dir);
   const float Temperature =
@@ -159,8 +174,16 @@ Climate ClimateAt(const ClimateNoise& Noise, const Vec3& Dir,
     Biome = BiomeType::Tundra;
   } else if (Temperature > kDesertAbove && Moisture < kDesertMoistureBelow) {
     Biome = BiomeType::Desert;
+  } else if (Elevation > kHillsAbove) {
+    Biome = BiomeType::Hills;
+  } else if (Temperature > kJungleAbove && Moisture > kJungleMoistureAbove) {
+    Biome = BiomeType::Jungle;
+  } else if (Elevation < kSwampBelow && Moisture > kSwampMoistureAbove) {
+    Biome = BiomeType::Swamp;
   } else if (Moisture > kForestMoistureAbove) {
     Biome = BiomeType::Forest;
+  } else if (Moisture < kSteppeMoistureBelow) {
+    Biome = BiomeType::Steppe;
   }
   return Climate{Temperature, Biome};
 }
@@ -490,7 +513,8 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
 
   VisualMeshBufferData Result;
   Result.VertexCount = Fine.Vertices.size();
-  Result.VertexData.resize(Result.VertexCount * 9);  // pos3 + normal3 + colour3
+  Result.Positions.resize(Result.VertexCount * 3);
+  Result.Colours.resize(Result.VertexCount * 3);
   Result.DepositCount = Deposits.size();
   Result.Richness.resize(Result.VertexCount * Deposits.size());
   for (size_t i = 0; i < Result.VertexCount; ++i) {
@@ -506,16 +530,14 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
     const Vec3 pos = Center + dir * (Radius * SurfaceScale(elevation));
     const Colour colour = BiomeToColour(biome);
 
-    float* v = &Result.VertexData[i * 9];
-    v[0] = pos.x;
-    v[1] = pos.y;
-    v[2] = pos.z;
-    v[3] = dir.x;
-    v[4] = dir.y;
-    v[5] = dir.z;
-    v[6] = colour.r;
-    v[7] = colour.g;
-    v[8] = colour.b;
+    float* p = &Result.Positions[i * 3];
+    p[0] = pos.x;
+    p[1] = pos.y;
+    p[2] = pos.z;
+    float* c = &Result.Colours[i * 3];
+    c[0] = colour.r;
+    c[1] = colour.g;
+    c[2] = colour.b;
 
     for (std::size_t d = 0; d < Deposits.size(); ++d) {
       Result.Richness[i * Deposits.size() + d] =
@@ -535,25 +557,33 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
   return Result;
 }
 
-std::vector<float> LensedVertexData(const VisualMeshBufferData& Mesh,
-                                    const std::vector<DepositSpec>& Deposits,
-                                    int32_t Lens) {
-  std::vector<float> Out = Mesh.VertexData;
+void LensedColours(const VisualMeshBufferData& Mesh,
+                   const std::vector<DepositSpec>& Deposits, int32_t Lens,
+                   std::vector<float>* Out) {
+  *Out = Mesh.Colours;
   if (Lens < 0 || static_cast<std::size_t>(Lens) >= Deposits.size() ||
       Mesh.DepositCount != Deposits.size()) {
-    return Out;
+    return;
   }
   const std::size_t Which = static_cast<std::size_t>(Lens);
-  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
-    float* v = &Out[i * 9];
-    const LensColour Lit = LensColourFor(
-        Deposits[Which], Mesh.Richness[i * Mesh.DepositCount + Which],
-        {v[6], v[7], v[8]});
-    v[6] = Lit.r;
-    v[7] = Lit.g;
-    v[8] = Lit.b;
+  // where there is a deposit the colour is the deposit's by richness, which
+  // takes 256 values, and not the biome's: worked out once each
+  std::array<LensColour, 256> ByRichness;
+  for (std::size_t Richness = 0; Richness < ByRichness.size(); ++Richness) {
+    ByRichness[Richness] = LensColourFor(
+        Deposits[Which], static_cast<uint8_t>(Richness), {0.f, 0.f, 0.f});
   }
-  return Out;
+  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
+    float* c = &(*Out)[i * 3];
+    const uint8_t Richness = Mesh.Richness[i * Mesh.DepositCount + Which];
+    const LensColour Lit = Richness == kNoDeposit
+                               ? LensColourFor(Deposits[Which], Richness,
+                                               {c[0], c[1], c[2]})
+                               : ByRichness[Richness];
+    c[0] = Lit.r;
+    c[1] = Lit.g;
+    c[2] = Lit.b;
+  }
 }
 
 Globe::SurfaceSample Globe::SampleSurface(const Vec3& Direction) const {

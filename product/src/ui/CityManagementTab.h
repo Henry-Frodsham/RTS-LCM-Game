@@ -13,6 +13,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/CityBuildingsWindow.h"
+#include "ui/CityConstructionWindow.h"
 #include "ui/CityMarketWindow.h"
 #include "ui/CityPopulationWindow.h"
 #include "ui/CityProjectsWindow.h"
@@ -28,7 +29,9 @@
 // (CityProjectsWindow), MARKET at its right its market window
 // (CityMarketWindow), BUILDINGS below PROJECTS its buildings window
 // (CityBuildingsWindow), and POPULATION below MARKET its population window
-// (CityPopulationWindow). one window is open at a time, and it closes with
+// (CityPopulationWindow), and CONSTRUCTION in a row of its own opens its
+// construction window (CityConstructionWindow), the one place that is
+// reached from. one window is open at a time, and it closes with
 // the tab.
 // at the bottom, a box of the city's worst problems, a line each
 // (FindProblems), or "No problems"
@@ -40,11 +43,12 @@ class CityManagementTab {
   // windows they open, which press into Inbox and are answered on InstanceBus.
   // the tab has no button until then. a project's button calls Start with the
   // project's name, and whether it was pressed to queue it, and a building's
-  // fund and buy buttons Fund and Buy with the building's
+  // fund, open and buy buttons Fund, Open and Buy with the building's
   void Listen(EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
               std::function<void(const std::string&, bool)> Start = {},
               std::function<void(const std::string&)> Fund = {},
-              std::function<void(const std::string&)> Buy = {});
+              std::function<void(const std::string&)> Buy = {},
+              std::function<void(const std::string&)> Open = {});
 
   // the tab for the city called City, or hidden for none. as the selection
   // result names it (SelectionResult::City)
@@ -69,9 +73,11 @@ class CityManagementTab {
   bool IsOpen() const { return Open; }
   bool ProjectsOpen() const { return Projects && Projects->IsOpen(); }
   bool MarketOpen() const { return Market && Market->IsOpen(); }
-  bool OverviewOpen() const { return Market && Market->OverviewOpen(); }
   bool BuildingsOpen() const { return Buildings && Buildings->IsOpen(); }
   bool ManageOpen() const { return Buildings && Buildings->ManageOpen(); }
+  bool ConstructionOpen() const {
+    return Construction && Construction->IsOpen();
+  }
   bool PopulationOpen() const { return People && People->IsOpen(); }
   // the name in its header
   const std::string& Title() const { return ShownTitle; }
@@ -105,6 +111,8 @@ class CityManagementTab {
   std::unique_ptr<CityMarketWindow> Market;
   std::unique_ptr<GenericButton> BuildingsButton;
   std::unique_ptr<CityBuildingsWindow> Buildings;
+  std::unique_ptr<GenericButton> ConstructionButton;
+  std::unique_ptr<CityConstructionWindow> Construction;
   std::unique_ptr<GenericButton> PopulationButton;
   std::unique_ptr<CityPopulationWindow> People;
   std::string TotalName;

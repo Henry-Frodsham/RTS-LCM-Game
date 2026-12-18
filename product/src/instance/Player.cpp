@@ -34,3 +34,5 @@ void Player::AddUnitProgress(float Progress) {
     AvailableUnits += 1;
   }
 }
+
+void Player::Reset() { *this = Player(Id); }

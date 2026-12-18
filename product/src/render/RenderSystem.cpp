@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "render/BgfxDevice.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
@@ -26,12 +27,21 @@ namespace {
 // relative rather than a fixed world unit so it stays proportionate if the
 // globe is ever resized
 constexpr float kPathPreviewHalfWidthFraction = 0.01f;
+// a road's ribbon: three quarters as wide as the zone line, lifted just
+// clear of the ground along its normal
+constexpr float kRoadHalfWidthFraction = 0.0018f;
+constexpr float kRoadLiftFraction = 0.002f;
+// the most vertices of roads one draw call takes, to fit a frame's scratch
+// space
+constexpr size_t kRoadVerticesPerDraw = 30000;
 // a city's zone line: thinner than a path, and lifted off the ground so the
 // terrain between its corners doesn't hide it
 constexpr float kCityZoneHalfWidthFraction = 0.0015f;
 constexpr float kCityZoneLiftFraction = 0.002f;
-// how far a house sinks into the ground: a quarter of the game's house
-constexpr float kHouseSinkFraction = 0.003f;
+// how far a house sinks into the ground, as a share of its own height. not of
+// the globe's radius: a house is one size whatever the globe's, so a big
+// globe would bury it
+constexpr float kHouseSinkShare = 0.25f;
 // each house's shade of kHouse, so a cluster of them doesn't read as one
 // block: a few steps between darker and full
 constexpr int kHouseShades = 4;
@@ -331,6 +341,7 @@ void RenderSystem::Shutdown() {
       if (bgfx::isValid(Mesh.Indices)) bgfx::destroy(Mesh.Indices);
     }
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
     for (bgfx::UniformHandle Uniform :
          {OwnerUniform, ColourUniform, RmlSampler}) {
@@ -358,8 +369,11 @@ void RenderSystem::RenderFrame(float TickAlpha) {
 
   if (SDLWindow && !WindowClosed) {
     {
+      PERF_ZONE("render/Queue");
       ScopedAddMs Timer(&Timings.QueueMs);
+      if (OverlayControl) OverlayControl->BeginBatch();
       RenderQueue->Dispatch();
+      if (OverlayControl) OverlayControl->EndBatch();
     }
     if (OverlayControl) {
       OverlayControl->AdvanceCaret(DeltaTime);
@@ -375,9 +389,18 @@ void RenderSystem::RenderFrame(float TickAlpha) {
         }
       }
     }
-    PlaceUnitsBetweenTicks(TickAlpha);
-    GlobeInt->Update();
-    UpdateUnitIndicators();
+    {
+      PERF_ZONE("render/PlaceUnits");
+      PlaceUnitsBetweenTicks(TickAlpha);
+    }
+    {
+      PERF_ZONE("render/GlobeUpdate");
+      GlobeInt->Update();
+    }
+    {
+      PERF_ZONE("render/UnitIndicators");
+      UpdateUnitIndicators();
+    }
 
     if (Gpu) {
       int Width = 0, Height = 0;
@@ -385,21 +408,36 @@ void RenderSystem::RenderFrame(float TickAlpha) {
       if (Width != BackbufferWidth || Height != BackbufferHeight) {
         ResizeTo(Width, Height);
       }
-      UploadWaiting();
-      CollectFacingArrows(UnitObjects, &ArrowScratch);
-      const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
-      for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
-        const size_t SceneView = Index * kViewsPerViewPort;
-        if (SceneView + 1 >= MaxViews) {
-          break;
-        }
-        DrawViewPort(ViewPorts[Index].get(),
-                     static_cast<bgfx::ViewId>(SceneView),
-                     static_cast<bgfx::ViewId>(SceneView + 1));
+      {
+        PERF_ZONE("render/Upload");
+        UploadWaiting();
       }
-      bgfx::frame();
+      {
+        PERF_ZONE("render/FacingArrows");
+        CollectFacingArrows(UnitObjects, &ArrowScratch);
+      }
+      const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
+      {
+        PERF_ZONE("render/DrawViewPorts");
+        for (size_t Index = 0; Index < ViewPorts.size(); ++Index) {
+          const size_t SceneView = Index * kViewsPerViewPort;
+          if (SceneView + 1 >= MaxViews) {
+            break;
+          }
+          DrawViewPort(ViewPorts[Index].get(),
+                       static_cast<bgfx::ViewId>(SceneView),
+                       static_cast<bgfx::ViewId>(SceneView + 1));
+        }
+      }
+      {
+        PERF_ZONE("render/bgfxFrame");
+        bgfx::frame();
+      }
     }
-    PublishCameraSnapshots();
+    {
+      PERF_ZONE("render/CameraSnapshots");
+      PublishCameraSnapshots();
+    }
     Timings.TotalMs = std::chrono::duration<double, std::milli>(
                           std::chrono::steady_clock::now() - FrameStart)
                           .count();
@@ -415,11 +453,10 @@ void RenderSystem::RenderFrame(float TickAlpha) {
 }
 
 void RenderSystem::PaintGlobe() {
-  if (!bgfx::isValid(GlobeVertices)) return;
-  const std::vector<float> Painted =
-      LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
-  const auto Bytes = static_cast<uint32_t>(Painted.size() * sizeof(float));
-  bgfx::update(GlobeVertices, 0, bgfx::copy(Painted.data(), Bytes));
+  if (!bgfx::isValid(GlobeColours)) return;
+  LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
+  const auto Bytes = static_cast<uint32_t>(GlobePainted.size() * sizeof(float));
+  bgfx::update(GlobeColours, 0, bgfx::copy(GlobePainted.data(), Bytes));
 }
 
 void RenderSystem::SetLens(SetLensEvent Event) {
@@ -442,6 +479,7 @@ void RenderSystem::UploadWaiting() {
   VisualMeshBufferData GlobeData;
   if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
     if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
     if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
@@ -453,12 +491,18 @@ void RenderSystem::UploadWaiting() {
     GlobeDeposits = GlobeInt->GetGlobe() != nullptr
                         ? GlobeInt->GetGlobe()->GetDeposits()
                         : std::vector<DepositSpec>{};
-    const std::vector<float> Painted =
-        LensedVertexData(GlobeMesh, GlobeDeposits, ActiveLens);
-    GlobeVertices = bgfx::createDynamicVertexBuffer(
-        bgfx::copy(Painted.data(),
-                   static_cast<uint32_t>(Painted.size() * sizeof(float))),
-        GlobeLayout);
+    GlobeVertices = bgfx::createVertexBuffer(
+        bgfx::copy(GlobeMesh.Positions.data(),
+                   static_cast<uint32_t>(GlobeMesh.Positions.size() *
+                                         sizeof(float))),
+        PositionLayout);
+    // the lens never moves a vertex
+    GlobeMesh.Positions = {};
+    LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
+    GlobeColours = bgfx::createDynamicVertexBuffer(
+        bgfx::copy(GlobePainted.data(),
+                   static_cast<uint32_t>(GlobePainted.size() * sizeof(float))),
+        GlobeColourLayout);
   }
 
   for (auto& [Name, Mesh] : Meshes) {
@@ -509,12 +553,14 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   // the unclaimed menu viewport, as Ogre's viewingPlayerID was
   const float Viewer = static_cast<float>(Controller->GetViewerPlayerId());
 
-  if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices)) {
+  if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices) &&
+      bgfx::isValid(GlobeColours)) {
     float Model[16];
     ToBgfx(Mat4::FromTransform(GlobeInt->GetGlobeCentre(), Quat(), 1.f),
            Model);
     bgfx::setTransform(Model);
     bgfx::setVertexBuffer(0, GlobeVertices);
+    bgfx::setVertexBuffer(1, GlobeColours);
     bgfx::setIndexBuffer(GlobeIndices);
     bgfx::setState(kSolidState);
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
@@ -582,6 +628,14 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     SubmitPositions(Objects.Zone.Ribbon, Mat4::Identity(), Objects.OwnerId,
                     RenderColours::kCityZone,
                     BGFX_STATE_PT_TRISTRIP | BGFX_STATE_DEPTH_TEST_LEQUAL);
+  }
+
+  // roads, a draw to a chunk
+  for (const auto& [Owner, Chunks] : Roads) {
+    for (const std::vector<Vec3>& Triangles : Chunks) {
+      SubmitPositions(Triangles, Mat4::Identity(), static_cast<float>(Owner),
+                      RenderColours::kRoad, BGFX_STATE_DEPTH_TEST_LEQUAL);
+    }
   }
 
   for (const auto& [Owner, Preview] : PathPreviews) {
@@ -784,6 +838,7 @@ bool RenderSystem::InitGpu() {
   // facing arrow (60 vertices) goes in it once per viewport, so bgfx's 6 MB
   // default runs out at about 2000 units in four viewports
   Setup.limits.transientVbSize = 32 << 20;
+  Setup.callback = &ShotSink;
   const SDL_PropertiesID Window = SDL_GetWindowProperties(SDLWindow);
 #if defined(_WIN32)
   Setup.platformData.nwh = SDL_GetPointerProperty(
@@ -839,10 +894,8 @@ bool RenderSystem::InitGpu() {
       .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
       .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
       .end();
-  // as Globe::BuildVisualMeshData lays one out
-  GlobeLayout.begin()
-      .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-      .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+  // as Globe::BuildVisualMeshData lays the colours out
+  GlobeColourLayout.begin()
       .add(bgfx::Attrib::Color0, 3, bgfx::AttribType::Float)
       .end();
   PositionLayout.begin()
@@ -951,6 +1004,10 @@ void RenderSystem::InitRenderResponsibility() {
       &OverlayController::SetPie, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayPiePressEvent>(std::bind(
       &OverlayController::SetPiePress, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlayAddLineEvent>(std::bind(
+      &OverlayController::AddLine, Overlays, std::placeholders::_1));
+  RenderBus->Subscribe<OverlaySetLineEvent>(std::bind(
+      &OverlayController::SetLine, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<OverlayAddTextEntryEvent>(std::bind(
       &OverlayController::AddTextEntry, Overlays, std::placeholders::_1));
   RenderBus->Subscribe<FocusTextEntryEvent>(std::bind(
@@ -1025,6 +1082,8 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::ChangeCameraDepth, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdatePathPreviewEvent>(
       std::bind(&RenderSystem::UpdatePathPreview, this, std::placeholders::_1));
+  RenderBus->Subscribe<RoadsLaidEvent>(
+      std::bind(&RenderSystem::AddRoads, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdateCityZoneEvent>(
       std::bind(&RenderSystem::UpdateCityZone, this, std::placeholders::_1));
 
@@ -1138,6 +1197,12 @@ void CollectFacingArrows(
       Arrows.push_back(Transform.TransformPoint(Point));
     }
   }
+}
+
+Mat4 HouseTransform(const GroundPoint& House, float MeshHeight) {
+  return Mat4::FromTransform(
+      House.Position - House.Up * (MeshHeight * kHouseSinkShare),
+      Quat::RotationBetween(Vec3::UnitY(), House.Up).Normalised(), 1.f);
 }
 
 void CollectUnitInstances(
@@ -1453,6 +1518,41 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   Preview.Visible = true;
 }
 
+void RenderSystem::AddRoads(RoadsLaidEvent Event) {
+  if (Event.Clear) {
+    Roads.clear();
+    return;
+  }
+  const float Radius = GlobeInt->GetGlobeRadius();
+  const Vec3 Centre = GlobeInt->GetGlobeCentre();
+  std::vector<std::vector<Vec3>>& Chunks = Roads[Event.OwnerID];
+  for (const std::vector<GroundPoint>& Stretch : Event.Stretches) {
+    if (Stretch.size() < 2) continue;
+    // lifted off the ground along its normal, and lying along its slope, as
+    // the zone line is
+    std::vector<Vec3> Line;
+    std::vector<Vec3> Ups;
+    for (const GroundPoint& Point : Stretch) {
+      Line.push_back(Point.Position + Point.Up * (Radius * kRoadLiftFraction));
+      Ups.push_back(Point.Up);
+    }
+    const std::vector<Vec3> Strip = BuildPathPreviewRibbon(
+        Line, Centre, Radius * kRoadHalfWidthFraction, &Ups);
+    // each pair of strip corners to the next as two triangles, in a chunk
+    // with room for all of them
+    const size_t Vertices = (Strip.size() / 2 - 1) * 6;
+    if (Chunks.empty() ||
+        Chunks.back().size() + Vertices > kRoadVerticesPerDraw) {
+      Chunks.emplace_back();
+    }
+    for (size_t i = 0; i + 3 < Strip.size(); i += 2) {
+      for (const size_t Corner : {0, 1, 2, 2, 1, 3}) {
+        Chunks.back().push_back(Strip[i + Corner]);
+      }
+    }
+  }
+}
+
 void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.City);
   if (!Objects) return;
@@ -1471,18 +1571,15 @@ void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
                                       Line, GlobeInt->GetGlobeCentre(),
                                       Radius * kCityZoneHalfWidthFraction,
                                       &Ups);
-  Zone.Houses.clear();
-  for (const GroundPoint& House : Event.Houses) {
-    // tilted with the ground, and sunk a little into it, so a box on a
-    // slope has no gap under its downhill edge
-    Zone.Houses.push_back(Mat4::FromTransform(
-        House.Position - House.Up * (Radius * kHouseSinkFraction),
-        Quat::RotationBetween(Vec3::UnitY(), House.Up).Normalised(), 1.f));
-  }
   // houses with no mesh to draw them in are left out, reported
-  Zone.HouseMesh = !Event.HouseMesh.empty() && EnsureMeshLoaded(Event.HouseMesh)
-                       ? Event.HouseMesh
-                       : std::string();
+  Zone.Houses.clear();
+  Zone.HouseMesh.clear();
+  if (Event.HouseMesh.empty() || !EnsureMeshLoaded(Event.HouseMesh)) return;
+  Zone.HouseMesh = Event.HouseMesh;
+  const float Height = Meshes.at(Event.HouseMesh).BoundsMax.y;
+  for (const GroundPoint& House : Event.Houses) {
+    Zone.Houses.push_back(HouseTransform(House, Height));
+  }
 }
 
 void RenderSystem::ChangeCameraOrbit(ChangeCameraOrbitAngleEvent Event) {

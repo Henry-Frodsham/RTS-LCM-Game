@@ -115,6 +115,9 @@ inline entt::entity BuildCity(entt::registry* Registry,
   StaggerWork(&Buildings, Entity);
   Registry->emplace<CityProjectsComponent>(Entity).Available =
       Command.Projects;
+  if (Command.Road.Enabled()) {
+    Registry->emplace<CityRoadsComponent>(Entity).Spec = Command.Road;
+  }
   if (Command.Zone.Radius > 0.f) {
     const int32_t Capacity =
         Registry->get<CityPopulationComponent>(Entity).Capacity;

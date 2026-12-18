@@ -21,7 +21,7 @@
 // the archetype is the one thing the code does know about, because it is
 // which set of components the entity is built with (EntityTemplates::
 // BuildCity / BuildUnit) and which of the player's allowances placing one
-// spends (Player::AvailableCities / AvailableUnits)
+// spends (Player::AvailableUnits; cities are unlimited)
 enum class EntityArchetype : uint8_t { City, Unit };
 
 struct EntityBlueprint {
@@ -61,6 +61,8 @@ struct EntityBlueprint {
   ZoneSpec Zone;
   // what it can build, from its optional "projects"
   std::vector<CityProjectSpec> Projects;
+  // the roads it can build, from its optional "road": none without one
+  RoadSpec Road;
   // the most of each good it stores, from its optional "storage": no limit
   // without one
   int32_t Storage = kNoStorageLimit;

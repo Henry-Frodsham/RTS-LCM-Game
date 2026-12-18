@@ -38,12 +38,13 @@ constexpr float kRowSpacing = 1.5f;
 // top, clear of the table above it
 constexpr float kPieRadius = 0.09f;
 constexpr float kPieDown = 0.27f + 0.015f + kPieRadius;
-// the two pies' centres across the box, as shares of its width, with a title
+// the three pies' centres across the box, as shares of its width, with a title
 // above each, clear of the table
-constexpr float kTypesAcross = 0.3f;
-constexpr float kSpreadAcross = 0.7f;
+constexpr float kTypesAcross = 0.18f;
+constexpr float kSpreadAcross = 0.5f;
+constexpr float kEarningsAcross = 0.82f;
 constexpr float kTitleLeftOfPie = 0.04f;
-constexpr float kTitleWidth = 0.2f;
+constexpr float kTitleWidth = 0.16f;
 constexpr float kTitleTop = kPieDown - kPieRadius - 0.025f - 0.003f;
 // where each column starts across the box, as a share of its width: the
 // class's, then each figure's
@@ -74,15 +75,20 @@ CityPopulationWindow::CityPopulationWindow(InputDevice* Device,
       TypesTitleName("city_population_types_title_" +
                      std::to_string(ThreadId)),
       SpreadTitleName("city_population_spread_title_" +
-                      std::to_string(ThreadId)) {
+                      std::to_string(ThreadId)),
+      EarningsName("city_population_earnings_" + std::to_string(ThreadId)),
+      EarningsTitleName("city_population_earnings_title_" +
+                        std::to_string(ThreadId)) {
   const UiStyle& Style = UiStyle::Game();
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
       {kLeft + kBoxInsetX, kTop + kBoxTop},
       {kBoxWidth, kBoxHeight}, BoxName, Style.GroupColour(0), OverlayName,
       true));
-  const std::array<std::pair<const std::string*, float>, 2> Pies = {
-      {{&PieName, kTypesAcross}, {&SpreadName, kSpreadAcross}}};
+  const std::array<std::pair<const std::string*, float>, 3> Pies = {
+      {{&PieName, kTypesAcross},
+       {&SpreadName, kSpreadAcross},
+       {&EarningsName, kEarningsAcross}}};
   for (const auto& [Name, Across] : Pies) {
     RS.RenderQueue->Enqueue(OverlayAddPieEvent(
         *Name, OverlayName,
@@ -95,8 +101,10 @@ CityPopulationWindow::CityPopulationWindow(InputDevice* Device,
         Queue.Enqueue(CityPopulationClassPressedCommand{Class});
       },
       Inbox));
-  const std::array<std::pair<const std::string*, const char*>, 2> Titles = {
-      {{&TypesTitleName, "Types"}, {&SpreadTitleName, ""}}};
+  const std::array<std::pair<const std::string*, const char*>, 3> Titles = {
+      {{&TypesTitleName, "Types"},
+       {&SpreadTitleName, ""},
+       {&EarningsTitleName, ""}}};
   for (std::size_t i = 0; i < Titles.size(); ++i) {
     RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
         BoxName, *Titles[i].first, Titles[i].second, "WHITE",
@@ -133,6 +141,7 @@ CityPopulationWindow::CityPopulationWindow(InputDevice* Device,
   Carried.push_back(BoxName);
   Carried.push_back(PieName);
   Carried.push_back(SpreadName);
+  Carried.push_back(EarningsName);
   Window.Carry(std::move(Carried));
   Show(false);
 }
@@ -155,7 +164,9 @@ void CityPopulationWindow::ShowPopulation(const CityPopulationEvent& People) {
   }
   Invests = People.Invests;
   Spread = People.Spread;
+  Earnings = People.Earnings;
   ShowSpread();
+  ShowEarnings();
   std::vector<std::pair<std::string, int64_t>> Parts;
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     Parts.emplace_back(kSocialClassNames[c].Label, People.Heads[c]);
@@ -177,6 +188,7 @@ void CityPopulationWindow::SelectClass(int32_t Class) {
                  ? Class
                  : -1;
   ShowSpread();
+  ShowEarnings();
 }
 
 void CityPopulationWindow::ShowSpread() {
@@ -202,6 +214,28 @@ void CityPopulationWindow::ShowSpread() {
       OverlaySetPieEvent(SpreadName, OverlayName, std::move(Slices)));
 }
 
+void CityPopulationWindow::ShowEarnings() {
+  std::vector<PieSlice> Slices;
+  std::string Title;
+  if (Selected >= 0) {
+    const auto Class = static_cast<std::size_t>(Selected);
+    std::vector<std::pair<std::string, int64_t>> Parts;
+    for (const SpreadShare& Part : Earnings[Class]) {
+      Parts.emplace_back(Part.Label, Part.Amount);
+    }
+    Slices = PercentSlices(Parts);
+    Title = std::string(kSocialClassNames[Class].Label) + " income";
+  }
+  if (Title != EarningsTitleShown) {
+    EarningsTitleShown = Title;
+    SetText(EarningsTitleName, Title);
+  }
+  if (Slices == EarningsShown) return;
+  EarningsShown = Slices;
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      OverlaySetPieEvent(EarningsName, OverlayName, std::move(Slices)));
+}
+
 void CityPopulationWindow::SetText(const std::string& Name,
                                    const std::string& Text) const {
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
@@ -215,7 +249,8 @@ void CityPopulationWindow::Show(bool Visible) {
   RS.RenderQueue->Enqueue(
       ChangeOverlayVisibilityEvent(OverlayName, BoxName, Visible));
   for (const std::string* Name :
-       {&PieName, &SpreadName, &TypesTitleName, &SpreadTitleName}) {
+       {&PieName, &SpreadName, &EarningsName, &TypesTitleName,
+        &SpreadTitleName, &EarningsTitleName}) {
     RS.RenderQueue->Enqueue(
         ChangeOverlayVisibilityEvent(OverlayName, *Name, Visible));
   }

@@ -39,7 +39,7 @@ ECSHelper::ECSHelper(entt::registry* Registry, ErrorReporter* Reporter,
         OnRegisterPlayerInbox(Event);
       });
   LinkBus->Subscribe<ClearWorldEvent>(
-      [this](const ClearWorldEvent&) { DestroyAllEntities(); });
+      [this](const ClearWorldEvent&) { ClearWorld(); });
 }
 
 namespace {
@@ -52,7 +52,13 @@ template <typename... Handlers>
 Overloaded(Handlers...) -> Overloaded<Handlers...>;
 }  // namespace
 
-void ECSHelper::ApplyQueuedCommands() { ApplyCommands(CommandQueue->Take()); }
+void ECSHelper::ApplyQueuedCommands() {
+  // the links first: a clear among them is the end of the game the inbox's
+  // commands were given for, and takes them with it rather than letting them
+  // land in the next one. ApplyCommands dispatches what is left of the links
+  LinkInbox->Dispatch();
+  ApplyCommands(CommandQueue->Take());
+}
 
 void ECSHelper::ApplyCommands(const std::vector<QueuedCommand>& Commands) {
   // first, so a tick's commands see the globe and inboxes sent before it
@@ -89,6 +95,8 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const StartCityProjectCommand& C) { StartCityProject(C); },
           [this](const FundBuildingCommand& C) { FundBuilding(C); },
           [this](const BuySharesCommand& C) { BuyShares(C); },
+          [this](const BuildRoadCommand& C) { BuildRoad(C); },
+          [this](const PreviewRoadCommand& C) { PreviewRoad(C); },
       },
       Command);
 }
@@ -153,18 +161,26 @@ void ECSHelper::StartCityProject(const StartCityProjectCommand& Command) {
       [&Command](const CityProjectSpec& P) {
         return P.Name == Command.Project;
       });
-  if (Spec == Projects->Available.end() ||
-      MoneyOf(*RegistryToUse, Command.PlayerId) < Spec->Cost) {
-    return;
-  }
-  const int64_t Cost = Spec->Cost;
-  // a queued project waits behind the one under way, or starts at once with
-  // nothing to wait for
-  const bool Waits = Command.Queue && (Projects->Active >= 0 ||
-                                       !Projects->Queued.empty());
-  if (Waits ? Projects->Enqueue(Command.Project)
+  auto* Buildings =
+      RegistryToUse->try_get<CityBuildingsComponent>(Tab->second);
+  if (Spec == Projects->Available.end()) return;
+  const int64_t Cost =
+      Buildings != nullptr
+          ? ConstructionPrice(*Buildings, Spec->Points, Spec->Cost)
+          : Spec->Cost;
+  if (MoneyOf(*RegistryToUse, Command.PlayerId) < Cost) return;
+  // a project waits its turn behind what the city is building, or starts at
+  // once with nothing to wait for. one not asked to queue is refused while
+  // another project is under way
+  const bool Busy = Projects->Active >= 0 || !Projects->Queued.empty() ||
+                    (Buildings != nullptr && !Buildings->Queue.empty());
+  const bool Waits = Busy && (Command.Queue || Projects->Active < 0);
+  const int64_t Ticket = Buildings != nullptr ? Buildings->NextTicket : 0;
+  if (Waits ? Projects->Enqueue(Command.Project, Ticket)
             : Projects->Start(Command.Project)) {
+    if (Waits && Buildings != nullptr) ++Buildings->NextTicket;
     Spend(RegistryToUse, Command.PlayerId, Cost);
+    if (Buildings != nullptr) PayConstructors(Buildings, Cost, Spec->Points);
   }
 }
 
@@ -191,15 +207,199 @@ void ECSHelper::BuyShares(const BuySharesCommand& Command) {
   }
 }
 
+// the way the player's tab city would lay a road to the tile under To. an
+// order with no way is reported; a preview, which is asked for on every tile
+// the cursor crosses, is not
+std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
+    int PlayerId, const Vec3& To, bool Report) {
+  const Globe* WorldGlobe = CurrentGlobe();
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(PlayerId);
+  if (WorldGlobe == nullptr) return std::nullopt;
+  const auto NoCity = [this, Report]() {
+    if (Report) {
+      ParentReporter->Report(ErrorDetail::CreateError(ErrorCode::ROAD_NO_CITY));
+    }
+    return std::nullopt;
+  };
+  if (Tab == Tabs.end()) return NoCity();
+  const entt::entity City = Tab->second;
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(City);
+  const auto* At = RegistryToUse->try_get<TransformComponent>(City);
+  auto* Roads = RegistryToUse->try_get<CityRoadsComponent>(City);
+  auto* Buildings = RegistryToUse->try_get<CityBuildingsComponent>(City);
+  if (Owner == nullptr || Owner->PlayerID != PlayerId || At == nullptr ||
+      Roads == nullptr || Buildings == nullptr) {
+    return NoCity();
+  }
+  // near enough one of the player's other cities, the road goes to it
+  entt::entity Partner = entt::null;
+  Vec3 Target = To;
+  float Nearest = WorldGlobe->GetRadius() * kRoadSnapFraction;
+  for (auto [Other, OtherOwner, OtherAt, OtherRoads, OtherBuildings] :
+       RegistryToUse
+           ->view<OwnershipComponent, TransformComponent, CityRoadsComponent,
+                  CityBuildingsComponent>()
+           .each()) {
+    const float Away = (OtherAt.Position - To).Length();
+    if (Other != City && OtherOwner.PlayerID == PlayerId &&
+        OtherRoads.Spec.Enabled() && Away <= Nearest) {
+      Nearest = Away;
+      Partner = Other;
+      Target = OtherAt.Position;
+    }
+  }
+  const auto Tiles = ResolveMoveTiles(At->Position, Target);
+  if (!Tiles) {
+    if (Report) {
+      ParentReporter->Report(
+          ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
+    }
+    return std::nullopt;
+  }
+  const auto [Start, Goal] = *Tiles;
+  RoadPlan Plan{Roads, Buildings, Start,
+                PlanRoad(*WorldGlobe, &Regions, &RoadsOf(RegistryToUse),
+                         BiomeMaskOf(Roads->Spec.Biomes), Start, Goal)};
+  if (Partner != entt::null) {
+    Plan.PartnerRoads = RegistryToUse->try_get<CityRoadsComponent>(Partner);
+    Plan.PartnerBuildings =
+        RegistryToUse->try_get<CityBuildingsComponent>(Partner);
+    Plan.PartnerStart = Goal;
+  }
+  if (Plan.Path.empty()) {
+    // a road to where it already starts is no mistake, only nothing to do
+    if (Report && Start != Goal) {
+      ParentReporter->Report(
+          ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
+    }
+    return std::nullopt;
+  }
+  return Plan;
+}
+
+namespace {
+template <typename Shares>
+int64_t TotalPrice(const Shares& Of) {
+  int64_t Total = 0;
+  for (const auto& Each : Of) Total += Each.Price;
+  return Total;
+}
+
+template <typename Shares>
+bool NothingToBuild(const Shares& Of) {
+  return std::all_of(Of.begin(), Of.end(),
+                     [](const auto& Each) { return Each.Points == 0; });
+}
+}  // namespace
+
+// a road to another of the player's cities is shared between them, each
+// laying the half nearest it, and each paid for by its own constructors
+std::vector<ECSHelper::RoadShare> ECSHelper::QuoteRoad(RoadPlan* Plan) {
+  RoadSplit Split = Plan->PartnerRoads != nullptr
+                        ? SplitRoad(Plan->Path)
+                        : RoadSplit{std::move(Plan->Path), {}};
+  std::vector<RoadShare> Shares;
+  Shares.push_back({Plan->Roads, Plan->Buildings, Plan->Start,
+                    std::move(Split.Near)});
+  if (!Split.Far.empty()) {
+    Shares.push_back({Plan->PartnerRoads, Plan->PartnerBuildings,
+                      Plan->PartnerStart, std::move(Split.Far)});
+  }
+  if (Shares.size() == 2) {
+    Shares[0].Joins = Shares[1].Joins = true;
+    Shares[0].Join = Shares[1].Path.back();
+    Shares[1].Join = Shares[0].Path.back();
+  }
+  for (RoadShare& Each : Shares) {
+    const int64_t NewCount = static_cast<int64_t>(
+        NewTiles(&RoadsOf(RegistryToUse), Each.Path));
+    Each.Points = static_cast<int32_t>(std::min<int64_t>(
+        NewCount * Each.Roads->Spec.Points,
+        std::numeric_limits<int32_t>::max()));
+    Each.Price = ConstructionPrice(*Each.Buildings, Each.Points,
+                                   NewCount * Each.Roads->Spec.Cost);
+  }
+  return Shares;
+}
+
+void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
+  std::optional<RoadPlan> Plan =
+      PlanCityRoad(Command.PlayerId, Command.Position, true);
+  if (!Plan) return;
+  // a road to another of the player's cities is shared between them, each
+  // laying the half nearest it, and each paid for by its own constructors
+  std::vector<RoadShare> Shares = QuoteRoad(&*Plan);
+  const int64_t Total = TotalPrice(Shares);
+  if (NothingToBuild(Shares)) {
+    ParentReporter->Report(
+        ErrorDetail::CreateError(ErrorCode::ROAD_NOTHING_TO_BUILD));
+    return;
+  }
+  if (!Spend(RegistryToUse, Command.PlayerId, Total)) {
+    ParentReporter->Report(
+        ErrorDetail::CreateError(ErrorCode::ROAD_UNAFFORDABLE));
+    return;
+  }
+  for (RoadShare& Each : Shares) {
+    PayConstructors(Each.Buildings, Each.Price, Each.Points);
+    RoadOrder Order;
+    Order.Ticket = Each.Buildings->NextTicket++;
+    Order.From = Each.From;
+    Order.Path = std::move(Each.Path);
+    Order.Joins = Each.Joins;
+    Order.Join = Each.Join;
+    Each.Roads->Orders.push_back(std::move(Order));
+  }
+}
+
+// draws the way a road to Command.Position would go, from the city to the
+// tile, or hides the line if there is none, and tells the player what it
+// would cost
+void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
+  std::optional<RoadPlan> Plan =
+      PlanCityRoad(Command.PlayerId, Command.Position, false);
+  std::vector<Vec3> Points;
+  RoadQuoteEvent Quote;
+  if (Plan) {
+    const Globe& WorldGlobe = *CurrentGlobe();
+    Points.reserve(Plan->Path.size() + 1);
+    Points.push_back(WorldGlobe.GetTileSurfacePosition(Plan->Start));
+    for (const uint32_t Tile : Plan->Path) {
+      Points.push_back(WorldGlobe.GetTileSurfacePosition(Tile));
+    }
+    const std::vector<RoadShare> Shares = QuoteRoad(&*Plan);
+    Quote.Valid = true;
+    Quote.Nothing = NothingToBuild(Shares);
+    Quote.Price = TotalPrice(Shares);
+    Quote.Affordable =
+        MoneyOf(*RegistryToUse, Command.PlayerId) >= Quote.Price;
+  }
+  const auto Inbox = PlayerInboxes.find(Command.PlayerId);
+  if (Inbox != PlayerInboxes.end()) {
+    Inbox->second->Enqueue(Quote);
+  }
+  Links.RenderQueue->Enqueue(
+      UpdatePathPreviewEvent(std::move(Points), Plan.has_value(),
+                             Command.PlayerId));
+}
+
 void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
   CityBuildingsComponent* City = OwnTabBuildings(Command.PlayerId);
   if (City == nullptr) return;
   for (std::size_t i = 0; i < City->Buildings.size(); ++i) {
     const BuildingSpec& Building = City->Buildings[i];
     if (Building.Name != Command.Building) continue;
-    if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Building.Cost &&
-        FundLevel(City, i, Stake{entt::null, 0, Building.Cost})) {
-      Spend(RegistryToUse, Command.PlayerId, Building.Cost);
+    if (Command.Open) {
+      OpenLevel(City, i);
+      return;
+    }
+    const int64_t Price =
+        ConstructionPrice(*City, Building.Points, Building.Cost);
+    if (MoneyOf(*RegistryToUse, Command.PlayerId) >= Price &&
+        FundLevel(City, i, Stake{entt::null, 0, Price})) {
+      Spend(RegistryToUse, Command.PlayerId, Price);
+      PayConstructors(City, Price, Building.Points);
     }
     return;
   }
@@ -261,6 +461,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       City.StartingStock = Blueprint->StartingStock;
       City.Zone = Blueprint->Zone;
       City.Projects = Blueprint->Projects;
+      City.Road = Blueprint->Road;
       Placed = SpawnCity(City);
       break;
     }
@@ -317,7 +518,12 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
   }
 
   bool AnyDestroyable = false;
+  bool CanRoad = false;
   for (const entt::entity Entity : Selected) {
+    const auto* Roads = RegistryToUse->try_get<CityRoadsComponent>(Entity);
+    const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Entity);
+    CanRoad = CanRoad || (Roads != nullptr && Roads->Spec.Enabled() &&
+                          Owner != nullptr && Owner->PlayerID == PlayerId);
     if (const ProducesUnitsComponent* Producer =
             RegistryToUse->try_get<ProducesUnitsComponent>(Entity)) {
       for (const std::string& Name : Producer->Trains) {
@@ -326,6 +532,12 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
     }
     AnyDestroyable =
         AnyDestroyable || RegistryToUse->all_of<DestroyableComponent>(Entity);
+  }
+  if (CanRoad) {
+    WheelOption Road;
+    Road.Kind = WheelActionKind::Road;
+    Road.Label = "BUILD ROAD";
+    Options.push_back(std::move(Road));
   }
   if (AnyDestroyable) {
     WheelOption Destroy;
@@ -576,7 +788,8 @@ void ECSHelper::SendIfChanged(int PlayerId, const Event& Now,
 
 namespace {
 // where each class of City's people works, by kind of building, or for a
-// class that invests, what it owns of each kind of building across every city
+// class that invests, what it owns of each kind of building across every city,
+// and where each class's income comes from, by kind of building
 void FillSpread(const entt::registry& Registry, entt::entity City,
                 const CityPopulationComponent& People,
                 CityPopulationEvent* Event) {
@@ -597,6 +810,15 @@ void FillSpread(const entt::registry& Registry, entt::entity City,
   const auto* Here = Registry.try_get<CityBuildingsComponent>(City);
   for (std::size_t c = 0; c < kSocialClassCount; ++c) {
     std::vector<SpreadShare>& Spread = Event->Spread[c];
+    if (Here != nullptr && Here->WagesTaken[c] > 0) {
+      Event->Earnings[c].push_back({"Wages", Here->WagesTaken[c]});
+    }
+    for (std::size_t i = 0; Here != nullptr && i < Here->Dividend.size(); ++i) {
+      if (Here->Dividend[i][c] > 0) {
+        Event->Earnings[c].push_back(
+            {Here->Buildings[i].Label + " dividends", Here->Dividend[i][c]});
+      }
+    }
     if (People.Invests[c] > 0) {
       for (const auto& [Label, Paid] : Owned[c]) {
         Spread.push_back({Label, Paid});
@@ -607,6 +829,7 @@ void FillSpread(const entt::registry& Registry, entt::entity City,
           Spread.push_back({Here->Buildings[i].Label, Here->Staffed[i][c]});
         }
       }
+      if (Here->Idle[c] > 0) Spread.push_back({"Unemployed", Here->Idle[c]});
     }
   }
 }
@@ -692,6 +915,33 @@ void ECSHelper::SendMoney() {
   }
 }
 
+namespace {
+// a stake's holder as the player reads it: the state, or a class of a city
+std::string HolderName(const entt::registry& Registry, const Stake& Owner) {
+  if (Owner.IsState()) return "State";
+  const auto Class = static_cast<std::size_t>(std::clamp<int32_t>(
+      Owner.Class, 0, static_cast<int32_t>(kSocialClassCount) - 1));
+  std::string Holder = kSocialClassNames[Class].Label;
+  const auto* Named = Registry.valid(Owner.City)
+                          ? Registry.try_get<CityNameComponent>(Owner.City)
+                          : nullptr;
+  if (Named != nullptr) Holder += " of " + Named->Name;
+  return Holder;
+}
+
+// who pays for Funders: the state if it does, and private investors if any
+// other holder does, each named once
+std::string PayersOf(const std::vector<Stake>& Funders) {
+  const auto Any = [&Funders](bool State) {
+    return std::any_of(Funders.begin(), Funders.end(), [State](const Stake& S) {
+      return S.IsState() == State;
+    });
+  };
+  if (Any(true) && Any(false)) return "State, Private investors";
+  return Any(true) ? "State" : Any(false) ? "Private investors" : "";
+}
+}  // namespace
+
 void ECSHelper::SendCityBuildings() {
   for (const auto& [PlayerId, City] : TabCities()) {
     const auto* Buildings =
@@ -733,17 +983,7 @@ void ECSHelper::SendCityBuildings() {
         Total += Owner.Paid;
         if (Owner.IsState()) State += Owner.Paid;
         if (Owner.Paid <= 0) continue;
-        std::string Holder = "State";
-        if (!Owner.IsState()) {
-          const auto Class = static_cast<std::size_t>(std::clamp<int32_t>(
-              Owner.Class, 0, static_cast<int32_t>(kSocialClassCount) - 1));
-          Holder = kSocialClassNames[Class].Label;
-          const auto* Named =
-              RegistryToUse->valid(Owner.City)
-                  ? RegistryToUse->try_get<CityNameComponent>(Owner.City)
-                  : nullptr;
-          if (Named != nullptr) Holder += " of " + Named->Name;
-        }
+        const std::string Holder = HolderName(*RegistryToUse, Owner);
         const auto Same = std::find_if(
             Report.Owners.begin(), Report.Owners.end(),
             [&Holder](const OwnerShare& Each) {
@@ -758,13 +998,30 @@ void ECSHelper::SendCityBuildings() {
       Report.StateShare =
           Total > 0 ? static_cast<int32_t>(State * 100 / Total) : 100;
       if (Buildings->Levels[i] < Buildings->MaxLevels[i]) {
-        Report.Cost = Spec.Cost;
+        Report.Cost = ConstructionPrice(*Buildings, Spec.Points, Spec.Cost);
       }
       Report.BuyPrice = BuyOutPrice(*Buildings, i);
+      Report.Investing = std::any_of(
+          Buildings->Queue.begin(), Buildings->Queue.end(),
+          [i](const QueuedLevel& Level) {
+            return Level.Building == static_cast<int32_t>(i) &&
+                   std::any_of(Level.Funders.begin(), Level.Funders.end(),
+                               [](const Stake& S) { return !S.IsState(); });
+          });
       Reports.push_back(std::move(Report));
     }
     CityBuildingsEvent Event(std::move(Reports), Buildings->Idle,
                              Buildings->Security);
+    for (const ConstructionItem& Item : ConstructionLine(
+             Buildings, RegistryToUse->try_get<CityProjectsComponent>(City),
+             RegistryToUse->try_get<CityRoadsComponent>(City))) {
+      Event.Construction.push_back(
+          {Item.Label,
+           Item.Open      ? "Private investors"
+           : Item.Project ? "State"
+                          : PayersOf(Item.Funders),
+           Item.Percent, Item.Project, Item.Open});
+    }
     const auto* People = RegistryToUse->try_get<CityPopulationComponent>(City);
     if (People != nullptr) Event.Wages = People->Wages;
     const auto* Stock = RegistryToUse->try_get<CityStockComponent>(City);
@@ -796,7 +1053,15 @@ void ECSHelper::SendCityProjects() {
   for (const auto& [PlayerId, City] : TabCities()) {
     if (const auto* Projects =
             RegistryToUse->try_get<CityProjectsComponent>(City)) {
-      CityProjectsEvent Event(Projects->Available, Projects->Active,
+      // as its builders price them
+      std::vector<CityProjectSpec> Priced = Projects->Available;
+      if (const auto* Buildings =
+              RegistryToUse->try_get<CityBuildingsComponent>(City)) {
+        for (CityProjectSpec& Each : Priced) {
+          Each.Cost = ConstructionPrice(*Buildings, Each.Points, Each.Cost);
+        }
+      }
+      CityProjectsEvent Event(std::move(Priced), Projects->Active,
                               Projects->Percent());
       Event.Queued = Projects->Queued;
       if (const auto* Stock =
@@ -1049,4 +1314,30 @@ void ECSHelper::DestroyAllEntities() {
   for (entt::entity Entity : Doomed) {
     DestroyEntity(Entity);
   }
+}
+
+void ECSHelper::ClearWorld() {
+  DestroyAllEntities();
+  // entity ids start again from the first, as they do in a new registry: the
+  // simulation's own state depends on them (StaggerWork, HashSimulation), so
+  // a game played after this is the game a new simulation would play
+  RegistryToUse->storage<entt::entity>().clear();
+  ClearMoney(RegistryToUse);
+  RoadsOf(RegistryToUse).Clear();
+  Links.RenderQueue->Enqueue(RoadsLaidEvent({}, 0, true));
+  CommandQueue->Clear();
+  LocalQueue->Clear();
+  // every player is forgotten until the next game registers their inbox
+  // again, and so is what each was last sent: a later game tells a player
+  // everything afresh rather than leaving them with what they were last told
+  PlayerInboxes.clear();
+  HeldResults.clear();
+  PendingUnitProgress.clear();
+  SentPopulations.clear();
+  SentStocks.clear();
+  SentProjects.clear();
+  SentBuildings.clear();
+  SentCaravans.clear();
+  SentMoney.clear();
+  NextSelectionOrder = 0;
 }

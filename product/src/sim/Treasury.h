@@ -21,5 +21,9 @@ int64_t MoneyOf(const entt::registry& Registry, int32_t PlayerId);
 
 void AddMoney(entt::registry* Registry, int32_t PlayerId, int64_t Amount);
 
+// forgets every player's money: each is back to Starting, as before anyone
+// was paid or charged. the game they were paid in is over
+void ClearMoney(entt::registry* Registry);
+
 // takes Amount from PlayerId. false, taking nothing, if they have less
 bool Spend(entt::registry* Registry, int32_t PlayerId, int64_t Amount);

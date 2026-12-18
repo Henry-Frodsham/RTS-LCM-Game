@@ -4,6 +4,7 @@
 #include <fmt/format.h>
 
 #include <charconv>
+#include <climits>
 #include <string>
 #include <vector>
 
@@ -31,7 +32,9 @@ std::optional<NetOptions> ParseNetOptions(
     const bool HasValue = Index + 1 < Args.size();
     const std::string Value = HasValue ? Args[Index + 1] : "";
     if (Option != "--host" && Option != "--join" && Option != "--port" &&
-        Option != "--watch" && Option != "--watch-every") {
+        Option != "--watch" && Option != "--watch-every" &&
+        Option != "--fuzz" && Option != "--fuzz-seconds" &&
+        Option != "--drive" && Option != "--max-fps") {
       Problem = fmt::format("{} isn't an option", Option);
     } else if (!HasValue) {
       Problem = fmt::format("{} needs a value", Option);
@@ -41,6 +44,21 @@ std::optional<NetOptions> ParseNetOptions(
       const std::optional<int> Every = Number(Value, 1, 72000);
       if (!Every) Problem = fmt::format("--watch-every {}: 1 to 72000", Value);
       Options.WatchEvery = Every.value_or(kDefaultWatchEvery);
+    } else if (Option == "--drive") {
+      Options.DrivePath = Value;
+    } else if (Option == "--max-fps") {
+      const std::optional<int> Fps = Number(Value, 1, 10000);
+      if (!Fps) Problem = fmt::format("--max-fps {}: 1 to 10000", Value);
+      Options.MaxFps = Fps.value_or(0);
+    } else if (Option == "--fuzz") {
+      Options.FuzzSeed = Number(Value, 0, INT_MAX);
+      if (!Options.FuzzSeed) Problem = fmt::format("{} isn't a seed", Value);
+    } else if (Option == "--fuzz-seconds") {
+      const std::optional<int> Seconds = Number(Value, 1, 86400);
+      if (!Seconds) {
+        Problem = fmt::format("--fuzz-seconds {}: 1 to 86400", Value);
+      }
+      Options.FuzzSeconds = Seconds.value_or(0);
     } else if (Option == "--port") {
       const std::optional<int> Port = Number(Value, 1, 65535);
       if (!Port) Problem = fmt::format("{} isn't a port", Value);

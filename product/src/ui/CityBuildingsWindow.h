@@ -24,13 +24,20 @@ struct CloseCityBuildingsCommand {};
 struct CityBuildingManagePressedCommand {
   std::size_t Slot;
 };
+// the FUND button on the Slot'th line shown, looked up as MANAGE's is
+struct CityBuildingLineFundPressedCommand {
+  std::size_t Slot;
+};
 
 // a city's buildings: a window titled Buildings in the middle of the
 // viewport, closed by the X in its top right corner, holding a ruled table
-// with a line for each building built, at level 1 or more: its level, its
-// employment, its profit a minute (green or red by its sign), and a
-// MANAGE button opening its manage window (BuildingManageWindow) over this
-// one. lines past the table's bottom are reached by scrolling
+// with a line for each building: its level, its employment, its profit a
+// minute (green or red by its sign), and a MANAGE button opening its manage
+// window (BuildingManageWindow) over this one. buildings built, at level 1 or
+// more, come first. those not yet built follow, with n/a for employment and
+// profit and a FUND button for the state to pay for their first level, which
+// is left off while private investors are building it. lines past the
+// table's bottom are reached by scrolling
 class CityBuildingsWindow {
  public:
   CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -42,11 +49,14 @@ class CityBuildingsWindow {
   // opens the manage window on the building on the Slot'th line shown, if
   // there is one
   void Manage(std::size_t Slot);
+  // the building on the Slot'th line shown, if it is unbuilt and can be funded
+  std::optional<std::string> ToFundAt(std::size_t Slot) const;
   void CloseManage() { Managing.Close(); }
   bool ManageOpen() const { return Managing.IsOpen(); }
   // the managed building to fund, or buy out, if that can be done
   std::optional<std::string> ToFund() const { return Managing.ToFund(); }
   std::optional<std::string> ToBuy() const { return Managing.ToBuy(); }
+  std::optional<std::string> ToOpen() const { return Managing.ToOpen(); }
   // moves the lines shown by Notches, up for more than none: scroll wheel
   // notches, or a part of one
   void Scroll(float Notches);
@@ -61,11 +71,17 @@ class CityBuildingsWindow {
   static constexpr std::size_t kColumns = 4;
 
  private:
-  // a line's cells by column, then its MANAGE button
+  // a line's cells by column, then its MANAGE and FUND buttons, which share
+  // its place: at most one is shown. Funds is what FUND last said
   struct Line {
     std::array<std::string, kColumns> Cells;
     std::unique_ptr<GenericButton> Button;
+    std::unique_ptr<GenericButton> Fund;
+    std::string Funds;
+    bool Unbuilt = false;
+    bool Fundable = false;
   };
+  static bool CanFund(const BuildingReport& Building);
   void Show(bool Visible);
   void ShowLine(const Line& Row, bool Visible) const;
   Line& LineFor(std::size_t Index);
@@ -94,7 +110,7 @@ class CityBuildingsWindow {
   // a line per building ever shown at once, the first Used of them in use
   std::vector<Line> Lines;
   std::size_t Used = 0;
-  // the city's buildings built
+  // the city's buildings, those built first
   std::vector<BuildingReport> Reports;
   // how far down the lines are scrolled
   float Offset = 0.f;

@@ -200,6 +200,27 @@ TEST_CASE("Construction - a land building's levels are capped by its land, "
   CHECK_EQ(StartingBuildings(Spec, {}).Levels, std::vector<int32_t>{2, 0});
 }
 
+TEST_CASE("Construction - a coastal building has no cap with any sea in its "
+          "land, and none at all without") {
+  BuildingSpec Port;
+  Port.Coastal = true;
+  Port.Staff[kPeasants] = 1;
+  BiomeCounts Shore{};
+  Shore[static_cast<std::size_t>(BiomeType::Ocean)] = 1;
+  CHECK_EQ(MaxLevels(Port, Shore), kNoLevelCap);
+  CHECK_EQ(MaxLevels(Port, Forest(9)), 0);
+  CHECK_EQ(MaxLevels(Port, {}), 0);
+  // it isn't a land building, so it starts at its own levels
+  CHECK_FALSE(Port.IsLand());
+  BuildingsSpec Spec;
+  Spec.Buildings = {Port};
+  CHECK_EQ(StartingBuildings(Spec, Shore).Levels, std::vector<int32_t>{0});
+  CHECK_EQ(StartingBuildings(Spec, Shore).MaxLevels,
+           std::vector<int32_t>{kNoLevelCap});
+  CHECK_EQ(StartingBuildings(Spec, Forest(9)).MaxLevels,
+           std::vector<int32_t>{0});
+}
+
 TEST_CASE("Construction - a land building with levels starts at them, up to "
           "its cap, and every land building can start at all or none") {
   BuildingsSpec Spec = Camps();
@@ -477,4 +498,132 @@ TEST_CASE("Construction - the game's goods are all made and used, its "
     AddsLevels = AddsLevels || !Project.Levels.empty();
   }
   CHECK(AddsLevels);
+}
+
+// ------------------------------------------------- what building costs
+
+TEST_CASE("Construction - a city's constructors price a point at what it "
+          "cost them and a margin, and ask the data's cost without them") {
+  CityBuildingsComponent City = StartingBuildings(Yard(), {});
+  // nothing made yet: the data's cost
+  CHECK_EQ(ConstructionPrice(City, 5, 77), 77);
+  City.PointCost = 2 * kMoneyPerCoin;
+  // 5 points at 2 coins and a fifth over, rounded up
+  CHECK_EQ(ConstructionPrice(City, 5, 77), 12);
+  CHECK_EQ(ConstructionPrice(City, 1, 77), 3);
+  // a thing that takes no construction has no price to ask
+  CHECK_EQ(ConstructionPrice(City, 0, 77), 77);
+  // and builders that are all gone ask nothing of their last work
+  City.Levels[0] = 0;
+  CHECK_EQ(ConstructionPrice(City, 5, 77), 77);
+}
+
+TEST_CASE("Construction - paying constructors sets the fee aside against "
+          "the points to build, and keeps nothing for a city without them") {
+  CityBuildingsComponent City = StartingBuildings(Yard(), {});
+  PayConstructors(&City, 10, 4);
+  CHECK_EQ(City.Escrow, 10 * kMoneyPerCoin);
+  CHECK_EQ(City.Unbuilt, 4 * kWorkPerUnit);
+  PayConstructors(&City, 5, 2);
+  CHECK_EQ(City.Escrow, 15 * kMoneyPerCoin);
+  CHECK_EQ(City.Unbuilt, 6 * kWorkPerUnit);
+  PayConstructors(&City, 0, 3);
+  PayConstructors(&City, -5, 3);
+  CHECK_EQ(City.Escrow, 15 * kMoneyPerCoin);
+  CHECK_EQ(City.Unbuilt, 6 * kWorkPerUnit);
+  CityBuildingsComponent Bare = StartingBuildings(Yard(), {});
+  Bare.Levels[0] = 0;
+  PayConstructors(&Bare, 10, 4);
+  CHECK_EQ(Bare.Escrow, 0);
+  CHECK_EQ(Bare.Unbuilt, 0);
+}
+
+TEST_CASE("Construction - builders are paid the fee evenly as the work is "
+          "done, all of it by the last") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 9);
+  auto& Buildings = Registry.get<CityBuildingsComponent>(Town);
+  Registry.get<CityPopulationComponent>(Town).Wages[kPeasants] = 100;
+  PayConstructors(&Buildings, 12, 3);
+  REQUIRE(Registry.get<CityProjectsComponent>(Town).Start("hall"));
+  // nothing is paid before any work is done
+  CHECK_EQ(Buildings.Escrow, 12 * kMoneyPerCoin);
+  int64_t Last = Buildings.Escrow;
+  int Paid = 0;
+  for (int i = 0; i < 1300 && Registry.get<CityProjectsComponent>(Town).Active
+                                    >= 0;
+       ++i) {
+    Tick(&Registry);
+    // never more than before, and what is left is in step with the work
+    CHECK_LE(Buildings.Escrow, Last);
+    if (Buildings.Escrow < Last) ++Paid;
+    Last = Buildings.Escrow;
+    if (Buildings.Unbuilt > 0) {
+      CHECK_LE(std::abs(Buildings.Escrow * 3 * kWorkPerUnit -
+                        Buildings.Unbuilt * 12 * kMoneyPerCoin),
+               3 * kWorkPerUnit + 12 * kMoneyPerCoin);
+    }
+  }
+  CHECK_EQ(Registry.get<CityProjectsComponent>(Town).Active, -1);
+  // over many turns, not in one
+  CHECK_GT(Paid, 10);
+  CHECK_EQ(Buildings.Escrow, 0);
+  CHECK_EQ(Buildings.Unbuilt, 0);
+}
+
+TEST_CASE("Construction - what caravans bring in is paid out a minute's "
+          "share a turn, a loss as it is a profit") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 9);
+  auto& Buildings = Registry.get<CityBuildingsComponent>(Town);
+  for (const int64_t Brought : {600 * kMoneyPerCoin, -600 * kMoneyPerCoin}) {
+    Buildings.Traded[0] = Brought;
+    Buildings.Stream[0] = 0;
+    Tick(&Registry);
+    // taken in, and only a share of it paid
+    CHECK_EQ(Buildings.Traded[0], 0);
+    CHECK_LT(std::abs(Buildings.Stream[0]), std::abs(Brought));
+    CHECK_GT(std::abs(Buildings.Stream[0]), std::abs(Brought) / 2);
+    CHECK_EQ(Buildings.Profit[0] > 0, Brought > 0);
+    // and each turn pays less than all that is left, so it runs down
+    int64_t Left = std::abs(Buildings.Stream[0]);
+    for (int i = 0; i < 100; ++i) {
+      Tick(&Registry);
+      CHECK_LT(std::abs(Buildings.Stream[0]), Left);
+      Left = std::abs(Buildings.Stream[0]);
+    }
+  }
+}
+
+TEST_CASE("Construction - a turn of building sets what a point costs, and "
+          "funding a project pays its constructors the price") {
+  entt::registry Registry;
+  const entt::entity Town = YardTown(&Registry, 9);
+  Registry.get<CityPopulationComponent>(Town).Wages[kPeasants] = 100;
+  const CityBuildingsComponent& Yard =
+      Registry.get<CityBuildingsComponent>(Town);
+  CHECK_EQ(Yard.PointCost, 0);
+  REQUIRE(Registry.get<CityProjectsComponent>(Town).Start("hall"));
+  Tick(&Registry);
+  // 2 builders at 100 wages make 3 points a minute
+  CHECK_GT(Yard.PointCost, 0);
+  const int64_t Cost = Yard.PointCost;
+  CHECK_EQ(ConstructionPrice(Yard, 3, 0),
+           (3 * (Cost * 120 / 100) + kMoneyPerCoin - 1) / kMoneyPerCoin);
+  // it is kept for as long as nothing is being built
+  for (int i = 0; i < 1300; ++i) Tick(&Registry);
+  CHECK_EQ(Registry.get<CityProjectsComponent>(Town).Active, -1);
+  CHECK_GT(Yard.PointCost, 0);
+}
+
+TEST_CASE("Construction - a project is paid for at its constructors' price, "
+          "and what it cost reaches them") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  // the town has no builders, so it asks the data's cost
+  CHECK_EQ(ConstructionPrice(Buildings, 2, 10), 10);
+  World.Factory.Apply(StartCityProjectCommand(1, "workshop"));
+  CHECK_EQ(MoneyOf(World.Registry, 1), 90);
+  for (const int64_t Paid : Buildings.Traded) CHECK_EQ(Paid, 0);
 }

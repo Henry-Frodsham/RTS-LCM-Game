@@ -12,12 +12,17 @@ working folder, or what the game's --watch gave.
                                  can follow it), and when the game stalls
   watch_state.py [FILE] --once   prints the whole state, summarised, and exits
   watch_state.py [FILE] --json   prints the raw JSON and exits
+  watch_state.py [FILE] --ui     the same three, for the UI (UiDump.h) in
+                                 FILE's .ui.json beside it: what shows, what
+                                 RmlUi drew against the model's word, and the
+                                 last things the UI was told to do
 
 Python's standard library only.
 """
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -173,6 +178,58 @@ def changes(old, new):
     return out
 
 
+def ui_path(path):
+    return os.path.splitext(path)[0] + ".ui.json"
+
+
+def ui_summary(ui):
+    """the UI's frame, what shows in each overlay, whatever RmlUi and the
+    model disagree on, and the trail"""
+    lines = [f"frame {ui['frame']}"]
+    for overlay in ui["overlays"]:
+        if "pinned" in overlay:
+            lines.append(f"{overlay['name']}: {overlay['pinned']} pinned")
+            continue
+        shown = [e for e in overlay["elements"] if e["model"]["shows"]]
+        lines.append(f"{overlay['name']}: {len(shown)} shown"
+                     + ("" if overlay["visible"] else " (overlay hidden)"))
+    for name in diverged(ui):
+        lines.append(f"DIVERGED {name}")
+    lines.append("trail:")
+    lines.extend(f"  [{n['frame']}] {n['what']}" for n in ui["trail"][-30:])
+    return "\n".join(lines)
+
+
+def diverged(ui):
+    return sorted(e["name"] for o in ui["overlays"]
+                  for e in o.get("elements", []) if e["diverged"])
+
+
+def watch_ui(path, heart, poll, ignore):
+    """a line for each element that starts or stops diverging, and for each
+    event the UI is told of, as it comes"""
+    seen, split = set(), set()
+    print(f"watching {path}", flush=True)
+    while True:
+        heart.beat()
+        ui = load(path)
+        if ui is not None:
+            for note in ui["trail"]:
+                key = (note["frame"], note["what"])
+                if key not in seen:
+                    seen.add(key)
+                    if ignore and re.search(ignore, note["what"]):
+                        continue
+                    print(f"[{note['frame']}] {note['what']}", flush=True)
+            now = set(diverged(ui))
+            for name in sorted(now - split):
+                print(f"[{ui['frame']}] DIVERGED {name}", flush=True)
+            for name in sorted(split - now):
+                print(f"[{ui['frame']}] agrees again {name}", flush=True)
+            split = now
+        time.sleep(poll)
+
+
 def fresh_state(path, heart, wait, poll):
     """the first state the game writes after this asks for one, or None if
     none comes within wait seconds"""
@@ -223,6 +280,12 @@ def main():
                         help="print the state, summarised, and exit")
     parser.add_argument("--json", action="store_true",
                         help="print the raw state and exit")
+    parser.add_argument("--ui", action="store_true",
+                        help="the UI's state (FILE's .ui.json) instead")
+    parser.add_argument("--ignore", default="FPS",
+                        help="with --ui, a regex for trail events not worth "
+                             "printing: the frame counter's text changes "
+                             "every frame (FPS)")
     parser.add_argument("--poll", type=float, default=0.5,
                         help="seconds between reads (0.5)")
     parser.add_argument("--stall", type=float, default=5.0,
@@ -231,19 +294,25 @@ def main():
                         help="with --once or --json, seconds to wait for "
                              "the game to write (5)")
     args = parser.parse_args()
+    # captions hold characters a Windows console's code page lacks
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    path = ui_path(args.file) if args.ui else args.file
     with Heartbeat(args.file) as heart:
         if args.once or args.json:
-            state = fresh_state(args.file, heart, args.wait, args.poll)
+            state = fresh_state(path, heart, args.wait, args.poll)
             if state is None:
                 print(f"the game wrote no state to "
-                      f"{os.path.abspath(args.file)} in {args.wait:.0f} s: "
+                      f"{os.path.abspath(path)} in {args.wait:.0f} s: "
                       "is it running, and past the menu?", file=sys.stderr)
                 return 1
             print(json.dumps(state, indent=1) if args.json
-                  else summary(state))
+                  else ui_summary(state) if args.ui else summary(state))
             return 0
         try:
-            watch(args.file, heart, args.poll, args.stall)
+            if args.ui:
+                watch_ui(path, heart, args.poll, args.ignore)
+            else:
+                watch(path, heart, args.poll, args.stall)
         except KeyboardInterrupt:
             pass
     return 0

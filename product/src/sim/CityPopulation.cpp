@@ -5,7 +5,6 @@
 #include <cmath>
 #include <numeric>
 
-#include "sim/CityBuildings.h"
 #include "sim/SimClock.h"
 
 int32_t CityPopulationComponent::Total() const {
@@ -76,11 +75,6 @@ void GrowCities(entt::registry* Registry) {
     // a full city's clock stops, so with room again it gains its next head
     // a whole interval later
     if (City.TicksPerPerson <= 0 || City.Total() >= City.Capacity) {
-      continue;
-    }
-    const auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
-    if (Buildings != nullptr &&
-        !RoomToGrow(*Buildings, City.Heads, City.NextClass())) {
       continue;
     }
     City.GrowthCredit += City.MetOverall();

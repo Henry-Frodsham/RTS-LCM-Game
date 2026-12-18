@@ -15,3 +15,8 @@ struct WheelSlotPressedCommand {
 // cancel button drops the city
 struct CityNameConfirmedCommand {};
 struct CityNameCancelledCommand {};
+
+// the road prompt (RoadPrompt) asked "Build road?", and its CONFIRM or CANCEL
+// button was pressed, on the main thread
+struct RoadBuildConfirmedCommand {};
+struct RoadBuildCancelledCommand {};

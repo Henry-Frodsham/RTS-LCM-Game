@@ -25,6 +25,11 @@ class StateWatch {
  public:
   using Clock = std::filesystem::file_time_type::clock;
   static constexpr std::chrono::seconds kWatcherGone{5};
+  static constexpr uint64_t kUiEveryFrames = 15;
+  // a UI write that fails is tried again next frame, and reported only once
+  // this many in a row have: a watcher reading the file holds it for a moment
+  // (Windows won't replace a file that is open), which isn't news
+  static constexpr int kUiGiveUp = 100;
 
   // Now is the time a heartbeat is judged against
   StateWatch(std::string Path, int EveryTicks,
@@ -34,18 +39,28 @@ class StateWatch {
   // a watcher is open
   void OnTick(const entt::registry& Registry);
 
+  // counts a frame drawn, and writes what Dump gives to the UI's file (Path
+  // with .ui.json for its extension) every kUiEveryFrames while a watcher is
+  // open. Dump is only called when one is due. main thread only
+  void OnFrame(const std::function<nlohmann::json()>& Dump);
+
   // whether a watcher's heartbeat is fresh
   bool Watched() const;
 
   uint64_t Ticks() const { return Tick; }
 
  private:
-  bool Write(const nlohmann::json& State) const;
+  // replaces the file at To whole. false if it could not
+  static bool Write(const std::string& To, const nlohmann::json& State);
 
   std::string Path;
+  std::string UiPath;
   std::string Heartbeat;
   int Every;
   std::function<Clock::time_point()> Now;
   uint64_t Tick = 0;
   bool Reported = false;
+  uint64_t Frame = 0;
+  bool UiReported = false;
+  int UiFailures = 0;
 };

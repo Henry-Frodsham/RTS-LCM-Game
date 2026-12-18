@@ -42,6 +42,29 @@ TEST_CASE("ParseNetOptions - a watcher's file and period, alongside any "
   CHECK_EQ(Watched->WatchEvery, 5);
 }
 
+TEST_CASE("ParseNetOptions - a sweep's seed and length") {
+  const auto Off = ParseNetOptions({});
+  REQUIRE(Off.has_value());
+  CHECK_FALSE(Off->FuzzSeed.has_value());
+  CHECK_EQ(Off->FuzzSeconds, 0);
+
+  const auto Fuzzed = ParseNetOptions({"--fuzz", "0", "--fuzz-seconds", "90"});
+  REQUIRE(Fuzzed.has_value());
+  REQUIRE(Fuzzed->FuzzSeed.has_value());
+  CHECK_EQ(*Fuzzed->FuzzSeed, 0);
+  CHECK_EQ(Fuzzed->FuzzSeconds, 90);
+  CHECK(Off->DrivePath.empty());
+  const auto Driven = ParseNetOptions({"--drive", "run1"});
+  REQUIRE(Driven.has_value());
+  CHECK_EQ(Driven->DrivePath, "run1");
+  CHECK_FALSE(ParseNetOptions({"--drive"}).has_value());
+  CHECK_EQ(Off->MaxFps, 0);
+  CHECK_EQ(ParseNetOptions({"--max-fps", "60"})->MaxFps, 60);
+  CHECK_FALSE(ParseNetOptions({"--max-fps", "0"}).has_value());
+  CHECK_FALSE(ParseNetOptions({"--max-fps", "fast"}).has_value());
+  CHECK_FALSE(ParseNetOptions({"--max-fps"}).has_value());
+}
+
 TEST_CASE("ParseNetOptions - anything it can't read is refused, and "
           "reported") {
   const std::vector<std::vector<std::string>> Bad = {
@@ -58,6 +81,10 @@ TEST_CASE("ParseNetOptions - anything it can't read is refused, and "
       {"--watch"},                         // no file
       {"--watch-every", "0"},              // too often
       {"--watch-every", "72001"},          // too seldom
+      {"--fuzz", "-1"},                    // not a seed
+      {"--fuzz", "x"},                     // nor this
+      {"--fuzz-seconds", "0"},             // no time at all
+      {"--fuzz-seconds", "86401"},         // more than a day
   };
   for (const auto& Args : Bad) {
     CAPTURE(Args.size());

@@ -160,6 +160,16 @@ void OverlayController::LayoutPie(Pie* Chart) {
                             : Colour;
     }
     Redraw(Name);
+    // what is drawn is what the model says, or the pie shows wrongly while
+    // hover, which reads the model, still works
+    const std::string Drift = Mirror.Mismatch(Model, Name);
+    if (!Drift.empty()) {
+      OverlayErrorReporter.Report(ErrorDetail::CreateError(
+          ErrorCode::OVERLAY_MIRROR_DRIFT,
+          fmt::format("pie {} strip {} (row {} of {} slices): {}", Chart->Name,
+                      s, s < Spans.size() ? Spans[s].Row : 0,
+                      Chart->Slices.size(), Drift)));
+    }
   }
 }
 

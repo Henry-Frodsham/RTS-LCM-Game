@@ -87,6 +87,29 @@ TEST_CASE("ViewFrustum - a sphere just over an edge is kept, one just clear "
   CHECK_FALSE(Frustum.Intersects(Vec3(0.f, Edge + Reach * 1.1f, 0.f), 1.f));
 }
 
+TEST_CASE("HouseTransform - a quarter of a house is under the ground, along "
+          "the ground's own up") {
+  const float Height = 0.006f;
+  for (const Vec3& Up : {Vec3::UnitY(), Vec3(1.f, 2.f, -2.f).Normalised()}) {
+    const GroundPoint Ground{Vec3(0.3f, -0.1f, 2.f), Up};
+    const Mat4 Transform = HouseTransform(Ground, Height);
+    const Vec3 Base = Transform.TransformPoint(Vec3::Zero());
+    const Vec3 Roof = Transform.TransformPoint(Vec3(0.f, Height, 0.f));
+    CHECK_EQ((Base - Ground.Position).Dot(Up) / Height,
+             doctest::Approx(-0.25f).epsilon(0.001));
+    CHECK_EQ((Roof - Ground.Position).Dot(Up) / Height,
+             doctest::Approx(0.75f).epsilon(0.001));
+    CHECK_EQ((Roof - Base).Length() / Height,
+             doctest::Approx(1.f).epsilon(0.001));
+  }
+}
+
+TEST_CASE("HouseTransform - a mesh with no height stands on the ground") {
+  const GroundPoint Ground{Vec3(1.f, 2.f, 3.f), Vec3::UnitY()};
+  const Vec3 Base = HouseTransform(Ground, 0.f).TransformPoint(Vec3::Zero());
+  CHECK_EQ((Base - Ground.Position).Length(), doctest::Approx(0.f));
+}
+
 TEST_CASE("CollectUnitInstances - one batch per mesh, of the units in view "
           "only") {
   const std::unordered_map<std::string, LoadedMesh> Meshes = {

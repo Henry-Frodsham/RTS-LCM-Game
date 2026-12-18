@@ -1,10 +1,12 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
 #include "instance/Player.h"
+#include "sim/Biome.h"
 #include "render/RenderSystem.h"
 #include "sim/SimCommand.h"
 #include "sim/WorldEvent.h"
@@ -12,6 +14,7 @@
 #include "ui/CityManagementTab.h"
 #include "ui/LensBar.h"
 #include "ui/UIBackdrop.h"
+#include "ui/UILabel.h"
 
 class PlayerUI {
  public:
@@ -42,6 +45,9 @@ class PlayerUI {
   void ApplyCityResources(const MarketReport& Market);
   // the player's selected caravan, or none, on the caravan panel
   void ApplyCaravan(const std::optional<CaravanReport>& Caravan);
+  // a window or panel is open over the game: the city tab with its windows,
+  // or the caravan panel
+  bool HasPanelOpen() const;
   // scrolls the open window that scrolls (CityManagementTab::Scroll), or
   // returns false for the camera to zoom instead
   bool Scroll(float Notches);
@@ -51,10 +57,19 @@ class PlayerUI {
   void ShowMoney(int64_t Money, int64_t Trend = 0);
   // the coins in the player's investment pool, beside the money: "Pool: 40"
   void ShowPool(int64_t Pool);
+  // the biome under the cursor in the bottom right corner, hidden with none
+  void ShowBiome(std::optional<BiomeType> Biome);
+  // the corner label's text for a biome: "Biome: Forest"
+  static std::string BiomeText(BiomeType Biome);
   // shows the top bar while the player is in the game, and hides it on any
   // menu, closing the city tab and caravan panel with it. it starts hidden,
   // as the instance is made on the main menu
   void ShowInGame(bool InGame);
+  // the game is over: the money and the pool read none again, as they did
+  // when the instance was made. the bar, the city tab, the caravan panel and
+  // the lens are put away by ShowInGame(false), which the instance calls as
+  // it leaves the game
+  void Reset();
 
  private:
   void SetUp();
@@ -77,4 +92,7 @@ class PlayerUI {
   UIBackdrop TopBar;
   std::string MoneyName;
   std::string PoolName;
+  std::unique_ptr<UILabel> BiomeLabel;
+  bool InGame = false;
+  std::optional<BiomeType> ShownBiome;
 };

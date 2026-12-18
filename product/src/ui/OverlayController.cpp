@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
@@ -17,6 +18,15 @@
 
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
+
+namespace {
+constexpr std::size_t kTrailLength = 256;
+}  // namespace
+
+void OverlayController::Record(std::string What) {
+  if (Notes.size() >= kTrailLength) Notes.pop_front();
+  Notes.push_back({FrameCount, std::move(What)});
+}
 
 bool OverlayController::IsKnownMaterial(const std::string& Material) const {
   // the UI's flat colours, and the other materials Ogre had loaded, which it
@@ -138,6 +148,7 @@ void OverlayController::SetVisible(const std::string& Name, bool Visible) {
 // that one only. one made for no device, or for a device with no viewport, is
 // drawn over every viewport once something is put in it
 void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
+  PERF_ZONE("ui/CreateOverlay");
   RenderSystem& Render = RenderSystem::GetInstance();
   ViewPortController* Viewport = Event.InstanceViewPort;
   if (Viewport == nullptr && Event.InstanceDevice != nullptr) {
@@ -171,6 +182,7 @@ void OverlayController::CreateOverlay(CreateOverlayEvent Event) {
 
 // add a 2d mesh to the scene, to a preexisting overlay
 void OverlayController::AddBox(OverlayAddBoxEvent Event) {
+  PERF_ZONE("ui/AddBox");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -209,6 +221,7 @@ void OverlayController::AddBox(OverlayAddBoxEvent Event) {
 
 // add text to scene, standalone by default. attached to a transparent panel
 void OverlayController::AddText(OverlayAddTextEvent Event) {
+  PERF_ZONE("ui/AddText");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -262,6 +275,7 @@ void OverlayController::AddText(OverlayAddTextEvent Event) {
 }
 
 void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
+  PERF_ZONE("ui/AddTextToPanel");
   const UiElement* Parent = Model.Find(Event.PanelName);
   if (Parent == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
@@ -313,6 +327,7 @@ void OverlayController::AddTextToPanel(OverlayAddTextToPanelEvent Event) {
 // a slider's fill purely visual while still letting it be resized via
 // EditPanel, since element names are global regardless of nesting
 void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
+  PERF_ZONE("ui/AddBoxToPanel");
   const UiElement* Parent = Model.Find(Event.PanelName);
   if (Parent == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
@@ -357,6 +372,7 @@ void OverlayController::AddBoxToPanel(OverlayAddBoxToPanelEvent Event) {
 }
 
 void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
+  PERF_ZONE("ui/EditPanel");
   if (Model.FindOverlay(Event.OverlayToFindIn) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -390,12 +406,19 @@ void OverlayController::EditPanel(OverlayEditPanelEvent Event) {
   }
   if (Event.NewMaterialName != "USE_OLD") {
     SetMaterial(Event.NameOfExisting, Event.NewMaterialName);
+    // what a pressable element goes back to when it is let go of
+    OverlayInfo* Info = FindInfo(Event.NameOfExisting);
+    if (Info != nullptr && IsKnownMaterial(Event.NewMaterialName)) {
+      Info->BaseMaterial = Event.NewMaterialName;
+    }
   }
+  Record("edit " + Event.NameOfExisting);
   Redraw(Event.NameOfExisting);
   RefitGroups(Event.OverlayToFindIn);
 }
 
 void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
+  PERF_ZONE("ui/FitPanelToText");
   if (Model.FindOverlay(Event.OverlayToFindIn) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -436,12 +459,22 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
     Event.Centre[0] += Holder->OffsetX;
     Event.Centre[1] += Holder->OffsetY;
   }
-  ApplyFit(Event);
-  RefitGroups(Event.OverlayToFindIn);
-  Fits.insert_or_assign(Event.PanelName, std::move(Event));
+  Record("fit " + Event.PanelName + " to " + Event.TextName);
+  const std::string PanelName = Event.PanelName;
+  const std::string Overlay = Event.OverlayToFindIn;
+  Fits.insert_or_assign(PanelName, std::move(Event));
+  if (!Batching) {
+    ApplyFit(Fits.at(PanelName));
+  } else if (std::find(FitsWanted.begin(), FitsWanted.end(), PanelName) ==
+             FitsWanted.end()) {
+    FitsWanted.push_back(PanelName);
+  }
+  RefitGroups(Overlay);
 }
 
-void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
+void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit,
+                                 bool UpdateFirst) {
+  PERF_ZONE("ui/ApplyFit");
   UiElement* Panel = Model.Find(Fit.PanelName);
   UiElement* Text = Model.Find(Fit.TextName);
   if (Panel == nullptr || Text == nullptr) {
@@ -453,9 +486,15 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
   // around the caption however wide the viewport is
   const float PadX = Fit.Padding[0] * Mirror.HeightToWidth(Model, Fit.TextName);
   const float PadY = Fit.Padding[1];
-  const float PanelWidth = std::max(
-      Mirror.MeasureCaption(Model, Fit.TextName) + (PadX * 2.f), Fit.MinWidth);
-  const float PanelHeight = Text->CharHeight + (PadY * 2.f);
+  float PanelWidth = std::max(
+      Mirror.MeasureCaption(Model, Fit.TextName, UpdateFirst) + (PadX * 2.f),
+      Fit.MinWidth);
+  float PanelHeight = Text->CharHeight + (PadY * 2.f);
+  // a square takes the longer side for both
+  if (Fit.Square) {
+    PanelWidth = std::max(PanelWidth, PanelHeight);
+    PanelHeight = PanelWidth;
+  }
 
   Panel->Width = PanelWidth;
   Panel->Height = PanelHeight;
@@ -475,6 +514,7 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit) {
 }
 
 void OverlayController::RefitContext(Rml::Context* Context) {
+  PERF_ZONE("ui/RefitContext");
   for (const auto& [PanelName, Fit] : Fits) {
     const Rml::Element* Drawn = Mirror.Find(Model, PanelName);
     if (Drawn != nullptr && Drawn->GetContext() == Context) {
@@ -488,6 +528,7 @@ void OverlayController::RefitContext(Rml::Context* Context) {
 }
 
 void OverlayController::AddWindow(OverlayWindowEvent Event) {
+  PERF_ZONE("ui/AddWindow");
   const UiElement* Panel = Model.Find(Event.WindowName);
   if (Panel == nullptr || Panel->Overlay != Event.OverlayToUse) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
@@ -601,7 +642,7 @@ bool OverlayController::DragWindow(const std::string& Overlay,
     RefitGroups(Overlay);
     return true;
   }
-  if (Cmd.Released) return false;
+  if (Cmd.Released || Cmd.Repeat) return false;
   const UiOverlay* Owner = Model.FindOverlay(Overlay);
   const Window* Top = WindowAt(Overlay, X, Y);
   // nothing pressable over it, nor anything it holds at the point
@@ -617,6 +658,7 @@ bool OverlayController::DragWindow(const std::string& Overlay,
 }
 
 void OverlayController::GroupElements(OverlayGroupEvent Event) {
+  PERF_ZONE("ui/GroupElements");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -678,6 +720,7 @@ bool CaretBlinkOn(float Blink) {
 }  // namespace
 
 void OverlayController::AddTextEntry(OverlayAddTextEntryEvent Event) {
+  PERF_ZONE("ui/AddTextEntry");
   if (Model.FindOverlay(Event.OverlayToUse) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -784,10 +827,13 @@ void OverlayController::FitEntry(TextEntry* Entry) {
 }
 
 void OverlayController::FocusEntryAt(const std::string& Overlay, float X,
-                                     float Y) {
+                                     float Y, int Top) {
   for (TextEntry& Entry : Entries) {
     if (Entry.Overlay != Overlay) continue;
-    const bool Hit = Model.Contains(Entry.Box, X, Y);
+    // something drawn over the entry, a window it isn't in, takes the press
+    const UiElement* Box = Model.Find(Entry.Box);
+    const bool Hit = Box != nullptr && Top <= Box->Layer &&
+                     Model.Contains(Entry.Box, X, Y);
     if (Hit != Entry.Focused) {
       Entry.Focused = Hit;
       Entry.Blink = 0.f;
@@ -855,6 +901,7 @@ void OverlayController::TypeText(TypedTextCommand Cmd) {
 }
 
 void OverlayController::AdvanceCaret(float Seconds) {
+  ++FrameCount;
   for (TextEntry& Entry : Entries) {
     if (!Entry.Focused) continue;
     const bool WasOn = CaretBlinkOn(Entry.Blink);
@@ -891,6 +938,7 @@ UiBox Union(const UiBox& A, const UiBox& B) {
 }  // namespace
 
 bool OverlayController::DrawnExtent(const std::string& Name, UiBox* Extent) {
+  PERF_ZONE("ui/DrawnExtent");
   const UiElement* Element = Model.Find(Name);
   if (Element == nullptr || !Element->Visible) {
     return false;
@@ -921,6 +969,42 @@ bool OverlayController::DrawnExtent(const std::string& Name, UiBox* Extent) {
 }
 
 void OverlayController::RefitGroups(const std::string& Overlay) {
+  if (!Batching) {
+    RefitGroupsNow(Overlay);
+  } else if (std::find(RefitsWanted.begin(), RefitsWanted.end(), Overlay) ==
+             RefitsWanted.end()) {
+    RefitsWanted.push_back(Overlay);
+  }
+}
+
+void OverlayController::EndBatch() {
+  Batching = false;
+  // fitting moves boxes, never a font, so one layout serves every measure
+  std::vector<std::string> Fitting = std::move(FitsWanted);
+  FitsWanted.clear();
+  Rml::Context* UpToDate = nullptr;
+  for (const std::string& PanelName : Fitting) {
+    const auto Fit = Fits.find(PanelName);
+    const Rml::Element* Drawn = Mirror.Find(Model, PanelName);
+    if (Fit == Fits.end() || Drawn == nullptr) continue;
+    if (Drawn->GetContext() != UpToDate) {
+      UpToDate = Drawn->GetContext();
+      UpToDate->Update();
+    }
+    ApplyFit(Fit->second, false);
+  }
+  // every overlay at once covers any one of them
+  std::vector<std::string> Wanted = std::move(RefitsWanted);
+  RefitsWanted.clear();
+  if (std::find(Wanted.begin(), Wanted.end(), "") != Wanted.end()) {
+    RefitGroupsNow("");
+    return;
+  }
+  for (const std::string& Overlay : Wanted) RefitGroupsNow(Overlay);
+}
+
+void OverlayController::RefitGroupsNow(const std::string& Overlay) {
+  PERF_ZONE("ui/RefitGroups");
   const UiStyle& Style = UiStyle::Game();
   // captions are measured with their styles current, and one layout of the
   // context does for all of them: one each made a page of sliders crawl
@@ -947,13 +1031,14 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
       }
     }
     Box->Visible = Any;
+    Record("refit " + Fitted.Name + (Any ? "" : " (empty)"));
     if (Any) {
       // in viewport heights, as a button's padding is, so the gap is the
       // same few pixels each way whatever the viewport's shape
-      const float PadX = 2.f * Style.ButtonPaddingX *
-                         Mirror.HeightToWidth(Model, Fitted.Name);
+      const float PadX =
+          Style.GroupPad() * Mirror.HeightToWidth(Model, Fitted.Name);
       // the same clear space above and below as either side
-      const float PadY = 2.f * Style.ButtonPaddingX;
+      const float PadY = Style.GroupPad();
       Box->Left = Bounds.Left - PadX;
       Box->Top = Bounds.Top - PadY;
       Box->Width = Bounds.Width + (PadX * 2.f);
@@ -964,6 +1049,7 @@ void OverlayController::RefitGroups(const std::string& Overlay) {
 }
 
 void OverlayController::EditText(OverlayEditTextEvent Event) {
+  PERF_ZONE("ui/EditText");
   if (Model.FindOverlay(Event.OverlayToFindIn) == nullptr) {
     OverlayErrorReporter.Report(ErrorDetail::CreateError(
         ErrorCode::OVERLAY_NOT_FOUND,
@@ -1024,6 +1110,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
       SetMaterial(PanelName, Event.NewMaterialName);
     }
   }
+  Record("text " + Event.NameOfExisting + " \"" + Text->Caption + "\"");
   Redraw(Event.NameOfExisting);
   if (HasOwnPanel) Redraw(PanelName);
   for (TextEntry& Entry : Entries) {
@@ -1034,6 +1121,7 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
 
 void OverlayController::ChangeOverlayVisibility(
     ChangeOverlayVisibilityEvent Event) {
+  PERF_ZONE("ui/ChangeOverlayVisibility");
   if (Model.FindOverlay(Event.OverlayName) == nullptr) {
     OverlayErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::OVERLAY_NOT_FOUND));
@@ -1048,6 +1136,7 @@ void OverlayController::ChangeOverlayVisibility(
     return;
   }
 
+  Record((Event.Visibility ? "show " : "hide ") + Event.ObjectName);
   Element->Visible = Event.Visibility;
   // a hidden pie's label goes with it
   if (!Event.Visibility && FindPie(Event.ObjectName) != nullptr) {
@@ -1153,6 +1242,16 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
     return;
   }
 
+  // a hold repeat (the button was already down, this carries its new
+  // position) only serves what that press already holds: a grabbed element
+  // or a dragged window. it never starts a new press, so pie, focus and the
+  // element hit test below are skipped and one physical press fires a
+  // callback exactly once
+  if (Cmd.Repeat && !Grabbed.count(SpecificOverlay->Name) &&
+      !Dragging.count(SpecificOverlay->Name)) {
+    return;
+  }
+
   // a held drag goes to what it grabbed, wherever the cursor is, until the
   // release or until what it grabbed is hidden
   const auto Grab = Grabbed.find(SpecificOverlay->Name);
@@ -1170,6 +1269,14 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   }
 
   if (DragWindow(SpecificOverlay->Name, Cmd)) return;
+
+  // a repeat that survives this far holds nothing new: pie, focus and the
+  // element states below were all settled on the press edge, and re-running
+  // them would fire a callback again or unpress a button still held
+  if (Cmd.Repeat) {
+    return;
+  }
+
   if (!Cmd.Released) {
     PressPie(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY);
   }
@@ -1178,9 +1285,7 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   // drawn over it, unfocuses it
   const int Top = TopLayerAt(*SpecificOverlay, Cntxt.MouseX, Cntxt.MouseY);
   if (!Cmd.Released) {
-    const bool Covered = Top > 0;
-    FocusEntryAt(SpecificOverlay->Name, Covered ? -1.f : Cntxt.MouseX,
-                 Covered ? -1.f : Cntxt.MouseY);
+    FocusEntryAt(SpecificOverlay->Name, Cntxt.MouseX, Cntxt.MouseY, Top);
   }
 
   for (const std::string& Name : SpecificOverlay->Elements) {

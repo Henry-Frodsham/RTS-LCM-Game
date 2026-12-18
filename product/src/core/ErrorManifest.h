@@ -76,6 +76,12 @@ enum ErrorCode : uint32_t {
   UI_GROUP_MEMBER_INVALID = 4041,
   STATE_WATCH_WRITE_FAILED = 4042,
   DEPOSITS_FAILED_LOAD = 4043,
+  ROAD_NO_CITY = 4044,
+  ROAD_NOTHING_TO_BUILD = 4045,
+  ROAD_UNAFFORDABLE = 4046,
+  ROAD_CONFIRM_NOT_PENDING = 4047,
+  ROAD_CONFIRM_CLICKED_THROUGH = 4048,
+  OVERLAY_MIRROR_DRIFT = 4049,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -324,6 +330,35 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
       "the game state could not be written for a watcher, and is tried "
       "again later",
       "StateWatch"}},
+    {ErrorCode::ROAD_NO_CITY,
+     {ErrorCode::ROAD_NO_CITY, ErrorLevel::ERR,
+      "a road was ordered but the player has no selected city of their own "
+      "that can lay it",
+      "ECSHelper"}},
+    {ErrorCode::ROAD_NOTHING_TO_BUILD,
+     {ErrorCode::ROAD_NOTHING_TO_BUILD, ErrorLevel::ERR,
+      "a road was ordered along a path that is already all road, so nothing "
+      "was ordered",
+      "ECSHelper"}},
+    {ErrorCode::ROAD_UNAFFORDABLE,
+     {ErrorCode::ROAD_UNAFFORDABLE, ErrorLevel::ERR,
+      "a road was ordered that the player cannot afford, so nothing was "
+      "ordered",
+      "ECSHelper"}},
+    {ErrorCode::ROAD_CONFIRM_NOT_PENDING,
+     {ErrorCode::ROAD_CONFIRM_NOT_PENDING, ErrorLevel::ERR,
+      "the road CONFIRM button was pressed with no road waiting to be "
+      "confirmed, so nothing was ordered",
+      "InteractionWheel"}},
+    {ErrorCode::ROAD_CONFIRM_CLICKED_THROUGH,
+     {ErrorCode::ROAD_CONFIRM_CLICKED_THROUGH, ErrorLevel::ERR,
+      "the click on the road CONFIRM button also reached the world behind it "
+      "and picked there",
+      "PlayerGeneralControl"}},
+    {ErrorCode::OVERLAY_MIRROR_DRIFT,
+     {ErrorCode::OVERLAY_MIRROR_DRIFT, ErrorLevel::ERR,
+      "an overlay element is drawn differently from the model",
+      "OverlayMirror"}},
 
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,

@@ -15,16 +15,6 @@
 namespace {
 using Json = nlohmann::json;
 
-constexpr std::array<std::pair<const char*, BiomeType>, 7> kBiomeNames = {{
-    {"Ocean", BiomeType::Ocean},
-    {"Plains", BiomeType::Plains},
-    {"Forest", BiomeType::Forest},
-    {"Desert", BiomeType::Desert},
-    {"Tundra", BiomeType::Tundra},
-    {"Mountain", BiomeType::Mountain},
-    {"Ice", BiomeType::Ice},
-}};
-
 // the share of its own colour the poorest ground keeps, and of the ground's
 // where there is nothing to find
 constexpr float kPoorestLight = 0.12f;
@@ -67,14 +57,13 @@ bool ReadDeposit(const Json& Entry, const std::string& Where, DepositSpec* Out,
     return Fail(Error, Where + " needs a list of \"biomes\"");
   }
   for (const Json& Name : *Biomes) {
-    const auto Known = std::find_if(
-        kBiomeNames.begin(), kBiomeNames.end(), [&Name](const auto& Pair) {
-          return Name.is_string() && Name.get<std::string>() == Pair.first;
-        });
-    if (Known == kBiomeNames.end()) {
+    const std::optional<BiomeType> Known =
+        Name.is_string() ? BiomeFromName(Name.get<std::string>())
+                         : std::nullopt;
+    if (!Known) {
       return Fail(Error, Where + " names a biome there is none of");
     }
-    Out->Biomes |= BiomeBit(Known->second);
+    Out->Biomes |= BiomeBit(*Known);
   }
 
   const auto Number = [&](const char* Key, auto* Into) {

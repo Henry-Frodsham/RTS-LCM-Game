@@ -10,6 +10,7 @@
 
 #include "sim/Biome.h"
 #include "sim/Globe.h"
+#include "sim/Roads.h"
 
 // incremental (budgeted) weighted A* over a Globe's tile adjacency graph
 // deliberately decoupled from any ECS component - callers hand in the
@@ -96,26 +97,32 @@ size_t SearchesPerTick(size_t Searches);
 AStarState BeginSearch(const Globe& G, uint32_t Start, uint32_t Goal);
 
 // asks State for the route from Start too, for a unit that walks Movable
-// (the mask the search is stepped with). nothing if the route is already
-// known, or Start isn't a tile of G
+// (the mask the search is stepped with, and Roads, if any). nothing if the
+// route is already known, or Start isn't a tile of G
 void Want(AStarState& State, const Globe& G, BiomeMask Movable,
-          uint32_t Start);
+          uint32_t Start, const RoadMap* Roads = nullptr);
 
 // whether State knows the route from Start, which ReconstructPath gives
 bool Reached(const AStarState& State, uint32_t Start);
 
 // expands at most MaxExpansions nodes from State's open set: Found once every
 // wanted start is reached, Failed once the search has run out of tiles with
-// some still waiting. Safe to call again on the same State next tick if it
+// some still waiting. a step onto a road tile of Roads costs less
+// (TravelCost). Safe to call again on the same State next tick if it
 // returns InProgress
 PathStatus Step(AStarState& State, const Globe& G, BiomeMask Movable,
-                int MaxExpansions);
+                int MaxExpansions, const RoadMap* Roads = nullptr);
 
 // the tile path from From to the goal, exclusive of From: empty for the
 // goal itself, or a start Reached says isn't known
 std::deque<uint32_t> ReconstructPath(const AStarState& State, uint32_t From);
 // the same from the search's first start
 std::deque<uint32_t> ReconstructPath(const AStarState& State);
+
+// where a mover of Movable meets a settlement standing on TileID: TileID itself
+// if it can stand there, otherwise the lowest-numbered of its neighbours it
+// can, as a ship anchors off a port. InvalidTileID if there is none
+uint32_t Landing(const Globe& G, BiomeMask Movable, uint32_t TileID);
 
 // labels every tile by which connected patch of Movable ground it is in,
 // kNoRegion for a tile Movable excludes

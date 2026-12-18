@@ -1,346 +1,406 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Henry Frodsham -->
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="TestsMain.cpp" />
-    <ClCompile Include="EventBusTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EventQueueTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="RenderSystemTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ViewPortTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="InputListenerTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ECSTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ErrorReporterTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="MatrixTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EntityInteractionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GlobeGenerationTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PathfinderTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GenericButtonTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GenericSliderTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GenericLoadingProgressTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PlayerTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="TileTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GlobeTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PathfinderExtraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ErrorManifestTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GameActionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="TransformationMatrixEdgeTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EntityInteractionEvaluatorExtraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ConfigManagerTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ComponentStructTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EventQueueEdgeTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EventBusExtraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ViewPortExtraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="RenderSystemExtraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EntitySpawnTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EntityBlueprintTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="WheelOptionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="WorldManagerCombatTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SimulationGlobeTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitSelectionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SelectionBoxTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitIndicatorTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitIndicatorPolicyTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="FacingArrowTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="FacingOrderTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SelectionClearTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SimMathTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CursorRayTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitPickingTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ClickSelectionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitBannerTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SpatialIndexTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SimClockTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SimCommandTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="SeatRosterTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="MeshAssetTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ShaderLibraryTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="OverlayModelTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="OrbitCameraTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="RenderTimingsTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="RmlUiBackendTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="NetSessionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="NetMatchTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="LanDiscoveryTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="NetOptionsTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="StateHashTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="StateDumpTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="LockstepTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CommandCodecTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitInstancingTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="TickInterpolationTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ApplyNowTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="FacingArrowBatchTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GroupPathTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitRangeTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UnitRenderObjectTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CaravanPanelTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CaravansTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityBuildingsTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityHousingTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityMarketTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityNamingTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityNeedsTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityPopulationTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityProblemsTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="CityResourcesTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="ConstructionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="DetMathTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="DeterminismTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="EconomyTickTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="FrameRateAverageTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="GameplayFreezeTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="InvestmentTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="LobbySeatsTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="MoneyTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PathfinderRegionTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PauseInputTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PieChartTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="PlayerMarketTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="TopBarTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UIDropdownTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UIGroupedBoundBoxTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UILabelTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UITextEntryTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UiCoverTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UiStyleTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="UiTableTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="WagesTests.cpp">
-      <Filter>Source</Filter>
-    </ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <Filter Include="Headers">
-      <UniqueIdentifier>{fc03f385-b65d-442b-96b7-b607eb116d53}</UniqueIdentifier>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source">
-      <UniqueIdentifier>{ac339bdc-b3a4-4a5c-8e81-fb0a51238d6b}</UniqueIdentifier>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DetachedRenderQueue.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="OgreReference.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestCamera.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestCatalogue.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestGlobe.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestPlayerInbox.h">
-      <Filter>Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="TestThreadIds.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestResources.h">
-      <Filter>Headers</Filter>
+      <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TestThreadIds.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ApplyNowTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CaravanPanelTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FrameWatchdogTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenShotTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PerfZonesTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FramePacerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PopulateTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SampleStatsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FuzzOrdersTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FuzzPadsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FuzzRandomTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FuzzInputTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PortTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="RoadTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="RoadPlacementTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="BiomeVarietyTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CaravansTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityBuildingsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityHousingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityMarketTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityNamingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityNeedsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityPopulationTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityProblemsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CityResourcesTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ClickSelectionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CommandCodecTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ComponentStructTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ConfigManagerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ConstructionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CursorRayTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DepositTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DetMathTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="DeterminismTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ECSTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EconomyTickTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EntityBlueprintTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EntityInteractionEvaluatorExtraTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EntityInteractionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EntitySpawnTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ErrorManifestTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ErrorReporterTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EventBusExtraTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EventBusTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EventQueueEdgeTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EventQueueTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FacingArrowBatchTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FacingArrowTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FacingOrderTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FrameRateAverageTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GameActionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GameplayFreezeTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GenericButtonTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GenericLoadingProgressTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GenericSliderTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeGenerationTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GroupPathTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="InputListenerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="InvestmentTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="LanDiscoveryTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="LensBarTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="LobbySeatsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="LockstepTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="MatrixTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="MeshAssetTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="MoneyTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NetMatchTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NetOptionsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NetSessionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="OrbitCameraTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="OverlayModelTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PathfinderExtraTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PathfinderRegionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PathfinderTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="LineChartTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PauseInputTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PieChartTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PlayerMarketTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PlayerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="RenderSystemExtraTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="RenderSystemTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="RenderTimingsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="RmlUiBackendTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SeatRosterTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SelectionBoxTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SelectionClearTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderLibraryTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SimClockTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SimCommandTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SimMathTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SimulationGlobeTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SpatialIndexTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="StateDumpTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UiDumpTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="StateHashTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TestsMain.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TickInterpolationTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TileTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TopBarTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TransformationMatrixEdgeTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UICheckboxTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UIDropdownTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UIGroupedBoundBoxTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UILabelTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UITextEntryTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UiCoverTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UiStyleTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UiTableTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitBannerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitIndicatorPolicyTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitIndicatorTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitInstancingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitPickingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitRangeTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitRenderObjectTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="UnitSelectionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ViewPortExtraTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ViewPortTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="WagesTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="WheelOptionTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldManagerCombatTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

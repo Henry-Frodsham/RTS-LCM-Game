@@ -15,12 +15,14 @@
 #include <utility>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/Caravans.h"
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
+#include "sim/Roads.h"
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
@@ -30,6 +32,9 @@ namespace {
 // was last in a fight. long enough to read a bar that is being chipped away
 // and to see which way an attacker is pointing, short enough that a quiet map
 // is a clean one
+// the pieces a road's stretch is drawn in, so it follows the ground between
+// its tiles
+constexpr int kRoadSteps = 4;
 constexpr float kCombatIndicatorSeconds = 3.f;
 
 // how long a defender keeps facing the attacker that claimed it after that
@@ -50,6 +55,7 @@ void AdvanceSearches(entt::registry& Registry, const Globe& G,
                      WorldManager::SearchMap* Searches, uint64_t* Turn,
                      DoneFn Done) {
   auto View = Registry.view<Request, MovableComponent>();
+  const RoadMap* Roads = FindRoads(Registry);
 
   // which searches are still wanted, and from where. a unit that has been
   // given another order since stops counting towards its old one
@@ -69,7 +75,8 @@ void AdvanceSearches(entt::registry& Registry, const Globe& G,
     if (New) {
       Found->second = Pathfinder::BeginSearch(G, Req.StartTile, Req.GoalTile);
     } else {
-      Pathfinder::Want(Found->second, G, Mover.MovableBiomes, Req.StartTile);
+      Pathfinder::Want(Found->second, G, Mover.MovableBiomes, Req.StartTile,
+                       Roads);
     }
     Wanted.insert(Key);
   }
@@ -97,8 +104,8 @@ void AdvanceSearches(entt::registry& Registry, const Globe& G,
     const size_t First = (*Turn)++ % Running.size();
     for (size_t i = 0; i < Stepped; ++i) {
       const size_t At = (First + i) % Running.size();
-      Exhausted[At] = Pathfinder::Step(*Running[At], G, Masks[At], Budget) ==
-                      PathStatus::Failed;
+      Exhausted[At] = Pathfinder::Step(*Running[At], G, Masks[At], Budget,
+                                      Roads) == PathStatus::Failed;
     }
   }
 
@@ -147,6 +154,19 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
     ECSReporter->Report(ErrorDetail::CreateError(
         ErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
   }
+
+  // what only this class holds of a game: the path searches under way and
+  // the turns they take, which decide which search is stepped first and so
+  // are part of the simulation's state (AdvanceSearches). a game played
+  // after a clear then starts with the turns a new simulation starts with
+  CompFactory->LinkBus->Subscribe<ClearWorldEvent>(
+      [this](const ClearWorldEvent&) {
+        MoveSearches.clear();
+        PreviewSearches.clear();
+        MoveTurn = 0;
+        PreviewTurn = 0;
+        UnitIndexes.clear();
+      });
 }
 
 bool WorldManager::Step() { return RunTick(nullptr); }
@@ -202,35 +222,100 @@ bool WorldManager::ApplyBetweenTicks(const std::function<void()>& Apply) {
 }
 
 void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
-  if (Commands != nullptr) {
-    CompFactory->ApplyCommands(*Commands);
-  } else {
-    CompFactory->ApplyQueuedCommands();
+  {
+    PERF_ZONE("sim/ApplyCommands");
+    if (Commands != nullptr) {
+      CompFactory->ApplyCommands(*Commands);
+    } else {
+      CompFactory->ApplyQueuedCommands();
+    }
   }
   // after spawns, so a unit placed this tick can fight in it, and before
   // combat, which only reads the ranges
-  RefreshUnitRanges();
-  EvaluateTickerComponents(DT);
-  GrowCities(&Registry);
-  WorkBuildings(&Registry);
-  RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
-              &CompFactory->PathRegions(), &Trips);
-  for (const entt::entity Built : AdvanceCityProjects(&Registry)) {
-    CompFactory->RefreshCityZone(Built);
+  {
+    PERF_ZONE("sim/RefreshUnitRanges");
+    RefreshUnitRanges();
   }
-  AdvancePathRequests();
-  AdvancePathPreviewRequests();
-  AdvanceMovingEntities(DT);
-  TurnUnitsToFaceAttackers(DT);
-  RefreshUnitIndicators(DT);
+  {
+    PERF_ZONE("sim/Combat");
+    EvaluateTickerComponents(DT);
+  }
+  {
+    PERF_ZONE("sim/GrowCities");
+    GrowCities(&Registry);
+  }
+  {
+    PERF_ZONE("sim/WorkBuildings");
+    WorkBuildings(&Registry);
+  }
+  {
+    PERF_ZONE("sim/Caravans");
+    RunCaravans(&Registry, Links.RenderQueue, CompFactory->CurrentGlobe(),
+                &CompFactory->PathRegions(), &Trips);
+  }
+  std::vector<RoadLaid> Laid;
+  {
+    PERF_ZONE("sim/CityProjects");
+    for (const entt::entity Built : AdvanceCityProjects(&Registry, &Laid)) {
+      CompFactory->RefreshCityZone(Built);
+    }
+  }
+  {
+    PERF_ZONE("sim/ShowRoads");
+    ShowRoads(Laid);
+  }
+  {
+    PERF_ZONE("sim/PathSearches");
+    AdvancePathRequests();
+    AdvancePathPreviewRequests();
+  }
+  {
+    PERF_ZONE("sim/Movement");
+    AdvanceMovingEntities(DT);
+    TurnUnitsToFaceAttackers(DT);
+  }
+  {
+    PERF_ZONE("sim/UnitIndicators");
+    RefreshUnitIndicators(DT);
+  }
   // last, so a player hears one total for the tick
-  CompFactory->SendUnitProgress();
-  CompFactory->SendCityPopulations();
-  CompFactory->SendCityResources();
-  CompFactory->SendCityProjects();
-  CompFactory->SendCityBuildings();
-  CompFactory->SendCaravans();
-  CompFactory->SendMoney();
+  {
+    PERF_ZONE("sim/SendToPlayers");
+    CompFactory->SendUnitProgress();
+    CompFactory->SendCityPopulations();
+    CompFactory->SendCityResources();
+    CompFactory->SendCityProjects();
+    CompFactory->SendCityBuildings();
+    CompFactory->SendCaravans();
+    CompFactory->SendMoney();
+  }
+}
+
+void WorldManager::ShowRoads(const std::vector<RoadLaid>& Laid) {
+  const RoadMap* Roads = FindRoads(Registry);
+  if (Roads == nullptr || Roads->Changes() == RoadChanges) {
+    return;
+  }
+  // the ways found with the roads as they were are found again
+  RoadChanges = Roads->Changes();
+  Trips.Clear();
+  const Globe* WorldGlobe = CompFactory->CurrentGlobe();
+  if (WorldGlobe == nullptr) {
+    return;
+  }
+  // drawn for the player whose city laid each, in the order they were laid
+  std::map<int32_t, std::vector<std::vector<GroundPoint>>> Lines;
+  for (const RoadLaid& Each : Laid) {
+    const auto* Owner = Registry.try_get<OwnershipComponent>(Each.City);
+    if (Owner == nullptr) continue;
+    Lines[Owner->PlayerID].push_back(GroundLine(
+        WorldGlobe->GetTileSurfacePosition(Each.Segment.From),
+        WorldGlobe->GetTileSurfacePosition(Each.Segment.To), kRoadSteps,
+        WorldGlobe));
+  }
+  for (auto& [Player, Stretches] : Lines) {
+    Links.RenderQueue->Enqueue(RoadsLaidEvent(std::move(Stretches), Player));
+  }
 }
 
 void WorldManager::AdvancePathRequests() {
@@ -295,6 +380,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
   }
 
   constexpr float kArrivalEpsilonSq = 1e-6f;
+  const RoadMap* Roads = FindRoads(Registry);
 
   auto View = Registry.view<MovableComponent, TransformComponent>();
   for (auto [Entity, Mover, Transform] : View.each()) {
@@ -317,8 +403,9 @@ void WorldManager::AdvanceMovingEntities(float DT) {
       const Vec3 TargetPos = WorldGlobe->GetTileSurfacePosition(NextTile);
       const Vec3 Delta = TargetPos - Transform.Position;
       const float DistSq = Delta.SquaredLength();
-      const float Cost =
-          BiomeTravelCost(WorldGlobe->GetTile(NextTile).GetBiome());
+      const float Cost = TravelCost(
+          WorldGlobe->GetTile(NextTile).GetBiome(),
+          Roads != nullptr && Roads->Has(NextTile));
 
       if (DistSq > kArrivalEpsilonSq) {
         // ComputeSurfaceFacing projects onto the tangent plane of the surface

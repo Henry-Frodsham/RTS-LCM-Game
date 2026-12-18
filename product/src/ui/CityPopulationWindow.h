@@ -27,7 +27,8 @@ struct CityPopulationClassPressedCommand {
 // minute, savings a head and the share of its basic needs met. under it a
 // pie of the classes' heads, titled Types. pressing a class's slice of it
 // brings up a second pie beside it: where that class is employed, or for a
-// class that invests, its investments, by kind of building
+// class that invests, its investments, by kind of building. and a third:
+// where its income comes from, by kind of building
 class CityPopulationWindow {
  public:
   CityPopulationWindow(InputDevice* Device, EventQueue* Inbox, int ThreadId);
@@ -43,14 +44,15 @@ class CityPopulationWindow {
   // the table's columns: the class, then its figures
   static constexpr std::size_t kColumns = 6;
 
-  // shows the pie of Class's spread (CityPopulationEvent::Spread), or none
-  // for a class that doesn't exist
+  // shows the pies of Class's spread and earnings (CityPopulationEvent::
+  // Spread, Earnings), or none for a class that doesn't exist
   void SelectClass(int32_t Class);
 
  private:
   void Show(bool Visible);
   void SetText(const std::string& Name, const std::string& Text) const;
   void ShowSpread();
+  void ShowEarnings();
 
   UIBackdrop Window;
   GenericButton CloseButton;
@@ -64,10 +66,16 @@ class CityPopulationWindow {
   std::string SpreadTitleName;
   std::vector<PieSlice> SpreadShown;
   std::string SpreadTitleShown;
+  // the third, of where the selected class's income comes from
+  std::string EarningsName;
+  std::string EarningsTitleName;
+  std::vector<PieSlice> EarningsShown;
+  std::string EarningsTitleShown;
   int32_t Selected = -1;
   // as the last CityPopulationEvent has them
   ClassCounts Invests{};
   std::array<std::vector<SpreadShare>, kSocialClassCount> Spread;
+  std::array<std::vector<SpreadShare>, kSocialClassCount> Earnings;
   // the table's rules, shown and hidden with it
   std::vector<std::string> Rules;
   // each line's text names, the headings' first

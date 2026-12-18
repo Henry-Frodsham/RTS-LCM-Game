@@ -25,6 +25,7 @@
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
+#include "sim/Roads.h"
 #include "sim/Treasury.h"
 #include "sim/UnitComponents.h"
 
@@ -170,6 +171,9 @@ nlohmann::json DumpSimulation(const entt::registry& Registry, uint64_t Tick) {
     }
   }
   State["money"] = std::move(Money);
+  if (const RoadMap* Roads = Registry.ctx().find<RoadMap>()) {
+    State["roads"] = Roads->Tiles().size();
+  }
 
   std::vector<entt::entity> Entities;
   for (const entt::entity Entity : Registry.view<TransformComponent>()) {
@@ -203,6 +207,9 @@ nlohmann::json DumpSimulation(const entt::registry& Registry, uint64_t Tick) {
 StateWatch::StateWatch(std::string WatchPath, int EveryTicks,
                        std::function<Clock::time_point()> NowFn)
     : Path(std::move(WatchPath)),
+      UiPath(std::filesystem::path(Path)
+                 .replace_extension(".ui.json")
+                 .string()),
       Heartbeat(Path + ".watching"),
       Every(std::max(EveryTicks, 1)),
       Now(std::move(NowFn)) {}
@@ -217,7 +224,7 @@ void StateWatch::OnTick(const entt::registry& Registry) {
   const bool Due = Tick % static_cast<uint64_t>(Every) == 0;
   ++Tick;
   if (!Due || !Watched()) return;
-  if (Write(DumpSimulation(Registry, Tick))) {
+  if (Write(Path, DumpSimulation(Registry, Tick))) {
     Reported = false;  // a later failure is news again
   } else if (!Reported) {
     Reported = true;
@@ -227,8 +234,23 @@ void StateWatch::OnTick(const entt::registry& Registry) {
   }
 }
 
-bool StateWatch::Write(const nlohmann::json& State) const {
-  const std::string Temporary = Path + ".tmp";
+void StateWatch::OnFrame(const std::function<nlohmann::json()>& Dump) {
+  const bool Due = UiFailures > 0 || Frame % kUiEveryFrames == 0;
+  ++Frame;
+  if (!Due || !Watched()) return;
+  if (Write(UiPath, Dump())) {
+    UiReported = false;
+    UiFailures = 0;
+  } else if (++UiFailures >= kUiGiveUp && !UiReported) {
+    UiReported = true;
+    ErrorReporter().Report(ErrorDetail::CreateError(
+        ErrorCode::STATE_WATCH_WRITE_FAILED,
+        fmt::format("could not write the UI state to {}", UiPath)));
+  }
+}
+
+bool StateWatch::Write(const std::string& To, const nlohmann::json& State) {
+  const std::string Temporary = To + ".tmp";
   {
     std::ofstream File(Temporary, std::ios::binary | std::ios::trunc);
     if (!File) return false;
@@ -236,6 +258,6 @@ bool StateWatch::Write(const nlohmann::json& State) const {
     if (!File) return false;
   }
   std::error_code Failure;
-  std::filesystem::rename(Temporary, Path, Failure);
+  std::filesystem::rename(Temporary, To, Failure);
   return !Failure;
 }

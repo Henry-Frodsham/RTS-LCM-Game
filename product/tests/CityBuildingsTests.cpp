@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -30,6 +31,7 @@
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
+#include "sim/Treasury.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 #include "ui/UiStyle.h"
@@ -230,12 +232,14 @@ struct BuildingsWorld {
   // the buildings funded, in order
   std::vector<std::string> Funded;
   std::vector<std::string> Bought;
+  std::vector<std::string> Opened;
 
   BuildingsWorld() {
     Tab.Listen(
         Bus, &Inbox, nullptr, {},
         [this](const std::string& Building) { Funded.push_back(Building); },
-        [this](const std::string& Building) { Bought.push_back(Building); });
+        [this](const std::string& Building) { Bought.push_back(Building); },
+        [this](const std::string& Building) { Opened.push_back(Building); });
   }
 
   const UiElement& Find(const std::string& Name) const {
@@ -318,6 +322,11 @@ TEST_CASE("Buildings - the game's city has guard posts and hunting lodges "
     }
   }
   CHECK_GT(Spec.Buildings[Index("guard_post")].Security, 0);
+  // a port needs only a shore, with no cap on its levels
+  const BuildingSpec& Port = Spec.Buildings[Index("port")];
+  CHECK(Port.Coastal);
+  CHECK(Port.Trades());
+  CHECK_FALSE(Port.IsLand());
 
   // every land a city can stand on but ocean gives it land buildings, and
   // forest more lumber camps than mountain, which gives more mines
@@ -362,8 +371,14 @@ TEST_CASE("Buildings - the game's chains work through: farms grow grain, "
       Town, StartingStock(Game->Resources(), Blueprint.Storage));
   BiomeCounts Plains{};
   Plains[static_cast<std::size_t>(BiomeType::Plains)] = 19;
-  Registry.emplace<CityBuildingsComponent>(
-      Town, StartingBuildings(Blueprint.Buildings, Plains));
+  CityBuildingsComponent Starting =
+      StartingBuildings(Blueprint.Buildings, Plains);
+  // the weavers and tailors are built by investors, not at founding
+  for (std::size_t i = 0; i < Starting.Buildings.size(); ++i) {
+    const std::string& Name = Starting.Buildings[i].Name;
+    if (Name == "weaver" || Name == "tailor") Starting.Levels[i] = 1;
+  }
+  Registry.emplace<CityBuildingsComponent>(Town, std::move(Starting));
   // each good of the chains made at some point in three minutes
   const CityStockComponent& Stock = Registry.get<CityStockComponent>(Town);
   std::vector<bool> Made(Game->Resources().size(), false);
@@ -716,6 +731,41 @@ TEST_CASE("Buildings - the player is sent their selected city's buildings "
   CHECK(Towns.Inbox.TakeBuildings().empty());
 }
 
+TEST_CASE("Buildings - a building is reported as being built by investors "
+          "only while a level of it is queued with a private funder") {
+  TownWorld Towns;
+  const entt::entity Town = Towns.Found(Vec3(0.f, 1.f, 0.f));
+  Towns.Select(Town);
+  // what the player is told of building i: nothing new is sent while the
+  // report is as it was, so the last one stands
+  std::vector<bool> Told(3, false);
+  const auto Investing = [&Towns, &Told](std::size_t i) {
+    Towns.Factory.SendCityBuildings();
+    for (const CityBuildingsEvent& Sent : Towns.Inbox.TakeBuildings()) {
+      for (std::size_t b = 0; b < Told.size(); ++b) {
+        Told[b] = Sent.Buildings[b].Investing;
+      }
+    }
+    return Told[i];
+  };
+  CHECK_FALSE(Investing(1));
+
+  // the state's own level is not investors'
+  CityBuildingsComponent& City = Towns.Buildings(Town);
+  City.Queue.push_back({1, {Stake{entt::null, 0, 10}}, 0});
+  CHECK_FALSE(Investing(1));
+  // a private funder's is, and only for the building it builds
+  City.Queue.clear();
+  City.Queue.push_back({1, {Stake{Town, 0, 10}}, 0});
+  CHECK(Investing(1));
+  CHECK_FALSE(Investing(2));
+  // as is one the state joins them in paying for
+  City.Queue.front().Funders.push_back(Stake{entt::null, 0, 10});
+  CHECK(Investing(1));
+  City.Queue.clear();
+  CHECK_FALSE(Investing(1));
+}
+
 // -------------------------------------------------------------- window
 
 TEST_CASE("City management tab - a BUILDINGS button sits under PROJECTS, "
@@ -790,11 +840,12 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
   CHECK(Overlays().GetModel().Find("city_buildings_heading_ownership_" +
                                    std::to_string(World.Thread)) == nullptr);
 
-  // a line for each building built, the mill left out, and nothing else
+  // a line for each building, those built first and the mill after them
   const std::vector<std::vector<std::string>> Expected = {
       {"Guard post", "2", "10 / 10", "+30/min"},
       {"Hunting lodge", "3", "12 / 15", "0/min"},
-      {"Mine", "10", "0 / 50", "0/min"}};
+      {"Mine", "10", "0 / 50", "0/min"},
+      {"Mill", "0", "n/a", "n/a"}};
   const std::array<std::string, 4> Keys{"label", "level", "employment",
                                         "profit"};
   for (std::size_t i = 0; i < Expected.size(); ++i) {
@@ -807,15 +858,21 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
       CHECK_GT(Cell.Top, World.Find("city_buildings_heading_label").Top);
     }
     // and its MANAGE button at the box's right, beside it
+    // the mill has a FUND button there instead
+    const bool Built = i < 3;
     const UiElement Manage =
         World.Find("city_buildings_manage_" + std::to_string(i));
-    CHECK(Manage.Visible);
-    CHECK_EQ(Overlays().GetModel().Find(Manage.Children[0])->Caption,
-             "MANAGE");
-    CHECK_LE(Manage.Left + Manage.Width, Box.Left + Box.Width);
-    CHECK_GE(Manage.Left, Box.Left + Right);
+    const UiElement Fund =
+        World.Find("city_buildings_fund_" + std::to_string(i));
+    CHECK_EQ(Manage.Visible, Built);
+    CHECK_EQ(Fund.Visible, !Built);
+    const UiElement& Button = Built ? Manage : Fund;
+    CHECK_EQ(Overlays().GetModel().Find(Button.Children[0])->Caption,
+             Built ? "MANAGE" : "FUND (60)");
+    CHECK_LE(Button.Left + Button.Width, Box.Left + Box.Width);
+    CHECK_GE(Button.Left, Box.Left + Right);
   }
-  CHECK(Overlays().GetModel().Find("city_buildings_3_label_" +
+  CHECK(Overlays().GetModel().Find("city_buildings_4_label_" +
                                    std::to_string(World.Thread)) == nullptr);
 
   World.Press("city_buildings_close");
@@ -825,6 +882,73 @@ TEST_CASE("City management tab - BUILDINGS opens a window titled Buildings "
   CHECK_FALSE(World.Find("city_buildings_manage_0").Visible);
   CHECK_FALSE(World.Find("city_buildings_rules_heading_band").Visible);
   CHECK(World.Tab.IsOpen());
+}
+
+TEST_CASE("City management tab - an unbuilt building's FUND button has the "
+          "state pay for its first level, and is left off while investors "
+          "build it or it can't be funded") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  BuildingReport Mill{"Mill", 0, 0, 0, "mill", 0, 100, 60};
+  BuildingReport Farm{"Farm", 1, 4, 4, "farm", 12, 100, 0};
+  BuildingReport Quarry{"Quarry", 0, 0, 0, "quarry", 0, 100, 80};
+  BuildingReport Kiln{"Kiln", 0, 0, 0, "kiln", 0, 100, 0};
+  // the built building is put first, however it was sent
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Mill, Quarry, Farm, Kiln}, ClassCounts{}, 0));
+  World.Press("city_tab_buildings");
+  CHECK_EQ(World.Find("city_buildings_0_label").Caption, "Farm");
+  CHECK_EQ(World.Find("city_buildings_1_label").Caption, "Mill");
+  CHECK_EQ(World.Find("city_buildings_2_label").Caption, "Quarry");
+  CHECK_EQ(World.Find("city_buildings_3_label").Caption, "Kiln");
+  CHECK(World.Find("city_buildings_manage_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_manage_1").Visible);
+  CHECK(World.Find("city_buildings_fund_1").Visible);
+  CHECK(World.Find("city_buildings_fund_2").Visible);
+  // nothing to pay for, so no button
+  CHECK_FALSE(World.Find("city_buildings_manage_3").Visible);
+  CHECK_FALSE(World.Find("city_buildings_fund_3").Visible);
+
+  World.Press("city_buildings_fund_2");
+  CHECK_EQ(World.Funded, std::vector<std::string>{"quarry"});
+  // a hidden button isn't pressable, and a built building's line has none
+  World.Press("city_buildings_fund_0");
+  World.Press("city_buildings_fund_3");
+  CHECK_EQ(World.Funded.size(), 1u);
+
+  // investors building the mill take its button away, and it returns
+  Mill.Investing = true;
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Mill, Quarry, Farm, Kiln}, ClassCounts{}, 0));
+  CHECK_FALSE(World.Find("city_buildings_fund_1").Visible);
+  CHECK(World.Find("city_buildings_fund_2").Visible);
+  World.Press("city_buildings_fund_1");
+  CHECK_EQ(World.Funded.size(), 1u);
+  Mill.Investing = false;
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Mill, Quarry, Farm, Kiln}, ClassCounts{}, 0));
+  CHECK(World.Find("city_buildings_fund_1").Visible);
+
+  // once built, its line is managed instead, and the cost shown follows
+  Mill.Level = 1;
+  Mill.Places = 4;
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Mill, Quarry, Farm, Kiln}, ClassCounts{}, 0));
+  // each group stays in the order it was sent
+  CHECK_EQ(World.Find("city_buildings_0_label").Caption, "Mill");
+  CHECK_EQ(World.Find("city_buildings_0_employment").Caption, "0 / 4");
+  CHECK_EQ(World.Find("city_buildings_1_label").Caption, "Farm");
+  CHECK(World.Find("city_buildings_manage_0").Visible);
+  CHECK(World.Find("city_buildings_manage_1").Visible);
+  CHECK_FALSE(World.Find("city_buildings_fund_0").Visible);
+  CHECK_FALSE(World.Find("city_buildings_fund_1").Visible);
+  Quarry.Cost = 90;
+  World.Tab.ShowBuildings(
+      CityBuildingsEvent({Mill, Quarry, Farm, Kiln}, ClassCounts{}, 0));
+  const UiElement Fund = World.Find("city_buildings_fund_2");
+  CHECK_EQ(Overlays().GetModel().Find(Fund.Children[0])->Caption,
+           "FUND (90)");
 }
 
 TEST_CASE("City management tab - a building's profit is green while it "
@@ -1183,6 +1307,42 @@ TEST_CASE("City management tab - the buildings, market and projects windows "
   CHECK_FALSE(World.Tab.BuildingsOpen());
 }
 
+TEST_CASE("City management tab - its action buttons make a grid: two "
+          "columns kept in line at their outer edges, a row each, and the "
+          "last across both") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  const UiElement Projects = World.Find("city_tab_projects");
+  const UiElement Market = World.Find("city_tab_market");
+  const UiElement Buildings = World.Find("city_tab_buildings");
+  const UiElement People = World.Find("city_tab_classes");
+  const UiElement Construction = World.Find("city_tab_construction");
+  const UiElement Actions = World.Find("city_tab_actions");
+  // a caption too wide for its column grows inwards, so widths are the
+  // font's to settle, and only the outer edges are held
+  for (const UiElement* Each : {&Projects, &Market, &Buildings, &People}) {
+    CHECK_GE(Each->Left, Actions.Left);
+    CHECK_LE(Each->Left + Each->Width, Actions.Left + Actions.Width);
+  }
+  CHECK(Buildings.Left == doctest::Approx(Projects.Left));
+  CHECK_LT(Projects.Left + Projects.Width, Market.Left);
+  CHECK_LT(Buildings.Left + Buildings.Width, People.Left);
+  CHECK(Market.Top == doctest::Approx(Projects.Top));
+  CHECK(People.Top == doctest::Approx(Buildings.Top));
+  CHECK_GT(Buildings.Top, Projects.Top);
+  // the same room each side of the columns, and the same gap between rows
+  CHECK(Projects.Left - Actions.Left ==
+        doctest::Approx(Actions.Left + Actions.Width - Market.Left -
+                        Market.Width));
+  CHECK(People.Left + People.Width ==
+        doctest::Approx(Market.Left + Market.Width));
+  CHECK(Construction.Top - Buildings.Top ==
+        doctest::Approx(Buildings.Top - Projects.Top));
+  CHECK(Construction.Left == doctest::Approx(Projects.Left));
+  CHECK(Construction.Left + Construction.Width ==
+        doctest::Approx(Market.Left + Market.Width));
+}
+
 // ------------------------------------------------------ population window
 
 TEST_CASE("City management tab - POPULATION opens a window in the middle "
@@ -1201,7 +1361,7 @@ TEST_CASE("City management tab - POPULATION opens a window in the middle "
   CHECK_FALSE(World.Find("city_population_window").Visible);
   CHECK_FALSE(World.Find("city_population_1_heads").Visible);
 
-  // under MARKET, its right edge as far in
+  // under MARKET, in its column
   const UiElement Button = World.Find("city_tab_classes");
   const UiElement Market = World.Find("city_tab_market");
   CHECK(Button.Visible);
@@ -1426,6 +1586,98 @@ TEST_CASE("Buildings - what a building's turn costs is kept by kind, and "
            Buildings.Profit[1]);
 }
 
+namespace {
+constexpr auto kNoble = static_cast<std::size_t>(SocialClass::Noble);
+constexpr auto kWealthy = static_cast<std::size_t>(SocialClass::Wealthy);
+
+// a founded city, each of whose buildings carries the state a StateCoins
+// stake, with a player 1 owning it
+entt::entity FoundedCity(entt::registry* Registry, int64_t StateCoins) {
+  const entt::entity Town = City(Registry, 5, 4, Land(1, 0));
+  CityBuildingsComponent& Buildings =
+      Registry->get<CityBuildingsComponent>(Town);
+  for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+    Buildings.Owners[i] = {{entt::null, 0, StateCoins}};
+  }
+  Registry->emplace<OwnershipComponent>(Town, 1);
+  return Town;
+}
+
+// the stake Class holds in the city's i'th building, 0 without one
+int64_t StakeOf(const CityBuildingsComponent& Buildings, std::size_t i,
+                std::size_t Class) {
+  for (const Stake& Each : Buildings.Owners[i]) {
+    if (!Each.IsState() && static_cast<std::size_t>(Each.Class) == Class) {
+      return Each.Paid;
+    }
+  }
+  return 0;
+}
+
+// what the state still holds of the city's i'th building
+int64_t StateStakeOf(const CityBuildingsComponent& Buildings, std::size_t i) {
+  int64_t Total = 0;
+  for (const Stake& Each : Buildings.Owners[i]) {
+    if (Each.IsState()) Total += std::max<int64_t>(Each.Paid, 0);
+  }
+  return Total;
+}
+}  // namespace
+
+TEST_CASE("Founding stakes - the classes that invest buy every building the "
+          "state founded, at what it paid, and the treasury is paid nothing") {
+  entt::registry Registry;
+  SetStartingMoney(&Registry, 200);
+  const entt::entity Town = FoundedCity(&Registry, 100);
+  CityPopulationComponent& People =
+      Registry.get<CityPopulationComponent>(Town);
+  CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  // three buildings, 300 of state stakes, bids of 100 and 200 cover them
+  People.Invests[kNoble] = 20;
+  People.Savings[kNoble] = 100 * kMoneyPerCoin;
+  People.Invests[kWealthy] = 20;
+  People.Savings[kWealthy] = 200 * kMoneyPerCoin;
+  FoundingStakes(&Buildings, &People, Town);
+  // each class owns every building, services included, by its bid against
+  // the whole bid: 33 and 66 of each 100, with the rounding to the state
+  for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+    CHECK_EQ(StakeOf(Buildings, i, kNoble), 33);
+    CHECK_EQ(StakeOf(Buildings, i, kWealthy), 66);
+    CHECK_EQ(StateStakeOf(Buildings, i), 1);
+  }
+  // the 297 coins the classes spent are gone, not the treasury's: it is as
+  // it was, and their savings fall by what they spent
+  CHECK_EQ(MoneyOf(Registry, 1), 200);
+  CHECK_EQ(People.Savings[kNoble], 1 * kMoneyPerCoin);
+  CHECK_EQ(People.Savings[kWealthy], 2 * kMoneyPerCoin);
+}
+
+TEST_CASE("Founding stakes - what the classes' savings can't cover the "
+          "state keeps, and nothing to bid buys nothing") {
+  entt::registry Registry;
+  SetStartingMoney(&Registry, 200);
+  const entt::entity Town = FoundedCity(&Registry, 100);
+  CityPopulationComponent& People =
+      Registry.get<CityPopulationComponent>(Town);
+  CityBuildingsComponent& Buildings =
+      Registry.get<CityBuildingsComponent>(Town);
+  // a bid of 30 covers a tenth of the 300 of state stakes
+  People.Invests[kNoble] = 20;
+  People.Savings[kNoble] = 30 * kMoneyPerCoin;
+  FoundingStakes(&Buildings, &People, Town);
+  for (std::size_t i = 0; i < Buildings.Buildings.size(); ++i) {
+    CHECK_EQ(StakeOf(Buildings, i, kNoble), 10);
+    CHECK_EQ(StateStakeOf(Buildings, i), 90);
+  }
+  CHECK_EQ(MoneyOf(Registry, 1), 200);
+  CHECK_EQ(People.Savings[kNoble], 0);
+
+  // with no savings to bid nothing more is sold and nothing is spent
+  FoundingStakes(&Buildings, &People, Town);
+  CHECK_EQ(MoneyOf(Registry, 1), 200);
+}
+
 TEST_CASE("City management tab - pressing a class's slice of the population "
           "window's Types pie shows where it works, or what it has invested "
           "in") {
@@ -1435,18 +1687,23 @@ TEST_CASE("City management tab - pressing a class's slice of the population "
   People.Invests[static_cast<std::size_t>(SocialClass::Noble)] = 20;
   People.Spread[0] = {{"Farm", 30}, {"Mill", 10}};
   People.Spread[static_cast<std::size_t>(SocialClass::Noble)] = {{"Bar", 300}};
+  People.Earnings[0] = {{"Farm", 27}, {"Mill", 9}};
   World.Tab.ShowClasses(People);
   World.Press("city_tab_classes");
   CHECK_EQ(World.Find("city_population_types_title").Caption, "Types");
   // nothing is picked, so nothing is shown beside it
   CHECK_EQ(World.Find("city_population_spread_title").Caption, "");
+  CHECK_EQ(World.Find("city_population_earnings_title").Caption, "");
   const std::string Strip = "city_population_spread_" +
                             std::to_string(World.Thread) + "_strip_0";
-  const auto StripShown = [&Strip]() {
-    const UiElement* Found = Overlays().GetModel().Find(Strip);
+  const std::string EarnedStrip = "city_population_earnings_" +
+                                  std::to_string(World.Thread) + "_strip_0";
+  const auto StripShown = [](const std::string& Name) {
+    const UiElement* Found = Overlays().GetModel().Find(Name);
     return Found != nullptr && Found->Visible;
   };
-  CHECK_FALSE(StripShown());
+  CHECK_FALSE(StripShown(Strip));
+  CHECK_FALSE(StripShown(EarnedStrip));
 
   // a point in the types pie, Degrees clockwise from the top, half way out
   const auto PressAt = [&World](float Degrees) {
@@ -1464,7 +1721,10 @@ TEST_CASE("City management tab - pressing a class's slice of the population "
   PressAt(30.f);
   CHECK_EQ(World.Find("city_population_spread_title").Caption,
            "Peasants employment");
-  CHECK(StripShown());
+  CHECK_EQ(World.Find("city_population_earnings_title").Caption,
+           "Peasants income");
+  CHECK(StripShown(Strip));
+  CHECK(StripShown(EarnedStrip));
   // the nobles are 60 to 65 percent of the way round, the wealthy having no
   // heads and so no slice
   PressAt(225.f);
@@ -1474,10 +1734,114 @@ TEST_CASE("City management tab - pressing a class's slice of the population "
   PressAt(340.f);
   CHECK_EQ(World.Find("city_population_spread_title").Caption,
            "Garrison employment");
-  CHECK_FALSE(StripShown());
+  CHECK_FALSE(StripShown(Strip));
+  CHECK_FALSE(StripShown(EarnedStrip));
 
-  // closed, it takes both pies and their titles with it
+  // closed, it takes the pies and their titles with it
   World.Press("city_population_close");
   CHECK_FALSE(World.Find("city_population_spread").Visible);
+  CHECK_FALSE(World.Find("city_population_earnings").Visible);
+  CHECK_FALSE(World.Find("city_population_earnings_title").Visible);
   CHECK_FALSE(World.Find("city_population_types_title").Visible);
+}
+
+// ------------------------------------------------ the construction window
+
+TEST_CASE("Buildings - the management tab's CONSTRUCTION button opens a "
+          "window of what the city is building and who pays, and X closes "
+          "it") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  Sent.Construction = {{"Mill", "Nobles of Sargot", 40, false, false},
+                       {"Housing", "State", 0, true, false},
+                       {"Mill", "Private investors", 0, false, true}};
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_buildings");
+  REQUIRE(World.Tab.BuildingsOpen());
+  CHECK_FALSE(World.Tab.ConstructionOpen());
+  // only the tab has the button, and it is there with no window open
+  CHECK(Overlays().GetModel().Find("city_buildings_construction_" +
+                                   std::to_string(World.Thread)) == nullptr);
+  CHECK(World.Find("city_tab_construction").Visible);
+  World.Press("city_tab_construction");
+  CHECK(World.Tab.ConstructionOpen());
+  CHECK_FALSE(World.Tab.BuildingsOpen());
+  CHECK(World.Find("city_construction_window").Visible);
+  CHECK(World.Find("city_construction_0_what").Visible);
+  CHECK(World.Find("city_construction_2_progress").Visible);
+  World.Press("city_construction_close");
+  CHECK_FALSE(World.Tab.ConstructionOpen());
+  CHECK_FALSE(World.Find("city_construction_window").Visible);
+  CHECK_FALSE(World.Find("city_construction_0_what").Visible);
+}
+
+TEST_CASE("Buildings - the construction window has no lines for a city "
+          "building nothing, and loses those that are done") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_construction");
+  REQUIRE(World.Tab.ConstructionOpen());
+  CHECK(Overlays().GetModel().Find("city_construction_0_what_" +
+                                         std::to_string(World.Thread)) ==
+        nullptr);
+  Sent.Construction = {{"Mill", "State", 10, false, false}};
+  World.Tab.ShowBuildings(Sent);
+  CHECK(World.Find("city_construction_0_what").Visible);
+  Sent.Construction.clear();
+  World.Tab.ShowBuildings(Sent);
+  CHECK_FALSE(World.Find("city_construction_0_what").Visible);
+}
+
+TEST_CASE("Buildings - the construction window scrolls lines past its box, "
+          "and numbers them by their place in the line") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  for (int i = 0; i < 40; ++i) {
+    Sent.Construction.push_back(
+        {"Mill" + std::to_string(i), "State", 0, false, false});
+  }
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_construction");
+  REQUIRE(World.Tab.ConstructionOpen());
+  CHECK_EQ(World.Find("city_construction_0_what").Caption, "1. Mill0");
+  CHECK_EQ(World.Find("city_construction_0_progress").Caption, "0%");
+  CHECK_EQ(World.Find("city_construction_1_progress").Caption, "waiting");
+  CHECK(World.Find("city_construction_scroll").Visible);
+
+  CHECK(World.Tab.Scroll(-3.f));
+  CHECK_EQ(World.Find("city_construction_0_what").Caption, "4. Mill3");
+  CHECK_EQ(World.Find("city_construction_0_progress").Caption, "waiting");
+  // it stops at the first and at the last lines
+  World.Tab.Scroll(3000.f);
+  CHECK_EQ(World.Find("city_construction_0_what").Caption, "1. Mill0");
+  World.Tab.Scroll(-3000.f);
+  CHECK_NE(World.Find("city_construction_0_what").Caption, "1. Mill0");
+  World.Press("city_construction_close");
+  CHECK_FALSE(World.Find("city_construction_scroll").Visible);
+}
+
+TEST_CASE("Buildings - a building's manage window opens a level to "
+          "investors, and not for a building with no room for one") {
+  BuildingsWorld World;
+  World.Tab.ShowFor(std::string("Sargot"));
+  CityBuildingsEvent Sent = Report(1);
+  Sent.Buildings[0].Cost = 100;
+  Sent.Buildings[0].Name = "guard";
+  World.Tab.ShowBuildings(Sent);
+  World.Press("city_tab_buildings");
+  World.Press("city_buildings_manage_0");
+  REQUIRE(World.Tab.ManageOpen());
+  CHECK(World.Find("city_building_manage_open").Visible);
+  World.Press("city_building_manage_open");
+  REQUIRE_EQ(World.Opened.size(), 1u);
+  CHECK_EQ(World.Opened[0], "guard");
+  // the second has no cost to fund, so no room
+  World.Press("city_building_manage_close");
+  World.Press("city_buildings_manage_1");
+  REQUIRE(World.Tab.ManageOpen());
+  CHECK_FALSE(World.Find("city_building_manage_open").Visible);
 }

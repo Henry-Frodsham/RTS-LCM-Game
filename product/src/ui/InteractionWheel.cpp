@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/ErrorReporter.h"
 #include "ui/UiStyle.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
@@ -45,6 +46,11 @@ void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
       [this](const CityNameConfirmedCommand&) { OnCityNameConfirmed(); });
   InstanceBus.Subscribe<CityNameCancelledCommand>(
       [this](const CityNameCancelledCommand&) { OnCityNameCancelled(); });
+  RoadPrompter = std::make_unique<RoadPrompt>(DeviceState, Inbox, ThreadID);
+  InstanceBus.Subscribe<RoadBuildConfirmedCommand>(
+      [this](const RoadBuildConfirmedCommand&) { OnRoadBuildConfirmed(); });
+  InstanceBus.Subscribe<RoadBuildCancelledCommand>(
+      [this](const RoadBuildCancelledCommand&) { OnRoadBuildCancelled(); });
 }
 
 void InteractionWheel::OnCityNameConfirmed() {
@@ -60,7 +66,6 @@ void InteractionWheel::OnCityNameCancelled() {
   if (!NamePrompt || !NamePrompt->Cancel()) {
     return;
   }
-  GamePlayer->AvailableCities += 1;
   if (Visibility) {
     ShowOpenWheel();
   }
@@ -86,6 +91,9 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
+  if (StepBackRoad()) {
+    return;
+  }
   if (IsNamingCity()) {
     OnCityNameCancelled();
     return;
@@ -165,6 +173,9 @@ void InteractionWheel::CommitPathPreview() {
 }
 void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
   const ActionContext Context = Cmd.Context;
+  if (StepBackRoad()) {
+    return;
+  }
   if (Visibility) {
     Close();
     return;
@@ -180,6 +191,28 @@ void InteractionWheel::Close() {
   Visibility = false;
   HideAllSlots();
   Shown.clear();
+}
+
+void InteractionWheel::Reset() {
+  Close();
+  if (NamePrompt) {
+    NamePrompt->Cancel();
+  }
+  if (RoadPrompter) {
+    RoadPrompter->Show(RoadPrompt::Step::Hidden);
+  }
+  Road = RoadStep::None;
+  LastRoadTile = InvalidTileID;
+  Selection.Reset();
+  LatestOptions.clear();
+  HasGround = false;
+  PreviewHasTarget = false;
+  PreviewActive = false;
+  LastPreviewedTile = InvalidTileID;
+  // the line a preview left on screen is the render side's to hide. nothing
+  // is asked of the simulation, which has forgotten the game
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      UpdatePathPreviewEvent({}, false, SimPlayerId));
 }
 
 void InteractionWheel::EnsureSlots(int Count) {
@@ -272,7 +305,7 @@ bool InteractionWheel::CanAfford(const WheelOption& Option) const {
   }
   switch (Option.Archetype) {
     case EntityArchetype::City:
-      return GamePlayer->AvailableCities >= 1;
+      return true;
     case EntityArchetype::Unit:
       return GamePlayer->AvailableUnits >= 1;
   }
@@ -291,6 +324,9 @@ void InteractionWheel::OnSlotPressed(WheelSlotPressedCommand Cmd) {
       break;
     case WheelActionKind::Destroy:
       DestroySelection();
+      break;
+    case WheelActionKind::Road:
+      BeginRoadPlacement();
       break;
   }
 }
@@ -315,7 +351,6 @@ void InteractionWheel::Spawn(const WheelOption& Option) {
       const CityConstructionInfo Info = GamePlayer->PreCityPlace();
       NodeName = Info.NodeName;
       EntityName = Info.EntName;
-      GamePlayer->AvailableCities -= 1;
       DefaultCityName = "City " + std::to_string(GamePlayer->Cities);
       break;
     }
@@ -342,6 +377,102 @@ void InteractionWheel::Spawn(const WheelOption& Option) {
   if (Visibility) {
     ShowOpenWheel();
   }
+}
+
+// the selected city is to lay a road, to an end the player picks next. nothing
+// is sent until they confirm it, and the simulation checks the rest then
+// (ECSHelper::BuildRoad)
+void InteractionWheel::BeginRoadPlacement() {
+  if (!RoadPrompter) {
+    return;
+  }
+  Close();
+  Road = RoadStep::PickEnd;
+  LastRoadTile = InvalidTileID;
+  RoadPrompter->ShowQuote({});
+  RoadPrompter->Show(RoadPrompt::Step::ConfirmEnd);
+}
+
+void InteractionWheel::SendRoadPreview(const GlobeRayHit& Hit) {
+  if (Hit.TileID == LastRoadTile) {
+    return;
+  }
+  LastRoadTile = Hit.TileID;
+  Factory->LocalQueue->Enqueue(PreviewRoadCommand(SimPlayerId, Hit.HitPoint));
+}
+
+void InteractionWheel::PreviewRoadEnd(const GlobeRayHit& Hit) {
+  if (Road == RoadStep::PickEnd) {
+    SendRoadPreview(Hit);
+  }
+}
+
+// the path drawn is the one for the tile that was last previewed, so the one
+// clicked is previewed first if the cursor has crossed into another since
+void InteractionWheel::ConfirmRoadEnd(const GlobeRayHit& Hit) {
+  if (Road != RoadStep::PickEnd || !Hit.DidHit) {
+    return;
+  }
+  SendRoadPreview(Hit);
+  RoadEnd = Hit.HitPoint;
+  Road = RoadStep::Confirm;
+  RoadPrompter->Show(RoadPrompt::Step::BuildRoad);
+}
+
+void InteractionWheel::ApplyRoadQuote(const RoadQuoteEvent& Quote) {
+  // one that arrives after the road is dropped has nowhere to show
+  if (RoadPrompter && IsPlacingRoad()) {
+    RoadPrompter->ShowQuote(Quote);
+  }
+}
+
+void InteractionWheel::OnRoadBuildConfirmed() {
+  if (Road != RoadStep::Confirm) {
+    ErrorReporter().Report(
+        ErrorDetail::CreateError(ErrorCode::ROAD_CONFIRM_NOT_PENDING));
+    return;
+  }
+  RoadConfirmed = true;
+  Factory->CommandQueue->Enqueue(BuildRoadCommand(SimPlayerId, RoadEnd));
+  EndRoadPlacement();
+}
+
+void InteractionWheel::OnRoadBuildCancelled() {
+  StepBackRoad();
+}
+
+bool InteractionWheel::TakeRoadConfirmed() {
+  const bool Was = RoadConfirmed;
+  RoadConfirmed = false;
+  return Was;
+}
+
+bool InteractionWheel::StepBackRoad() {
+  switch (Road) {
+    case RoadStep::None:
+      return false;
+    case RoadStep::PickEnd:
+      EndRoadPlacement();
+      return true;
+    case RoadStep::Confirm:
+      // the line stays until the cursor finds another tile
+      Road = RoadStep::PickEnd;
+      LastRoadTile = InvalidTileID;
+      RoadPrompter->Show(RoadPrompt::Step::ConfirmEnd);
+      return true;
+  }
+  return false;
+}
+
+void InteractionWheel::EndRoadPlacement() {
+  Road = RoadStep::None;
+  LastRoadTile = InvalidTileID;
+  RoadPrompter->Show(RoadPrompt::Step::Hidden);
+  // hidden now, and by the simulation once it has dealt with any preview
+  // still queued
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      UpdatePathPreviewEvent({}, false, SimPlayerId));
+  Factory->LocalQueue->Enqueue(CancelPathPreviewCommand(SimPlayerId));
 }
 
 // each selected entity the simulation will let its owner destroy goes. the

@@ -209,6 +209,7 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Bits<int32_t>(Building.Levels);
     W.Bits(Building.HasLevels);
     for (const int32_t Weight : Building.Land) W.Bits<int32_t>(Weight);
+    W.Bits(Building.Coastal);
     W.Counts(Building.PerMinute);
     W.Counts(Building.Inputs);
     W.Counts(Building.Upkeep);
@@ -223,6 +224,13 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     W.Biomes(Building.Caravan.Biomes);
     W.Bits(Building.Caravan.PickRadius);
     W.Bits(Building.Caravan.PickHeight);
+    W.Bits<int32_t>(Building.Caravan.MinLoad);
+    W.Counts(Building.Caravan.Food);
+    W.Bits<int32_t>(Building.Caravan.Stops);
+    W.Bits<int32_t>(Building.Caravan.Fleet);
+    W.Bits<int32_t>(Building.Caravan.Growth);
+    W.Bits<int32_t>(Building.Caravan.Saving);
+    W.Bits<int32_t>(Building.Caravan.Running);
   }
   W.Bits(C.Zone.Radius);
   W.Bits<int32_t>(C.Zone.PeoplePerHouse);
@@ -241,6 +249,11 @@ void Write(Writer& W, const SpawnCityCommand& C) {
     }
     W.Bits<int32_t>(Project.Storage);
   }
+  W.Bits<int32_t>(C.Road.Points);
+  W.Bits<int64_t>(C.Road.Cost);
+  W.Text(C.Road.Good);
+  W.Bits<int32_t>(C.Road.Units);
+  W.Biomes(C.Road.Biomes);
 }
 void Write(Writer& W, const SpawnUnitCommand& C) {
   W.Text(C.NodeName);
@@ -317,10 +330,19 @@ void Write(Writer& W, const StartCityProjectCommand& C) {
 void Write(Writer& W, const FundBuildingCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Building);
+  W.Bits<uint8_t>(C.Open ? 1 : 0);
 }
 void Write(Writer& W, const BuySharesCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Text(C.Building);
+}
+void Write(Writer& W, const BuildRoadCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Vec(C.Position);
+}
+void Write(Writer& W, const PreviewRoadCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Vec(C.Position);
 }
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
@@ -388,6 +410,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Levels = R.Bits<int32_t>();
         Building.HasLevels = R.Bits<bool>();
         for (int32_t& Weight : Building.Land) Weight = R.Bits<int32_t>();
+        Building.Coastal = R.Bits<bool>();
         Building.PerMinute = R.Counts();
         Building.Inputs = R.Counts();
         Building.Upkeep = R.Counts();
@@ -402,6 +425,13 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Building.Caravan.Biomes = R.Biomes();
         Building.Caravan.PickRadius = R.Bits<float>();
         Building.Caravan.PickHeight = R.Bits<float>();
+        Building.Caravan.MinLoad = R.Bits<int32_t>();
+        Building.Caravan.Food = R.Counts();
+        Building.Caravan.Stops = R.Bits<int32_t>();
+        Building.Caravan.Fleet = R.Bits<int32_t>();
+        Building.Caravan.Growth = R.Bits<int32_t>();
+        Building.Caravan.Saving = R.Bits<int32_t>();
+        Building.Caravan.Running = R.Bits<int32_t>();
         City.Buildings.Buildings.push_back(std::move(Building));
       }
       City.Zone.Radius = R.Bits<float>();
@@ -423,6 +453,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
         Project.Storage = R.Bits<int32_t>();
         City.Projects.push_back(std::move(Project));
       }
+      City.Road.Points = R.Bits<int32_t>();
+      City.Road.Cost = R.Bits<int64_t>();
+      City.Road.Good = R.Text();
+      City.Road.Units = R.Bits<int32_t>();
+      City.Road.Biomes = R.Biomes();
       return City;
     }
     case 1: {
@@ -505,11 +540,21 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
     }
     case 12: {
       const int Id = R.Bits<int32_t>();
-      return FundBuildingCommand(Id, R.Text());
+      std::string Building = R.Text();
+      const bool Open = R.Bits<uint8_t>() != 0;
+      return FundBuildingCommand(Id, std::move(Building), Open);
     }
     case 13: {
       const int Id = R.Bits<int32_t>();
       return BuySharesCommand(Id, R.Text());
+    }
+    case 14: {
+      const int Id = R.Bits<int32_t>();
+      return BuildRoadCommand(Id, R.Vec());
+    }
+    case 15: {
+      const int Id = R.Bits<int32_t>();
+      return PreviewRoadCommand(Id, R.Vec());
     }
     default:
       return std::nullopt;
@@ -520,7 +565,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 14,
+  static_assert(std::variant_size_v<SimCommand> == 16,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

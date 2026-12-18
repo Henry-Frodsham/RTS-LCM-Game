@@ -2,6 +2,7 @@
 #include "ui/CityManagementTab.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +31,19 @@ constexpr float kRowSpacing = 1.3f;
 constexpr float kValueColumn = 0.55f;
 // the population box's lines: a total, and security
 constexpr std::size_t kPopulationRows = 2;
+// the boxes' width, and the action buttons' two columns in it: each half the
+// box's width less the room kept clear of its edges and between them. a
+// button too wide for its column grows inwards, so the columns' outer edges
+// stay in line
+constexpr float kBoxWidth = kWidth - 2.f * kHeaderInsetX;
+constexpr float kEdgeInset = kTitleInsetX * 0.5f;
+constexpr float kColumnGap = kTitleInsetX;
+constexpr float kColumnsRoom = kBoxWidth - 2.f * kEdgeInset - kColumnGap;
+constexpr float kColumnWidth = kColumnsRoom * 0.5f;
+constexpr float kBoxLeft = kLeft + kHeaderInsetX;
+constexpr float kLeftEdgeX = kBoxLeft + kEdgeInset;
+constexpr float kRightEdgeX = kBoxLeft + kBoxWidth - kEdgeInset;
+constexpr float kMiddleX = kBoxLeft + kBoxWidth * 0.5f;
 }  // namespace
 
 CityManagementTab::CityManagementTab(int ThreadId)
@@ -99,56 +113,55 @@ void CityManagementTab::Listen(
     EventBus& InstanceBus, EventQueue* Inbox, InputDevice* Device,
     std::function<void(const std::string&, bool)> Start,
     std::function<void(const std::string&)> Fund,
-    std::function<void(const std::string&)> Buy) {
-  // at the box's left, clear of its edge as a population label is
-  const float Left = kLeft + kHeaderInsetX + kTitleInsetX;
-  ProjectsButton = std::make_unique<GenericButton>(
-      "city_tab_projects", "PROJECTS",
-      std::vector<float>{Left, ActionRowMiddle(0)}, Device,
-      [](EventQueue& Queue, float, float) {
-        Queue.Enqueue(OpenCityProjectsCommand{});
-      },
-      Inbox, Thread, 0.f);
-  ProjectsButton->ChangeVisibility(Open);
-  // at the box's right, its right edge as far in as PROJECTS' left
-  MarketButton = std::make_unique<GenericButton>(
-      "city_tab_market", "MARKET",
-      std::vector<float>{kLeft + kWidth - kHeaderInsetX - kTitleInsetX,
-                         ActionRowMiddle(0)},
-      Device,
-      [](EventQueue& Queue, float, float) {
-        Queue.Enqueue(OpenCityMarketCommand{});
-      },
-      Inbox, Thread, 1.f);
-  MarketButton->ChangeVisibility(Open);
-  // the second row, at the left under PROJECTS
-  BuildingsButton = std::make_unique<GenericButton>(
-      "city_tab_buildings", "BUILDINGS",
-      std::vector<float>{Left, ActionRowMiddle(1)}, Device,
-      [](EventQueue& Queue, float, float) {
-        Queue.Enqueue(OpenCityBuildingsCommand{});
-      },
-      Inbox, Thread, 0.f);
-  BuildingsButton->ChangeVisibility(Open);
-  // and at the right under MARKET
-  PopulationButton = std::make_unique<GenericButton>(
-      "city_tab_classes", "POPULATION",
-      std::vector<float>{kLeft + kWidth - kHeaderInsetX - kTitleInsetX,
-                         ActionRowMiddle(1)},
-      Device,
-      [](EventQueue& Queue, float, float) {
-        Queue.Enqueue(OpenCityPopulationCommand{});
-      },
-      Inbox, Thread, 1.f);
-  PopulationButton->ChangeVisibility(Open);
+    std::function<void(const std::string&)> Buy,
+    std::function<void(const std::string&)> OpenLevel) {
+  // each button as wide as its column, its caption centred, X its left edge,
+  // its right or its middle as Anchor says
+  const auto Add = [&](const char* Name, const char* Label, float X,
+                       float Anchor, int Row, float Width,
+                       std::function<void(EventQueue&)> Press) {
+    auto Made = std::make_unique<GenericButton>(
+        Name, Label, std::vector<float>{X, ActionRowMiddle(Row)}, Device,
+        [Press = std::move(Press)](EventQueue& Queue, float, float) {
+          Press(Queue);
+        },
+        Inbox, Thread, Anchor, -1.f, 0, Width);
+    Made->ChangeVisibility(Open);
+    return Made;
+  };
+  ProjectsButton = Add("city_tab_projects", "PROJECTS", kLeftEdgeX, 0.f, 0,
+                       kColumnWidth, [](EventQueue& Queue) {
+                         Queue.Enqueue(OpenCityProjectsCommand{});
+                       });
+  MarketButton = Add("city_tab_market", "MARKET", kRightEdgeX, 1.f, 0,
+                     kColumnWidth, [](EventQueue& Queue) {
+                       Queue.Enqueue(OpenCityMarketCommand{});
+                     });
+  BuildingsButton = Add("city_tab_buildings", "BUILDINGS", kLeftEdgeX, 0.f, 1,
+                        kColumnWidth, [](EventQueue& Queue) {
+                          Queue.Enqueue(OpenCityBuildingsCommand{});
+                        });
+  PopulationButton = Add("city_tab_classes", "POPULATION", kRightEdgeX, 1.f, 1,
+                         kColumnWidth, [](EventQueue& Queue) {
+                           Queue.Enqueue(OpenCityPopulationCommand{});
+                         });
+  // the third row's one button spans both columns
+  ConstructionButton = Add("city_tab_construction", "CONSTRUCTION", kMiddleX,
+                           0.5f, 2, kBoxWidth - 2.f * kEdgeInset,
+                           [](EventQueue& Queue) {
+                             Queue.Enqueue(OpenCityConstructionCommand{});
+                           });
   Panel.Carry({ProjectsButton->BoundedNames().front(),
                MarketButton->BoundedNames().front(),
                BuildingsButton->BoundedNames().front(),
-               PopulationButton->BoundedNames().front()});
+               PopulationButton->BoundedNames().front(),
+               ConstructionButton->BoundedNames().front()});
   Projects = std::make_unique<CityProjectsWindow>(Device, Inbox, Thread);
   People = std::make_unique<CityPopulationWindow>(Device, Inbox, Thread);
   Market = std::make_unique<CityMarketWindow>(Device, Inbox, Thread);
   Buildings = std::make_unique<CityBuildingsWindow>(Device, Inbox, Thread);
+  Construction =
+      std::make_unique<CityConstructionWindow>(Device, Inbox, Thread);
   // the windows share the middle of the screen, so opening one closes the
   // others
   InstanceBus.Subscribe<OpenCityProjectsCommand>(
@@ -171,6 +184,14 @@ void CityManagementTab::Listen(
         CloseWindows();
         Buildings->Open();
       });
+  InstanceBus.Subscribe<OpenCityConstructionCommand>(
+      [this](const OpenCityConstructionCommand&) {
+        if (!Open) return;
+        CloseWindows();
+        Construction->Open();
+      });
+  InstanceBus.Subscribe<CloseCityConstructionCommand>(
+      [this](const CloseCityConstructionCommand&) { Construction->Close(); });
   InstanceBus.Subscribe<OpenCityPopulationCommand>(
       [this](const OpenCityPopulationCommand&) {
         if (!Open) return;
@@ -194,9 +215,24 @@ void CityManagementTab::Listen(
         }
       });
   InstanceBus.Subscribe<CityBuildingFundPressedCommand>(
-      [this, Fund = std::move(Fund)](const CityBuildingFundPressedCommand&) {
+      [this, Fund](const CityBuildingFundPressedCommand&) {
         const std::optional<std::string> Building = Buildings->ToFund();
         if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
+      });
+  InstanceBus.Subscribe<CityBuildingLineFundPressedCommand>(
+      [this, Fund = std::move(Fund)](
+          const CityBuildingLineFundPressedCommand& Press) {
+        const std::optional<std::string> Building =
+            Buildings->ToFundAt(Press.Slot);
+        if (Open && Buildings->IsOpen() && Building && Fund) Fund(*Building);
+      });
+  InstanceBus.Subscribe<CityBuildingOpenPressedCommand>(
+      [this, OpenLevel = std::move(OpenLevel)](
+          const CityBuildingOpenPressedCommand&) {
+        const std::optional<std::string> Building = Buildings->ToOpen();
+        if (Open && Buildings->IsOpen() && Building && OpenLevel) {
+          OpenLevel(*Building);
+        }
       });
   InstanceBus.Subscribe<CityBuildingBuyPressedCommand>(
       [this, Buy = std::move(Buy)](const CityBuildingBuyPressedCommand&) {
@@ -211,13 +247,9 @@ void CityManagementTab::Listen(
       [this](const CloseCityBuildingManageCommand&) {
         Buildings->CloseManage();
       });
-  InstanceBus.Subscribe<CityMarketOverviewPressedCommand>(
-      [this](const CityMarketOverviewPressedCommand& Press) {
-        if (Open && Market->IsOpen()) Market->Overview(Press.Slot);
-      });
-  InstanceBus.Subscribe<CloseCityMarketOverviewCommand>(
-      [this](const CloseCityMarketOverviewCommand&) {
-        Market->CloseOverview();
+  InstanceBus.Subscribe<CityMarketSearchCommand>(
+      [this](const CityMarketSearchCommand& Typed) {
+        if (Open && Market->IsOpen()) Market->SetSearch(Typed.Text);
       });
   InstanceBus.Subscribe<CloseCityMarketCommand>(
       [this](const CloseCityMarketCommand&) { Market->Close(); });
@@ -231,9 +263,9 @@ float CityManagementTab::ActionsTop() {
   return kTop + 3.f * kHeaderInsetY + HeaderHeight + PopulationHeight;
 }
 
-// two rows of buttons, with the name's clearance round and between them
+// three rows of buttons, with the name's clearance round and between them
 float CityManagementTab::ActionsHeight() {
-  return 2.f * ButtonRowHeight() + 3.f * kTitleInsetY;
+  return 3.f * ButtonRowHeight() + 4.f * kTitleInsetY;
 }
 
 float CityManagementTab::ButtonRowHeight() {
@@ -250,6 +282,7 @@ void CityManagementTab::CloseWindows() {
   Projects->Close();
   Market->Close();
   Buildings->Close();
+  Construction->Close();
   People->Close();
 }
 
@@ -307,21 +340,18 @@ void CityManagementTab::ShowProjects(const CityProjectsEvent& City) {
 }
 
 namespace {
-// a problem as its tab line says it: "Meat short: Peasants at 60%"
+// a problem as its tab line says it, by cause alone: "Meat shortage"
 std::string Describe(const ProblemReport& Problem) {
-  const std::string Percent = " at " + std::to_string(Problem.Amount) + "%";
   switch (Problem.Kind) {
     case ProblemKind::Short:
     case ProblemKind::Slowed:
-      return Problem.Good + " short: " + Problem.Subject + Percent +
-             (Problem.NoneComing ? ", none coming" : "");
+      return Problem.Good + " shortage";
     case ProblemKind::StoreFull:
-      return Problem.Good + " store full";
+      return Problem.Good + " surplus";
     case ProblemKind::HousingFull:
       return "Housing full";
     case ProblemKind::Idle:
-      return std::to_string(Problem.Amount) + " " + Problem.Subject +
-             " out of work";
+      return "High unemployment";
   }
   return "";
 }
@@ -336,6 +366,7 @@ void CityManagementTab::ShowBuildings(const CityBuildingsEvent& City) {
                                      : "");
   }
   if (Buildings) Buildings->ShowBuildings(City);
+  if (Construction) Construction->ShowConstruction(City.Construction);
 }
 
 void CityManagementTab::ShowClasses(const CityPopulationEvent& Classes) {
@@ -351,6 +382,8 @@ bool CityManagementTab::Scroll(float Notches) {
     Market->Scroll(Notches);
   } else if (BuildingsOpen()) {
     Buildings->Scroll(Notches);
+  } else if (ConstructionOpen()) {
+    Construction->Scroll(Notches);
   } else {
     return false;
   }
@@ -375,6 +408,7 @@ void CityManagementTab::Show(bool Visible) {
     MarketButton->ChangeVisibility(Visible);
     BuildingsButton->ChangeVisibility(Visible);
     PopulationButton->ChangeVisibility(Visible);
+    ConstructionButton->ChangeVisibility(Visible);
     // a city's windows close with its tab
     if (!Visible) CloseWindows();
   }

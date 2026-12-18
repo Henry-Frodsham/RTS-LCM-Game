@@ -17,14 +17,16 @@
 // changes the choice, with QueueForCallback, as a press callback is.
 //
 // Position is its left edge and the middle of its height. it and each option
-// are Width wide, or wider for a caption that needs it
+// are Width wide, or wider for a caption that needs it. OpensUpward opens
+// the list over the button instead, for one at the bottom of the screen
 class UIDropdown : public UIElement {
  public:
   UIDropdown(std::string DropdownName, std::vector<std::string> Options,
              std::vector<float> Position, float Width,
              InputDevice* DeviceToRespondTo,
              std::function<void(EventQueue&, size_t)> OnChoose,
-             EventQueue* QueueForCallback, int ThreadId);
+             EventQueue* QueueForCallback, int ThreadId,
+             bool OpensUpward = false);
 
   // the list closes whenever it is hidden
   void ChangeVisibility(bool Visible) override;
@@ -50,11 +52,17 @@ class UIDropdown : public UIElement {
     std::string Button;
     std::vector<float> Position;
     float Width = 0.f;
+    // the list opens over the button instead of under it
+    bool Up = false;
     std::vector<std::string> Rows;
     std::string Catcher;
   };
   std::shared_ptr<DropdownState> State;
 
+  // fits Box round its caption, Row rows down the position, or up for a
+  // dropdown that opens upward
+  static void Fit(const std::string& Box, const DropdownState& Shared,
+                  size_t Row);
   static void ShowList(const DropdownState& Shared, bool Shown);
   static void ShowChosen(const DropdownState& Shared);
 };

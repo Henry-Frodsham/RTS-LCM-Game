@@ -18,6 +18,15 @@ inline constexpr const char* kDefaultWatchPath = "state.json";
 //                          is open (StateDump.h, tools/watch_state.py),
 //                          state.json in the working folder by default
 //   --watch-every TICKS    how often, 20 ticks (a second) by default
+//   --fuzz SEED            plays at random, as the same SEED always plays
+//                          (FuzzInput.h, tools/sweep.py), for as long as
+//   --fuzz-seconds N       N seconds, then closes. 0, the default, is
+//                          until the window is closed
+//   --drive DIR            plays from commands written to DIR/commands.jsonl,
+//                          in a window that is never shown, and answers in
+//                          DIR/results.jsonl (DriveRunner.h, tools/drive.py)
+//   --max-fps N            draws no more than N frames a second, sleeping
+//                          between them. unlimited by default
 struct NetOptions {
   enum class Role { Offline, Host, Join };
   Role Mode = Role::Offline;
@@ -26,6 +35,10 @@ struct NetOptions {
   uint16_t Port = kDefaultPort;
   std::string WatchPath = kDefaultWatchPath;
   int WatchEvery = kDefaultWatchEvery;
+  std::optional<int> FuzzSeed;
+  int FuzzSeconds = 0;
+  std::string DrivePath;
+  int MaxFps = 0;
 };
 
 // the options in Args (argv without the program's name). nothing, reported,

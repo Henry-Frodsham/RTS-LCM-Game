@@ -5,11 +5,13 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/Globe.h"
+#include "sim/Roads.h"
 #include "sim/SimClock.h"
 
 namespace {
@@ -49,6 +51,18 @@ float ZoneRadius(const ZoneSpec& Spec, int32_t BaseCapacity,
   const float Ratio = static_cast<float>(std::max(Capacity, int32_t{0})) /
                       static_cast<float>(BaseCapacity);
   return Spec.Radius * std::sqrt(Ratio);
+}
+
+std::vector<GroundPoint> GroundLine(const Vec3& From, const Vec3& To,
+                                    int Steps, const Globe* Ground) {
+  const int Count = std::max(Steps, 1);
+  std::vector<GroundPoint> Line;
+  Line.reserve(Count + 1);
+  for (int i = 0; i <= Count; ++i) {
+    const Vec3 Point = From + (To - From) * (static_cast<float>(i) / Count);
+    Line.push_back(Settle(Point, Point.Normalised(), Ground));
+  }
+  return Line;
 }
 
 int32_t HousesFor(const ZoneSpec& Spec, int32_t Capacity) {
@@ -109,7 +123,7 @@ bool CityProjectsComponent::Start(const std::string& Name) {
   return true;
 }
 
-bool CityProjectsComponent::Enqueue(const std::string& Name) {
+bool CityProjectsComponent::Enqueue(const std::string& Name, int64_t Ticket) {
   const auto Found = std::find_if(
       Available.begin(), Available.end(),
       [&Name](const CityProjectSpec& P) { return P.Name == Name; });
@@ -121,7 +135,9 @@ bool CityProjectsComponent::Enqueue(const std::string& Name) {
       std::find(Queued.begin(), Queued.end(), Index) != Queued.end()) {
     return false;
   }
+  QueuedAt.resize(Queued.size(), 0);
   Queued.push_back(Index);
+  QueuedAt.push_back(Ticket);
   return true;
 }
 
@@ -132,51 +148,162 @@ int32_t CityProjectsComponent::Percent() const {
   return static_cast<int32_t>(std::min<int64_t>(Done * 100 / Needed, 100));
 }
 
-std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry) {
+namespace {
+// what City's finished project adds: people it houses, goods it stores and
+// levels of its buildings. then none is under way
+void Finish(entt::registry* Registry, entt::entity City,
+            CityProjectsComponent* Projects,
+            CityBuildingsComponent* Buildings) {
+  const CityProjectSpec& Built = Projects->Available[Projects->Active];
+  if (auto* People = Registry->try_get<CityPopulationComponent>(City)) {
+    if (People->Capacity != kNoCapacity) {
+      People->Capacity = static_cast<int32_t>(std::min<int64_t>(
+          int64_t{People->Capacity} + Built.Capacity, kNoCapacity - 1));
+    }
+  }
+  if (auto* Stock = Registry->try_get<CityStockComponent>(City);
+      Stock != nullptr && Stock->Storage != kNoStorageLimit) {
+    Stock->Storage = static_cast<int32_t>(std::min<int64_t>(
+        int64_t{Stock->Storage} + std::max(Built.Storage, 0),
+        kNoStorageLimit - 1));
+  }
+  if (Buildings != nullptr) {
+    for (const auto& [Name, Levels] : Built.Levels) {
+      AddLevels(Buildings, Name, Levels);
+    }
+  }
+  Projects->Active = -1;
+  Projects->Done = 0;
+  Projects->Needed = 0;
+}
+}  // namespace
+
+std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry,
+                                              std::vector<RoadLaid>* Laid) {
   std::vector<entt::entity> Finished;
   for (auto [Entity, Projects] :
        Registry->view<CityProjectsComponent>().each()) {
     auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
+    auto* Roads = Registry->try_get<CityRoadsComponent>(Entity);
+    const std::int64_t RoadTicket =
+        Roads != nullptr && !Roads->Orders.empty()
+            ? Roads->Orders.front().Ticket
+            : std::numeric_limits<std::int64_t>::max();
+    // a road is built when no project is under way, and neither a queued
+    // project nor a queued level joined the line before it
+    const bool ProjectFirst =
+        !Projects.Queued.empty() &&
+        (Projects.QueuedAt.empty() || Projects.QueuedAt.front() < RoadTicket);
+    const bool RoadFirst =
+        RoadTicket != std::numeric_limits<std::int64_t>::max() &&
+        Projects.Active < 0 && !ProjectFirst &&
+        (Buildings == nullptr || Buildings->Queue.empty() ||
+         RoadTicket < Buildings->Queue.front().Ticket);
     if (Buildings != nullptr) {
       if (Projects.Active >= 0) {
         Projects.Done += Buildings->Built;
         Buildings->Built = 0;
+      } else if (RoadFirst) {
+        auto* Stock = Registry->try_get<CityStockComponent>(Entity);
+        if (Stock != nullptr) {
+          for (const RoadSegment& Segment : BuildRoad(
+                   &RoadsOf(Registry), Roads, Buildings, Stock)) {
+            if (Laid != nullptr) Laid->push_back({Entity, Segment});
+          }
+        }
       } else {
         BuildQueuedLevel(Buildings);
       }
     }
-    if (Projects.Active < 0 || Projects.Done < Projects.Needed) {
-      continue;
+    if (Projects.Active >= 0 && Projects.Done >= Projects.Needed) {
+      Finish(Registry, Entity, &Projects, Buildings);
+      Finished.push_back(Entity);
     }
-    const CityProjectSpec& Built = Projects.Available[Projects.Active];
-    if (auto* People = Registry->try_get<CityPopulationComponent>(Entity)) {
-      if (People->Capacity != kNoCapacity) {
-        People->Capacity = static_cast<int32_t>(std::min<int64_t>(
-            int64_t{People->Capacity} + Built.Capacity, kNoCapacity - 1));
-      }
-    }
-    if (auto* Stock = Registry->try_get<CityStockComponent>(Entity);
-        Stock != nullptr && Stock->Storage != kNoStorageLimit) {
-      Stock->Storage = static_cast<int32_t>(std::min<int64_t>(
-          int64_t{Stock->Storage} + std::max(Built.Storage, 0),
-          kNoStorageLimit - 1));
-    }
-    if (Buildings != nullptr) {
-      for (const auto& [Name, Levels] : Built.Levels) {
-        AddLevels(Buildings, Name, Levels);
-      }
-    }
-    Projects.Active = -1;
-    Projects.Done = 0;
-    Projects.Needed = 0;
-    if (!Projects.Queued.empty()) {
-      // its cost was paid when it joined the queue
+    // then what has waited longest goes next: a queued project, or the first
+    // queued level, built from the next tick on. a project's cost was paid
+    // when it joined the queue
+    const bool RoadWaits =
+        RoadTicket != std::numeric_limits<std::int64_t>::max() &&
+        !Projects.QueuedAt.empty() && Projects.QueuedAt.front() > RoadTicket;
+    if (Projects.Active < 0 && !Projects.Queued.empty() && !RoadWaits &&
+        (Buildings == nullptr || Buildings->Queue.empty() ||
+         Projects.QueuedAt.empty() ||
+         Projects.QueuedAt.front() < Buildings->Queue.front().Ticket)) {
       const int32_t Next = Projects.Queued.front();
       Projects.Queued.erase(Projects.Queued.begin());
+      if (!Projects.QueuedAt.empty()) {
+        Projects.QueuedAt.erase(Projects.QueuedAt.begin());
+      }
       Projects.Start(Projects.Available[Next].Name);
     }
-    Finished.push_back(Entity);
   }
   std::sort(Finished.begin(), Finished.end());
   return Finished;
+}
+
+std::vector<ConstructionItem> ConstructionLine(
+    const CityBuildingsComponent* Buildings,
+    const CityProjectsComponent* Projects, const CityRoadsComponent* Roads) {
+  std::vector<ConstructionItem> Line;
+  // the ticket each waiting thing joined by, to put them in order
+  std::vector<std::pair<int64_t, ConstructionItem>> Waiting;
+  if (Projects != nullptr) {
+    if (Projects->Active >= 0) {
+      Line.push_back({Projects->Available[Projects->Active].Label,
+                      {},
+                      Projects->Percent(),
+                      true});
+    }
+    for (std::size_t q = 0; q < Projects->Queued.size(); ++q) {
+      const int64_t At = q < Projects->QueuedAt.size()
+                             ? Projects->QueuedAt[q]
+                             : std::numeric_limits<int64_t>::min();
+      ConstructionItem Item;
+      Item.Label = Projects->Available[Projects->Queued[q]].Label;
+      Item.Project = true;
+      Waiting.push_back({At, std::move(Item)});
+    }
+  }
+  if (Roads != nullptr) {
+    for (const RoadOrder& Order : Roads->Orders) {
+      ConstructionItem Item;
+      Item.Label = "Road, " + std::to_string(Order.Path.size() - Order.Next) +
+                   " tiles";
+      Item.Project = true;
+      // a road is shown as far as it is laid, once it has been started
+      Item.Percent = Order.Path.empty()
+                         ? 0
+                         : static_cast<int32_t>(Order.Next * 100 /
+                                                Order.Path.size());
+      Waiting.push_back({Order.Ticket, std::move(Item)});
+    }
+  }
+  if (Buildings != nullptr) {
+    for (const QueuedLevel& Level : Buildings->Queue) {
+      const BuildingSpec& Spec = Buildings->Buildings[Level.Building];
+      ConstructionItem Item;
+      Item.Label = Spec.Label;
+      Item.Funders = Level.Funders;
+      Waiting.push_back({Level.Ticket, std::move(Item)});
+    }
+  }
+  std::stable_sort(Waiting.begin(), Waiting.end(),
+                   [](const auto& A, const auto& B) {
+                     return A.first < B.first;
+                   });
+  // with no project under way the first in line is the one being built
+  if (!Waiting.empty() && Line.empty() && Buildings != nullptr &&
+      !Waiting.front().second.Project) {
+    const int64_t Needed =
+        int64_t{std::max(Buildings->Buildings[Buildings->Queue.front().Building]
+                             .Points,
+                         0)} *
+        kWorkPerUnit;
+    Waiting.front().second.Percent =
+        Needed <= 0 ? 100
+                    : static_cast<int32_t>(std::min<int64_t>(
+                          Buildings->QueueDone * 100 / Needed, 100));
+  }
+  for (auto& [At, Item] : Waiting) Line.push_back(std::move(Item));
+  return Line;
 }

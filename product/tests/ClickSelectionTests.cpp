@@ -27,10 +27,7 @@
 // and BACK, the other two ways a selection changes, are at the end
 
 namespace {
-const std::vector<BiomeType> kEveryBiome = {
-    BiomeType::Ocean,  BiomeType::Plains, BiomeType::Forest,
-    BiomeType::Desert, BiomeType::Tundra, BiomeType::Mountain,
-    BiomeType::Ice};  // NOLINT(whitespace/indent_namespace)
+const std::vector<BiomeType> kEveryBiome = AllBiomes();
 
 constexpr int kMe = 1;
 constexpr int kRival = 2;

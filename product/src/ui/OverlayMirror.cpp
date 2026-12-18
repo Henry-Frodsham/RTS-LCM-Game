@@ -6,6 +6,7 @@
 #include <iterator>
 #include <string>
 
+#include "core/PerfZones.h"
 #include "core/Utf8Text.h"
 
 #include "render/RenderColours.h"
@@ -112,6 +113,7 @@ Rml::Element* OverlayMirror::Find(const OverlayModel& Model,
 }
 
 void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
+  PERF_ZONE("uimirror/Sync");
   const UiElement* Element = Model.Find(Name);
   const UiOverlay* Overlay =
       Element != nullptr ? Model.FindOverlay(Element->Overlay) : nullptr;
@@ -186,6 +188,7 @@ void OverlayMirror::Sync(const OverlayModel& Model, const std::string& Name) {
 }
 
 void OverlayMirror::SetCaption(Mirrored* Entry, const UiElement& Element) {
+  PERF_ZONE("uimirror/SetCaption");
   std::string Shown = Element.Caption;
   if (Element.Ellipsis) {
     const float Room = RoomFor(Element, Entry->Element->GetContext());
@@ -223,6 +226,7 @@ void OverlayMirror::Place(const OverlayModel& Model, const std::string& Name) {
 
 void OverlayMirror::RefitCaptions(const OverlayModel& Model,
                                   Rml::Context* Context) {
+  PERF_ZONE("uimirror/RefitCaptions");
   for (auto& [Name, Entry] : Mirrors) {
     const UiElement* Element = Model.Find(Name);
     if (Element != nullptr && Element->Ellipsis &&
@@ -268,6 +272,7 @@ void OverlayMirror::SetBox(Mirrored* Entry, const UiElement& Element) {
 
 void OverlayMirror::Rehome(const OverlayModel& Model,
                            const std::string& OverlayName) {
+  PERF_ZONE("uimirror/Rehome");
   const UiOverlay* Overlay = Model.FindOverlay(OverlayName);
   auto Found = Documents.find(OverlayName);
   if (Overlay == nullptr || Found == Documents.end() ||
@@ -300,6 +305,7 @@ void OverlayMirror::SyncTree(const OverlayModel& Model,
 float OverlayMirror::MeasureCaption(const OverlayModel& Model,
                                     const std::string& Name,
                                     bool UpdateFirst) {
+  PERF_ZONE("uimirror/MeasureCaption");
   const UiElement* Element = Model.Find(Name);
   Rml::Element* Mirrored = Find(Model, Name);
   if (Element == nullptr || Mirrored == nullptr) {
@@ -315,6 +321,43 @@ float OverlayMirror::MeasureCaption(const OverlayModel& Model,
   const int Caption =
       Rml::ElementUtilities::GetStringWidth(Mirrored, Element->Caption);
   return static_cast<float>(Caption) / static_cast<float>(Width);
+}
+
+std::string OverlayMirror::Mismatch(const OverlayModel& Model,
+                                    const std::string& Name) const {
+  const UiElement* Element = Model.Find(Name);
+  const auto Found = Mirrors.find(Name);
+  if (Element == nullptr) return "";
+  if (Found == Mirrors.end()) return "not drawn";
+  const Mirrored& Entry = Found->second;
+  const float Left =
+      Element->Centred ? Element->Left - Element->Width * 0.5f : Element->Left;
+  const struct {
+    const char* Label;
+    Rml::PropertyId Id;
+    float Value;
+    Rml::Unit Unit;
+  } Box[4] = {{"left", Rml::PropertyId::Left, Left * 100.f, Rml::Unit::VW},
+              {"top", Rml::PropertyId::Top, Element->Top * 100.f,
+               Rml::Unit::VH},
+              {"width", Rml::PropertyId::Width, Element->Width * 100.f,
+               Rml::Unit::VW},
+              {"height", Rml::PropertyId::Height, Element->Height * 100.f,
+               Rml::Unit::VH}};
+  for (const auto& Side : Box) {
+    const Rml::Property* Drawn = Entry.Element->GetLocalProperty(Side.Id);
+    if (Drawn == nullptr || Drawn->unit != Side.Unit ||
+        Drawn->Get<float>() != Side.Value) {
+      return std::string(Side.Label) + " is not as the model has it";
+    }
+  }
+  const Rml::Property* Display = Entry.Element->GetLocalProperty("display");
+  const std::string Shown = Display == nullptr ? "" : Display->ToString();
+  if ((Shown == "none") == Element->Visible) {
+    return Element->Visible ? "hidden but visible in the model"
+                            : "shown but hidden in the model";
+  }
+  return "";
 }
 
 float OverlayMirror::HeightToWidth(const OverlayModel& Model,

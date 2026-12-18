@@ -14,7 +14,8 @@ constexpr char kClear[] = "#00000000";
 }  // namespace
 
 UILabel::UILabel(std::string LabelName, std::string Text,
-                 std::vector<float> Position, int ThreadId, float AnchorX)
+                 std::vector<float> Position, int ThreadId, float AnchorX,
+                 std::string TextColour)
     : Anchor(AnchorX) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
   BoxName = LabelName + Suffix;
@@ -29,7 +30,8 @@ UILabel::UILabel(std::string LabelName, std::string Text,
   RS.RenderQueue->Enqueue(
       OverlayAddBoxEvent(Centre, {0.f, 0.f}, BoxName, kClear, OverlayName));
   RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
-      BoxName, TextName, std::move(Text), "WHITE", {0.f, 0.f}, {1.f, 1.f}});
+      BoxName, TextName, std::move(Text), std::move(TextColour), {0.f, 0.f},
+      {1.f, 1.f}});
   FitToText();
 }
 

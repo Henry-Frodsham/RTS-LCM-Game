@@ -16,6 +16,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
+#include "TestResources.h"
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
@@ -25,6 +26,7 @@
 #include "render/RenderColours.h"
 #include "render/RenderSystem.h"
 #include "render/ViewFrustum.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityHousing.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
@@ -157,6 +159,25 @@ struct TownWorld {
 };
 
 float Distance(const Vec3& A, const Vec3& B) { return (A - B).Length(); }
+
+// Town with a mill whose levels take 2 points, and a 1 point project (index
+// 1, after housing), for the order a city builds in
+void LineUp(TownWorld* World, entt::entity Town) {
+  BuildingSpec Mill;
+  Mill.Name = Mill.Label = "mill";
+  Mill.Staff[0] = 1;
+  Mill.Levels = 1;
+  Mill.Points = 2;
+  Mill.PerMinute = Mill.Inputs = Mill.Upkeep = Rates();
+  BuildingsSpec Spec;
+  Spec.Buildings = {Mill};
+  World->Registry.emplace_or_replace<CityBuildingsComponent>(
+      Town, StartingBuildings(Spec, {}));
+  World->Projects(Town).Available.push_back({"walls", "BUILD WALLS", 1, 0, 0});
+  World->Select(Town);
+}
+
+const Stake kFunder{entt::null, 0, 100};
 
 // ---------------------------------------------------------------- the UI
 
@@ -694,6 +715,88 @@ TEST_CASE("Housing - a queued project waits for the one under way, is paid "
   CHECK_EQ(World.Projects(Town).Active, -1);
 }
 
+TEST_CASE("Housing - a project started with levels already funded waits "
+          "for them, however it was asked for") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  World.Build(1);
+  CHECK_EQ(Buildings.Levels[0], 1);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  // the level is built, and the project starts at once
+  World.Build(1);
+  CHECK_EQ(Buildings.Levels[0], 2);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  World.Build(1);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  // with nothing to wait for it starts at once
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(World.Projects(Town).Active, 1);
+}
+
+TEST_CASE("Housing - a level funded while a project is under way is built "
+          "after it, but before a project queued after the level") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  REQUIRE_EQ(World.Projects(Town).Active, 0);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  World.Build(kHousingPoints);
+  // the level was funded first: the project waits
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  CHECK_EQ(World.Projects(Town).Queued, std::vector<int32_t>{1});
+  World.Build(2);
+  CHECK_EQ(Buildings.Levels[0], 2);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  CHECK(World.Projects(Town).Queued.empty());
+}
+
+TEST_CASE("Housing - a project queued before a level is funded is built "
+          "before it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "housing"));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls", true));
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Build(kHousingPoints);
+  CHECK_EQ(World.Projects(Town).Active, 1);
+  CHECK_EQ(Buildings.Levels[0], 1);
+  World.Build(1);
+  CHECK_EQ(World.Projects(Town).Active, -1);
+  CHECK_EQ(Buildings.Levels[0], 1);
+  World.Build(2);
+  CHECK_EQ(Buildings.Levels[0], 2);
+  CHECK(Buildings.Queue.empty());
+}
+
+TEST_CASE("Housing - a city's line takes a ticket for each project and level, "
+          "and the hash follows it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  CHECK_EQ(Buildings.NextTicket, 0);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  CHECK_EQ(Buildings.NextTicket, 2);
+  CHECK_EQ(Buildings.Queue[0].Ticket, 0);
+  CHECK_EQ(World.Projects(Town).QueuedAt, std::vector<int64_t>{1});
+  const uint64_t Before = HashSimulation(World.Registry);
+  ++Buildings.NextTicket;
+  CHECK_NE(HashSimulation(World.Registry), Before);
+}
+
 TEST_CASE("Housing - a queued project the player can't afford, or the city "
           "can't build, joins no queue") {
   TownWorld World;
@@ -994,4 +1097,90 @@ TEST_CASE("City management tab - a city with fewer projects hides the "
   World.Inbox.Enqueue(CityProjectPressedCommand{1});
   World.Inbox.Dispatch();
   CHECK(World.Started.empty());
+}
+
+// ------------------------------------------------------- the construction
+
+TEST_CASE("Housing - a city with nothing to build has an empty construction "
+          "line, even without buildings or projects") {
+  CHECK(ConstructionLine(nullptr, nullptr).empty());
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  CHECK(ConstructionLine(&World.Registry.get<CityBuildingsComponent>(Town),
+                         &World.Projects(Town))
+            .empty());
+}
+
+TEST_CASE("Housing - the construction line is what is being built, then "
+          "what waits in the order it joined, and a level opened to "
+          "investors is not on it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  REQUIRE(OpenLevel(&Buildings, 0));
+  // the level was first, 2 points of which are half done
+  Buildings.QueueDone = kWorkPerUnit;
+  const std::vector<ConstructionItem> Line =
+      ConstructionLine(&Buildings, &World.Projects(Town));
+  REQUIRE_EQ(Line.size(), 2u);
+  CHECK_EQ(Line[0].Label, "mill");
+  CHECK_FALSE(Line[0].Project);
+  CHECK_EQ(Line[0].Funders, std::vector<Stake>{kFunder});
+  CHECK_EQ(Line[0].Percent, 50);
+  CHECK_EQ(Line[1].Label, "BUILD WALLS");
+  CHECK(Line[1].Project);
+  CHECK_EQ(Line[1].Percent, 0);
+  CHECK_EQ(Buildings.Open.size(), 1u);
+}
+
+TEST_CASE("Housing - a project under way heads the construction line, with "
+          "how far it is, and the levels wait behind it") {
+  TownWorld World;
+  const entt::entity Town = World.Found();
+  LineUp(&World, Town);
+  World.Factory.Apply(StartCityProjectCommand(1, "walls"));
+  auto& Buildings = World.Registry.get<CityBuildingsComponent>(Town);
+  REQUIRE(FundLevel(&Buildings, 0, kFunder));
+  World.Projects(Town).Done = World.Projects(Town).Needed / 4;
+  const std::vector<ConstructionItem> Line =
+      ConstructionLine(&Buildings, &World.Projects(Town));
+  REQUIRE_EQ(Line.size(), 2u);
+  CHECK(Line[0].Project);
+  CHECK_EQ(Line[0].Percent, 25);
+  CHECK_FALSE(Line[1].Project);
+  CHECK_EQ(Line[1].Percent, 0);
+}
+
+TEST_CASE("Housing - a ground line runs from one end to the other in the "
+          "steps asked for, and a step count under one is one") {
+  const Vec3 From(0.f, 0.f, 0.f);
+  const Vec3 To(4.f, 0.f, 0.f);
+  const std::vector<GroundPoint> Line = GroundLine(From, To, 4, nullptr);
+  REQUIRE_EQ(Line.size(), 5u);
+  CHECK_EQ(Line.front().Position.x, doctest::Approx(0.f));
+  CHECK_EQ(Line[2].Position.x, doctest::Approx(2.f));
+  CHECK_EQ(Line.back().Position.x, doctest::Approx(4.f));
+  CHECK_EQ(GroundLine(From, To, 0, nullptr).size(), 2u);
+  CHECK_EQ(GroundLine(From, To, -3, nullptr).size(), 2u);
+}
+
+TEST_CASE("Housing - a ground line over the globe stands on the ground "
+          "between its ends, not through it") {
+  const Globe& World = TestGlobe();
+  const Vec3 From = World.GetTileSurfacePosition(0);
+  const Vec3 To =
+      World.GetTileSurfacePosition(World.GetTile(0).GetNeighbor(0));
+  const std::vector<GroundPoint> Line = GroundLine(From, To, 4, &World);
+  REQUIRE_EQ(Line.size(), 5u);
+  const float Lowest = World.GetRadius() * 0.95f;
+  const float Highest = World.GetRadius() * (1.f + Globe::kHeightScale);
+  for (const GroundPoint& Point : Line) {
+    const float Out = Distance(Point.Position, World.GetCenter());
+    CHECK_GE(Out, Lowest);
+    CHECK_LE(Out, Highest);
+  }
 }

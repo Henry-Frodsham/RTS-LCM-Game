@@ -1,6 +1,8 @@
 // Copyright (c) 2025 Henry Frodsham
 #include "ui/PlayerUI.h"
 
+#include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,6 +54,12 @@ void PlayerUI::Listen(EventBus& InstanceBus, EventQueue* Inbox,
                    if (Commands) {
                      Commands->Enqueue(BuySharesCommand(SimPlayerId, Building));
                    }
+                 },
+                 [this](const std::string& Building) {
+                   if (Commands) {
+                     Commands->Enqueue(
+                         FundBuildingCommand(SimPlayerId, Building, true));
+                   }
                  });
   Caravans.Listen(InstanceBus, Inbox, Device);
   Lens.Listen(InstanceBus, Inbox, Device);
@@ -86,6 +94,10 @@ void PlayerUI::ApplyCityResources(const MarketReport& Market) {
   CityTab.ShowResources(Market);
 }
 
+bool PlayerUI::HasPanelOpen() const {
+  return CityTab.IsOpen() || Caravans.IsOpen();
+}
+
 bool PlayerUI::Scroll(float Notches) { return CityTab.Scroll(Notches); }
 
 void PlayerUI::ShowMoney(int64_t Money, int64_t Trend) {
@@ -105,18 +117,44 @@ void PlayerUI::ShowPool(int64_t Pool) {
       "USE_OLD", "Pool: " + std::to_string(Pool)));
 }
 
-void PlayerUI::ShowInGame(bool InGame) {
+std::string PlayerUI::BiomeText(BiomeType Biome) {
+  const auto Index = static_cast<std::size_t>(Biome);
+  return Index < kBiomeNames.size()
+             ? "Biome: " + std::string(kBiomeNames[Index])
+             : "Biome: Unknown";
+}
+
+void PlayerUI::ShowBiome(std::optional<BiomeType> Biome) {
+  if (Biome == ShownBiome) {
+    return;
+  }
+  ShownBiome = Biome;
+  if (Biome) {
+    BiomeLabel->SetText(BiomeText(*Biome));
+  }
+  BiomeLabel->ChangeVisibility(InGame && Biome.has_value());
+}
+
+void PlayerUI::ShowInGame(bool Active) {
+  InGame = Active;
+  ShownBiome.reset();
+  BiomeLabel->ChangeVisibility(false);
   // whatever was open is closed, not left to show over a menu
-  if (!InGame) {
+  if (!Active) {
     CityTab.ShowFor(std::nullopt);
     Caravans.ShowCaravan(std::nullopt);
   }
-  TopBar.ChangeVisibility(InGame);
-  Lens.Show(InGame);
+  TopBar.ChangeVisibility(Active);
+  Lens.Show(Active);
   RenderSystem::GetInstance().RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(Id), PoolName, InGame));
+      "UI_Overlay_" + std::to_string(Id), PoolName, Active));
   RenderSystem::GetInstance().RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(Id), MoneyName, InGame));
+      "UI_Overlay_" + std::to_string(Id), MoneyName, Active));
+}
+
+void PlayerUI::Reset() {
+  ShowMoney(0);
+  ShowPool(0);
 }
 
 void PlayerUI::SetUp() {
@@ -130,6 +168,8 @@ void PlayerUI::SetUp() {
   RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent(
       "top_bar_" + std::to_string(Id), PoolName, "Pool: 0", "WHITE",
       {0.32f, (kTopBarHeight - TextHeight) * 0.5f}, {0.2f, TextHeight}));
+  BiomeLabel = std::make_unique<UILabel>(
+      "biome_label", "Biome: ", std::vector<float>{0.99f, 0.97f}, Id, 1.f);
   ShowInGame(false);
   /*
   RS.RenderQueue->Enqueue(OverlayAddTextEvent(

@@ -11,6 +11,7 @@
 #include "sim/InstanceInboxEvent.h"
 #include "ui/InteractionWheel.h"
 #include "render/RenderSystem.h"
+#include "sim/Biome.h"
 #include "ui/SelectionBox.h"
 
 // what one frame of PlayerGeneralControl::Update found for its GameInstance
@@ -24,6 +25,8 @@ struct ControlFrame {
   bool CursorMoved = false;
   // zoom by the translator's scroll wheel
   bool Zoom = false;
+  // the biome under the cursor, or none over the sky or the UI
+  std::optional<BiomeType> HoveredBiome;
 };
 // class responsible for general player control over the game world
 // such as (but not limited to), rotating the view point
@@ -77,6 +80,16 @@ class PlayerGeneralControl {
   // release, so it cant be the thing that keeps the preview fed. never picks
   // a unit: hovering over one mid-preview is not a click on it
   void TriggerPreviewRayTrace();
+
+  // the ground under a point on the viewport. false if the camera or globe
+  // isn't known yet, or the ray misses the globe
+  bool GroundAt(float ScreenX, float ScreenY, GlobeRayHit* Out) const;
+
+  // the biome of the ground under the cursor, if the cursor is on it
+  std::optional<BiomeType> BiomeUnderCursor() const;
+
+  // the click that picks the end of the road being placed
+  void ConfirmRoadEnd(const ActionContext& Context);
 
   // the click half of a finished select gesture - one ray at where the cursor
   // came back up, sent to the simulation to pick with

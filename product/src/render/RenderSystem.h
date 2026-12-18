@@ -29,6 +29,7 @@
 #include "render/RenderTimings.h"
 #include "render/RmlUiBackend.h"
 #include "render/RenderEvent.h"
+#include "render/ScreenShot.h"
 #include "render/ShaderLibrary.h"
 #include "sim/SimulationLinks.h"
 #include "render/TickInterpolation.h"
@@ -136,6 +137,11 @@ static_assert(sizeof(UnitInstance) % 16 == 0);
 using UnitInstanceBatches =
     std::unordered_map<std::string, std::vector<UnitInstance>>;
 
+// where a house whose mesh is MeshHeight tall is drawn: tilted with the ground
+// and sunk a little into it, so a box on a slope has no gap under its
+// downhill edge
+Mat4 HouseTransform(const GroundPoint& House, float MeshHeight);
+
 // every unit in Units with a mesh in Meshes whose bounding sphere is in
 // Frustum, by mesh, and every city's houses in the same way. houses are
 // everyone's: their owner is -1, which vs_unit shows every viewer alike.
@@ -225,6 +231,10 @@ class RenderSystem {
   // is drawn on its own player's viewport only, as a unit's selection colour
   // is (see AddOwnerShipToEnt)
   std::unordered_map<int, PathPreviewObject> PathPreviews;
+  // the roads each player has laid, as the triangles of their ribbons in
+  // chunks that each fit one draw, drawn on that player's viewport only
+  // (RoadsLaidEvent)
+  std::map<int, std::vector<std::vector<Vec3>>> Roads;
 
   WindowDescription RenderWindowSettings;
 
@@ -258,16 +268,23 @@ class RenderSystem {
   // starts RmlUi and loads the UI font. false, reported, if it won't
   bool InitRmlUi();
   bgfx::VertexLayout MeshLayout;
-  bgfx::VertexLayout GlobeLayout;
+  // bgfx's errors, and the screenshots asked for with RequestScreenShot
+  ScreenShotSink ShotSink;
+  // the globe's colours, which are a vertex buffer of their own
+  bgfx::VertexLayout GlobeColourLayout;
   bgfx::VertexLayout PositionLayout;
   UnitInstanceBatches InstanceScratch;
   // this frame's facing arrows, gathered once and drawn in every view
   FacingArrowBatches ArrowScratch;
-  // dynamic, so the lens can recolour it
-  bgfx::DynamicVertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
-  // what the lens recolours it from: the globe's vertices as the biomes
-  // coloured them, with each one's richness, and the deposits they are of
+  // the globe's positions, which never change, and its colours, which the
+  // lens does, so only they are sent again
+  bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
+  bgfx::DynamicVertexBufferHandle GlobeColours = BGFX_INVALID_HANDLE;
+  // what the lens recolours it from: the globe's colours as the biomes
+  // coloured them, with each vertex's richness, and the deposits they are of
   VisualMeshBufferData GlobeMesh;
+  // the colours last painted, kept to be written over next time
+  std::vector<float> GlobePainted;
   std::vector<DepositSpec> GlobeDeposits;
   int32_t ActiveLens = -1;
   // paints the globe's buffer for ActiveLens
@@ -371,6 +388,7 @@ class RenderSystem {
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
+  void AddRoads(RoadsLaidEvent Event);
   void UpdateCityZone(UpdateCityZoneEvent Event);
 
   // an options page rewrote VideoSettings or GlobeSettings - reread it, so a
@@ -391,6 +409,11 @@ class RenderSystem {
   // which takes a fullscreen game or video the user has open out of
   // fullscreen. bgfx draws into a hidden window as it would a shown one
   void UseHiddenWindow() { HiddenWindow = true; }
+  // writes what the next frame draws to Path as a PNG, a frame or two later
+  // and from bgfx's thread. nothing without a GPU
+  void RequestScreenShot(const std::string& Path) {
+    if (Gpu) bgfx::requestScreenShot(BGFX_INVALID_HANDLE, Path.c_str());
+  }
 
   // frees the GPU's resources, closes the window and quits SDL. main calls
   // this before it returns: left to the singleton's destructor, it would run

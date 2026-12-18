@@ -45,6 +45,17 @@ if(PRODUCT_TSAN)
   add_link_options(-fsanitize=thread)
 endif()
 
+# an AddressSanitizer build (the linux-asan preset): bad memory use anywhere,
+# as the stability sweep (tools/sweep.py, --fuzz) plays the game
+option(PRODUCT_ASAN "build with AddressSanitizer and UBSan" OFF)
+if(PRODUCT_ASAN)
+  # a float cast to an integer it doesn't fit gives a different number from
+  # build to build, and isn't part of undefined
+  set(SANITIZERS -fsanitize=address,undefined,float-cast-overflow)
+  add_compile_options(${SANITIZERS} -fno-omit-frame-pointer)
+  add_link_options(${SANITIZERS})
+endif()
+
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(EnTT CONFIG REQUIRED)
 find_package(doctest CONFIG REQUIRED)

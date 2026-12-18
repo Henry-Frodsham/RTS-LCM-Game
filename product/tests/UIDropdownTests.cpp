@@ -35,7 +35,7 @@ struct Dropdown {
   GenericButton Behind;
   UIDropdown Element;
 
-  explicit Dropdown(int ThreadId)
+  explicit Dropdown(int ThreadId, bool OpensUpward = false)
       : Thread(ThreadId),
         Prefix("T" + std::to_string(ThreadId)),
         Behind((RS.RenderQueue->Reset(), Prefix + "_behind"), "under",
@@ -45,7 +45,7 @@ struct Dropdown {
         Element(Prefix + "_mode", {"local game", "online: host"},
                 {0.3f, 0.3f}, 0.2f, nullptr,
                 [this](EventQueue&, size_t Index) { Chosen.push_back(Index); },
-                &Queue, ThreadId) {
+                &Queue, ThreadId, OpensUpward) {
     RS.RenderQueue->Dispatch();
   }
   ~Dropdown() { RS.RenderQueue->Reset(); }
@@ -139,6 +139,23 @@ TEST_CASE("UIDropdown - a press outside the list, or on its button again, "
   // closed, what is under it is pressed again
   D.PressOn(Behind);
   CHECK_EQ(D.BehindPresses, 2);
+}
+
+TEST_CASE("UIDropdown - one that opens upward opens its options over its "
+          "button, for one at the bottom of the screen") {
+  Dropdown D(2984, true);
+  const UiElement& Button = D.Find("_mode");
+  D.PressOn(Button);
+  REQUIRE(D.Open());
+  for (size_t Index = 0; Index < 2; ++Index) {
+    const UiElement& Row = D.Row(Index);
+    CHECK_LT(Row.Top, Button.Top);
+    CHECK_EQ(Row.Top - Button.Top,
+             doctest::Approx(-Button.Height *
+                             static_cast<float>(Index + 1)));
+  }
+  D.PressOn(D.Row(1));
+  CHECK(D.Chosen == std::vector<size_t>{1});
 }
 
 TEST_CASE("UIDropdown - set, it shows the choice without reporting it; one "

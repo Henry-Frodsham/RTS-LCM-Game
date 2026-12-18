@@ -14,9 +14,10 @@ GenericButton::GenericButton(
     InputDevice* DeviceToRespondTo,
     std::function<void(EventQueue&, float, float)> PressCallback,
     EventQueue* QueueForCallback, int ThreadID, float Anchor,
-    float PaddingY, int Layer)
+    float PaddingY, int Layer, float MinimumWidth)
     : AnchorX(Anchor),
-      PadY(PaddingY >= 0.f ? PaddingY : UiStyle::Game().ButtonPaddingY) {
+      PadY(PaddingY >= 0.f ? PaddingY : UiStyle::Game().ButtonPaddingY),
+      MinWidth(MinimumWidth) {
   const std::string Suffix = "_" + std::to_string(ThreadID);
 
   BoxName = ButtonName + Suffix;
@@ -68,6 +69,11 @@ void GenericButton::SetText(std::string NewText) const {
   FitToText();
 }
 
+void GenericButton::SetColour(const std::string& Material) const {
+  RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditPanelEvent(
+      BoxName, OverlayName, {-1.f, -1.f}, {-1.f, -1.f}, Material));
+}
+
 // the render side keeps the fit and redoes it when the viewport changes size
 void GenericButton::MaintainScaling() {}
 
@@ -77,5 +83,5 @@ void GenericButton::FitToText() const {
   const UiStyle& Style = UiStyle::Game();
   RS.RenderQueue->Enqueue(OverlayFitPanelToTextEvent(
       BoxName, TextName, OverlayName, Centre,
-      {Style.ButtonPaddingX, PadY}, AnchorX));
+      {Style.ButtonPaddingX, PadY}, AnchorX, MinWidth));
 }

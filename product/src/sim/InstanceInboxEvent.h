@@ -60,6 +60,9 @@ struct CityPopulationEvent {
   // city: those of its savings that went into buildings
   ClassCounts Invests{};
   std::array<std::vector<SpreadShare>, kSocialClassCount> Spread{};
+  // where each class's income comes from: its wages less taxes as one part,
+  // then the dividends of its stakes in each kind of building
+  std::array<std::vector<SpreadShare>, kSocialClassCount> Earnings{};
   explicit CityPopulationEvent(const ClassCounts& Counts,
                                int32_t Most = kNoCapacity,
                                const ClassCounts& Shares = AllMet())
@@ -78,6 +81,16 @@ struct MoneyEvent {
   explicit MoneyEvent(int64_t Amount, int64_t Gaining = 0, int64_t Pooled = 0)
       : Money(Amount), Trend(Gaining), Pool(Pooled) {}
   bool operator==(const MoneyEvent&) const = default;
+};
+
+// what the road last previewed would cost the player to lay. not Valid when
+// there is no road to the tile, which the player is shown nothing for
+struct RoadQuoteEvent {
+  bool Valid = false;
+  // every tile of it already has a road
+  bool Nothing = false;
+  bool Affordable = false;
+  int64_t Price = 0;
 };
 
 // the first of the player's own caravans they have selected, or none, sent
@@ -138,6 +151,8 @@ struct BuildingReport {
   // Inputs by good, those it used
   std::vector<GoodCost> InputGoods;
   std::vector<OwnerShare> Owners;
+  // private investors are already building a level of it
+  bool Investing = false;
   bool operator==(const BuildingReport&) const = default;
 };
 // one of a city's problems (FindProblems), its job or class and its good
@@ -150,8 +165,20 @@ struct ProblemReport {
   bool NoneComing = false;
   bool operator==(const ProblemReport&) const = default;
 };
+// one thing the city is building or has waiting (ConstructionLine): who pays
+// for it, as its owners are named, and how far it is
+struct ConstructionReport {
+  std::string Label;
+  std::string Payer;
+  int32_t Percent = 0;
+  bool Project = false;
+  bool Open = false;
+  bool operator==(const ConstructionReport&) const = default;
+};
 struct CityBuildingsEvent {
   std::vector<BuildingReport> Buildings;
+  // what it is building, then what waits, in the order it will be built
+  std::vector<ConstructionReport> Construction;
   ClassCounts Idle;
   int32_t Security;
   // what an employed head of each class is paid a minute, in hundredths

@@ -237,6 +237,19 @@ struct UpdateCityZoneEvent {
         HouseMesh(std::move(Mesh)) {}
 };
 
+// roads laid for a player: each stretch as a line along the ground, drawn on
+// that player's viewport only (RenderSystem::Roads), after every road drawn
+// before. with Clear, they are all forgotten first: the game they were laid
+// in is over
+struct RoadsLaidEvent {
+  std::vector<std::vector<GroundPoint>> Stretches;
+  int OwnerID;
+  bool Clear;
+  RoadsLaidEvent(std::vector<std::vector<GroundPoint>> Lines, int Owner,
+                 bool Forget = false)
+      : Stretches(std::move(Lines)), OwnerID(Owner), Clear(Forget) {}
+};
+
 // draws (or hides) the hold-to-preview path line. Points are world-space,
 // in walk order starting from the previewing unit's current position.
 // OwnerID is the previewing player's id: each player has a line of their

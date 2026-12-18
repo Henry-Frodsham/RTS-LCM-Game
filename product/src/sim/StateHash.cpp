@@ -10,6 +10,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/Caravans.h"
+#include "sim/Roads.h"
 #include "sim/Treasury.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
@@ -43,6 +44,7 @@ class Fnv1a {
   void Add(const QueuedLevel& Level) {
     Add(Level.Building);
     Add(Level.Funders);
+    Add(Level.Ticket);
   }
   void Add(const Vec3& V) {
     Add(V.x);
@@ -97,6 +99,7 @@ uint64_t HashSimulation(const entt::registry& Registry) {
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);
       for (const int32_t Waiting : City->Queued) Hash.Add(Waiting);
+      Hash.Add(City->QueuedAt);
       Hash.Add(City->Done);
     }
     if (const auto* City = Registry.try_get<CityZoneComponent>(Entity)) {
@@ -112,15 +115,35 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->TicksToRank);
       Hash.Add(City->Security);
       Hash.Add(City->Built);
+      Hash.Add(City->PointCost);
       Hash.Add(City->Owners);
       Hash.Add(City->Queue);
+      Hash.Add(City->Open);
       Hash.Add(City->QueueDone);
+      Hash.Add(City->NextTicket);
       Hash.Add(City->Pool);
       Hash.Add(City->TradeWorth);
       Hash.Add(City->Traded);
+      Hash.Add(City->Stream);
+      Hash.Add(City->Escrow);
+      Hash.Add(City->Unbuilt);
       Hash.Add(City->Caravans);
       Hash.Add(City->WorkEvery);
       Hash.Add(City->TicksToWork);
+    }
+    // only a city with roads to build says anything, so a game with none
+    // hashes as it did before there were any
+    if (const auto* City = Registry.try_get<CityRoadsComponent>(Entity);
+        City != nullptr && !City->Orders.empty()) {
+      for (const RoadOrder& Order : City->Orders) {
+        Hash.Add(Order.Ticket);
+        Hash.Add(Order.From);
+        Hash.Add(Order.Path);
+        Hash.Add(Order.Next);
+        Hash.Add(Order.Done);
+        Hash.Add(Order.Joins);
+        Hash.Add(Order.Join);
+      }
     }
     if (const auto* City = Registry.try_get<CityStockComponent>(Entity)) {
       Hash.Add(City->Stock);
@@ -136,6 +159,8 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(Caravan->Home);
       Hash.Add(Caravan->Building);
       Hash.Add(Caravan->Market);
+      Hash.Add(Caravan->Source);
+      Hash.Add(Caravan->Stops);
       Hash.Add(Caravan->Leg);
       Hash.Add(Caravan->Good);
       Hash.Add(Caravan->Cargo);
@@ -150,6 +175,11 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(PlayerId);
       Hash.Add(Money);
     }
+  }
+  // every tile with a road, in the order they were built
+  if (const RoadMap* Roads = Registry.ctx().find<RoadMap>();
+      Roads != nullptr && !Roads->Tiles().empty()) {
+    Hash.Add(Roads->Tiles());
   }
   return Hash.Value();
 }

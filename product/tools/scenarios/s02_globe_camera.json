@@ -1,0 +1,10 @@
+[
+  {"cmd": "include", "file": "prelude_game.json"},
+  {"cmd": "measure", "seconds": 8, "label": "empty globe, still"},
+  {"cmd": "measure", "seconds": 8, "label": "empty globe, orbiting (W held)",
+   "during": [{"cmd": "key", "key": "W", "frames": 20000}]},
+  {"cmd": "measure", "seconds": 8, "label": "empty globe, zooming",
+   "during": [{"cmd": "wheel", "dy": -6}, {"cmd": "wait", "frames": 2000},
+              {"cmd": "wheel", "dy": 6}, {"cmd": "wait", "frames": 2000},
+              {"cmd": "wheel", "dy": -6}, {"cmd": "wait", "frames": 2000}]}
+]

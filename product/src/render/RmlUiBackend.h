@@ -76,6 +76,8 @@ class RmlUiRenderer : public Rml::RenderInterface {
 
   // how many draws have been submitted since BeginContext. for tests
   int DrawsThisContext() const { return Draws; }
+  // bgfx textures made and not yet released, the white one included
+  int LiveTextureCount() const { return LiveTextures; }
 
  private:
   bgfx::ProgramHandle Program = BGFX_INVALID_HANDLE;
@@ -92,6 +94,7 @@ class RmlUiRenderer : public Rml::RenderInterface {
   bool HasTransform = false;
   Rml::Matrix4f Transform;
   int Draws = 0;
+  int LiveTextures = 0;
   ErrorReporter Reporter;
 
   // made on first use, so the layout and the white texture wait for bgfx

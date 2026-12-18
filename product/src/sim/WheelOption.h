@@ -16,7 +16,10 @@
 //   (ProducesUnitsComponent::Trains), or, with nothing selected, one the
 //   catalogue lets a player found on their own
 // - Destroy: at least one selected entity is a DestroyableComponent
-enum class WheelActionKind : uint8_t { Spawn, Destroy };
+// - Road: a selected city of the player's can build roads
+//   (CityRoadsComponent), to an end the player then picks on the ground
+//   (InteractionWheel::BeginRoadPlacement)
+enum class WheelActionKind : uint8_t { Spawn, Destroy, Road };
 
 struct WheelOption {
   WheelActionKind Kind = WheelActionKind::Destroy;

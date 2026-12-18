@@ -89,6 +89,12 @@ class ECSHelper {
   // DestroyEntity for every entity there is. world thread only
   void DestroyAllEntities();
 
+  // the game has been left for the menu (ClearWorldEvent): every entity
+  // goes, and nothing of the match is left for a later one to inherit - no
+  // money, no queued commands, no player's inbox or last sent results - and
+  // entity ids start again from the first. world thread only
+  void ClearWorld();
+
   // unit production for PlayerId: the world thread adds to it as cities
   // produce, and SendUnitProgress sends each player their total at the end
   // of the tick (UnitProgressEvent, InstanceInboxEvent.h). world thread only
@@ -150,6 +156,10 @@ class ECSHelper {
   // the built globe, and each player's inbox. any thread may queue here;
   // ApplyQueuedCommands dispatches it first, on the world thread
   std::unique_ptr<EventQueue> LinkInbox;
+  // what LinkInbox's events are published on, on the world thread. the owner
+  // of the factory subscribes here for what only it holds of a match, as the
+  // factory does for what it holds (WorldManager)
+  std::unique_ptr<EventBus> LinkBus;
 
   // dispatches LinkInbox, then takes everything queued on CommandQueue so far
   // and applies it, sorted by (tick, player, sequence) - see CommandInbox,
@@ -188,8 +198,6 @@ class ECSHelper {
   // drops PlayerId's preview searches and hides their preview line
   void CancelPathPreview(const CancelPathPreviewCommand& Command);
 
-  // what LinkInbox's events are published on, on the world thread
-  std::unique_ptr<EventBus> LinkBus;
   void OnGlobeBuilt(const GlobeBuiltEvent& Event);
   void OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event);
 
@@ -260,6 +268,39 @@ class ECSHelper {
   void StartCityProject(const StartCityProjectCommand& Command);
   void FundBuilding(const FundBuildingCommand& Command);
   void BuyShares(const BuySharesCommand& Command);
+  void BuildRoad(const BuildRoadCommand& Command);
+  void PreviewRoad(const PreviewRoadCommand& Command);
+
+  // a road the player's tab city could lay: where its way starts and the
+  // tiles after it
+  struct RoadPlan {
+    CityRoadsComponent* Roads;
+    CityBuildingsComponent* Buildings;
+    uint32_t Start;
+    std::vector<uint32_t> Path;
+    // the player's other city the road ends at, if it does, and its own
+    // tile: it lays the second half of the way (SplitRoad)
+    CityRoadsComponent* PartnerRoads = nullptr;
+    CityBuildingsComponent* PartnerBuildings = nullptr;
+    uint32_t PartnerStart = 0;
+  };
+  // one city's half of a planned road, with what laying it costs: only the
+  // tiles with no road yet are charged
+  struct RoadShare {
+    CityRoadsComponent* Roads;
+    CityBuildingsComponent* Buildings;
+    uint32_t From;
+    std::vector<uint32_t> Path;
+    bool Joins = false;
+    uint32_t Join = 0;
+    int32_t Points = 0;
+    int64_t Price = 0;
+  };
+  // the shares the plan is laid in, its path moved into them
+  std::vector<RoadShare> QuoteRoad(RoadPlan* Plan);
+  // none if the city can't lay it: see BuildRoadCommand
+  std::optional<RoadPlan> PlanCityRoad(int PlayerId, const Vec3& To,
+                                       bool Report);
   // the buildings of PlayerId's tab city, if they own it
   CityBuildingsComponent* OwnTabBuildings(int PlayerId);
 };

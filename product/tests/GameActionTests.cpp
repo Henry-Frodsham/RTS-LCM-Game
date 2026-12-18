@@ -21,10 +21,17 @@ TEST_CASE("PressActionCommand - stores its context and released flag") {
 
   PressActionCommand Pressed(Ctx, false);
   PressActionCommand Released(Ctx, true);
+  PressActionCommand HeldRepeat(Ctx, false, true);
 
   CHECK_FALSE(Pressed.Released);
   CHECK(Released.Released);
   CHECK_EQ(Pressed.Context.ThreadId, 1);
+
+  // a press is a fresh edge unless it says otherwise - the hold repeats a
+  // cursor move publishes while the button is down must be asked for
+  CHECK_FALSE(Pressed.Repeat);
+  CHECK_FALSE(Released.Repeat);
+  CHECK(HeldRepeat.Repeat);
 }
 
 TEST_CASE("ContextActionCommand - stores the context it was built from") {

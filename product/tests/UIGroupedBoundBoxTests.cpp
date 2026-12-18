@@ -315,3 +315,41 @@ TEST_CASE("UIGroupedBoundBox - a raised group is drawn over a window's "
   CHECK_GT(Control.GetModel().Find("T941_Group")->Layer,
            OverlayWindowEvent::kLayersPerDepth * 10);
 }
+
+TEST_CASE("UIGroupedBoundBox - events in a batch fit their groups once, at "
+          "the end, to what they come to one at a time") {
+  OverlayController& Control = Controller();
+  const std::string Overlay = "T947_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  AddButton(Control, Overlay, "T947_A", 0.1f, 0.1f);
+  AddButton(Control, Overlay, "T947_B", 0.5f, 0.5f);
+  Control.GroupElements(
+      OverlayGroupEvent("T947_Group", Overlay, {"T947_A", "T947_B"}));
+  const UiElement* Group = Control.GetModel().Find("T947_Group");
+  REQUIRE(Group != nullptr);
+  const float FullWidth = Group->Width;
+
+  Control.BeginBatch();
+  Control.ChangeOverlayVisibility(
+      ChangeOverlayVisibilityEvent(Overlay, "T947_B", false));
+  // nothing is fitted until the batch ends
+  CHECK(Group->Width == doctest::Approx(FullWidth));
+  Control.ChangeOverlayVisibility(
+      ChangeOverlayVisibilityEvent(Overlay, "T947_A", false));
+  Control.ChangeOverlayVisibility(
+      ChangeOverlayVisibilityEvent(Overlay, "T947_A", true));
+  Control.EndBatch();
+  CHECK(Group->Visible);
+  CHECK(Group->Width == doctest::Approx(0.1f + 2.f * PadX(Control,
+                                                         "T947_Group")));
+
+  // and after it, events are fitted at once again
+  Control.ChangeOverlayVisibility(
+      ChangeOverlayVisibilityEvent(Overlay, "T947_A", false));
+  CHECK_FALSE(Group->Visible);
+
+  // an empty batch changes nothing
+  Control.BeginBatch();
+  Control.EndBatch();
+  CHECK_FALSE(Group->Visible);
+}

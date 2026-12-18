@@ -50,6 +50,17 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
         InstanceUIWheel->SetPlayerId(Event.PlayerId);
         PlayerUIOverlay->SetPlayerId(Event.PlayerId);
       });
+  LocalBus->Subscribe<ClearPlayerEvent>([this](const ClearPlayerEvent&) {
+    // nothing of the match is left in the instance. the player id was the
+    // match's too: it is the instance number again until the next game
+    // hands one out
+    SetGameplayActive(false);
+    GamePlayer->Reset();
+    InstanceUIWheel->Reset();
+    PlayerUIOverlay->Reset();
+    InstanceUIWheel->SetPlayerId(InstanceNumber);
+    PlayerUIOverlay->SetPlayerId(InstanceNumber);
+  });
 
   // what the render and world threads send about the game
   LocalBus->Subscribe<CameraFrameEvent>(
@@ -77,6 +88,9 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
       [this](const CityBuildingsEvent& Event) {
         PlayerUIOverlay->ApplyCityBuildings(Event);
       });
+  LocalBus->Subscribe<RoadQuoteEvent>([this](const RoadQuoteEvent& Event) {
+    InstanceUIWheel->ApplyRoadQuote(Event);
+  });
   LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
     GamePlayer->Money = Event.Money;
     PlayerUIOverlay->ShowMoney(Event.Money, Event.Trend);
@@ -96,6 +110,11 @@ void GameInstance::Run(float DT) {
   // this frame's input is built from what arrived since the last one
   InstanceTranslator->BeginFrame();
   LocalQueue->Dispatch();
+  // W, A, S and D turn the globe only with nothing over it to be typed into
+  // or clicked
+  InstanceTranslator->SetKeyOrbitLocked(
+      !GameplayActive || PlayerUIOverlay->HasPanelOpen() ||
+      InstanceUIWheel->IsOpen() || InstanceUIWheel->IsNamingCity());
   InstanceTranslator->Update(DT);
   for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
     if (GameplayActive ||
@@ -106,7 +125,9 @@ void GameInstance::Run(float DT) {
 
   PlayerUIOverlay->Update();
   if (GameplayActive) {
-    ApplyControlFrame(PlayerControl->Update(DT));
+    const ControlFrame Frame = PlayerControl->Update(DT);
+    PlayerUIOverlay->ShowBiome(Frame.HoveredBiome);
+    ApplyControlFrame(Frame);
   } else {
     ControlFrame CursorOnly;
     CursorOnly.CursorMoved = InstanceTranslator->HasRelativeMotion();
@@ -115,6 +136,10 @@ void GameInstance::Run(float DT) {
 }
 
 void GameInstance::SetGameplayActive(bool Active) {
+  // being told the same thing twice changes nothing
+  if (GameplayActive == Active) {
+    return;
+  }
   if (GameplayActive && !Active) {
     InstanceTranslator->CancelSelectDrag();
     PlayerControl->Interrupt();
@@ -145,9 +170,13 @@ void GameInstance::HandleAction(const InstanceAction& Action) {
 void GameInstance::ApplyControlFrame(const ControlFrame& Frame) {
   // the relative motion is read here rather than carried in the frame, so
   // the orbit uses the translator's value as it is now
+  Vec2 Orbit = InstanceTranslator->GetKeyOrbit();
   if (Frame.OrbitCamera) {
-    UpstreamQueue->Enqueue(UpstreamOrbitViewport2DEvent(
-        InstanceTranslator->GetRelativeMotion(), this));
+    const Vec2 Dragged = InstanceTranslator->GetRelativeMotion();
+    Orbit = Vec2(Orbit.x + Dragged.x, Orbit.y + Dragged.y);
+  }
+  if (Orbit != Vec2(0.f, 0.f)) {
+    UpstreamQueue->Enqueue(UpstreamOrbitViewport2DEvent(Orbit, this));
   }
   if (Frame.CursorMoved) {
     InstanceCursor->Update();
