@@ -19,7 +19,8 @@
 // parent, costs its player Cost, and takes its first heads from its parent:
 // Settlers of them, by the village's mix. up to FoodSlots of its idle
 // peasants work its own land, no building needed, each making Food a minute
-// (hundredths of each good, as a building's PerMinute)
+// (hundredths of each good, as a building's PerMinute). it builds its queued
+// levels itself, Construction hundredths of a point a minute
 struct VillageSpec {
   int32_t MaxPerCity = 0;
   int32_t CapShare = 0;
@@ -29,6 +30,7 @@ struct VillageSpec {
   int32_t Settlers = 0;
   int32_t FoodSlots = 0;
   ResourceCounts Food;
+  int32_t Construction = 0;
   bool operator==(const VillageSpec&) const = default;
 };
 

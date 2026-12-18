@@ -678,8 +678,12 @@ void WorkBuildings(entt::registry* Registry) {
       Profits += PayStakes(i, Profit);
     }
     // a village's idle peasants work its land, up to its food slots, and are
-    // paid what they make
+    // paid what they make. it builds its queued levels itself, for nothing
     if (const auto* Village = Registry->try_get<VillageComponent>(Entity)) {
+      if (!Buildings.Queue.empty()) {
+        Buildings.Built +=
+            int64_t{std::max(Village->Spec.Construction, 0)} * Ticks;
+      }
       constexpr auto kLand = static_cast<std::size_t>(SocialClass::Peasants);
       const int32_t Farmers = std::clamp(Buildings.Idle[kLand], int32_t{0},
                                          Village->Spec.FoodSlots);

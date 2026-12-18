@@ -803,6 +803,14 @@ bool ReadVillage(const Json& Entry, const std::string& Where,
   if (Out->FoodSlots < 0 || Out->FoodSlots > kMaxYield) {
     return Fail(Error, Inner + "'s \"food_slots\" is out of range");
   }
+  if (Found.contains("construction")) {
+    float Points = 0.f;
+    if (!Read(Found, "construction", Inner, &Points, Error)) return false;
+    if (Points < 0.f || Points * 100.f > kMaxYield) {
+      return Fail(Error, Inner + "'s \"construction\" is out of range");
+    }
+    Out->Construction = static_cast<int32_t>(std::lround(Points * 100.f));
+  }
   return !Found.contains("food") ||
          ReadTable(Found["food"], Inner + "'s food", Resources, 100.f,
                    &Out->Food, Error);
