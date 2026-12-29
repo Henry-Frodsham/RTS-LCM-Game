@@ -14,14 +14,16 @@
 // read the registry to find out:
 // - Spawn: a blueprint one of the selected entities trains
 //   (ProducesUnitsComponent::Trains), or, with nothing selected, one the
-//   catalogue lets a player found on their own
+//   catalogue lets a player found on their own. a unit goes on the ground
+//   the player last clicked, a city where they then place it
+//   (InteractionWheel::BeginSettlement)
 // - Destroy: at least one selected entity is a DestroyableComponent
 // - Road: a selected city of the player's can build roads
 //   (CityRoadsComponent), to an end the player then picks on the ground
 //   (InteractionWheel::BeginRoadPlacement)
 // - Village: the player's tab city may found another village
-//   (FoundVillageCommand), on the ground the player last clicked, in one of
-//   Choices that suits the ground (VillagePrompt)
+//   (FoundVillageCommand), where they then place it, in one of Choices that
+//   suits the ground (VillagePrompt)
 enum class WheelActionKind : uint8_t { Spawn, Destroy, Road, Village };
 
 // a specialisation a village may be founded with: its building's name and

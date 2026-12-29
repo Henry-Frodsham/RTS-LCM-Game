@@ -59,6 +59,7 @@
       "units_per_minute": 30,
       "trains": [ "unit", "boat" ],
       "villages": "village",
+      "city_spacing": 40,
       "storage": 200,
       "starting_stock": 50,
       "population": {
@@ -288,8 +289,8 @@
             "biomes": [ "Tundra" ], "per_minute": { "amber": 0.06 }, "upkeep": { "tools": 0.01 } }
         ]
       },
-      "zone": { "radius": 0.012, "people_per_house": 25, "house_mesh": "house.gltf" },
-      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20, "radius": 3, "cost": 100, "settlers": 10,
+      "zone": { "radius": 0.012, "people_per_house": 15, "house_mesh": "house.gltf" },
+      "village": { "max_per_city": 3, "cap_share": 20, "floor": 20, "radius": 9, "cost": 100, "settlers": 10,
                    "food_slots": 10, "food": { "bread": 0.15 }, "construction": 2,
                    "trade_discount": 50 }
     },

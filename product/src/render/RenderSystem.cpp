@@ -38,6 +38,9 @@ constexpr size_t kRoadVerticesPerDraw = 30000;
 // terrain between its corners doesn't hide it
 constexpr float kCityZoneHalfWidthFraction = 0.0015f;
 constexpr float kCityZoneLiftFraction = 0.002f;
+// the ground of a settlement being placed, clear of the terrain between its
+// rings and of any zone line under it
+constexpr float kPlacementLiftFraction = 0.004f;
 // how far a house sinks into the ground, as a share of its own height. not of
 // the globe's radius: a house is one size whatever the globe's, so a big
 // globe would bury it
@@ -266,6 +269,9 @@ constexpr uint64_t kSolidState = kWriteColour | kDepth | kCulled;
 // PATH_PREVIEW were: depth neither tested nor written, blended, no culling
 constexpr uint64_t kBlended = kWriteColour | BGFX_STATE_BLEND_ALPHA;
 constexpr uint64_t kOverlaidState = kBlended | BGFX_STATE_MSAA;
+// the houses of a settlement being placed: blended, but with depth, so the
+// far side of one doesn't show through its near side
+constexpr uint64_t kGhostState = kBlended | kDepth | kCulled;
 constexpr uint64_t kUiState = kBlended;
 
 std::pair<SDL_WindowID, bool*> CloseWatch;
@@ -635,6 +641,28 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     for (const std::vector<Vec3>& Triangles : Chunks) {
       SubmitPositions(Triangles, Mat4::Identity(), static_cast<float>(Owner),
                       RenderColours::kRoad, BGFX_STATE_DEPTH_TEST_LEQUAL);
+    }
+  }
+
+  for (const auto& [Owner, Preview] : SettlementPreviews) {
+    if (Owner != Controller->GetViewerPlayerId()) continue;
+    const Rgba& Colour = Preview.Valid ? RenderColours::kPlacementValid
+                                       : RenderColours::kPlacementInvalid;
+    SubmitPositions(Preview.Ground, Mat4::Identity(),
+                    static_cast<float>(Owner), Colour,
+                    BGFX_STATE_DEPTH_TEST_LEQUAL);
+    const LoadedMesh* Mesh = FindMesh(Preview.HouseMesh);
+    if (Mesh == nullptr || !bgfx::isValid(Mesh->Vertices)) continue;
+    for (const Mat4& House : Preview.Houses) {
+      float Model[16];
+      ToBgfx(House, Model);
+      bgfx::setTransform(Model);
+      SetVec4(OwnerUniform, static_cast<float>(Owner), Viewer, 0.f, 0.f);
+      SetColour(ColourUniform, Colour);
+      bgfx::setVertexBuffer(0, Mesh->Vertices);
+      bgfx::setIndexBuffer(Mesh->Indices);
+      bgfx::setState(kGhostState);
+      bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
     }
   }
 
@@ -1086,6 +1114,8 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::AddRoads, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdateCityZoneEvent>(
       std::bind(&RenderSystem::UpdateCityZone, this, std::placeholders::_1));
+  RenderBus->Subscribe<UpdateSettlementPreviewEvent>(std::bind(
+      &RenderSystem::UpdateSettlementPreview, this, std::placeholders::_1));
 
   // globe events
   RenderBus->Subscribe<ChangeGlobeVisibilityEvent>(std::bind(
@@ -1259,6 +1289,18 @@ void CollectUnitInstances(
     Instance.ColourAndOwner[3] = Objects.OwnerId;
     (*Out)[Objects.MeshName].push_back(Instance);
   }
+}
+
+const SettlementPreviewObject* RenderSystem::GetSettlementPreview(
+    int OwnerId) const {
+  auto Found = SettlementPreviews.find(OwnerId);
+  return Found == SettlementPreviews.end() ? nullptr : &Found->second;
+}
+
+const std::vector<std::vector<Vec3>>* RenderSystem::GetRoads(
+    int OwnerId) const {
+  const auto Found = Roads.find(OwnerId);
+  return Found == Roads.end() ? nullptr : &Found->second;
 }
 
 const PathPreviewObject* RenderSystem::GetPathPreview(int OwnerId) const {
@@ -1512,7 +1554,8 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   }
 
   const float HalfWidth =
-      GlobeInt->GetGlobeRadius() * kPathPreviewHalfWidthFraction;
+      GlobeInt->GetGlobeRadius() *
+      (Event.Road ? kRoadHalfWidthFraction : kPathPreviewHalfWidthFraction);
   Preview.Strip = BuildPathPreviewRibbon(Event.Points,
                                          GlobeInt->GetGlobeCentre(), HalfWidth);
   Preview.Visible = true;
@@ -1579,6 +1622,36 @@ void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
   const float Height = Meshes.at(Event.HouseMesh).BoundsMax.y;
   for (const GroundPoint& House : Event.Houses) {
     Zone.Houses.push_back(HouseTransform(House, Height));
+  }
+}
+
+void RenderSystem::UpdateSettlementPreview(UpdateSettlementPreviewEvent Event) {
+  if (Event.Rings.empty()) {
+    SettlementPreviews.erase(Event.OwnerID);
+    return;
+  }
+  SettlementPreviewObject& Preview = SettlementPreviews[Event.OwnerID];
+  Preview = {};
+  Preview.Valid = Event.Valid;
+  const float Lift = GlobeInt->GetGlobeRadius() * kPlacementLiftFraction;
+  const auto Lifted = [Lift](const GroundPoint& Point) {
+    return Point.Position + Point.Up * Lift;
+  };
+  // each ring to the next as two triangles a corner
+  for (size_t Ring = 0; Ring + 1 < Event.Rings.size(); ++Ring) {
+    const std::vector<GroundPoint>& In = Event.Rings[Ring];
+    const std::vector<GroundPoint>& Out = Event.Rings[Ring + 1];
+    for (size_t i = 0; i + 1 < std::min(In.size(), Out.size()); ++i) {
+      const Vec3 A = Lifted(In[i]), B = Lifted(Out[i]);
+      const Vec3 C = Lifted(Out[i + 1]), D = Lifted(In[i + 1]);
+      Preview.Ground.insert(Preview.Ground.end(), {A, B, C, A, C, D});
+    }
+  }
+  if (Event.HouseMesh.empty() || !EnsureMeshLoaded(Event.HouseMesh)) return;
+  Preview.HouseMesh = Event.HouseMesh;
+  const float Height = Meshes.at(Event.HouseMesh).BoundsMax.y;
+  for (const GroundPoint& House : Event.Houses) {
+    Preview.Houses.push_back(HouseTransform(House, Height));
   }
 }
 

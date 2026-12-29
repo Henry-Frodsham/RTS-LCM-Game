@@ -11,6 +11,7 @@
 
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
+#include "PlaceSettlement.h"
 #include "sim/ECSHelper.h"
 #include "core/ErrorReporter.h"
 #include "input/InputTranslator.h"
@@ -461,15 +462,17 @@ TEST_CASE("Wheel - an option costing more than the player's money isn't "
         Captions{"UNIT", "BOAT", "DES"});
 }
 
-TEST_CASE("Wheel - pressing a spawn button places the blueprint on the "
-         "clicked ground") {
+TEST_CASE("Wheel - pressing CITY has its spot picked, then places it "
+         "there") {
   WheelWorld World;
-  World.ClickGround(BiomeType::Plains);
   World.Toggle();
   REQUIRE(Labels(World.Wheel->ShownOptions()) == Captions{"CITY"});
 
   World.Press(0);
-  // a city is named first (CityNamingTests.cpp), and the wheel makes way
+  CHECK(World.Wheel->IsPickingSettlementSpot());
+  CHECK_FALSE(World.Wheel->IsOpen());
+  LockSpot(World.Wheel, kSpot);
+  // a city is named first (CityNamingTests.cpp)
   CHECK(World.Wheel->IsNamingCity());
   CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
   World.InstanceInbox.Enqueue(CityNameConfirmedCommand{});
@@ -480,16 +483,16 @@ TEST_CASE("Wheel - pressing a spawn button places the blueprint on the "
   CHECK(Labels(World.Wheel->ShownOptions()) == Captions{"CITY"});
 }
 
-TEST_CASE("Wheel - a spawn on ground the blueprint can't stand on, or with "
-         "no ground clicked, spends nothing") {
+TEST_CASE("Wheel - a unit on ground it can't stand on, or with no ground "
+         "clicked, spends nothing") {
   WheelWorld World;
+  World.OwnCity();
   World.Toggle();
   World.Press(0);  // nothing clicked yet
-  CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
-
   World.ClickGround(BiomeType::Ocean);
   World.Press(0);
-  CHECK(World.Registry.view<ProducesUnitsComponent>().empty());
+  CHECK(World.Registry.view<MovableComponent>().empty());
+  CHECK_EQ(World.Owner->AvailableUnits, 1);
 }
 
 TEST_CASE("Wheel - a press on a slot the wheel isn't showing does nothing") {

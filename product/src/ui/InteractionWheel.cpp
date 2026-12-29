@@ -50,6 +50,12 @@ void InteractionWheel::Listen(EventBus& InstanceBus, EventQueue* Inbox) {
       [this](const VillageConfirmedCommand&) { OnVillageConfirmed(); });
   InstanceBus.Subscribe<VillageCancelledCommand>(
       [this](const VillageCancelledCommand&) { OnVillageCancelled(); });
+  SettlementPrompter =
+      std::make_unique<SettlementPrompt>(DeviceState, Inbox, ThreadID);
+  InstanceBus.Subscribe<SettlementConfirmedCommand>(
+      [this](const SettlementConfirmedCommand&) { OnSettlementConfirmed(); });
+  InstanceBus.Subscribe<SettlementCancelledCommand>(
+      [this](const SettlementCancelledCommand&) { OnSettlementCancelled(); });
   RoadPrompter = std::make_unique<RoadPrompt>(DeviceState, Inbox, ThreadID);
   InstanceBus.Subscribe<RoadBuildConfirmedCommand>(
       [this](const RoadBuildConfirmedCommand&) { OnRoadBuildConfirmed(); });
@@ -63,44 +69,146 @@ void InteractionWheel::OnCityNameConfirmed() {
   }
   if (std::optional<SpawnBlueprintCommand> City = NamePrompt->Confirm()) {
     Factory->CommandQueue->Enqueue(std::move(*City));
+    EndSettlement();
   }
 }
 
 void InteractionWheel::OnVillageConfirmed() {
-  if (!Villager) return;
+  if (!Villager || !Villager->IsOpen()) return;
   if (std::optional<FoundVillageCommand> Village =
           Villager->Confirm(SimPlayerId)) {
     Factory->CommandQueue->Enqueue(std::move(*Village));
   }
+  EndSettlement();
 }
 
 void InteractionWheel::OnVillageCancelled() {
-  if (!Villager || !Villager->Cancel()) return;
-  if (Visibility) {
-    ShowOpenWheel();
-  }
-}
-
-// the specialisations that suit the ground last clicked are offered; with
-// none, or no ground, nothing is asked. the simulation checks the rest
-// (ECSHelper::FoundVillage)
-void InteractionWheel::BeginVillage(const WheelOption& Option) {
-  if (!HasGround || !CanAfford(Option) || ButtonInbox == nullptr) return;
-  if (!Villager) {
-    Villager = std::make_unique<VillagePrompt>(DeviceState, ButtonInbox,
-                                               ThreadID, Option.Choices);
-  }
-  if (Villager->Open(Position, SelectedBiome)) {
-    Close();
-  }
+  if (IsFoundingVillage()) EndSettlement();
 }
 
 void InteractionWheel::OnCityNameCancelled() {
-  if (!NamePrompt || !NamePrompt->Cancel()) {
-    return;
+  if (IsNamingCity()) EndSettlement();
+}
+
+// nothing is asked of the simulation until the cursor finds ground
+void InteractionWheel::BeginSettlement(const WheelOption& Option) {
+  if (!SettlementPrompter || !CanAfford(Option)) return;
+  // the wheel makes way for the prompts
+  Close();
+  Placing = PlaceStep::PickSpot;
+  PlacingOption = Option;
+  PlaceSpot = GlobeRayHit();
+  Survey.reset();
+  SettlementPrompter->Open(
+      Option.Kind == WheelActionKind::Village ? "village" : "city");
+}
+
+// once for each tile the cursor crosses. the hit is kept, so what is locked
+// and placed is exactly what was drawn and surveyed
+void InteractionWheel::PreviewSettlement(const GlobeRayHit& Hit) {
+  if (Placing != PlaceStep::PickSpot || Hit.TileID == PlaceSpot.TileID) return;
+  PlaceSpot = Hit;
+  Survey.reset();
+  Factory->LocalQueue->Enqueue(PreviewSettlementCommand(
+      SimPlayerId, PlacingOption.Blueprint, Hit.HitPoint));
+}
+
+// a click can come before the simulation has answered for its tile. it is
+// locked, and let go of again if the answer is that it won't do
+void InteractionWheel::ConfirmSettlementSpot(const GlobeRayHit& Hit) {
+  if (Placing != PlaceStep::PickSpot || !Hit.DidHit) return;
+  PreviewSettlement(Hit);
+  if (Survey && !Survey->Valid()) return;
+  Placing = PlaceStep::Confirm;
+  SettlementPrompter->Show(SettlementPrompt::Step::Confirm);
+}
+
+void InteractionWheel::ApplyPlacementSurvey(const PlacementSurveyEvent& Found) {
+  const bool Waiting =
+      Placing == PlaceStep::PickSpot || Placing == PlaceStep::Confirm;
+  if (!Waiting || Found.Position != PlaceSpot.HitPoint) return;
+  Survey = Found;
+  SettlementPrompter->ShowSurvey(Found);
+  if (Placing == PlaceStep::Confirm && !Found.Valid()) StepBackSettlement();
+}
+
+void InteractionWheel::OnSettlementConfirmed() {
+  if (Placing != PlaceStep::Confirm || !Survey) return;
+  Placing = PlaceStep::Details;
+  SettlementPrompter->Show(SettlementPrompt::Step::Hidden);
+  if (PlacingOption.Kind == WheelActionKind::Village) {
+    AskSpecialisation();
+  } else {
+    AskCityName();
   }
-  if (Visibility) {
-    ShowOpenWheel();
+}
+
+void InteractionWheel::OnSettlementCancelled() {
+  if (Placing == PlaceStep::Confirm) StepBackSettlement();
+}
+
+void InteractionWheel::AskCityName() {
+  const CityConstructionInfo Info = GamePlayer->PreCityPlace();
+  NamePrompt->Open(
+      SpawnBlueprintCommand(PlacingOption.Blueprint, Info.NodeName,
+                            Info.EntName, PlaceSpot.HitPoint,
+                            PlaceSpot.SurfaceNormal, PlaceSpot.HitBiome,
+                            SimPlayerId),
+      "City " + std::to_string(GamePlayer->Cities));
+}
+
+void InteractionWheel::AskSpecialisation() {
+  if (!Villager) {
+    Villager = std::make_unique<VillagePrompt>(
+        DeviceState, ButtonInbox, ThreadID, PlacingOption.Choices);
+  }
+  if (!Villager->Open(PlaceSpot.HitPoint, PlaceSpot.HitBiome)) {
+    EndSettlement();
+  }
+}
+
+bool InteractionWheel::StepBackSettlement() {
+  if (Placing == PlaceStep::None) return false;
+  if (Placing == PlaceStep::Confirm) {
+    // the preview stays until the cursor finds another tile
+    Placing = PlaceStep::PickSpot;
+    SettlementPrompter->Show(SettlementPrompt::Step::PickSpot);
+  } else {
+    EndSettlement();
+  }
+  return true;
+}
+
+void InteractionWheel::EndSettlement() {
+  ForgetSettlement();
+  // hidden by the simulation too, once it has dealt with any preview still
+  // queued
+  Factory->LocalQueue->Enqueue(
+      PreviewSettlementCommand(SimPlayerId, "", Vec3::Zero()));
+}
+
+void InteractionWheel::ForgetSettlement() {
+  Placing = PlaceStep::None;
+  Survey.reset();
+  if (SettlementPrompter) {
+    SettlementPrompter->Show(SettlementPrompt::Step::Hidden);
+  }
+  if (NamePrompt) NamePrompt->Cancel();
+  if (Villager) Villager->Cancel();
+  RenderSystem::GetInstance().RenderQueue->Enqueue(
+      UpdateSettlementPreviewEvent(SimPlayerId));
+}
+
+void InteractionWheel::PreviewSpot(const GlobeRayHit& Hit) {
+  PreviewRoadEnd(Hit);
+  PreviewSettlement(Hit);
+}
+
+void InteractionWheel::ConfirmSpot(const GlobeRayHit& Hit) {
+  if (IsPickingRoadEnd()) {
+    ConfirmRoadEnd(Hit);
+  } else {
+    ConfirmSettlementSpot(Hit);
   }
 }
 
@@ -108,7 +216,7 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
   Selection.ReplaceWith(std::move(Result.Selection));
   LatestOptions = std::move(Result.Options);
 
-  // a click on open ground is also where the wheel puts a new city or unit
+  // a click on open ground is also where the wheel puts a new unit
   if (Result.Ground.DidHit) {
     Position = Result.Ground.HitPoint;
     SurfaceNormal = Result.Ground.SurfaceNormal;
@@ -124,15 +232,7 @@ void InteractionWheel::ApplySelectionResult(SelectionResult Result) {
 // BACK is the deliberate "I am done with these units" action, and the only
 // thing that empties the selection
 void InteractionWheel::OnBackActionCommand(BackActionCommand Cmd) {
-  if (StepBackRoad()) {
-    return;
-  }
-  if (IsNamingCity()) {
-    OnCityNameCancelled();
-    return;
-  }
-  if (IsFoundingVillage()) {
-    OnVillageCancelled();
+  if (StepBackRoad() || StepBackSettlement()) {
     return;
   }
   Factory->LocalQueue->Enqueue(ClearSelectionCommand(SimPlayerId));
@@ -210,7 +310,7 @@ void InteractionWheel::CommitPathPreview() {
 }
 void InteractionWheel::OnContextActionCommand(ContextActionCommand Cmd) {
   const ActionContext Context = Cmd.Context;
-  if (StepBackRoad()) {
+  if (StepBackRoad() || StepBackSettlement()) {
     return;
   }
   if (Visibility) {
@@ -232,12 +332,7 @@ void InteractionWheel::Close() {
 
 void InteractionWheel::Reset() {
   Close();
-  if (NamePrompt) {
-    NamePrompt->Cancel();
-  }
-  if (Villager) {
-    Villager->Cancel();
-  }
+  ForgetSettlement();
   if (RoadPrompter) {
     RoadPrompter->Show(RoadPrompt::Step::Hidden);
   }
@@ -337,9 +432,6 @@ void InteractionWheel::HideAllSlots() {
 }
 
 bool InteractionWheel::CanAfford(const WheelOption& Option) const {
-  if (Option.Kind == WheelActionKind::Village) {
-    return GamePlayer->Money >= Option.Cost;
-  }
   if (Option.Kind != WheelActionKind::Spawn) {
     return true;
   }
@@ -363,7 +455,11 @@ void InteractionWheel::OnSlotPressed(WheelSlotPressedCommand Cmd) {
   const WheelOption Option = Shown[Cmd.Slot];
   switch (Option.Kind) {
     case WheelActionKind::Spawn:
-      Spawn(Option);
+      if (Option.Archetype == EntityArchetype::City) {
+        BeginSettlement(Option);
+      } else {
+        SpawnUnit(Option);
+      }
       break;
     case WheelActionKind::Destroy:
       DestroySelection();
@@ -372,7 +468,7 @@ void InteractionWheel::OnSlotPressed(WheelSlotPressedCommand Cmd) {
       BeginRoadPlacement();
       break;
     case WheelActionKind::Village:
-      BeginVillage(Option);
+      BeginSettlement(Option);
       break;
   }
 }
@@ -380,7 +476,7 @@ void InteractionWheel::OnSlotPressed(WheelSlotPressedCommand Cmd) {
 // placed on the ground the player last clicked, if the blueprint may stand
 // there and the player can still afford it. the simulation checks both again
 // (ECSHelper::SpawnFromBlueprint)
-void InteractionWheel::Spawn(const WheelOption& Option) {
+void InteractionWheel::SpawnUnit(const WheelOption& Option) {
   if (!HasGround || !CanAfford(Option)) {
     return;
   }
@@ -389,35 +485,11 @@ void InteractionWheel::Spawn(const WheelOption& Option) {
     return;
   }
 
-  std::string NodeName;
-  std::string EntityName;
-  std::string DefaultCityName;
-  switch (Option.Archetype) {
-    case EntityArchetype::City: {
-      const CityConstructionInfo Info = GamePlayer->PreCityPlace();
-      NodeName = Info.NodeName;
-      EntityName = Info.EntName;
-      DefaultCityName = "City " + std::to_string(GamePlayer->Cities);
-      break;
-    }
-    case EntityArchetype::Unit: {
-      const UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
-      NodeName = Info.NodeName;
-      EntityName = Info.EntName;
-      GamePlayer->AvailableUnits -= 1;
-      break;
-    }
-  }
-  SpawnBlueprintCommand Command(Option.Blueprint, NodeName, EntityName,
-                                Position, SurfaceNormal, SelectedBiome,
-                                SimPlayerId);
-  if (Option.Archetype == EntityArchetype::City && NamePrompt) {
-    // the prompt stands where the wheel was
-    Close();
-    NamePrompt->Open(std::move(Command), std::move(DefaultCityName));
-    return;
-  }
-  Factory->CommandQueue->Enqueue(std::move(Command));
+  const UnitConstructionInfo Info = GamePlayer->PreUnitPlace();
+  GamePlayer->AvailableUnits -= 1;
+  Factory->CommandQueue->Enqueue(SpawnBlueprintCommand(
+      Option.Blueprint, Info.NodeName, Info.EntName, Position, SurfaceNormal,
+      SelectedBiome, SimPlayerId));
 
   // what is left may not be affordable any more
   if (Visibility) {

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "DetachedRenderQueue.h"
+#include "PlaceSettlement.h"
 #include "TestThreadIds.h"
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
@@ -20,7 +21,7 @@
 #include "ui/VillagePrompt.h"
 
 // VILLAGE on the interaction wheel asks which specialisation the village
-// takes, offering only those the ground clicked allows, and founds it
+// takes, offering only those the spot confirmed allows, and founds it
 // (FoundVillageCommand) once confirmed
 
 namespace {
@@ -33,7 +34,7 @@ std::vector<VillageChoice> Choices() {
 }
 
 // a wheel wired as GameInstance wires it, its player's tab city offering
-// VILLAGE for Cost, a click having found ground of Biome (none for no ground)
+// VILLAGE for Cost, to be placed on ground of Biome
 struct VillageWheelWorld {
   bool RenderReady = (RenderSystem::GetInstance().Init(), true);
   InputDevice Device{nullptr, InputDeviceType::KBM};
@@ -48,8 +49,11 @@ struct VillageWheelWorld {
   InputTranslator Translator{&Device, 800.f, 600.f, Thread, {800.f, 600.f}};
   InteractionWheel Wheel{&Translator, Thread, &Factory, &Owner};
 
-  explicit VillageWheelWorld(std::optional<BiomeType> Biome,
-                             int64_t Money = 500, int64_t Cost = 100) {
+  BiomeType Ground;
+
+  explicit VillageWheelWorld(BiomeType Biome, int64_t Money = 500,
+                             int64_t Cost = 100)
+      : Ground(Biome) {
     Owner.Money = Money;
     Translator.Listen(InstanceBus);
     Wheel.Listen(InstanceBus, &InstanceInbox);
@@ -60,11 +64,6 @@ struct VillageWheelWorld {
     Village.Choices = Choices();
     SelectionResult Selected;
     Selected.Options = {Village};
-    if (Biome.has_value()) {
-      Selected.Ground.DidHit = true;
-      Selected.Ground.HitPoint = kGround;
-      Selected.Ground.HitBiome = *Biome;
-    }
     Wheel.ApplySelectionResult(Selected);
     Wheel.OnContextActionCommand(
         ContextActionCommand(ActionContext(0.5f, 0.5f, true, Thread, nullptr)));
@@ -74,6 +73,7 @@ struct VillageWheelWorld {
     REQUIRE_EQ(Wheel.ShownOptions().size(), 1u);
     InstanceInbox.Enqueue(WheelSlotPressedCommand(0));
     InstanceInbox.Dispatch();
+    LockSpot(&Wheel, kGround, Ground);
   }
   // the main thread pressing OK or CANCEL on the prompt
   void Press(bool Ok) {
@@ -130,8 +130,8 @@ TEST_CASE("Village prompt - only the specialisations the ground allows are "
   CHECK_EQ(Prompt.Confirm(4)->Specialisation, "camp");
 }
 
-TEST_CASE("Village prompt - VILLAGE asks, and OK orders the village where the "
-          "ground was clicked") {
+TEST_CASE("Village prompt - VILLAGE asks, and OK orders the village on the "
+          "spot confirmed") {
   VillageWheelWorld World(BiomeType::Plains);
   World.PressVillage();
   CHECK(World.Wheel.IsFoundingVillage());
@@ -175,18 +175,39 @@ TEST_CASE("Village prompt - CANCEL, BACK or a reset drop the village, "
   CHECK(World.Ordered().empty());
 }
 
-TEST_CASE("Village prompt - nothing is asked with no ground, on ground no "
-          "specialisation allows, or when the player can't afford it") {
-  VillageWheelWorld NoGround(std::nullopt);
-  NoGround.PressVillage();
-  CHECK_FALSE(NoGround.Wheel.IsFoundingVillage());
-
+TEST_CASE("Village prompt - nothing is asked on ground no specialisation "
+          "allows") {
   VillageWheelWorld Ice(BiomeType::Ice);
   Ice.PressVillage();
   CHECK_FALSE(Ice.Wheel.IsFoundingVillage());
+  CHECK_FALSE(Ice.Wheel.IsPlacing());
   Ice.Press(true);
   CHECK(Ice.Ordered().empty());
+}
 
-  VillageWheelWorld Poor(BiomeType::Plains, 50, 100);
-  CHECK(Poor.Wheel.ShownOptions().empty());
+TEST_CASE("Village prompt - VILLAGE stays on the wheel when the player can't "
+          "afford it, and placing one says so") {
+  VillageWheelWorld Poor(BiomeType::Plains, 0, 100);
+  REQUIRE_EQ(Poor.Wheel.ShownOptions().size(), 1u);
+  Poor.InstanceInbox.Enqueue(WheelSlotPressedCommand(0));
+  Poor.InstanceInbox.Dispatch();
+  REQUIRE(Poor.Wheel.IsPickingSpot());
+
+  Poor.Wheel.PreviewSpot(GroundHit(3, kGround));
+  PlacementSurveyEvent Found = SurveyOf(kGround,
+                                        PlacementProblem::Unaffordable);
+  Found.Cost = 100;
+  Poor.Wheel.ApplyPlacementSurvey(Found);
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Dispatch();
+  const UiElement* Why = RS.GetOverlayController()->GetModel().Find(
+      "settlement_bad_text_" + std::to_string(Poor.Thread));
+  REQUIRE(Why != nullptr);
+  CHECK(Why->Visible);
+  CHECK_EQ(Why->Caption, "Not enough money: it costs 100");
+  // and the spot can't be locked
+  Poor.Wheel.ConfirmSpot(GroundHit(3, kGround));
+  CHECK(Poor.Wheel.IsPickingSpot());
+  CHECK(Poor.Ordered().empty());
+  Poor.Wheel.Reset();
 }

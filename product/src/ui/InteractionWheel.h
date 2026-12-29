@@ -6,6 +6,7 @@
 #include "ui/VillagePrompt.h"
 #include "ui/InteractionWheelCallbackCommands.h"
 #include "ui/RoadPrompt.h"
+#include "ui/SettlementPrompt.h"
 #include "render/RenderSystem.h"
 #include "sim/Tile.h"
 #include "ui/UnitSelection.h"
@@ -15,6 +16,7 @@
 #include "sim/WheelOption.h"
 #include <entt/entt.hpp>
 #include <memory>  // NOLINT(build/include_order)
+#include <optional>  // NOLINT(build/include_order)
 #include <string>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
@@ -37,8 +39,7 @@ class InteractionWheel {
   // the inbox they are sent to. the buttons are pressed on the main thread
   // (OverlayController), so a press reaches the wheel through the instance's
   // one inbox like anything else from another thread. until this is called
-  // the wheel's buttons do nothing, and a city is founded without being
-  // named, as there is no prompt to answer
+  // the wheel's buttons do nothing
   void Listen(EventBus& InstanceBus, EventQueue* Inbox);
 
   // what the simulation made of one of this player's select commands, from
@@ -51,7 +52,8 @@ class InteractionWheel {
   const std::vector<WheelOption>& Options() const { return LatestOptions; }
 
   // what the open wheel is showing, a button each, in order: the options the
-  // player can afford when it was opened. empty while it is closed
+  // player can afford when it was opened (CanAfford). empty while it is
+  // closed
   const std::vector<WheelOption>& ShownOptions() const { return Shown; }
 
   bool IsOpen() const { return Visibility; }
@@ -66,14 +68,34 @@ class InteractionWheel {
   // the open wheel isn't showing does nothing
   void OnSlotPressed(WheelSlotPressedCommand Cmd);
 
-  // a city founded from the wheel waits for its name (CityNamePrompt) and is
-  // sent once it is confirmed. cancelling it, or BACK, gives back the city
-  // allowance it spent
+  // placing a city or village starts with CITY or VILLAGE, and SettlementPrompt
+  // sees it through. first the player picks the spot: a half transparent
+  // preview of the settlement follows the cursor (PreviewSettlement), coloured
+  // by whether it may stand there, until a click or trigger locks it
+  // (ConfirmSettlementSpot). a spot the simulation says won't do can't be
+  // locked. then they are asked to confirm it, and CANCEL goes back to picking.
+  // last, the city is named or the village's specialisation chosen, below, and
+  // it is sent. the wheel bind or BACK undoes a step, and the preview stays
+  // until the settlement is sent or dropped. as with a road, the world is not
+  // selectable meanwhile
+  bool IsPlacingSettlement() const { return Placing != PlaceStep::None; }
+  bool IsPickingSettlementSpot() const {
+    return Placing == PlaceStep::PickSpot;
+  }
+  void PreviewSettlement(const GlobeRayHit& Hit);
+  void ConfirmSettlementSpot(const GlobeRayHit& Hit);
+  // what the simulation found at the spot previewed last
+  void ApplyPlacementSurvey(const PlacementSurveyEvent& Found);
+  void OnSettlementConfirmed();
+  void OnSettlementCancelled();
+
+  // a city waits for its name (CityNamePrompt) and is sent once it is
+  // confirmed
   void OnCityNameConfirmed();
   void OnCityNameCancelled();
   bool IsNamingCity() const { return NamePrompt && NamePrompt->IsOpen(); }
 
-  // a village founded from the wheel waits for its specialisation
+  // a village waits for its specialisation
   // (VillagePrompt), and is sent once it is confirmed
   void OnVillageConfirmed();
   void OnVillageCancelled();
@@ -97,6 +119,16 @@ class InteractionWheel {
   void ApplyRoadQuote(const RoadQuoteEvent& Quote);
   void OnRoadBuildConfirmed();
   void OnRoadBuildCancelled();
+
+  // whether something is being placed on the ground, a road or a settlement,
+  // and whether its spot is still being picked: then the ground under the
+  // cursor goes to PreviewSpot, and a click's to ConfirmSpot
+  bool IsPlacing() const { return IsPlacingRoad() || IsPlacingSettlement(); }
+  bool IsPickingSpot() const {
+    return IsPickingRoadEnd() || IsPickingSettlementSpot();
+  }
+  void PreviewSpot(const GlobeRayHit& Hit);
+  void ConfirmSpot(const GlobeRayHit& Hit);
   // whether CONFIRM was pressed since this was last asked, and forgets it
   bool TakeRoadConfirmed();
 
@@ -146,6 +178,7 @@ class InteractionWheel {
   // made by Listen, as its buttons need the inbox
   std::unique_ptr<CityNamePrompt> NamePrompt;
   std::unique_ptr<RoadPrompt> RoadPrompter;
+  std::unique_ptr<SettlementPrompt> SettlementPrompter;
   // made the first time VILLAGE is pressed, with that option's choices
   std::unique_ptr<VillagePrompt> Villager;
 
@@ -155,6 +188,15 @@ class InteractionWheel {
   Vec3 RoadEnd = Vec3::Zero();
   uint32_t LastRoadTile = InvalidTileID;
   bool RoadConfirmed = false;
+
+  // Details is naming the city, or choosing the village's specialisation
+  enum class PlaceStep { None, PickSpot, Confirm, Details };
+  PlaceStep Placing = PlaceStep::None;
+  WheelOption PlacingOption;
+  // the ground previewed last, and what the simulation found there, once it
+  // has answered
+  GlobeRayHit PlaceSpot;
+  std::optional<PlacementSurveyEvent> Survey;
 
   // every unit this player currently has selected, as the simulation last
   // reported it. a click picks one, a box drag picks as many as it encloses,
@@ -197,13 +239,23 @@ class InteractionWheel {
   std::string SlotName(int Slot) const;
   std::string SlotTextName(int Slot) const;
 
-  // whether Player has what placing Option would spend
+  // whether Player has what placing Option would spend. always so for a
+  // village, whose placement prompt says when there isn't the money, rather
+  // than VILLAGE vanishing while the city may still have more
   bool CanAfford(const WheelOption& Option) const;
-  void Spawn(const WheelOption& Option);
+  void SpawnUnit(const WheelOption& Option);
   void DestroySelection();
   void BeginRoadPlacement();
-  // asks for the specialisation of a village on the ground last clicked
-  void BeginVillage(const WheelOption& Option);
+  void BeginSettlement(const WheelOption& Option);
+  // asks for the name of the city, or the specialisation of the village, at
+  // the spot confirmed
+  void AskCityName();
+  void AskSpecialisation();
+  // undoes the latest settlement step. false if none was being placed
+  bool StepBackSettlement();
+  void EndSettlement();
+  // closes the settlement's prompts and forgets it
+  void ForgetSettlement();
   // undoes the latest road step: the locked end is let go of, or the road
   // dropped if it wasn't locked. false if no road was being placed
   bool StepBackRoad();

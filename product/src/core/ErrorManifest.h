@@ -89,6 +89,7 @@ enum ErrorCode : uint32_t {
   VILLAGE_CROWDED = 4054,
   VILLAGE_NO_SETTLERS = 4055,
   VILLAGE_UNAFFORDABLE = 4056,
+  CITY_CROWDED = 4057,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -399,6 +400,11 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::VILLAGE_UNAFFORDABLE, ErrorLevel::ERR,
       "a village was ordered that the player cannot afford, so none was "
       "founded",
+      "ECSHelper"}},
+    {ErrorCode::CITY_CROWDED,
+     {ErrorCode::CITY_CROWDED, ErrorLevel::ERR,
+      "a city was ordered too close to another city, or on ground another "
+      "settlement already stands on, so none was founded",
       "ECSHelper"}},
 
     // fatal

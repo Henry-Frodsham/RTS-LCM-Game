@@ -70,7 +70,14 @@ void PlayerUI::ApplyCaravan(const std::optional<CaravanReport>& Caravan) {
 }
 
 void PlayerUI::ApplySelectionResult(const SelectionResult& Result) {
-  CityTab.ShowFor(Result.City);
+  SelectedCity = Result.City;
+  if (!Aside) CityTab.ShowFor(SelectedCity);
+}
+
+void PlayerUI::StandAside(bool Placing) {
+  if (Placing == Aside) return;
+  Aside = Placing;
+  CityTab.ShowFor(Aside ? std::nullopt : SelectedCity);
 }
 
 void PlayerUI::ApplyCityPopulation(const ClassCounts& Heads,
@@ -141,6 +148,7 @@ void PlayerUI::ShowInGame(bool Active) {
   BiomeLabel->ChangeVisibility(false);
   // whatever was open is closed, not left to show over a menu
   if (!Active) {
+    SelectedCity.reset();
     CityTab.ShowFor(std::nullopt);
     Caravans.ShowCaravan(std::nullopt);
   }

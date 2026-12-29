@@ -16,8 +16,9 @@
 
 // as a village's blueprint gives it: the most villages one city may have, and
 // the people a village holds: CapShare percent of its parent city's heads,
-// and never fewer than Floor. one is founded within Radius tiles of its
-// parent, costs its player Cost, and takes its first heads from its parent:
+// and never fewer than Floor. one is founded with at most Radius tiles of
+// open ground between its zone and its parent's, however far the parent's has
+// grown, costs its player Cost, and takes its first heads from its parent:
 // Settlers of them, by the village's mix. up to FoodSlots of its idle
 // peasants work its own land, no building needed, each making Food a minute
 // (hundredths of each good, as a building's PerMinute). it builds its queued

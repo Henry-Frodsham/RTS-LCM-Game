@@ -30,6 +30,9 @@ class PlayerUI {
   // what the simulation made of the player's last selection command: the
   // selected city's management tab opens, or closes with none selected
   void ApplySelectionResult(const SelectionResult& Result);
+  // hides the city tab while the player places something on the globe, which
+  // it would cover, and shows the selected city's again afterwards
+  void StandAside(bool Placing);
   // the selected city's people, shown on its management tab
   void ApplyCityPopulation(const ClassCounts& Heads,
                            int32_t Capacity = kNoCapacity);
@@ -94,5 +97,8 @@ class PlayerUI {
   std::string PoolName;
   std::unique_ptr<UILabel> BiomeLabel;
   bool InGame = false;
+  // the selection's city, which the tab is for unless it stands aside
+  std::optional<std::string> SelectedCity;
+  bool Aside = false;
   std::optional<BiomeType> ShownBiome;
 };

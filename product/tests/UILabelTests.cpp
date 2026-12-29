@@ -27,6 +27,28 @@ OverlayController& Controller() {
 }
 }  // namespace
 
+TEST_CASE("UILabel - its text is drawn in the colour it is given, and the "
+          "style's without one") {
+  OverlayController& Control = Controller();
+  RenderSystem& RS = RenderSystem::GetInstance();
+  RS.RenderQueue->Reset();
+  UILabel Coloured("T964_hint", "hint", {0.5f, 0.2f}, 964, 0.5f, "#A0A0A0");
+  UILabel Plain("T964_plain", "plain", {0.5f, 0.3f}, 964);
+  Coloured.SetText("another");
+  RS.RenderQueue->Dispatch();
+  CHECK_EQ(Control.GetModel().Find("T964_hint_text_964")->TextColour,
+           "#A0A0A0");
+  CHECK_EQ(Control.GetModel().Find("T964_plain_text_964")->TextColour, "");
+  // and can be given another, or the style's back
+  Plain.SetColour("#40FF40");
+  Coloured.SetColour("WHITE");
+  RS.RenderQueue->Dispatch();
+  CHECK_EQ(Control.GetModel().Find("T964_plain_text_964")->TextColour,
+           "#40FF40");
+  CHECK_EQ(Control.GetModel().Find("T964_hint_text_964")->TextColour, "");
+  RS.RenderQueue->Reset();
+}
+
 TEST_CASE("UILabel - its text is centred on its position, with no fill or "
           "border, and pointing at it changes nothing") {
   OverlayController& Control = Controller();

@@ -244,6 +244,9 @@
     <ClCompile Include="src\ui\RoadPrompt.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="src\ui\SettlementPrompt.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="src\ui\CityPopulationWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -627,6 +630,9 @@
     <ClInclude Include="src\sim\Villages.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\PlacementSurvey.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\UnitBanners.h">
       <Filter>sim</Filter>
     </ClInclude>
@@ -670,6 +676,9 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\RoadPrompt.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\SettlementPrompt.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityPopulationWindow.h">

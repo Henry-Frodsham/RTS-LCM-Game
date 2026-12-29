@@ -313,6 +313,21 @@ TEST_CASE("Catalogue - a city founds villages only from a village blueprint "
   CHECK_FALSE(EntityCatalogue::Parse(NoVillage, &Why).has_value());
   CHECK_NE(Why.find("no village"), std::string::npos);
 
+  // a city may keep its distance from others, or not, but not by any number
+  const auto Spaced = [](const std::string& Tiles) {
+    std::string Text = kCatalogue;
+    return Text.replace(Text.find("\"villages\": \"v\""), 15,
+                        "\"city_spacing\": " + Tiles);
+  };
+  CHECK_EQ(Catalogue().Find("city")->CitySpacing, 0);
+  const auto Read = EntityCatalogue::Parse(Spaced("7"), &Why);
+  REQUIRE_MESSAGE(Read.has_value(), Why);
+  CHECK_EQ(Read->Find("city")->CitySpacing, 7);
+  for (const std::string Bad : {"-1", "1001", "\"far\""}) {
+    CHECK_FALSE(EntityCatalogue::Parse(Spaced(Bad), &Why).has_value());
+    CHECK_NE(Why.find("city_spacing"), std::string::npos);
+  }
+
   const std::optional<EntityCatalogue> Real =
       EntityCatalogue::Load(EntityCatalogue::DefaultPath(), &Why);
   REQUIRE_MESSAGE(Real.has_value(), Why);

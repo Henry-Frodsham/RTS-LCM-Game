@@ -3,6 +3,7 @@
 
 #include <cstdint>
 
+#include "CloseCities.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "sim/FuzzOrders.h"
@@ -22,6 +23,7 @@ Played Play(uint64_t Seed, int Ticks) {
   SimulationLinks Links = NoRenderer.Links();
   Links.World = &TestGlobe();
   WorldManager WM(Links);
+  AllowCloseCities(&WM);
   FuzzOrders Orders(Seed);
   for (int Tick = 0; Tick < Ticks; ++Tick) {
     if (Tick % 5 == 0) Orders.Give(&WM, 1);
@@ -44,9 +46,9 @@ TEST_CASE("FuzzOrders - the same seed gives the same game") {
 // cities, caravans and roads included) differently: undefined behaviour,
 // uninitialised memory or a float rounded another way
 TEST_CASE("FuzzOrders - a game ends the same in every build") {
-  CHECK_EQ(Play(11, 2000).Hash, 0x240846790b6a421bull);
-  CHECK_EQ(Play(12, 2000).Hash, 0x0a3628a86ae31d82ull);
-  CHECK_EQ(Play(13, 2000).Hash, 0x8963d83255cdbbfdull);
+  CHECK_EQ(Play(11, 2000).Hash, 0xd5f8f05dd360401dull);
+  CHECK_EQ(Play(12, 2000).Hash, 0xaf3a306322d02631ull);
+  CHECK_EQ(Play(13, 2000).Hash, 0xb3f609f42c691003ull);
 }
 
 TEST_CASE("FuzzOrders - the orders reach the world, and another seed gives "

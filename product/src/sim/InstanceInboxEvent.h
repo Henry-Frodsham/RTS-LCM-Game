@@ -13,6 +13,7 @@
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
+#include "sim/PlacementSurvey.h"
 #include "sim/WorldEvent.h"
 
 // what other threads send an instance on its one inbox

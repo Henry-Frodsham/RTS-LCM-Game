@@ -271,6 +271,34 @@ class ECSHelper {
   void BuildRoad(const BuildRoadCommand& Command);
   void PreviewRoad(const PreviewRoadCommand& Command);
   void FoundVillage(const FoundVillageCommand& Command);
+  void PreviewSettlement(const PreviewSettlementCommand& Command);
+
+  // a settlement on the ground at a position: where its zone would stand,
+  // for Capacity people, and what is wrong with it, if anything
+  struct SettlementSite {
+    PlacementProblem Problem = PlacementProblem::None;
+    uint32_t Tile = InvalidTileID;
+    BiomeType Biome = BiomeType::Ocean;
+    Vec3 Up = Vec3::UnitY();
+    ZoneFit Fit;
+    int32_t Capacity = 0;
+    // a village's: the city founding it, null for NoCity, its blueprint, and
+    // the people it starts with, by class
+    entt::entity Parent = entt::null;
+    const EntityBlueprint* Blueprint = nullptr;
+    ClassCounts Settlers{};
+  };
+  // a village of PlayerId's tab city, by the rules FoundVillageCommand
+  // names, all but whether the ground suits the specialisation chosen
+  SettlementSite SurveyVillage(int PlayerId, const Vec3& At) const;
+  // whether a zone at Fit would overlap a settlement's
+  bool OnSettlement(const ZoneFit& Fit) const;
+  // a city of Blueprint, by the rules of SpawnBlueprintCommand
+  SettlementSite SurveyCity(int PlayerId, const EntityBlueprint& Blueprint,
+                            const Vec3& At) const;
+  // what Blueprint's buildings could make on the ground at Site
+  std::vector<PlacementResource> ResourcesAt(const EntityBlueprint& Blueprint,
+                                             const SettlementSite& Site) const;
   // a city of Blueprint (a city archetype) for PlayerId, as the wheel places
   // one, named Name
   SpawnCityCommand CityFrom(const EntityBlueprint& Blueprint,

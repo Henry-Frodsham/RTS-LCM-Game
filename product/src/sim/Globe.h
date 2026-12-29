@@ -130,6 +130,8 @@ class Globe {
 
   const Vec3& GetCenter() const { return Center; }
   float GetRadius() const { return Radius; }
+  // about how far apart neighbouring tiles' middles are
+  float GetTileSpacing() const;
 
   void SetTransform(const Vec3& center, float radius) {
     Center = center;

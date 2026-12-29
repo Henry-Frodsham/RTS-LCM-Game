@@ -332,6 +332,14 @@ constexpr float kSpatialIndexShare = 0.05f;
 
 Globe::Globe() : Center(Vec3::Zero()), Radius(1.f) {}
 
+float Globe::GetTileSpacing() const {
+  if (Tiles.empty()) return 0.f;
+  // hexagons of area A are sqrt(2 A / sqrt(3)) apart, and the tiles share the
+  // sphere's 4 pi: 4 pi * 2 / sqrt(3)
+  constexpr float kSharedOut = 14.510395f;
+  return Radius * std::sqrt(kSharedOut / static_cast<float>(Tiles.size()));
+}
+
 void Globe::Generate(unsigned int subdivisionFreq, unsigned int seed,
                      const ProgressCallback& OnProgress,
                      std::vector<DepositSpec> NewDeposits) {

@@ -237,6 +237,20 @@ struct UpdateCityZoneEvent {
         HouseMesh(std::move(Mesh)) {}
 };
 
+// the city or village a player is placing, as it would stand: Rings are
+// loops round its zone, from its middle out to its edge, and Houses its
+// houses, drawn in HouseMesh. drawn half transparent on that player's
+// viewport only, coloured by whether it is Valid there. replaces the one
+// before, and with no Rings there is none
+struct UpdateSettlementPreviewEvent {
+  int OwnerID;
+  bool Valid = false;
+  std::vector<std::vector<GroundPoint>> Rings;
+  std::vector<GroundPoint> Houses;
+  std::string HouseMesh;
+  explicit UpdateSettlementPreviewEvent(int Owner) : OwnerID(Owner) {}
+};
+
 // roads laid for a player: each stretch as a line along the ground, drawn on
 // that player's viewport only (RenderSystem::Roads), after every road drawn
 // before. with Clear, they are all forgotten first: the game they were laid
@@ -255,11 +269,14 @@ struct RoadsLaidEvent {
 // OwnerID is the previewing player's id: each player has a line of their
 // own (RenderSystem::PathPreviews), and a hide only hides theirs. it is also
 // drawn on the previewing player's own viewport only (fs_owner_only), the
-// same way a unit's selection colour is (see RenderSystem::AddOwnerShipToEnt)
+// same way a unit's selection colour is (see RenderSystem::AddOwnerShipToEnt).
+// with Road, it is a road being placed, drawn as wide as one that is laid
 struct UpdatePathPreviewEvent {
   std::vector<Vec3> Points;
   bool Visible;
   int OwnerID;
-  UpdatePathPreviewEvent(std::vector<Vec3> Pts, bool Vis, int Owner)
-      : Points(std::move(Pts)), Visible(Vis), OwnerID(Owner) {}
+  bool Road;
+  UpdatePathPreviewEvent(std::vector<Vec3> Pts, bool Vis, int Owner,
+                         bool IsRoad = false)
+      : Points(std::move(Pts)), Visible(Vis), OwnerID(Owner), Road(IsRoad) {}
 };

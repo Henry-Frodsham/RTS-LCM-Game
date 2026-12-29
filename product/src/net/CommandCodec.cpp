@@ -352,6 +352,11 @@ void Write(Writer& W, const FoundVillageCommand& C) {
   W.Text(C.NodeName);
   W.Text(C.EntityName);
 }
+void Write(Writer& W, const PreviewSettlementCommand& C) {
+  W.Bits<int32_t>(C.PlayerId);
+  W.Text(C.Blueprint);
+  W.Vec(C.Position);
+}
 void Write(Writer& W, const FaceTowardsCommand& C) {
   W.Bits<int32_t>(C.PlayerId);
   W.Bits(static_cast<uint32_t>(C.Units.size()));
@@ -572,6 +577,11 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
       return FoundVillageCommand(Id, At, std::move(Building), std::move(Node),
                                  std::move(Name));
     }
+    case 17: {
+      const int Id = R.Bits<int32_t>();
+      std::string Blueprint = R.Text();
+      return PreviewSettlementCommand(Id, std::move(Blueprint), R.Vec());
+    }
     default:
       return std::nullopt;
   }
@@ -581,7 +591,7 @@ std::optional<SimCommand> Read(Reader& R, uint8_t Index) {
 namespace CommandCodec {
 
 void Encode(const QueuedCommand& Command, std::vector<uint8_t>* Out) {
-  static_assert(std::variant_size_v<SimCommand> == 17,
+  static_assert(std::variant_size_v<SimCommand> == 18,
                 "a new command needs writing and reading here");
   Writer W(Out);
   W.Bits(Command.Tick);

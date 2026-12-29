@@ -88,6 +88,9 @@
     <ClCompile Include="RoadPlacementTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="SettlementPlacementTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="BiomeVarietyTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -439,6 +442,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestGlobe.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="CloseCities.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="PlaceSettlement.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestPlayerInbox.h">

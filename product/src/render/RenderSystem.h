@@ -177,6 +177,16 @@ struct PathPreviewObject {
   bool Visible = false;
 };
 
+// the settlement a player is placing (UpdateSettlementPreviewEvent): the
+// ground of its zone as triangles, and its houses, each drawn in HouseMesh
+// where its transform puts it
+struct SettlementPreviewObject {
+  std::vector<Vec3> Ground;
+  std::vector<Mat4> Houses;
+  std::string HouseMesh;
+  bool Valid = false;
+};
+
 // the game window's close button, as SDL reports it while its events are
 // pumped (on the main thread, in InputListener::Update). User is a
 // std::pair<SDL_WindowID, bool*>: the bool is set when the window with that id
@@ -231,6 +241,9 @@ class RenderSystem {
   // is drawn on its own player's viewport only, as a unit's selection colour
   // is (see AddOwnerShipToEnt)
   std::unordered_map<int, PathPreviewObject> PathPreviews;
+  // the settlement each player is placing, by player id. none for a player who
+  // isn't
+  std::unordered_map<int, SettlementPreviewObject> SettlementPreviews;
   // the roads each player has laid, as the triangles of their ribbons in
   // chunks that each fit one draw, drawn on that player's viewport only
   // (RoadsLaidEvent)
@@ -391,6 +404,8 @@ class RenderSystem {
   void AddRoads(RoadsLaidEvent Event);
   void UpdateCityZone(UpdateCityZoneEvent Event);
 
+  void UpdateSettlementPreview(UpdateSettlementPreviewEvent Event);
+
   // an options page rewrote VideoSettings or GlobeSettings - reread it, so a
   // later read is current. nothing here is applied to the window on the spot:
   // resizing it underneath the viewports, overlays and translators that are
@@ -469,6 +484,10 @@ class RenderSystem {
   // a player's path preview, or null before they first previewed one. for
   // tests
   const PathPreviewObject* GetPathPreview(int OwnerId) const;
+  // the triangles of the roads OwnerId has laid, or null for none. for tests
+  const std::vector<std::vector<Vec3>>* GetRoads(int OwnerId) const;
+  // the settlement OwnerId is placing, or null
+  const SettlementPreviewObject* GetSettlementPreview(int OwnerId) const;
 
   SDL_Window* GetSDLWindow();
 

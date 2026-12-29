@@ -28,6 +28,8 @@ constexpr float kMaxSecondsPerPerson = 86400.f;
 // bounds on a city's "buildings", so the work towards a unit fits in 64 bits
 // (CityStockComponent) however many people the city has
 constexpr int32_t kMaxRings = 8;
+// the furthest a settlement's placing rules reach, in tiles
+constexpr int32_t kMaxPlacingTiles = 1000;
 constexpr int32_t kMaxYield = 10000;
 // the most markets a caravan may trade in on a trip
 constexpr int32_t kMaxStops = 16;
@@ -783,9 +785,9 @@ bool ReadVillage(const Json& Entry, const std::string& Where,
       !ReadMoney(Found, "cost", Inner, &Out->Cost, Error)) {
     return false;
   }
-  if (Out->Radius < 1 || Out->Radius > kMaxRings) {
+  if (Out->Radius < 1 || Out->Radius > kMaxPlacingTiles) {
     return Fail(Error, Inner + "'s \"radius\" is not 1 to " +
-                           std::to_string(kMaxRings));
+                           std::to_string(kMaxPlacingTiles));
   }
   if (Out->Settlers < 1 || Out->Settlers > kMaxYield) {
     return Fail(Error, Inner + "'s \"settlers\" is out of range");
@@ -916,6 +918,14 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadZone(Entry, Where, &Out->Zone, Error)) {
       return false;
     }
+    if (Entry.contains("city_spacing") &&
+        !Read(Entry, "city_spacing", Where, &Out->CitySpacing, Error)) {
+      return false;
+    }
+    if (Out->CitySpacing < 0 || Out->CitySpacing > kMaxPlacingTiles) {
+      return Fail(Error, Where + "'s \"city_spacing\" is not 0 to " +
+                             std::to_string(kMaxPlacingTiles));
+    }
     if (Entry.contains("projects") &&
         !ReadProjects(Entry, Where, Goods, Out->Buildings, &Out->Projects,
                       Error)) {
@@ -960,9 +970,9 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return Fail(Error, Where + " is a unit, and only a city has a zone, "
                                  "projects, roads or a village");
     }
-    if (Entry.contains("villages")) {
+    if (Entry.contains("villages") || Entry.contains("city_spacing")) {
       return Fail(Error, Where + " is a unit, and only a city founds "
-                                 "villages");
+                                 "villages or keeps a \"city_spacing\"");
     }
     if (Out->Mesh.empty()) {
       return Fail(Error, Where + " is a unit, and has no \"mesh\"");

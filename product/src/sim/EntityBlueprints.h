@@ -60,6 +60,10 @@ struct EntityBlueprint {
   BuildingsSpec Buildings;
   // its ground and houses, from its optional "zone": none without one
   ZoneSpec Zone;
+  // a city's: the fewest tiles between its middle and any other city's, whoever
+  // owns it, from its optional "city_spacing". villages don't count. 0 for no
+  // limit
+  int32_t CitySpacing = 0;
   // what it can build, from its optional "projects"
   std::vector<CityProjectSpec> Projects;
   // the roads it can build, from its optional "road": none without one

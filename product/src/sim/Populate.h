@@ -13,8 +13,9 @@
 // were queued: none for a name the catalogue lacks, or before there is a
 // globe. units are placed as they are, with no city to train them or price
 // to pay. a city is placed as a player would, so it needs the money and a
-// selection that offers it (none is the usual one). world thread, or while
-// no tick is running
+// selection that offers it (none is the usual one), and one that lands too
+// near another is refused, so fewer may stand than were queued. world
+// thread, or while no tick is running
 //
 // ClusterDegrees above 0 puts them all within that angle of one place, as an
 // army stands, and not strewn over the globe

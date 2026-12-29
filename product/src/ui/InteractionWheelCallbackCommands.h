@@ -21,6 +21,12 @@ struct CityNameCancelledCommand {};
 struct VillageConfirmedCommand {};
 struct VillageCancelledCommand {};
 
+// the settlement prompt (SettlementPrompt) asked whether to place a city or
+// village where its preview stands, and its CONFIRM or CANCEL button was
+// pressed, on the main thread
+struct SettlementConfirmedCommand {};
+struct SettlementCancelledCommand {};
+
 // the road prompt (RoadPrompt) asked "Build road?", and its CONFIRM or CANCEL
 // button was pressed, on the main thread
 struct RoadBuildConfirmedCommand {};

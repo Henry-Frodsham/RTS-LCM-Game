@@ -491,6 +491,7 @@ TEST_CASE("PreviewRoadCommand - the way the road would go is drawn from the "
                   kPlayer, TestGlobe().GetTileSurfacePosition(World.Way.To)));
   REQUIRE_EQ(Lines.size(), 1u);
   CHECK(Lines[0].Visible);
+  CHECK(Lines[0].Road);
   CHECK_EQ(Lines[0].OwnerID, kPlayer);
   REQUIRE_EQ(Lines[0].Points.size(), World.Way.Path.size() + 1);
   CHECK(Lines[0].Points.front() ==

@@ -13,6 +13,7 @@
 
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
+#include "PlaceSettlement.h"
 #include "TestCatalogue.h"
 #include "TestPlayerInbox.h"
 #include "core/ErrorReporter.h"
@@ -118,14 +119,6 @@ struct WheelWorld {
         RegisterPlayerInboxEvent(Thread, &InstanceInbox));
     RoundTrip();
 
-    // the ground a city is founded on, and the wheel opened over it
-    SelectionResult Ground;
-    Ground.Options = Factory.WheelOptionsFor(Thread);
-    Ground.Ground.DidHit = true;
-    Ground.Ground.HitPoint = kSpot;
-    Ground.Ground.SurfaceNormal = Vec3::UnitY();
-    Ground.Ground.HitBiome = BiomeType::Plains;
-    Wheel.ApplySelectionResult(Ground);
     Wheel.OnContextActionCommand(
         ContextActionCommand(ActionContext(0.5f, 0.5f, true, Thread, nullptr)));
   }
@@ -142,11 +135,13 @@ struct WheelWorld {
     InstanceInbox.Dispatch();
   }
 
-  // the main thread pressing the CITY button
+  // the main thread pressing the CITY button, and the spot picked and
+  // confirmed (SettlementPlacementTests.cpp)
   void PressCity() {
     REQUIRE_EQ(Wheel.ShownOptions().size(), 1);
     InstanceInbox.Enqueue(WheelSlotPressedCommand(0));
     RoundTrip();
+    LockSpot(&Wheel, kSpot);
   }
 
   // the main thread typing into the focused entry: what reaches the inbox

@@ -21,6 +21,8 @@ class UILabel : public UIElement {
   std::vector<std::string> BoundedNames() const override { return {BoxName}; }
 
   void SetText(std::string NewText) const;
+  // to a UI colour's name or hex, WHITE the style's own, as it is made with
+  void SetColour(const std::string& Colour) const;
   void MoveTo(std::vector<float> Position);
 
  private:

@@ -92,6 +92,7 @@ std::vector<QueuedCommand> OneOfEach() {
       Stamped(PreviewRoadCommand(6, Vec3(-0.5f, 2.f, 4.f))),
       Stamped(FoundVillageCommand(7, Vec3(1.5f, -2.f, 0.25f), "lumber_camp",
                                   "node", "entity")),
+      Stamped(PreviewSettlementCommand(8, "city", Vec3(-1.f, 0.5f, 3.f))),
   };
 }
 
