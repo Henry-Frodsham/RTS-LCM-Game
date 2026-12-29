@@ -196,8 +196,12 @@ bool SDLCALL WatchForClose(void* User, SDL_Event* Event);
 
 // the flags for bgfx::setDebug. VideoSettings' DebugFrameStats puts bgfx's
 // frame time overlay on screen, in a debug build only: a release build always
-// gets none
-uint32_t BgfxDebugFlags(bool ShowFrameStats);
+// gets none. TimeGpu has the graphics card time each view, in any build
+uint32_t BgfxDebugFlags(bool ShowFrameStats, bool TimeGpu = false);
+
+// the times in bgfx's stats, or nothing while it has none: the views aren't
+// being timed, no timed frame is finished yet, or the card can't be timed
+std::optional<GpuTimings> ReadGpuTimings(const bgfx::Stats& Stats);
 
 // base rendering system in singleton pattern
 // SDL makes the window and bgfx draws into it: each viewport's share of the
@@ -282,6 +286,8 @@ class RenderSystem {
   bool InitRmlUi();
   bgfx::VertexLayout MeshLayout;
   // bgfx's errors, and the screenshots asked for with RequestScreenShot
+  bool TimeGpu = false;
+  void ApplyDebugFlags();
   ScreenShotSink ShotSink;
   // the globe's colours, which are a vertex buffer of their own
   bgfx::VertexLayout GlobeColourLayout;
@@ -525,6 +531,11 @@ class RenderSystem {
   float GetDeltaTime();
 
   std::vector<float> GetRenderWindowDimensions();
+  // has the graphics card's time measured from here on, for GetGpuTimings
+  void SetGpuTiming(bool On);
+  // the newest frame the card has finished with. main thread only
+  std::optional<GpuTimings> GetGpuTimings() const;
+
 
   ViewPortController* FindViewPortFromDevice(InputDevice* Device);
 };

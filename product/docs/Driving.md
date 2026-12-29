@@ -50,6 +50,7 @@ A command that takes time (`wait`, `drag`, `measure`, ...) holds the ones behind
 - `frame_ms`: the whole frame, as the main loop sees it, with mean, p50, p95, p99 and max. This is what a player feels.
 - `render_ms`, `render_queue_ms`, `ui_update_ms`, `ui_render_ms`: the render system's own split of the frame.
 - `tick_ms`: how long each simulation tick took, which runs on a pool thread beside the frames. `tick_ms_per_second` is how much of a core the simulation takes (a tick is due 20 times a second, so 50 would be all of it).
+- `gpu_ms`: how long the graphics card spent drawing a frame, from its own clock, with `gpu_scene_ms` (globe, units, roads, previews) and `gpu_ui_ms` making it up. `gpu_frames` is how many frames gave a time; 0 means the card or driver has no timers. To price one feature, measure with and without it and take the difference. Compare `p50`: another program using the card can stretch a frame. Not counted: uploads to the card (a lens toggle's colours, say) and presenting the frame.
 - `memory_mb`: working set at the start and the end.
 - `zones`: every `PERF_ZONE` that ran, busiest first, with milliseconds per frame, per call, calls and the slowest call. Zones add up from every thread, are inclusive of the zones inside them, and are grouped by the part of the name before the `/`: `frame/` (the main loop's stages), `sim/` (each system in a tick), `render/` and `ui/`.
 

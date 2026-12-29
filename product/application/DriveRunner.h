@@ -95,6 +95,8 @@ class DriveRunner {
   struct Recording {
     bool On = false;
     std::vector<double> Frame, Render, Queue, UiUpdate, UiRender;
+    std::vector<double> Gpu, GpuScene, GpuUi;
+    uint32_t LastGpuFrame = 0;
     std::vector<int> Draws;
     uint64_t StartedAt = 0;
     double StartMemoryMb = 0;

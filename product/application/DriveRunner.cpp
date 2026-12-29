@@ -124,6 +124,7 @@ DriveRunner::DriveRunner(Application* Owner, std::string Folder,
       Events(0, Window),
       CommandsPath(Dir + "/commands.jsonl"),
       ResultsPath(Dir + "/results.jsonl") {
+  App->RenderSingleton.SetGpuTiming(true);
   std::filesystem::create_directories(Dir);
   // a fresh conversation: whatever an earlier run left is of no use
   std::ofstream(CommandsPath, std::ios::trunc).close();
@@ -189,6 +190,14 @@ void DriveRunner::Frame(double WholeFrameMs) {
     Rec.UiUpdate.push_back(Timings.UiUpdateMs);
     Rec.UiRender.push_back(Timings.UiRenderMs);
     Rec.Draws.push_back(Timings.UiDraws);
+    // the card may finish no frame between two of these, or several
+    const std::optional<GpuTimings> Gpu = App->RenderSingleton.GetGpuTimings();
+    if (Gpu && Gpu->Frame != Rec.LastGpuFrame) {
+      Rec.LastGpuFrame = Gpu->Frame;
+      Rec.Gpu.push_back(Gpu->TotalMs());
+      Rec.GpuScene.push_back(Gpu->SceneMs);
+      Rec.GpuUi.push_back(Gpu->UiMs);
+    }
   }
   if (!Current && Queue.empty()) ReadNewCommands();
   if (!Current && !Queue.empty()) {
@@ -561,6 +570,10 @@ std::optional<json> DriveRunner::Measure(Active* Now) {
       {"render_queue_ms", StatsJson(Rec.Queue)},
       {"ui_update_ms", StatsJson(Rec.UiUpdate)},
       {"ui_render_ms", StatsJson(Rec.UiRender)},
+      {"gpu_frames", Rec.Gpu.size()},
+      {"gpu_ms", StatsJson(Rec.Gpu)},
+      {"gpu_scene_ms", StatsJson(Rec.GpuScene)},
+      {"gpu_ui_ms", StatsJson(Rec.GpuUi)},
       {"tick_ms", StatsJson(Ticks)},
       {"ticks", Ticks.size()},
       {"tick_ms_per_second", Rounded(TickTotal / std::max(Seconds, 1e-6))},

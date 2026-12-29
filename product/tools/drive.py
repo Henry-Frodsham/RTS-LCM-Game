@@ -144,7 +144,12 @@ def table(answer):
     lines = ["%s: %d frames in %.1f s, %.0f fps, %d ticks, memory %s MB" % (
         answer.get("label") or "measure", answer["frames"], answer["seconds"], answer["fps"],
         answer["ticks"], answer["memory_mb"])]
-    for key in ("frame_ms", "render_ms", "ui_update_ms", "ui_render_ms", "tick_ms"):
+    keys = ["frame_ms", "render_ms", "ui_update_ms", "ui_render_ms", "tick_ms"]
+    if answer.get("gpu_frames"):
+        keys += ["gpu_ms", "gpu_scene_ms", "gpu_ui_ms"]
+    else:
+        lines.append("  no GPU times: this graphics card or driver gives none")
+    for key in keys:
         stats = answer[key]
         lines.append("  %-14s mean %7.3f  p50 %7.3f  p95 %7.3f  p99 %7.3f  max %8.3f" % (
             key, stats["mean"], stats["p50"], stats["p95"], stats["p99"], stats["max"]))

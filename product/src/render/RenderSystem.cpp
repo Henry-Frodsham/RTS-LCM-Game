@@ -277,12 +277,33 @@ constexpr uint64_t kUiState = kBlended;
 std::pair<SDL_WindowID, bool*> CloseWatch;
 }  // namespace
 
-uint32_t BgfxDebugFlags(bool ShowFrameStats) {
-#ifdef NDEBUG
-  return BGFX_DEBUG_NONE;
-#else
-  return ShowFrameStats ? BGFX_DEBUG_STATS : BGFX_DEBUG_NONE;
+uint32_t BgfxDebugFlags(bool ShowFrameStats, bool TimeGpu) {
+  uint32_t Flags = TimeGpu ? BGFX_DEBUG_PROFILER : BGFX_DEBUG_NONE;
+#ifndef NDEBUG
+  if (ShowFrameStats) Flags |= BGFX_DEBUG_STATS;
 #endif
+  return Flags;
+}
+
+std::optional<GpuTimings> ReadGpuTimings(const bgfx::Stats& Stats) {
+  if (Stats.gpuTimerFreq <= 0) return std::nullopt;
+  const auto Ms = [&Stats](int64_t Begin, int64_t End) {
+    return 1000.0 * static_cast<double>(std::max<int64_t>(End - Begin, 0)) /
+           static_cast<double>(Stats.gpuTimerFreq);
+  };
+  GpuTimings Times;
+  Times.Frame = Stats.gpuFrameNum;
+  // the views alone: Stats' own gpuTimeBegin to gpuTimeEnd takes in the card
+  // idling until the next frame, so it follows the frame rate, not the work
+  for (uint16_t Index = 0; Index < Stats.numViews; ++Index) {
+    const bgfx::ViewStats& View = Stats.viewStats[Index];
+    // a viewport's scene view is its first, and its UI's the second
+    double* Into =
+        View.view % kViewsPerViewPort == 0 ? &Times.SceneMs : &Times.UiMs;
+    *Into += Ms(View.gpuTimeBegin, View.gpuTimeEnd);
+  }
+  if (Times.TotalMs() <= 0) return std::nullopt;
+  return Times;
 }
 
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
@@ -898,8 +919,7 @@ bool RenderSystem::InitGpu() {
     return false;
   }
 
-  bgfx::setDebug(
-      BgfxDebugFlags(RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
+  ApplyDebugFlags();
 
   std::string Why;
   if (!Shaders.Load(bgfx::getRendererType(), &Why)) {
@@ -1158,10 +1178,22 @@ void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   }
 
   RenderConfig->LoadOrReload();
-  if (Gpu) {
-    bgfx::setDebug(BgfxDebugFlags(
-        RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
-  }
+  if (Gpu) ApplyDebugFlags();
+}
+
+void RenderSystem::ApplyDebugFlags() {
+  bgfx::setDebug(BgfxDebugFlags(
+      RenderConfig->GetValueOrDefault<bool>("DebugFrameStats"), TimeGpu));
+}
+
+void RenderSystem::SetGpuTiming(bool On) {
+  TimeGpu = On;
+  if (Gpu) ApplyDebugFlags();
+}
+
+std::optional<GpuTimings> RenderSystem::GetGpuTimings() const {
+  if (!Gpu || !TimeGpu) return std::nullopt;
+  return ReadGpuTimings(*bgfx::getStats());
 }
 
 // the bars have to be re-pinned every frame, not only when the units change -
