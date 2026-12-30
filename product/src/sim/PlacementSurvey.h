@@ -27,12 +27,13 @@ enum class PlacementProblem : uint8_t {
   Unaffordable
 };
 
-// what a settlement could make from the ground at a spot: the goods, by
-// label, of one of its buildings. Levels is the most levels the land allows
-// that building, and Richness the percent of its normal output the ground
-// gives. a village's specialisation has no such limit: Levels is 0
+// a good, by label, a settlement could make from the ground at a spot. Levels
+// is the most levels the land allows the buildings that make it, none where
+// it can't be made and kNoLevelCap for a village's specialisation, which has
+// no such limit. Richness is the percent of their normal output the ground
+// gives them, averaged over those levels
 struct PlacementResource {
-  std::string Goods;
+  std::string Good;
   int32_t Levels = 0;
   int32_t Richness = 100;
   bool operator==(const PlacementResource&) const = default;
@@ -47,7 +48,8 @@ struct PlacementSurveyEvent {
   BiomeType Biome = BiomeType::Ocean;
   bool Coast = false;
   int64_t Cost = 0;
-  // most levels first
+  // every good the settlement could make on some ground, always in the same
+  // order, whether or not it can here
   std::vector<PlacementResource> Resources;
   bool Valid() const { return Problem == PlacementProblem::None; }
 };

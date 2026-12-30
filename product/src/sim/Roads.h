@@ -126,8 +126,10 @@ std::vector<uint32_t> PlanRoad(const Globe& G, Pathfinder::RegionCache* Regions,
                                uint32_t From, uint32_t To);
 
 // how near a road's end, as a share of the globe's radius, must be to a city
-// of the player's for the road to go to the city
+// of the player's for the road to go to the city, and to a village of theirs,
+// which has a shorter reach so ground beside it can still be picked
 inline constexpr float kRoadSnapFraction = 0.06f;
+inline constexpr float kRoadVillageSnapFraction = 0.03f;
 
 // a road Path (the tiles after its start) that ends at a city, shared by the
 // city it starts from and the one it ends at: each lays half of the tiles

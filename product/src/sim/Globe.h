@@ -109,7 +109,7 @@ class Globe {
   uint32_t FindTileAt(const Vec3& directionFromCenter) const;
 
   // globe-local surface position/normal for a tile, elevation-displaced the
-  // same way the visual mesh and CastRay's hit results are - used by
+  // same way the visual mesh is - used by
   // Pathfinder for edge costs and by GlobeInterface to place path waypoints
   Vec3 GetTileSurfacePosition(uint32_t TileID) const {
     return GetDisplacedVertexPosition(TileID);
@@ -128,12 +128,14 @@ class Globe {
     Radius = radius;
   }
 
+  // where LocalRay first meets the drawn surface (SampleSurface), and the tile
+  // there, which is the one FindTileAt gives for the hit point
   GlobeRayHit CastRay(const SimRay& LocalRay) const;
 
   // the drawn surface in Direction from the centre: where it stands and its
   // normal, from the elevation field the visual mesh samples between tiles
   // (BuildVisualMeshData), so it follows the ground as drawn rather than the
-  // nearest tile, as CastRay does
+  // nearest tile
   struct SurfaceSample {
     Vec3 Position;
     Vec3 Normal;

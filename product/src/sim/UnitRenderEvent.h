@@ -243,14 +243,15 @@ struct UpdateCityZoneEvent {
 // the city or village a player is placing, as it would stand: Rings are
 // loops round its zone, from its middle out to its edge, and Houses its
 // houses, drawn in HouseMesh. drawn half transparent on that player's
-// viewport only, coloured by whether it is Valid there. replaces the one
-// before, and with no Rings there is none
+// viewport only, coloured by whether it is Valid there, with Caption on a
+// banner above it. replaces the one before, and with no Rings there is none
 struct UpdateSettlementPreviewEvent {
   int OwnerID;
   bool Valid = false;
   std::vector<std::vector<GroundPoint>> Rings;
   std::vector<GroundPoint> Houses;
   std::string HouseMesh;
+  std::string Caption;
   explicit UpdateSettlementPreviewEvent(int Owner) : OwnerID(Owner) {}
 };
 

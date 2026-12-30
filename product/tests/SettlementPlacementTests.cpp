@@ -22,9 +22,11 @@
 #include "instance/Player.h"
 #include "instance/PlayerGeneralControl.h"
 #include "render/RenderSystem.h"
+#include "sim/CityBuildings.h"
 #include "sim/CityComponents.h"
 #include "sim/CityHousing.h"
 #include "sim/ECSHelper.h"
+#include "sim/Roads.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/Villages.h"
@@ -33,7 +35,8 @@
 #include "ui/PlayerUI.h"
 
 // placing a city or village: a preview follows the cursor, coloured by
-// whether it may stand there, with what the ground offers beside it. a click
+// whether it may stand there, with its biome on a banner over it and what the
+// ground offers in a table at the side. a click
 // locks it, a prompt confirms it, and what the preview allows is what the
 // simulation places
 
@@ -124,10 +127,20 @@ struct PlacingWorld {
         Name + "_text_" + std::to_string(Thread));
     return Found != nullptr && Found->Visible ? Found->Caption : "";
   }
-  std::string Colour(const std::string& Name) const {
-    const UiElement* Found = Overlays().GetModel().Find(
-        Name + "_text_" + std::to_string(Thread));
+  // the caption of a cell of the player's Table'th resource table, "0_good",
+  // or nothing for one that doesn't show
+  std::string Cell(const std::string& Name, int Table = 0) const {
+    const UiElement* Found = FindCell(Name, Table);
+    return Found != nullptr && Found->Visible ? Found->Caption : "";
+  }
+  std::string CellColour(const std::string& Name) const {
+    const UiElement* Found = FindCell(Name, 0);
     return Found != nullptr ? Found->TextColour : "missing";
+  }
+  const UiElement* FindCell(const std::string& Name, int Table) const {
+    return Overlays().GetModel().Find(
+        "settlement_resources_" + std::to_string(Table) + "_" + Name + "_" +
+        std::to_string(Thread));
   }
 };
 }  // namespace
@@ -301,42 +314,78 @@ TEST_CASE("Settlement placement - CANCEL, the wheel bind and BACK undo a "
   CHECK(World.Ordered().empty());
 }
 
-TEST_CASE("Settlement placement - the panel lists what the ground offers, "
-          "and how much more than fits") {
+TEST_CASE("Settlement placement - the table keeps every resource on its line "
+          "as the ground changes, greying out what isn't there") {
+  PlacingWorld World;
+  World.Begin();
+  CHECK_EQ(World.Cell("0_good"), "");
+  World.Wheel.PreviewSpot(GroundHit(3, kHere));
+  PlacementSurveyEvent Found = SurveyOf(kHere);
+  Found.Cost = 100;
+  Found.Resources = {
+      {"Grain", 12, 140}, {"Wood", 0, 100}, {"Stone", kNoLevelCap, 100}};
+  World.Wheel.ApplyPlacementSurvey(Found);
+  CHECK_EQ(World.Shown("settlement_good"), "Can be placed here for 100");
+  CHECK_EQ(World.Cell("heading_good"), "Resource");
+  CHECK_EQ(World.Cell("0_good"), "Grain");
+  CHECK_EQ(World.Cell("0_levels"), "12");
+  CHECK_EQ(World.Cell("0_richness"), "140%");
+  CHECK_EQ(World.Cell("1_good"), "Wood");
+  CHECK_EQ(World.Cell("1_levels"), "-");
+  CHECK_EQ(World.Cell("1_richness"), "-");
+  CHECK_EQ(World.CellColour("1_good"), "#606060");
+  CHECK_EQ(World.Cell("2_levels"), "No limit");
+  CHECK_EQ(World.Cell("3_good"), "");
+
+  World.Wheel.PreviewSpot(GroundHit(4, kThere));
+  Found = SurveyOf(kThere);
+  Found.Resources = {{"Grain", 0, 100}, {"Wood", 3, 180}, {"Stone", 0, 100}};
+  World.Wheel.ApplyPlacementSurvey(Found);
+  CHECK_EQ(World.Cell("0_good"), "Grain");
+  CHECK_EQ(World.Cell("0_levels"), "-");
+  CHECK_EQ(World.CellColour("0_good"), "#606060");
+  CHECK_EQ(World.Cell("1_good"), "Wood");
+  CHECK_EQ(World.Cell("1_levels"), "3");
+  CHECK_EQ(World.CellColour("1_good"), "#40FF40");
+
+  // a settlement of other goods has a table of its own, and one of none none
+  World.Wheel.PreviewSpot(GroundHit(5, kHere));
+  Found = SurveyOf(kHere, PlacementProblem::BadGround);
+  Found.Biome = BiomeType::Ocean;
+  Found.Resources = {{"Fish", 2, 100}};
+  World.Wheel.ApplyPlacementSurvey(Found);
+  CHECK_EQ(World.Shown("settlement_bad"), "Can't stand on Ocean");
+  CHECK_EQ(World.Cell("0_good"), "");
+  CHECK_EQ(World.Cell("0_good", 1), "Fish");
+  Found.Resources.clear();
+  World.Wheel.ApplyPlacementSurvey(Found);
+  CHECK_EQ(World.Cell("0_good", 1), "");
+  CHECK_EQ(World.Cell("heading_good", 1), "");
+
+  // put away with the prompts
+  Found.Resources = {{"Fish", 2, 100}};
+  World.Wheel.ApplyPlacementSurvey(Found);
+  CHECK_EQ(World.Cell("0_good", 1), "Fish");
+  World.ContextAction();
+  CHECK_EQ(World.Cell("0_good", 1), "");
+}
+
+TEST_CASE("Settlement placement - however many resources there are, the "
+          "table stays on the screen") {
   PlacingWorld World;
   World.Begin();
   World.Wheel.PreviewSpot(GroundHit(3, kHere));
   PlacementSurveyEvent Found = SurveyOf(kHere);
-  Found.Coast = true;
-  Found.Cost = 100;
-  Found.Resources = {{"Grain", 12, 140}, {"Wood", 1, 60}, {"Stone", 0, 100}};
-  World.Wheel.ApplyPlacementSurvey(Found);
-  CHECK_EQ(World.Shown("settlement_ground"), "Plains, coastal");
-  CHECK_EQ(World.Shown("settlement_good"), "Can be placed here for 100");
-  CHECK_EQ(World.Shown("settlement_resource_0"), "Grain: 12 levels at 140%");
-  CHECK_EQ(World.Shown("settlement_resource_1"), "Wood: 1 level at 60%");
-  // with no limit on its levels, as a village's
-  CHECK_EQ(World.Shown("settlement_resource_2"), "Stone");
-  CHECK_EQ(World.Shown("settlement_resource_3"), "");
-
-  World.Wheel.PreviewSpot(GroundHit(4, kThere));
-  Found = SurveyOf(kThere);
-  for (std::size_t i = 0; i < SettlementPrompt::kResourceLines + 2; ++i) {
-    Found.Resources.push_back({"Good", 1, 100});
+  for (int i = 0; i < 60; ++i) {
+    Found.Resources.push_back({"Good " + std::to_string(i), 1, 100});
   }
   World.Wheel.ApplyPlacementSurvey(Found);
-  CHECK_EQ(World.Shown("settlement_ground"), "Plains, inland");
-  CHECK_EQ(World.Shown("settlement_good"), "Can be placed here");
-  CHECK_EQ(World.Shown("settlement_resource_7"), "and 3 more");
-
-  World.Wheel.PreviewSpot(GroundHit(5, kHere));
-  Found = SurveyOf(kHere, PlacementProblem::BadGround);
-  Found.Biome = BiomeType::Ocean;
-  World.Wheel.ApplyPlacementSurvey(Found);
-  CHECK_EQ(World.Shown("settlement_ground"), "Ocean");
-  CHECK_EQ(World.Shown("settlement_bad"), "Can't stand on Ocean");
-  CHECK_EQ(World.Shown("settlement_resource_title"), "No resources");
-  CHECK_EQ(World.Shown("settlement_resource_0"), "");
+  const UiElement* Box = Overlays().GetModel().Find(
+      "settlement_resources_0_" + std::to_string(World.Thread));
+  REQUIRE(Box != nullptr);
+  CHECK(Box->Visible);
+  CHECK_LE(Box->Top + Box->Height, 0.95f);
+  CHECK_EQ(World.Cell("59_good"), "Good 59");
 }
 
 TEST_CASE("Settlement placement - each resource is coloured by how rich the "
@@ -351,21 +400,13 @@ TEST_CASE("Settlement placement - each resource is coloured by how rich the "
   World.Wheel.ApplyPlacementSurvey(Found);
   const std::vector<std::string> Colours = {
       "#FF4040", "#FF4040", "#FF9F40", "#FFFF40",
-      "#A0FF40", "#40FF40", "#40FF40", ""};
+      "#A0FF40", "#40FF40", "#40FF40", "#606060"};
   for (std::size_t i = 0; i < Colours.size(); ++i) {
     CAPTURE(i);
-    CHECK_EQ(World.Colour("settlement_resource_" + std::to_string(i)),
-             Colours[i]);
+    for (const std::string Column : {"_good", "_levels", "_richness"}) {
+      CHECK_EQ(World.CellColour(std::to_string(i) + Column), Colours[i]);
+    }
   }
-
-  // recoloured for the next spot, the count of the rest in no colour
-  World.Wheel.PreviewSpot(GroundHit(4, kThere));
-  Found = SurveyOf(kThere);
-  Found.Resources.assign(SettlementPrompt::kResourceLines + 1,
-                         {"Good", 1, 200});
-  World.Wheel.ApplyPlacementSurvey(Found);
-  CHECK_EQ(World.Colour("settlement_resource_0"), "#40FF40");
-  CHECK_EQ(World.Colour("settlement_resource_7"), "");
 }
 
 TEST_CASE("Settlement placement - while one is placed, a click on the world "
@@ -625,6 +666,7 @@ TEST_CASE("Settlement preview - a city's says what its land offers, as the "
       // drawn where the cursor is, not pushed ashore
       const Vec3 At = World.G.GetTileSurfacePosition(Tile);
       CHECK_LT((World.Ghosts[0].Rings[0][0].Position - At).Length(), 0.003f);
+      CHECK_EQ(World.Ghosts[0].Caption, "Ocean");
     }
     if (Biome != BiomeType::Plains || (Coast && Inland)) continue;
     const PlacementSurveyEvent Found = World.Ask("city", Tile);
@@ -632,13 +674,11 @@ TEST_CASE("Settlement preview - a city's says what its land offers, as the "
     CHECK_EQ(Found.Biome, Biome);
     if (Found.Coast ? Coast : Inland) continue;
     (Found.Coast ? Coast : Inland) = true;
-    CHECK_FALSE(Found.Resources.empty());
-    CHECK(std::is_sorted(
+    CHECK(std::any_of(
         Found.Resources.begin(), Found.Resources.end(),
-        [](const PlacementResource& A, const PlacementResource& B) {
-          return A.Levels > B.Levels;
-        }));
+        [](const PlacementResource& Each) { return Each.Levels > 0; }));
     const UpdateSettlementPreviewEvent Ghost = World.Ghosts[0];
+    CHECK_EQ(Ghost.Caption, Found.Coast ? "Plains, coastal" : "Plains, inland");
     CHECK_FALSE(Ghost.Rings.empty());
     CHECK_FALSE(Ghost.Houses.empty());
 
@@ -782,6 +822,116 @@ TEST_CASE("Settlement preview - with no city, no money or no people to "
   }
 }
 
+TEST_CASE("Settlement preview - every good is listed once, in the same order "
+          "whatever the ground, with levels only where it can be made") {
+  GameWorld World;
+  World.FoundCity();
+  for (const std::string Blueprint : {"city", "village"}) {
+    CAPTURE(Blueprint);
+    std::vector<std::string> Order;
+    std::vector<bool> Had;
+    std::vector<bool> Lacked;
+    for (uint32_t Tile = 0; Tile < World.G.GetTileCount(); Tile += 97) {
+      const PlacementSurveyEvent Found = World.Ask(Blueprint, Tile);
+      std::vector<std::string> Goods;
+      for (const PlacementResource& Each : Found.Resources) {
+        Goods.push_back(Each.Good);
+      }
+      if (Order.empty()) {
+        Order = Goods;
+        Had.resize(Order.size());
+        Lacked.resize(Order.size());
+      }
+      REQUIRE(Goods == Order);
+      for (std::size_t i = 0; i < Order.size(); ++i) {
+        const int32_t Levels = Found.Resources[i].Levels;
+        CHECK_GE(Levels, 0);
+        if (Blueprint == "village" && Levels > 0) {
+          CHECK_EQ(Levels, kNoLevelCap);
+        }
+        (Levels > 0 ? Had : Lacked)[i] = true;
+      }
+    }
+    CHECK_FALSE(Order.empty());
+    std::vector<std::string> Unique = Order;
+    std::sort(Unique.begin(), Unique.end());
+    CHECK(std::adjacent_find(Unique.begin(), Unique.end()) == Unique.end());
+    // each is somewhere, and nowhere has them all
+    CHECK(std::find(Had.begin(), Had.end(), false) == Had.end());
+    CHECK(std::find(Lacked.begin(), Lacked.end(), false) == Lacked.end());
+  }
+}
+
+TEST_CASE("PreviewRoadCommand - near a village of the player's the road goes "
+          "to it, from less far than to a city, and past that, or to another "
+          "player's, where it was asked") {
+  GameWorld World;
+  World.FoundCity();
+  uint32_t Site = InvalidTileID;
+  for (const uint32_t Tile : TilesAround(World.G, World.Home, 20)) {
+    if (World.G.GetTile(Tile).GetBiome() == BiomeType::Plains &&
+        World.Ask("village", Tile).Valid()) {
+      Site = Tile;
+      break;
+    }
+  }
+  REQUIRE_NE(Site, InvalidTileID);
+  const Vec3 At = World.G.GetTileSurfacePosition(Site);
+  World.Factory.Apply(FoundVillageCommand(kMe, At, "farm"));
+  const std::vector<entt::entity> Villages =
+      VillagesOf(World.Registry, World.City);
+  REQUIRE_EQ(Villages.size(), 1u);
+
+  std::vector<UpdatePathPreviewEvent> Lines;
+  std::vector<RoadQuoteEvent> Quotes;
+  World.Render.Bus.Subscribe<UpdatePathPreviewEvent>(
+      [&Lines](const UpdatePathPreviewEvent& E) { Lines.push_back(E); });
+  World.PlayerBus.Subscribe<RoadQuoteEvent>(
+      [&Quotes](const RoadQuoteEvent& E) { Quotes.push_back(E); });
+  const auto EndOf = [&](const Vec3& To) {
+    Lines.clear();
+    Quotes.clear();
+    World.Factory.Apply(PreviewRoadCommand(kMe, To));
+    while (World.Factory.HasLocalWork()) World.Factory.ApplyLocalCommands();
+    World.Render.Queue.Dispatch();
+    World.PlayerInbox.Dispatch();
+    REQUIRE_EQ(Lines.size(), 1u);
+    REQUIRE_EQ(Quotes.size(), 1u);
+    CHECK_EQ(Quotes[0].Position, To);
+    CHECK_EQ(Quotes[0].Valid, Lines[0].Visible);
+    REQUIRE(Lines[0].Visible);
+    return Lines[0].Points.back();
+  };
+
+  const float Radius = World.G.GetRadius();
+  int Snapped = 0;
+  int CityOnly = 0;
+  for (const uint32_t Tile : TilesAround(World.G, Site, 4)) {
+    const Vec3 To = World.G.GetTileSurfacePosition(Tile);
+    if (Tile == Site || Tile == World.Home) continue;
+    const float Away = (To - At).Length();
+    const bool Near = Away <= Radius * kRoadVillageSnapFraction;
+    CHECK(EndOf(To) == (Near ? At : To));
+    Snapped += Near;
+    CityOnly += !Near && Away <= Radius * kRoadSnapFraction;
+  }
+  CHECK_GT(Snapped, 0);
+  CHECK_GT(CityOnly, 0);
+
+  // the city lays all of it, as the village can't
+  const Vec3 Beside = World.G.GetTileSurfacePosition(
+      World.G.GetTile(Site).GetNeighbor(0));
+  World.Factory.Apply(BuildRoadCommand(kMe, Beside));
+  const auto& Orders =
+      World.Registry.get<CityRoadsComponent>(World.City).Orders;
+  REQUIRE_EQ(Orders.size(), 1u);
+  CHECK_EQ(Orders.front().Path.back(), Site);
+  CHECK_FALSE(Orders.front().Joins);
+
+  World.Registry.get<OwnershipComponent>(Villages[0]).PlayerID = kMe + 1;
+  CHECK(EndOf(Beside) == Beside);
+}
+
 // ----------------------------------------------------------- the drawing
 
 TEST_CASE("Settlement preview - each player's is drawn from its rings and "
@@ -799,6 +949,7 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   Shown.Rings = {Inner.Outline, Outer.Outline};
   Shown.Houses = Outer.Houses;
   Shown.HouseMesh = "house.gltf";
+  Shown.Caption = "Plains, coastal";
   RS.RenderQueue->Enqueue(Shown);
   RS.RenderQueue->Dispatch();
   const SettlementPreviewObject* Drawn = RS.GetSettlementPreview(Mine);
@@ -806,6 +957,12 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   CHECK(Drawn->Valid);
   CHECK_EQ(Drawn->Ground.size(), (Inner.Outline.size() - 1) * 6);
   CHECK_EQ(Drawn->Houses.size(), 3u);
+  const UnitBanner Banner = PreviewBanner(Mine, *Drawn);
+  CHECK_EQ(Banner.Caption, "Plains, coastal");
+  CHECK_EQ(Banner.Position, Inner.Outline[0].Position);
+  REQUIRE_EQ(Banner.Clears.size(), Outer.Outline.size());
+  CHECK_EQ(Banner.Clears[0], Outer.Outline[0].Position);
+  CHECK_EQ(Banner.ShownTo, Mine);
   CHECK(RS.GetSettlementPreview(Theirs) == nullptr);
   CHECK_EQ(RenderColours::kPlacementValid.A, 0.5f);
   CHECK_EQ(RenderColours::kPlacementInvalid.A, 0.5f);

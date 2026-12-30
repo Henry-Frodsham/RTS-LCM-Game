@@ -301,7 +301,7 @@ void UnitIndicatorController::UpdateBanners(ViewPortController* ViewPort,
   Pool->PlacedViewer = Viewer;
   Pool->PlacedCamera = Camera;
   const std::vector<PlacedBanner> Placed =
-      LayOutBanners(BannerSnapshot, Camera, Centre, Radius);
+      LayOutBanners(BannerSnapshot, Camera, Centre, Radius, Viewer);
 
   // LayOutBanners caps the list at the pool's size
   for (size_t Index = 0; Index < Placed.size(); ++Index) {

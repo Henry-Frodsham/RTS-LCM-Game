@@ -159,6 +159,44 @@ TEST_CASE("Globe - CastRay hits a tile aimed at directly from outside") {
   CHECK(Hit.TileID == TargetTile);
 }
 
+TEST_CASE("Globe - CastRay hits the ground as it is drawn, on the tile at the "
+          "point it hit, right out to the edge of the globe") {
+  Globe G;
+  G.Generate(40, 1234);
+  const float Radius = G.GetRadius();
+  int Hits = 0;
+  int Misses = 0;
+  int HighNearEdge = 0;
+  for (int Row = -56; Row <= 56; ++Row) {
+    for (int Column = -56; Column <= 56; ++Column) {
+      // a grid of parallel rays that reaches past the highest ground
+      const Vec3 From(Radius * 0.02f * static_cast<float>(Column),
+                      Radius * 0.02f * static_cast<float>(Row), Radius * 3.f);
+      const float Out = Vec3(From.x, From.y, 0.f).Length() / Radius;
+      const SimRay Ray(From, Vec3(0.f, 0.f, -1.f));
+      const GlobeRayHit Hit = G.CastRay(Ray);
+      if (!Hit.DidHit) {
+        ++Misses;
+        // nothing is lower than the sea
+        CHECK_GT(Out, 0.999f);
+        continue;
+      }
+      ++Hits;
+      const Vec3 Ground = G.SampleSurface(Hit.HitPoint).Position;
+      CHECK_LT((Ground - Hit.HitPoint).Length(), Radius * 0.0005f);
+      CHECK_LT((Ray.PointAt(Hit.Distance) - Hit.HitPoint).Length(),
+               Radius * 0.0001f);
+      CHECK_EQ(Hit.TileID, G.FindTileAt(Hit.HitPoint));
+      CHECK_EQ(Hit.HitBiome, G.GetTile(Hit.TileID).GetBiome());
+      HighNearEdge += Out > 0.9f && Ground.Length() > Radius * 1.02f;
+    }
+  }
+  CHECK_GT(Hits, 0);
+  CHECK_GT(Misses, 0);
+  // where a flat globe's tile would be the wrong one
+  CHECK_GT(HighNearEdge, 0);
+}
+
 TEST_CASE("Globe - CastRay misses when the ray points away from the globe") {
   Globe G;
   G.Generate(2, 1234);

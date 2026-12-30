@@ -85,8 +85,11 @@ struct MoneyEvent {
 };
 
 // what the road last previewed would cost the player to lay. not Valid when
-// there is no road to the tile, which the player is shown nothing for
+// there is no road to the tile, which the player is shown nothing for.
+// Position is the one asked about, so an answer that arrives after the cursor
+// has moved on can be told from the latest
 struct RoadQuoteEvent {
+  Vec3 Position = Vec3::Zero();
   bool Valid = false;
   // every tile of it already has a road
   bool Nothing = false;

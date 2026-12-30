@@ -183,13 +183,20 @@ struct PathPreviewObject {
 
 // the settlement a player is placing (UpdateSettlementPreviewEvent): the
 // ground of its zone as triangles, and its houses, each drawn in HouseMesh
-// where its transform puts it
+// where its transform puts it. Caption goes on a banner over Middle, above
+// the zone's Edge
 struct SettlementPreviewObject {
   std::vector<Vec3> Ground;
   std::vector<Mat4> Houses;
   std::string HouseMesh;
   bool Valid = false;
+  GroundPoint Middle;
+  std::vector<Vec3> Edge;
+  std::string Caption;
 };
+
+// the banner over the settlement Owner is placing, which only they see
+UnitBanner PreviewBanner(int Owner, const SettlementPreviewObject& Preview);
 
 // the game window's close button, as SDL reports it while its events are
 // pumped (on the main thread, in InputListener::Update). User is a
@@ -284,6 +291,8 @@ class RenderSystem {
   bool RmlStarted = false;
   // built up through a frame, and kept as it ends
   RenderTimings Timings;
+  bool TimeGpu = false;
+  void ApplyDebugFlags();
   std::unordered_map<ViewPortController*, Rml::Context*> UiContexts;
   // the overlays drawn over every viewport
   Rml::Context* SharedUiContext = nullptr;
@@ -291,8 +300,6 @@ class RenderSystem {
   bool InitRmlUi();
   bgfx::VertexLayout MeshLayout;
   // bgfx's errors, and the screenshots asked for with RequestScreenShot
-  bool TimeGpu = false;
-  void ApplyDebugFlags();
   ScreenShotSink ShotSink;
   bgfx::VertexLayout GlobeColourLayout;
   bgfx::VertexLayout GlobeRichnessLayout;
@@ -408,7 +415,8 @@ class RenderSystem {
 
   // pins each health bar in IndicatorSnapshot to the top of its unit's mesh,
   // and each banner IndicatorControl holds to its unit, where the unit is drawn
-  // this frame, and hands them to the indicator controller
+  // this frame, and hands them to the indicator controller with the banners
+  // of the settlements being placed
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
@@ -528,6 +536,11 @@ class RenderSystem {
   // where the last frame's render time went. main thread only
   const RenderTimings& GetTimings() const { return Timings; }
 
+  // has the graphics card's time measured from here on, for GetGpuTimings
+  void SetGpuTiming(bool On);
+  // the newest frame the card has finished with. main thread only
+  std::optional<GpuTimings> GetGpuTimings() const;
+
   // what the simulation is handed to reach the render side: this system's
   // render queue, and the globe if one is built already. a later one is sent
   // to whatever SendGlobeTo was given
@@ -536,11 +549,6 @@ class RenderSystem {
   float GetDeltaTime();
 
   std::vector<float> GetRenderWindowDimensions();
-  // has the graphics card's time measured from here on, for GetGpuTimings
-  void SetGpuTiming(bool On);
-  // the newest frame the card has finished with. main thread only
-  std::optional<GpuTimings> GetGpuTimings() const;
-
 
   ViewPortController* FindViewPortFromDevice(InputDevice* Device);
 };

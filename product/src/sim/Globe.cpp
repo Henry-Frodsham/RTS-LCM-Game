@@ -593,55 +593,57 @@ Vec3 Globe::GetDisplacedVertexPosition(uint32_t VertexIndex) const {
 }
 
 GlobeRayHit Globe::CastRay(const SimRay& LocalRay) const {
+  // how far apart the ray is tried, in radii: finer than the hills are wide
+  constexpr float kStep = 0.004f;
+  constexpr int kHalvings = 16;
   GlobeRayHit Result;
-  const float ElevatedRadius = Radius * (1.f + kHeightScale);
-
-  // the ray-sphere test also reports spheres behind the ray origin, with a
-  // negative distance. Only hits at or ahead of the origin count.
-  const auto HitAhead = [&LocalRay, this](float SphereRadius) {
-    const RaySphereResult Hit =
-        IntersectRaySphere(LocalRay, Center, SphereRadius);
-    return std::pair<bool, float>(Hit.Hit && Hit.Distance >= 0.f,
-                                  Hit.Distance);
-  };
-
-  const std::pair<bool, float> BoundsTest = HitAhead(ElevatedRadius);
-  if (!BoundsTest.first) {
+  // all the ground lies between Radius and the sphere the ray enters here
+  const RaySphereResult Bounds =
+      IntersectRaySphere(LocalRay, Center, Radius * (1.f + kHeightScale));
+  if (!Bounds.Hit || Bounds.Distance < 0.f) {
     return Result;  // DidHit stays false
   }
 
-  const std::pair<bool, float> NominalHit = HitAhead(Radius);
-
-  Vec3 ApproxDir;
-  if (NominalHit.first) {
-    ApproxDir = (LocalRay.PointAt(NominalHit.second) - Center).Normalised();
-  } else {
-    const Vec3 ToOrigin = LocalRay.Origin - Center;
-    const float ClosestT = -ToOrigin.Dot(LocalRay.Direction);
-    const Vec3 ClosestPoint = LocalRay.PointAt(std::max(0.f, ClosestT));
-    ApproxDir = (ClosestPoint - Center).Normalised();
+  const ClimateNoise Noise(ElevationSeed);
+  const auto Below = [this, &LocalRay, &Noise](float Distance) {
+    const Vec3 Out = LocalRay.PointAt(Distance) - Center;
+    const Vec3 Dir = Out.Normalised();
+    return Out.Length() <=
+           Radius * SurfaceScale(Noise.Elevation.GetNoise(Dir.x, Dir.y, Dir.z));
+  };
+  // it leaves that sphere as far past its closest approach as it entered
+  // before it
+  const float Closest = (Center - LocalRay.Origin).Dot(LocalRay.Direction);
+  const float Exit = 2.f * Closest - Bounds.Distance;
+  const int Steps =
+      static_cast<int>((Exit - Bounds.Distance) / (Radius * kStep)) + 1;
+  float Above = Bounds.Distance;
+  float Under = Above;
+  bool Met = false;
+  for (int Step = 1; Step <= Steps && !Met; ++Step) {
+    Above = Under;
+    Under = Bounds.Distance + Radius * kStep * static_cast<float>(Step);
+    Met = Below(Under);
+  }
+  if (!Met) {
+    return Result;  // over the edge of the globe
+  }
+  for (int Halving = 0; Halving < kHalvings; ++Halving) {
+    const float Middle = (Above + Under) * 0.5f;
+    (Below(Middle) ? Under : Above) = Middle;
   }
 
-  const uint32_t TileID = FindNearestTileFast(ApproxDir);
+  const Vec3 HitPoint = LocalRay.PointAt(Under);
+  const uint32_t TileID = FindTileAt(HitPoint - Center);
   if (TileID == InvalidTileID) {
     return Result;
   }
-
-  const float TileElevation = Tiles[TileID].GetElevation();
-  const float TileRadius = Radius * SurfaceScale(TileElevation);
-  const std::pair<bool, float> PreciseHit = HitAhead(TileRadius);
-
-  if (!PreciseHit.first) {
-    return Result;
-  }
-
   Result.DidHit = true;
-  Result.Distance = PreciseHit.second;
-  Result.HitPoint = LocalRay.PointAt(PreciseHit.second);
+  Result.Distance = Under;
+  Result.HitPoint = HitPoint;
   Result.TileID = TileID;
   Result.SurfaceNormal = ComputeApproximateNormal(TileID);
   Result.HitBiome = Tiles.at(TileID).GetBiome();
-
   return Result;
 }
 

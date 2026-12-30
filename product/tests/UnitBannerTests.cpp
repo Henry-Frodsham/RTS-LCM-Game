@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <entt/entt.hpp>
+#include <algorithm>  // NOLINT(build/include_order)
 #include <cstring>   // NOLINT(build/include_order)
 #include <optional>  // NOLINT(build/include_order)
 #include <string>    // NOLINT(build/include_order)
@@ -156,6 +157,75 @@ TEST_CASE("Banners - a banner keeps its shape on a wide viewport") {
   // half as much of a viewport twice as wide
   CHECK(Wide.Width == doctest::Approx(Square.Width * 0.5f));
   CHECK(Wide.Height == doctest::Approx(Square.Height));
+}
+
+TEST_CASE("Banners - one shown to a single player is on no one else's "
+          "viewport, and may be wider than the rest") {
+  UnitBanner Theirs = MakeBanner(Vec3::Zero());
+  Theirs.ShownTo = 2;
+  Theirs.WidthInHeights = 2.f * kBannerWidthInHeights;
+  const std::vector<UnitBanner> Banners = {MakeBanner(Vec3::Zero()), Theirs};
+  const auto On = [&Banners](int Viewer) {
+    return LayOutBanners(Banners, Overhead(1.f), Vec3::Zero(), 0.f, Viewer);
+  };
+  CHECK_EQ(On(0).size(), 1);
+  CHECK_EQ(On(1).size(), 1);
+  const std::vector<PlacedBanner> Both = On(2);
+  REQUIRE_EQ(Both.size(), 2);
+  const PlacedBanner& Wide = Both[Both[0].Index == 1 ? 0 : 1];
+  const PlacedBanner& Usual = Both[Both[0].Index == 1 ? 1 : 0];
+  CHECK(Wide.Width == doctest::Approx(Usual.Width * 2.f));
+  CHECK(Wide.Left + Wide.Width * 0.5f ==
+        doctest::Approx(Usual.Left + Usual.Width * 0.5f));
+}
+
+TEST_CASE("Banners - one with points to clear stands above the highest of "
+          "them, but never off the top of the viewport") {
+  const auto Lay = [](const UnitBanner& Banner) {
+    const std::vector<PlacedBanner> Placed =
+        LayOutBanners({Banner}, Overhead(1.f), Vec3::Zero(), 0.f);
+    REQUIRE_EQ(Placed.size(), 1);
+    return Placed[0];
+  };
+  UnitBanner Banner = MakeBanner(Vec3::Zero());
+  const PlacedBanner Usual = Lay(Banner);
+
+  // a small ring round the middle: over its highest point, still centred
+  for (const Vec3& Side : {Vec3(1.f, 0.f, 0.f), Vec3(-1.f, 0.f, 0.f),
+                           Vec3(0.f, 0.f, 1.f), Vec3(0.f, 0.f, -1.f)}) {
+    Banner.Clears.push_back(Side * 0.1f);
+  }
+  float Highest = 1.f;
+  for (const Vec3& Point : Banner.Clears) {
+    float X = 0.f;
+    float Y = 0.f;
+    REQUIRE(Overhead(1.f).Project(Point, &X, &Y));
+    Highest = std::min(Highest, Y);
+  }
+  const PlacedBanner Raised = Lay(Banner);
+  CHECK_LT(Raised.Top, Usual.Top);
+  CHECK(Raised.Top + Raised.Height ==
+        doctest::Approx(Highest - kBannerGap));
+  CHECK(Raised.Left == doctest::Approx(Usual.Left));
+
+  // one that reaches almost to the top, and points that can't be seen
+  for (float Reach = 0.1f; Reach < 100.f; Reach *= 1.1f) {
+    Banner.Clears = {Vec3(0.f, 0.f, Reach), Vec3(0.f, 0.f, -Reach)};
+    CHECK_GE(Lay(Banner).Top, kBannerHighest);
+  }
+
+  // with its middle past the top of the viewport, it goes with it
+  Banner.Position = Vec3(0.f, 0.f, 0.f);
+  for (const float Side : {-1000.f, 1000.f}) {
+    float X = 0.f;
+    float Y = 0.f;
+    if (!Overhead(1.f).Project(Vec3(0.f, 0.f, Side), &X, &Y) || Y >= 0.f) {
+      continue;
+    }
+    Banner.Position = Vec3(0.f, 0.f, Side);
+    CHECK(LayOutBanners({Banner}, Overhead(1.f), Vec3::Zero(), 0.f).empty());
+  }
+  CHECK_NE(Banner.Position, Vec3::Zero());
 }
 
 TEST_CASE("Banners - zoomed out past a tier, its banners shrink and then "

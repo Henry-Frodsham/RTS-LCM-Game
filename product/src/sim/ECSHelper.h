@@ -302,7 +302,8 @@ class ECSHelper {
   // a city of Blueprint, by the rules of SpawnBlueprintCommand
   SettlementSite SurveyCity(int PlayerId, const EntityBlueprint& Blueprint,
                             const Vec3& At) const;
-  // what Blueprint's buildings could make on the ground at Site
+  // each good Blueprint's buildings could make on some ground, in the
+  // catalogue's order, and how much of it they could on the ground at Site
   std::vector<PlacementResource> ResourcesAt(const EntityBlueprint& Blueprint,
                                              const SettlementSite& Site) const;
   // a city of Blueprint (a city archetype) for PlayerId, as the wheel places

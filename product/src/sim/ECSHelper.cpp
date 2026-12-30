@@ -257,20 +257,30 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::FindRoadEnds(
       Roads == nullptr || Buildings == nullptr) {
     return NoCity();
   }
-  // near enough one of the player's other cities, the road goes to it
+  // near enough another of the player's cities or villages, the road goes to
+  // it. near two, it goes to the one it is further within the reach of. one
+  // that can lay roads shares the work
   entt::entity Partner = entt::null;
   Vec3 Target = To;
-  float Nearest = WorldGlobe->GetRadius() * kRoadSnapFraction;
-  for (auto [Other, OtherOwner, OtherAt, OtherRoads, OtherBuildings] :
+  float Nearest = 1.f;
+  for (auto [Other, OtherOwner, OtherAt, OtherBuildings] :
        RegistryToUse
-           ->view<OwnershipComponent, TransformComponent, CityRoadsComponent,
+           ->view<OwnershipComponent, TransformComponent,
                   CityBuildingsComponent>()
            .each()) {
-    const float Away = (OtherAt.Position - To).Length();
-    if (Other != City && OtherOwner.PlayerID == PlayerId &&
-        OtherRoads.Spec.Enabled() && Away <= Nearest) {
+    if (Other == City || OtherOwner.PlayerID != PlayerId) continue;
+    const auto* OtherRoads =
+        RegistryToUse->try_get<CityRoadsComponent>(Other);
+    const bool Lays = OtherRoads != nullptr && OtherRoads->Spec.Enabled();
+    const bool Village = RegistryToUse->all_of<VillageComponent>(Other);
+    if (!Lays && !Village) continue;
+    const float Reach =
+        WorldGlobe->GetRadius() *
+        (Village ? kRoadVillageSnapFraction : kRoadSnapFraction);
+    const float Away = (OtherAt.Position - To).Length() / Reach;
+    if (Away <= Nearest) {
       Nearest = Away;
-      Partner = Other;
+      Partner = Lays ? Other : entt::entity{entt::null};
       Target = OtherAt.Position;
     }
   }
@@ -457,6 +467,7 @@ void ECSHelper::AnswerRoadPreview(int PlayerId, const Vec3& Position,
                                   std::optional<RoadPlan> Plan) {
   std::vector<Vec3> Points;
   RoadQuoteEvent Quote;
+  Quote.Position = Position;
   if (Plan) {
     const Globe& WorldGlobe = *CurrentGlobe();
     Points.reserve(Plan->Path.size() + 1);
@@ -794,31 +805,45 @@ std::vector<PlacementResource> ECSHelper::ResourcesAt(
   const std::vector<uint32_t> Tiles = TilesAround(*G, Site.Tile, Spec.Rings);
   const BiomeCounts Land = LandAround(*G, Site.Tile, Spec.Rings);
   const std::vector<ResourceSpec>& Goods = Catalogue.Resources();
+  // by good: whether any building here makes it, the levels of those the
+  // ground allows, and their richness, each level's added up
+  struct Tally {
+    bool Made = false;
+    int64_t Levels = 0;
+    int64_t Richness = 0;
+  };
+  std::vector<Tally> Tallies(Goods.size());
   for (const BuildingSpec& Building : Spec.Buildings) {
-    PlacementResource Each;
-    if (Blueprint.Village) {
-      if (!Allows(Building.Biomes, Site.Biome)) continue;
-    } else {
-      if (!Building.IsLand()) continue;
-      Each.Levels = MaxLevels(Building, Land, Site.Fit.Coast);
-      if (Each.Levels <= 0) continue;
-    }
+    if (!Blueprint.Village && !Building.IsLand()) continue;
+    const int64_t Levels =
+        !Blueprint.Village ? MaxLevels(Building, Land, Site.Fit.Coast)
+        : Allows(Building.Biomes, Site.Biome) ? kNoLevelCap
+                                              : 0;
+    int32_t Richness = kNeutralRichness;
     const int32_t Deposit = FindDeposit(G->GetDeposits(), Building.Deposit);
-    if (Deposit >= 0) {
-      Each.Richness = RichnessAround(
-          *G, Tiles, static_cast<std::size_t>(Deposit), Building.Land);
+    if (Levels > 0 && Deposit >= 0) {
+      Richness = RichnessAround(*G, Tiles, static_cast<std::size_t>(Deposit),
+                                Building.Land);
     }
     for (std::size_t g = 0;
          g < std::min(Goods.size(), Building.PerMinute.size()); ++g) {
       if (Building.PerMinute[g] <= 0) continue;
-      Each.Goods += (Each.Goods.empty() ? "" : ", ") + Goods[g].Label;
+      Tallies[g].Made = true;
+      Tallies[g].Levels += Levels;
+      Tallies[g].Richness += Levels * Richness;
     }
-    if (!Each.Goods.empty()) Found.push_back(std::move(Each));
   }
-  std::stable_sort(Found.begin(), Found.end(),
-                   [](const PlacementResource& A, const PlacementResource& B) {
-                     return A.Levels > B.Levels;
-                   });
+  for (std::size_t g = 0; g < Goods.size(); ++g) {
+    const Tally& Each = Tallies[g];
+    if (!Each.Made) continue;
+    PlacementResource Resource{Goods[g].Label};
+    if (Each.Levels > 0) {
+      Resource.Levels = static_cast<int32_t>(
+          std::min<int64_t>(Each.Levels, kNoLevelCap));
+      Resource.Richness = static_cast<int32_t>(Each.Richness / Each.Levels);
+    }
+    Found.push_back(std::move(Resource));
+  }
   return Found;
 }
 
@@ -853,6 +878,10 @@ void ECSHelper::PreviewSettlement(const PreviewSettlementCommand& Command) {
                 .Outline);
       }
       Ghost.Valid = Site.Problem == PlacementProblem::None;
+      Ghost.Caption = kBiomeNames[static_cast<std::size_t>(Site.Biome)];
+      if (Site.Biome != BiomeType::Ocean) {
+        Ghost.Caption += Site.Fit.Coast ? ", coastal" : ", inland";
+      }
       Ghost.Houses = LayOutCity(Site.Fit.Middle, Site.Up, Site.Fit.Radius,
                                 HousesFor(Blueprint->Zone, Site.Capacity),
                                 CurrentGlobe())

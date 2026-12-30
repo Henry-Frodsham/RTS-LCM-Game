@@ -1519,9 +1519,30 @@ void RenderSystem::PinUnitIndicators() {
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
 
-  // pinned in place rather than copied
-  IndicatorControl->SyncBanners(
-      PinBanners(IndicatorControl->TakeBanners(), UnitObjects));
+  // pinned in place rather than copied. last frame's preview banners go, as
+  // they are over no unit
+  std::vector<UnitBanner> Banners =
+      PinBanners(IndicatorControl->TakeBanners(), UnitObjects);
+  for (const auto& [Owner, Preview] : SettlementPreviews) {
+    if (!Preview.Caption.empty()) {
+      Banners.push_back(PreviewBanner(Owner, Preview));
+    }
+  }
+  IndicatorControl->SyncBanners(std::move(Banners));
+}
+
+UnitBanner PreviewBanner(int Owner, const SettlementPreviewObject& Preview) {
+  // wide enough for "Mountain, coastal"
+  constexpr float kWidthInHeights = 6.5f;
+  UnitBanner Banner;
+  Banner.Position = Preview.Middle.Position;
+  Banner.Up = Preview.Middle.Up;
+  Banner.Clears = Preview.Edge;
+  Banner.Caption = Preview.Caption;
+  Banner.Owner = Owner;
+  Banner.ShownTo = Owner;
+  Banner.WidthInHeights = kWidthInHeights;
+  return Banner;
 }
 
 std::vector<UnitBanner> PinBanners(
@@ -1716,6 +1737,12 @@ void RenderSystem::UpdateSettlementPreview(UpdateSettlementPreviewEvent Event) {
   SettlementPreviewObject& Preview = SettlementPreviews[Event.OwnerID];
   Preview = {};
   Preview.Valid = Event.Valid;
+  Preview.Caption = std::move(Event.Caption);
+  // the first ring is the middle itself
+  if (!Event.Rings[0].empty()) Preview.Middle = Event.Rings[0][0];
+  for (const GroundPoint& Point : Event.Rings.back()) {
+    Preview.Edge.push_back(Point.Position);
+  }
   const float Lift = GlobeInt->GetGlobeRadius() * kPlacementLiftFraction;
   const auto Lifted = [Lift](const GroundPoint& Point) {
     return Point.Position + Point.Up * Lift;
