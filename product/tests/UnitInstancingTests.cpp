@@ -8,8 +8,8 @@
 #include <entt/entt.hpp>
 
 #include "render/OrbitCamera.h"
-#include "render/RenderColours.h"
 #include "render/RenderSystem.h"
+#include "render/SceneColours.h"
 #include "render/ViewFrustum.h"
 
 // units are drawn one instanced draw per mesh per view, and only those whose
@@ -157,7 +157,7 @@ TEST_CASE("CollectUnitInstances - an instance carries the unit's transform "
       CHECK_EQ(Instance.Model[Col * 4 + Row], Transform.M[Row][Col]);
     }
   }
-  const Rgba Red = RenderColours::OwnedUnitColour("RED_UNIT");
+  const Rgba Red = SceneColours::OwnedUnitColour("RED_UNIT");
   CHECK_EQ(Instance.ColourAndOwner[0], Red.R);
   CHECK_EQ(Instance.ColourAndOwner[1], Red.G);
   CHECK_EQ(Instance.ColourAndOwner[2], Red.B);

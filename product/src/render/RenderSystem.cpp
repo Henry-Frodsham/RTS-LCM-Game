@@ -23,7 +23,7 @@
 #include "render/GlobeLens.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
-#include "render/RenderColours.h"
+#include "render/SceneColours.h"
 
 namespace {
 // half-width of the path preview ribbon, as a fraction of the globe radius -
@@ -661,7 +661,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
 
   for (const auto& [Owner, Arrows] : ArrowScratch) {
     SubmitPositions(Arrows, Mat4::Identity(), Owner,
-                    RenderColours::kFacingArrow, 0);
+                    SceneColours::kFacingArrow, 0);
   }
 
   // a selected city's zone line, on its owner's viewport. tested against
@@ -669,7 +669,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   for (const auto& [Unit, Objects] : UnitObjects) {
     if (Objects.Material != "RED_UNIT" || Objects.Zone.Ribbon.empty()) continue;
     SubmitPositions(Objects.Zone.Ribbon, Mat4::Identity(), Objects.OwnerId,
-                    RenderColours::kCityZone,
+                    SceneColours::kCityZone,
                     BGFX_STATE_PT_TRISTRIP | BGFX_STATE_DEPTH_TEST_LEQUAL);
   }
 
@@ -677,14 +677,14 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   for (const auto& [Owner, Chunks] : Roads) {
     for (const std::vector<Vec3>& Triangles : Chunks) {
       SubmitPositions(Triangles, Mat4::Identity(), static_cast<float>(Owner),
-                      RenderColours::kRoad, BGFX_STATE_DEPTH_TEST_LEQUAL);
+                      SceneColours::kRoad, BGFX_STATE_DEPTH_TEST_LEQUAL);
     }
   }
 
   for (const auto& [Owner, Preview] : SettlementPreviews) {
     if (Owner != Controller->GetViewerPlayerId()) continue;
-    const Rgba& Colour = Preview.Valid ? RenderColours::kPlacementValid
-                                       : RenderColours::kPlacementInvalid;
+    const Rgba& Colour = Preview.Valid ? SceneColours::kPlacementValid
+                                       : SceneColours::kPlacementInvalid;
     SubmitPositions(Preview.Ground, Mat4::Identity(),
                     static_cast<float>(Owner), Colour,
                     BGFX_STATE_DEPTH_TEST_LEQUAL);
@@ -706,7 +706,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   for (const auto& [Owner, Preview] : PathPreviews) {
     if (!Preview.Visible) continue;
     SubmitPositions(Preview.Strip, Mat4::Identity(),
-                    static_cast<float>(Owner), RenderColours::kPathPreview,
+                    static_cast<float>(Owner), SceneColours::kPathPreview,
                     BGFX_STATE_PT_TRISTRIP);
   }
 
@@ -1317,9 +1317,9 @@ void CollectUnitInstances(
             kHouseDarkest + (1.f - kHouseDarkest) *
                                 static_cast<float>(i % kHouseShades) /
                                 static_cast<float>(kHouseShades - 1);
-        Instance.ColourAndOwner[0] = RenderColours::kHouse.R * Shade;
-        Instance.ColourAndOwner[1] = RenderColours::kHouse.G * Shade;
-        Instance.ColourAndOwner[2] = RenderColours::kHouse.B * Shade;
+        Instance.ColourAndOwner[0] = SceneColours::kHouse.R * Shade;
+        Instance.ColourAndOwner[1] = SceneColours::kHouse.G * Shade;
+        Instance.ColourAndOwner[2] = SceneColours::kHouse.B * Shade;
         Instance.ColourAndOwner[3] = -1.f;
         (*Out)[Objects.Zone.HouseMesh].push_back(Instance);
       }
@@ -1344,7 +1344,7 @@ void CollectUnitInstances(
     ToBgfx(Transform, Instance.Model);
     const Rgba Colour = Mesh->Tint && Objects.Material == "WHITE"
                             ? *Mesh->Tint
-                            : RenderColours::OwnedUnitColour(Objects.Material);
+                            : SceneColours::OwnedUnitColour(Objects.Material);
     Instance.ColourAndOwner[0] = Colour.R;
     Instance.ColourAndOwner[1] = Colour.G;
     Instance.ColourAndOwner[2] = Colour.B;

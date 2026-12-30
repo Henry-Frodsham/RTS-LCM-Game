@@ -23,8 +23,8 @@
 #include "input/InputCommand.h"
 #include "net/CommandCodec.h"
 #include "render/OrbitCamera.h"
-#include "render/RenderColours.h"
 #include "render/RenderSystem.h"
+#include "render/SceneColours.h"
 #include "render/ViewFrustum.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityHousing.h"
@@ -934,7 +934,7 @@ TEST_CASE("Housing - houses in view are drawn brown for every viewer, "
   REQUIRE_EQ(Batches["house.gltf"].size(), 2u);
   for (const UnitInstance& Instance : Batches["house.gltf"]) {
     CHECK_EQ(Instance.ColourAndOwner[3], -1.f);
-    CHECK_LE(Instance.ColourAndOwner[0], RenderColours::kHouse.R);
+    CHECK_LE(Instance.ColourAndOwner[0], SceneColours::kHouse.R);
     CHECK_GT(Instance.ColourAndOwner[0], Instance.ColourAndOwner[2]);
   }
 }

@@ -522,6 +522,9 @@
     <ClInclude Include="src\render\RenderColours.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\SceneColours.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\RenderEvent.h">
       <Filter>render</Filter>
     </ClInclude>

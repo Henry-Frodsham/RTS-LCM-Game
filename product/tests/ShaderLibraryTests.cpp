@@ -8,6 +8,7 @@
 
 #include "render/BgfxDevice.h"
 #include "render/RenderColours.h"
+#include "render/SceneColours.h"
 #include "render/ShaderLibrary.h"
 
 // the bgfx shaders and the colours that replaced Ogre's material scripts.
@@ -164,12 +165,12 @@ TEST_CASE("RenderColours - each UI colour is the one its material script "
 
 TEST_CASE("RenderColours - a unit is white to its owner, red while "
           "selected, and the arrow and path keep their shaders' colours") {
-  CHECK(RenderColours::OwnedUnitColour("WHITE") == Rgba{1.f, 1.f, 1.f, 1.f});
-  CHECK(RenderColours::OwnedUnitColour("RED_UNIT") ==
+  CHECK(SceneColours::OwnedUnitColour("WHITE") == Rgba{1.f, 1.f, 1.f, 1.f});
+  CHECK(SceneColours::OwnedUnitColour("RED_UNIT") ==
         Rgba{1.f, 0.f, 0.f, 1.f});
-  CHECK(RenderColours::kFacingArrow == Rgba{1.f, 0.85f, 0.1f, 1.f});
-  CHECK(RenderColours::kPathPreview == Rgba{0.1f, 0.1f, 0.8f, 1.f});
-  CHECK(RenderColours::kForeignUnit == Rgba{0.2f, 0.04f, 0.04f, 1.f});
+  CHECK(SceneColours::kFacingArrow == Rgba{1.f, 0.85f, 0.1f, 1.f});
+  CHECK(SceneColours::kPathPreview == Rgba{0.1f, 0.1f, 0.8f, 1.f});
+  CHECK(SceneColours::kForeignUnit == Rgba{0.2f, 0.04f, 0.04f, 1.f});
 }
 
 TEST_CASE("BgfxDevice - the first user starts bgfx, a second shares it, and "

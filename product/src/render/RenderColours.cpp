@@ -51,11 +51,4 @@ bool FlatColour(const std::string& Material, Rgba* Out) {
   return true;
 }
 
-Rgba OwnedUnitColour(const std::string& Material) {
-  if (Material == "RED_UNIT") {
-    return {1.f, 0.f, 0.f, 1.f};
-  }
-  return {1.f, 1.f, 1.f, 1.f};
-}
-
 }  // namespace RenderColours

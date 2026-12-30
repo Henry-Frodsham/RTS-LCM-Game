@@ -93,7 +93,7 @@ struct UnitRenderObjects {
   // a unit waiting inside a settlement is neither drawn nor bannered
   bool Hidden = false;
 
-  // WHITE, or RED_UNIT while selected (RenderColours::OwnedUnitColour), and
+  // WHITE, or RED_UNIT while selected (SceneColours::OwnedUnitColour), and
   // the player who owns it, which vs_unit compares with the viewing player
   std::string Material = "WHITE";
   float OwnerId = 0.f;

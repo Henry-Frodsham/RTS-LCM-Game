@@ -22,6 +22,7 @@
 #include "instance/Player.h"
 #include "instance/PlayerGeneralControl.h"
 #include "render/RenderSystem.h"
+#include "render/SceneColours.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityComponents.h"
 #include "sim/CityHousing.h"
@@ -964,8 +965,8 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   CHECK_EQ(Banner.Clears[0], Outer.Outline[0].Position);
   CHECK_EQ(Banner.ShownTo, Mine);
   CHECK(RS.GetSettlementPreview(Theirs) == nullptr);
-  CHECK_EQ(RenderColours::kPlacementValid.A, 0.5f);
-  CHECK_EQ(RenderColours::kPlacementInvalid.A, 0.5f);
+  CHECK_EQ(SceneColours::kPlacementValid.A, 0.5f);
+  CHECK_EQ(SceneColours::kPlacementInvalid.A, 0.5f);
 
   // the next replaces it, and another player's hide leaves it alone
   Shown.Valid = false;
