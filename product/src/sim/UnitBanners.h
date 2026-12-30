@@ -131,10 +131,17 @@ inline float BannerOpacity(const BannerTier& Tier, float Distance) {
 
 // every entity with a banner, in entity order, as the world has it now
 inline std::vector<UnitBanner> BannersIn(const entt::registry& Registry) {
-  std::vector<UnitBanner> Banners;
   auto View = Registry.view<BannerComponent, TransformComponent,
                             OwnershipComponent>();
-  for (auto [Entity, Banner, Transform, Owner] : View.each()) {
+  // the registry's storage order changes as entities come and go
+  std::vector<entt::entity> Entities(View.begin(), View.end());
+  std::sort(Entities.begin(), Entities.end());
+  std::vector<UnitBanner> Banners;
+  Banners.reserve(Entities.size());
+  for (const entt::entity Entity : Entities) {
+    const auto& [Banner, Transform, Owner] =
+        View.get<BannerComponent, TransformComponent, OwnershipComponent>(
+            Entity);
     UnitBanner Out;
     Out.Entity = Entity;
     Out.Position = Transform.Position;
@@ -148,11 +155,6 @@ inline std::vector<UnitBanner> BannersIn(const entt::registry& Registry) {
     Out.SelectedBy = Selected ? Selected->PlayerID : 0;
     Banners.push_back(std::move(Out));
   }
-  // the registry's storage order changes as entities come and go
-  std::sort(Banners.begin(), Banners.end(),
-            [](const UnitBanner& A, const UnitBanner& B) {
-              return A.Entity < B.Entity;
-            });
   return Banners;
 }
 
@@ -207,10 +209,10 @@ inline std::vector<PlacedBanner> LayOutBanners(
     }
     return Banners[A.second.Index].Entity < Banners[B.second.Index].Entity;
   };
-  std::sort(Shown.begin(), Shown.end(), Nearer);
-  if (Shown.size() > kMaxBanners) {
-    Shown.resize(kMaxBanners);
-  }
+  // only the nearest need putting in order: an army is thousands of banners
+  const size_t Kept = std::min(Shown.size(), kMaxBanners);
+  std::partial_sort(Shown.begin(), Shown.begin() + Kept, Shown.end(), Nearer);
+  Shown.resize(Kept);
 
   std::vector<PlacedBanner> Placed;
   Placed.reserve(Shown.size());

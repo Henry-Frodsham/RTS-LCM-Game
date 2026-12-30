@@ -693,6 +693,20 @@ TEST_CASE("UnitIndicatorController - a banner is laid out where the "
   CheckDrawn(Control, Plate->Name, ViewPort);
   CheckDrawn(Control, Caption->Name, ViewPort);
 
+  // the camera moves with the banners as they were, and it follows. off the
+  // point the camera orbits, so that it does move on screen
+  Mine.Position = Vec3(0.3f, 0.2f, 0.f);
+  Indicators.SyncBanners({Mine});
+  Indicators.Update({ViewPort});
+  const float Was = Plate->Left;
+  ViewPort->MoveCameraOrbitingPoint2DMotion(Vec2(0.1f, 0.f), Vec3::Zero());
+  Indicators.Update({ViewPort});
+  const std::vector<PlacedBanner> Moved = LayOutBanners(
+      {Mine}, ViewPort->TakeCameraSnapshot(), Vec3::Zero(), 0.f);
+  REQUIRE_EQ(Moved.size(), 1);
+  CHECK(Plate->Left == doctest::Approx(Moved[0].Left));
+  CHECK_NE(Plate->Left, Was);
+
   // selected, and then somebody else's, it changes colour
   Mine.SelectedBy = Mine.Owner;
   Indicators.SyncBanners({Mine});

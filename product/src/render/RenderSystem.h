@@ -12,6 +12,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <entt/container/dense_set.hpp>
+
 #include "render/BgfxInclude.h"
 #include "core/ConfigEvent.h"
 #include "core/ConfigManager.h"
@@ -169,7 +171,7 @@ void CollectFacingArrows(
 // keeps its banner. a click is tested against where the tick left the unit
 // (ECSHelper::BannerUnder), a sliver away at most
 std::vector<UnitBanner> PinBanners(
-    const std::vector<UnitBanner>& Banners,
+    std::vector<UnitBanner> Banners,
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units);
 
 // a player's hold-to-preview path line: a ribbon along the path, as a
@@ -330,6 +332,11 @@ class RenderSystem {
   // held: events from the world side name the unit, never the objects. only
   // touched on the thread that drains RenderQueue
   std::unordered_map<entt::entity, UnitRenderObjects> UnitObjects;
+  // the units still on their way between two ticks' positions. the rest are
+  // drawn where they stand, and cost nothing to place each frame
+  entt::dense_set<entt::entity> MovingUnits;
+  // the bars or banners changed since they were last pinned
+  bool PinsStale = false;
 
   // the inboxes SendGlobeTo has been given, sent the globe once it is built
   std::vector<EventQueue*> GlobeListeners;
@@ -395,11 +402,10 @@ class RenderSystem {
   std::vector<UnitIndicatorEntry> IndicatorSnapshot;
 
   // keeps the tick's banners, pinned with the bars
-  void SyncUnitBanners(SyncUnitBannersEvent Event);
-  std::vector<UnitBanner> BannerSnapshot;
+  void SyncUnitBanners(const SyncUnitBannersEvent& Event);
 
   // pins each health bar in IndicatorSnapshot to the top of its unit's mesh,
-  // and each banner in BannerSnapshot to its unit, where the unit is drawn
+  // and each banner IndicatorControl holds to its unit, where the unit is drawn
   // this frame, and hands them to the indicator controller
   void PinUnitIndicators();
 

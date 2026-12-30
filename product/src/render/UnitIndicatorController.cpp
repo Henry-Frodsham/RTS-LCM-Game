@@ -61,6 +61,7 @@ void UnitIndicatorController::SyncIndicators(SyncUnitIndicatorsEvent Event) {
 
 void UnitIndicatorController::SyncBanners(std::vector<UnitBanner> Banners) {
   BannerSnapshot = std::move(Banners);
+  for (auto& [ViewPort, Pool] : Pools) Pool.BannersPlaced = false;
 }
 
 int UnitIndicatorController::BandForRatio(float Ratio) {
@@ -290,11 +291,19 @@ void UnitIndicatorController::UpdateBanners(ViewPortController* ViewPort,
                                             ViewPortPool* Pool) {
   const Vec3 Centre = GlobeInt ? GlobeInt->GetGlobeCentre() : Vec3::Zero();
   const float Radius = GlobeInt ? GlobeInt->GetGlobeRadius() : 0.f;
-  const std::vector<PlacedBanner> Placed = LayOutBanners(
-      BannerSnapshot, ViewPort->TakeCameraSnapshot(), Centre, Radius);
+  const int Viewer = ViewPort->GetViewerPlayerId();
+  const CameraSnapshot Camera = ViewPort->TakeCameraSnapshot();
+  if (Pool->BannersPlaced && Pool->PlacedViewer == Viewer &&
+      Pool->PlacedCamera == Camera) {
+    return;
+  }
+  Pool->BannersPlaced = true;
+  Pool->PlacedViewer = Viewer;
+  Pool->PlacedCamera = Camera;
+  const std::vector<PlacedBanner> Placed =
+      LayOutBanners(BannerSnapshot, Camera, Centre, Radius);
 
   // LayOutBanners caps the list at the pool's size
-  const int Viewer = ViewPort->GetViewerPlayerId();
   for (size_t Index = 0; Index < Placed.size(); ++Index) {
     PlaceBanner(&Pool->Banners[Index], Placed[Index],
                 BannerSnapshot[Placed[Index].Index], Viewer);

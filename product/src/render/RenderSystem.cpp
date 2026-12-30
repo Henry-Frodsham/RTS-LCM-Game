@@ -1284,8 +1284,15 @@ void CollectUnitInstances(
   for (auto& [Name, Instances] : *Out) {
     Instances.clear();
   }
+  // most units share a mesh with the one before, which saves looking it and
+  // its batch up by name again for every unit
+  const std::string* LastName = nullptr;
+  const LoadedMesh* Mesh = nullptr;
+  std::vector<UnitInstance>* Batch = nullptr;
   for (const auto& [Unit, Objects] : Units) {
-    const auto House = Meshes.find(Objects.Zone.HouseMesh);
+    const auto House = Objects.Zone.Houses.empty()
+                           ? Meshes.end()
+                           : Meshes.find(Objects.Zone.HouseMesh);
     if (House != Meshes.end()) {
       const LoadedMesh& Mesh = House->second;
       const Vec3 Middle = (Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f;
@@ -1309,9 +1316,13 @@ void CollectUnitInstances(
       }
     }
     if (!Objects.HasMesh() || Objects.Hidden) continue;
-    const auto Found = Meshes.find(Objects.MeshName);
-    if (Found == Meshes.end()) continue;
-    const LoadedMesh* Mesh = &Found->second;
+    if (LastName == nullptr || *LastName != Objects.MeshName) {
+      LastName = &Objects.MeshName;
+      const auto Found = Meshes.find(Objects.MeshName);
+      Mesh = Found == Meshes.end() ? nullptr : &Found->second;
+      Batch = Mesh == nullptr ? nullptr : &(*Out)[Objects.MeshName];
+    }
+    if (Mesh == nullptr) continue;
     // the sphere round the mesh's box, carried with the unit
     const Mat4 Transform = Objects.Transform();
     const Vec3 Centre = Transform.TransformPoint(
@@ -1329,7 +1340,7 @@ void CollectUnitInstances(
     Instance.ColourAndOwner[1] = Colour.G;
     Instance.ColourAndOwner[2] = Colour.B;
     Instance.ColourAndOwner[3] = Objects.OwnerId;
-    (*Out)[Objects.MeshName].push_back(Instance);
+    Batch->push_back(Instance);
   }
 }
 
@@ -1412,6 +1423,7 @@ void RenderSystem::SyncUnitMotion(const SyncUnitMotionEvent& Event) {
     if (!Objects) continue;
     // the unit itself is moved each frame, see PlaceUnitsBetweenTicks
     Objects->Motion.MoveTo(Moved.Position);
+    MovingUnits.insert(Moved.Unit);
     if (Moved.Turned) {
       Objects->Heading = Moved.Forward;
       Objects->HasHeading = true;
@@ -1424,16 +1436,29 @@ void RenderSystem::SyncUnitMotion(const SyncUnitMotionEvent& Event) {
 }
 
 void RenderSystem::EndUnitTick(SimTickEndedEvent) {
-  for (auto& [Unit, Objects] : UnitObjects) {
-    Objects.Motion.EndTick();
+  std::vector<entt::entity> Arrived;
+  for (const entt::entity Unit : MovingUnits) {
+    UnitRenderObjects* Objects = FindUnitObjects(Unit);
+    if (Objects) Objects->Motion.EndTick();
+    if (!Objects || Objects->Motion.Still()) {
+      Arrived.push_back(Unit);
+      if (Objects) Objects->Position = Objects->Motion.Current;
+    }
   }
+  for (const entt::entity Unit : Arrived) MovingUnits.erase(Unit);
+  PinsStale = PinsStale || !Arrived.empty();
 }
 
 void RenderSystem::PlaceUnitsBetweenTicks(float TickAlpha) {
-  for (auto& [Unit, Objects] : UnitObjects) {
-    Objects.Position = Objects.Motion.At(TickAlpha);
+  for (const entt::entity Unit : MovingUnits) {
+    if (UnitRenderObjects* Objects = FindUnitObjects(Unit)) {
+      Objects->Position = Objects->Motion.At(TickAlpha);
+    }
   }
-  PinUnitIndicators();
+  if (PinsStale || !MovingUnits.empty()) {
+    PinUnitIndicators();
+    PinsStale = false;
+  }
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   // to make my life easier ill just be scaling every axis
@@ -1451,10 +1476,12 @@ void RenderSystem::DestroyUnitRenderObjects(
 
 void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
   IndicatorSnapshot = std::move(Event.Entries);
+  PinsStale = true;
 }
 
-void RenderSystem::SyncUnitBanners(SyncUnitBannersEvent Event) {
-  BannerSnapshot = std::move(Event.Banners);
+void RenderSystem::SyncUnitBanners(const SyncUnitBannersEvent& Event) {
+  if (IndicatorControl) IndicatorControl->SyncBanners(Event.Banners);
+  PinsStale = true;
 }
 
 void RenderSystem::PinUnitIndicators() {
@@ -1484,21 +1511,23 @@ void RenderSystem::PinUnitIndicators() {
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
 
-  IndicatorControl->SyncBanners(PinBanners(BannerSnapshot, UnitObjects));
+  // pinned in place rather than copied
+  IndicatorControl->SyncBanners(
+      PinBanners(IndicatorControl->TakeBanners(), UnitObjects));
 }
 
 std::vector<UnitBanner> PinBanners(
-    const std::vector<UnitBanner>& Banners,
+    std::vector<UnitBanner> Banners,
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units) {
-  std::vector<UnitBanner> Pinned;
-  Pinned.reserve(Banners.size());
-  for (UnitBanner Banner : Banners) {
-    const auto Found = Units.find(Banner.Entity);
+  size_t Kept = 0;
+  for (size_t Index = 0; Index < Banners.size(); ++Index) {
+    const auto Found = Units.find(Banners[Index].Entity);
     if (Found == Units.end() || Found->second.Hidden) continue;
-    Banner.Position = Found->second.Position;
-    Pinned.push_back(std::move(Banner));
+    if (Kept != Index) Banners[Kept] = std::move(Banners[Index]);
+    Banners[Kept++].Position = Found->second.Position;
   }
-  return Pinned;
+  Banners.resize(Kept);
+  return Banners;
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
