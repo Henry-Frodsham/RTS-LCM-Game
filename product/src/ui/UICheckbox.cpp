@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 namespace {
@@ -20,7 +21,7 @@ UICheckbox::UICheckbox(std::string CheckboxName, std::vector<float> Position,
                        EventQueue* QueueForCallback, int ThreadId, bool Checked)
     : State(std::make_shared<CheckboxState>()) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
-  State->Overlay = "UI_Overlay_" + std::to_string(ThreadId);
+  State->Overlay = PlayerOverlayName(ThreadId);
   State->Box = CheckboxName + Suffix;
   State->Tick = CheckboxName + "_tick" + Suffix;
   State->Position =

@@ -10,6 +10,7 @@
 
 #include "core/ErrorReporter.h"
 #include "core/GameErrorManifest.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
@@ -26,7 +27,7 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
 }
 
 std::string InteractionWheel::OverlayName() const {
-  return "UI_Overlay_" + std::to_string(ThreadID);
+  return PlayerOverlayName(ThreadID);
 }
 
 std::string InteractionWheel::SlotName(int Slot) const {

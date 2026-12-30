@@ -15,6 +15,7 @@
 #include "ui/UiStyle.h"
 #include "core/Utf8Text.h"
 #include "input/InputCommand.h"
+#include "ui/OverlayName.h"
 
 // a text entry is a box a press focuses, showing a blinking caret after its
 // text. typing goes into the focused one, which grows to fit, and shrinks
@@ -28,7 +29,7 @@ OverlayController& Controller() {
 }
 
 std::string OverlayOf(int Thread) {
-  return "UI_Overlay_" + std::to_string(Thread);
+  return PlayerOverlayName(Thread);
 }
 
 // an entry made straight on the controller, recording what it reports

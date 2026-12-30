@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 GenericLoadingProgress::GenericLoadingProgress(
@@ -15,7 +16,7 @@ GenericLoadingProgress::GenericLoadingProgress(
 
   TrackName = BarName + Suffix;
   FillName = BarName + "_fill" + Suffix;
-  OverlayName = "UI_Overlay_" + std::to_string(ThreadId);
+  OverlayName = PlayerOverlayName(ThreadId);
 
   if (Position.size() >= 2) {
     Pos = Position;

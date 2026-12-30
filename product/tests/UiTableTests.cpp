@@ -8,6 +8,7 @@
 
 #include "render/RenderSystem.h"
 #include "ui/OverlayController.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
 
@@ -21,7 +22,7 @@ OverlayController& Controller() {
 
 // a panel to rule, 0.5 by 0.3, on Thread's overlay
 std::string Panel(int Thread) {
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  const std::string Overlay = PlayerOverlayName(Thread);
   const std::string Name = "T_table_" + std::to_string(Thread);
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(CreateOverlayEvent(Overlay));

@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "ui/OverlayName.h"
+
 namespace {
 // how far above the track's top edge the label's own top sits - a character
 // height plus a little clear space, so the two never touch
@@ -31,7 +33,7 @@ GenericSlider::GenericSlider(
   State->FillName = SliderName + "_fill" + Suffix;
   State->HandleName = SliderName + "_handle" + Suffix;
   State->LabelName = SliderName + "_label" + Suffix;
-  State->OverlayName = "UI_Overlay_" + std::to_string(ThreadId);
+  State->OverlayName = PlayerOverlayName(ThreadId);
   State->MinValue = MinSliderValue;
   State->MaxValue = MaxSliderValue;
   State->OnValueChange = std::move(ChangeCallback);

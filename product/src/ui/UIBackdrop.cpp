@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 namespace {
@@ -17,7 +18,7 @@ UIBackdrop::UIBackdrop(std::string BackdropName, std::vector<float> TopLeft,
                        std::vector<float> Size, int ThreadId,
                        std::string Title, int Depth)
     : BoxName(BackdropName + "_" + std::to_string(ThreadId)),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       Depth(Depth) {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(CreateOverlayEvent(OverlayName));

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
@@ -80,7 +81,7 @@ CityBuildingsWindow::CityBuildingsWindow(InputDevice* Device, EventQueue* Inbox,
           {kBarWidth, kBoxHeight}, ThreadId),
       Managing(Device, Inbox, ThreadId),
       Thread(ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_buildings_box_" + std::to_string(ThreadId)) {
   const UiStyle& Style = UiStyle::Game();
   RenderSystem& RS = RenderSystem::GetInstance();

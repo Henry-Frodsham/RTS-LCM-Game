@@ -765,6 +765,9 @@
     <ClInclude Include="src\ui\OverlayModel.h">
       <Filter>ui</Filter>
     </ClInclude>
+    <ClInclude Include="src\ui\OverlayName.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="src\ui\LineChart.h">
       <Filter>ui</Filter>
     </ClInclude>

@@ -11,6 +11,7 @@
 #include "render/RenderSystem.h"
 #include "sim/CityBuildings.h"
 #include "sim/Deposits.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
@@ -74,7 +75,7 @@ ResourceTable::ResourceTable(const std::string& Name,
           {kWidth, RowHeight(Resources.size()) *
                        static_cast<float>(Resources.size() + 1)},
           ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       Rows(Resources) {
   const float Text = UiStyle::Game().TextHeight;
   const float Height = RowHeight(Rows.size());

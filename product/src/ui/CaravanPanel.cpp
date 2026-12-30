@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
@@ -79,7 +80,7 @@ CaravanPanel::CaravanPanel(int ThreadId)
             CaravanTitle("")),
       InventoryWindow("caravan_inventory", {kLeft, kInventoryTop},
                       {kWidth, kInventoryHeight}, ThreadId, "Inventory"),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("caravan_panel_box_" + std::to_string(ThreadId)),
       InventoryBoxName("caravan_inventory_box_" + std::to_string(ThreadId)) {
   const UiStyle& Style = UiStyle::Game();

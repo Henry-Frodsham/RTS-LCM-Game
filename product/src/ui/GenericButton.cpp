@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 // generic button class
@@ -22,7 +23,7 @@ GenericButton::GenericButton(
 
   BoxName = ButtonName + Suffix;
   TextName = ButtonName + "_text" + Suffix;
-  OverlayName = "UI_Overlay_" + std::to_string(ThreadID);
+  OverlayName = PlayerOverlayName(ThreadID);
 
   if (Position.size() >= 2) {
     Centre = Position;

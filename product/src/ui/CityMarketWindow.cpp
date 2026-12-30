@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
@@ -89,7 +90,7 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
           Sends(CloseCityMarketCommand{}), Inbox, ThreadId),
       Bar("city_market_scroll", {kLeft + kBoxInsetX, kTop + kBoxTop},
           {kBarWidth, kBoxHeight}, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       StockName("city_market_stock_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
   const UiStyle& Style = UiStyle::Game();

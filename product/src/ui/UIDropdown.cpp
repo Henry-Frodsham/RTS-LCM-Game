@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 namespace {
@@ -40,7 +41,7 @@ UIDropdown::UIDropdown(std::string DropdownName,
     : State(std::make_shared<DropdownState>()) {
   const std::string Suffix = "_" + std::to_string(ThreadId);
   State->Options = std::move(Options);
-  State->Overlay = "UI_Overlay_" + std::to_string(ThreadId);
+  State->Overlay = PlayerOverlayName(ThreadId);
   State->Button = DropdownName + Suffix;
   State->Catcher = DropdownName + "_catch" + Suffix;
   State->Position = Position.size() >= 2 ? Position : std::vector<float>{0, 0};

@@ -8,6 +8,7 @@
 
 #include "render/RenderSystem.h"
 #include "core/Utf8Text.h"
+#include "ui/OverlayName.h"
 
 UITextEntry::UITextEntry(
     std::string EntryName, std::vector<float> Position, float Width,
@@ -20,7 +21,7 @@ UITextEntry::UITextEntry(
   const std::string Suffix = "_" + std::to_string(ThreadId);
   BoxName = EntryName + Suffix;
   TextName = EntryName + "_text" + Suffix;
-  OverlayName = "UI_Overlay_" + std::to_string(ThreadId);
+  OverlayName = PlayerOverlayName(ThreadId);
   if (Position.size() < 2) {
     Position = {0.f, 0.f};
   }

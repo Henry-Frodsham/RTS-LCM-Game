@@ -19,6 +19,7 @@
 #include "render/UnitIndicatorController.h"
 #include "sim/UnitRenderEvent.h"
 #include "render/ViewPortController.h"
+#include "ui/OverlayName.h"
 
 // the overlays are kept as plain data, laid out and hit tested in the model,
 // which RmlUi draws as it is (OverlayMirror.h) and measures captions for.
@@ -217,7 +218,7 @@ TEST_CASE("OverlayController - a button is laid out in the model, drawn "
           "from it by RmlUi, and pressed by the model's hit test") {
   OverlayController& Control = Controller();
   const int Thread = 901;
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  const std::string Overlay = PlayerOverlayName(Thread);
   Control.CreateOverlay(CreateOverlayEvent(Overlay));
   REQUIRE(Control.GetModel().FindOverlay(Overlay) != nullptr);
 
@@ -303,7 +304,7 @@ TEST_CASE("OverlayController - a hold repeat fires nothing and a release "
           "fires nothing, so one press acts once") {
   OverlayController& Control = Controller();
   const int Thread = 905;
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  const std::string Overlay = PlayerOverlayName(Thread);
   Control.CreateOverlay(CreateOverlayEvent(Overlay));
   REQUIRE(Control.GetModel().FindOverlay(Overlay) != nullptr);
 
@@ -628,7 +629,7 @@ TEST_CASE("OverlayController - a box inside a panel is drawn but never "
           "pressed itself") {
   OverlayController& Control = Controller();
   const int Thread = 904;
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  const std::string Overlay = PlayerOverlayName(Thread);
   Control.CreateOverlay(CreateOverlayEvent(Overlay));
   Control.AddBox(OverlayAddBoxEvent({0.1f, 0.1f}, {0.4f, 0.05f}, "T904_Track",
                                     "BLACK", Overlay));

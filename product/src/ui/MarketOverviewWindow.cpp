@@ -7,6 +7,7 @@
 
 #include "render/RenderSystem.h"
 #include "ui/BuildingManageWindow.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 
@@ -61,7 +62,7 @@ MarketOverviewWindow::MarketOverviewWindow(InputDevice* Device,
             Queue.Enqueue(CloseCityMarketOverviewCommand{});
           },
           Inbox, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_market_overview_box_" + std::to_string(ThreadId)),
       PieName("city_market_overview_pie_" + std::to_string(ThreadId)),
       HeadingName("city_market_overview_heading_" + std::to_string(ThreadId)),

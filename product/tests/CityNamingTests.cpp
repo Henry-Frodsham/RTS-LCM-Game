@@ -32,6 +32,7 @@
 #include "ui/CityManagementTab.h"
 #include "ui/InteractionWheel.h"
 #include "ui/OverlayController.h"
+#include "ui/OverlayName.h"
 
 // a city founded from the wheel is named first: the wheel opens a prompt,
 // and only once the name is confirmed is the city sent to the simulation,
@@ -390,7 +391,7 @@ TEST_CASE("Text entry - focusing one by event, and submitting it, as the "
           "prompt does") {
   OverlayController& Control = Overlays();
   const int Thread = NextThreadNumber();
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  const std::string Overlay = PlayerOverlayName(Thread);
   const std::string Box = "F_entry_" + std::to_string(Thread);
   EventQueue Queue;
   std::vector<std::string> Submitted;

@@ -19,6 +19,7 @@
 #include "sim/InstanceInboxEvent.h"
 #include "ui/InteractionWheel.h"
 #include "ui/OverlayController.h"
+#include "ui/OverlayName.h"
 
 // a press on the player's UI is the UI's: the render side sends each player
 // where their UI showed (CameraFrameEvent::UiCover), and a select gesture
@@ -86,8 +87,8 @@ TEST_CASE("UI cover - a player's visible, drawn top level UI, and nothing "
           "hidden, inside another element, transparent or another's") {
   OverlayController& Control = Overlays();
   const int Thread = NextThreadNumber();
-  const std::string Own = "UI_Overlay_" + std::to_string(Thread);
-  const std::string Other = "UI_Overlay_" + std::to_string(Thread + 1000);
+  const std::string Own = PlayerOverlayName(Thread);
+  const std::string Other = PlayerOverlayName(Thread + 1000);
   // element names are shared by every overlay
   const std::string Id = "T" + std::to_string(Thread) + "_";
   Control.CreateOverlay(CreateOverlayEvent(Own));

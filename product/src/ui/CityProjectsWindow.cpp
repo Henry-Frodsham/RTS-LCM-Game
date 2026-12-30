@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 
@@ -46,7 +47,7 @@ CityProjectsWindow::CityProjectsWindow(InputDevice* Device, EventQueue* Inbox,
       Thread(ThreadId),
       Window("city_projects_window", {kLeft, kTop}, {kWidth, kHeight},
              ThreadId, "Projects", 1),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_projects_box_" + std::to_string(ThreadId)),
       CloseButton(
           "city_projects_close", "X",

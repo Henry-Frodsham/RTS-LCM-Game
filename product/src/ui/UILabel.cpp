@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 namespace {
@@ -20,7 +21,7 @@ UILabel::UILabel(std::string LabelName, std::string Text,
   const std::string Suffix = "_" + std::to_string(ThreadId);
   BoxName = LabelName + Suffix;
   TextName = LabelName + "_text" + Suffix;
-  OverlayName = "UI_Overlay_" + std::to_string(ThreadId);
+  OverlayName = PlayerOverlayName(ThreadId);
   if (Position.size() >= 2) {
     Centre = std::move(Position);
   }

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 
@@ -50,7 +51,7 @@ constexpr float kMiddleX = kBoxLeft + kBoxWidth * 0.5f;
 
 CityManagementTab::CityManagementTab(int ThreadId)
     : Panel("city_tab_panel", {kLeft, kTop}, {kWidth, kHeight}, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       HeaderName("city_tab_header_" + std::to_string(ThreadId)),
       TitleName("city_tab_title_" + std::to_string(ThreadId)),
       PopulationName("city_tab_population_" + std::to_string(ThreadId)),

@@ -34,6 +34,7 @@
 #include "sim/Treasury.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 
@@ -1025,7 +1026,7 @@ TEST_CASE("City management tab - MANAGE opens a window over the buildings "
                                          UiStyle::Game().ChartColour(1)});
   // a cursor over a slice names its holder beside it, and nothing off it
   const std::string Tooltip =
-      "UI_Overlay_" + std::to_string(World.Thread) + "_tooltip";
+      PlayerOverlayName(World.Thread) + "_tooltip";
   const auto Point = [&World, &Pie, &Tooltip](float AcrossX, float DownY) {
     Overlays().OverlayCursorCheck(CursorMovementEvent(
         {0.f, 0.f},
@@ -1085,7 +1086,7 @@ TEST_CASE("City management tab - MANAGE opens a window over the buildings "
   // its pie's label goes with it
   CHECK_FALSE(Overlays()
                   .GetModel()
-                  .Find("UI_Overlay_" + std::to_string(World.Thread) +
+                  .Find(PlayerOverlayName(World.Thread) +
                         "_tooltip")
                   ->Visible);
   World.Press("city_buildings_manage_0");

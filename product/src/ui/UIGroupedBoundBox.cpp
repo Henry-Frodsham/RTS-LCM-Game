@@ -5,12 +5,13 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 
 UIGroupedBoundBox::UIGroupedBoundBox(
     std::string GroupName, const std::vector<const UIElement*>& Members,
     int ThreadId, int Raise)
     : BoxName(GroupName + "_" + std::to_string(ThreadId)),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)) {
+      OverlayName(PlayerOverlayName(ThreadId)) {
   std::vector<std::string> Names;
   for (const UIElement* Member : Members) {
     if (Member == nullptr) continue;

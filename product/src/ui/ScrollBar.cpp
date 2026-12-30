@@ -6,11 +6,12 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 
 ScrollBar::ScrollBar(const std::string& Name, std::vector<float> Position,
                      std::vector<float> Size, int ThreadId)
-    : OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+    : OverlayName(PlayerOverlayName(ThreadId)),
       TrackName(Name + "_" + std::to_string(ThreadId)),
       ThumbName(Name + "_thumb_" + std::to_string(ThreadId)),
       Size(std::move(Size)) {

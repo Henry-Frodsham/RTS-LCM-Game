@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
@@ -137,7 +138,7 @@ BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
             Queue.Enqueue(CityBuildingBuyPressedCommand{});
           },
           Inbox, ThreadId, 1.f),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_building_manage_box_" + std::to_string(ThreadId)),
       OwnershipName("city_building_manage_ownership_pie_" +
                     std::to_string(ThreadId)),

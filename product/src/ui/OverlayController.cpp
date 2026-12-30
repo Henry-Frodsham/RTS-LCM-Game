@@ -15,6 +15,7 @@
 #include "render/RenderSystem.h"
 #include "ui/UiStyle.h"
 #include "core/Utf8Text.h"
+#include "ui/OverlayName.h"
 
 OverlayController::OverlayController(OverlayMirror::ContextFinder Contexts)
     : Mirror(std::move(Contexts)) {}
@@ -77,7 +78,7 @@ void OverlayController::EnsureOverlay(const std::string& Name,
 std::vector<ScreenRect> OverlayController::CoverOf(int ThreadId) const {
   std::vector<ScreenRect> Cover;
   const UiOverlay* Overlay =
-      Model.FindOverlay("UI_Overlay_" + std::to_string(ThreadId));
+      Model.FindOverlay(PlayerOverlayName(ThreadId));
   if (Overlay == nullptr) {
     return Cover;
   }
@@ -886,7 +887,7 @@ void OverlayController::FocusTextEntry(FocusTextEntryEvent Event) {
 }
 
 void OverlayController::TypeText(TypedTextCommand Cmd) {
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Cmd.ThreadId);
+  const std::string Overlay = PlayerOverlayName(Cmd.ThreadId);
   for (TextEntry& Entry : Entries) {
     UiElement* Text = Model.Find(Entry.Text);
     if (!Entry.Focused || Entry.Overlay != Overlay || Text == nullptr) {
@@ -1227,7 +1228,7 @@ void OverlayController::OverlayCursorCheck(CursorMovementEvent Event) {
   // only the overlay of the device being moved, rather than everything for
   // each device
   const UiOverlay* SpecificOverlay =
-      Model.FindOverlay("UI_Overlay_" + std::to_string(Event.ThreadNumber));
+      Model.FindOverlay(PlayerOverlayName(Event.ThreadNumber));
   if (SpecificOverlay == nullptr) {
     return;
   }
@@ -1264,7 +1265,7 @@ void OverlayController::OverlayPressedCheck(PressActionCommand Cmd) {
   ActionContext Cntxt = Cmd.Context;
 
   const UiOverlay* SpecificOverlay =
-      Model.FindOverlay("UI_Overlay_" + std::to_string(Cntxt.ThreadId));
+      Model.FindOverlay(PlayerOverlayName(Cntxt.ThreadId));
   if (SpecificOverlay == nullptr) {
     return;
   }
