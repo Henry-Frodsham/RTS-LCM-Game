@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <map>
 #include <memory>
@@ -74,6 +75,7 @@ void ECSHelper::ApplyLocalCommands() {
   for (const QueuedCommand& Queued : LocalQueue->Take()) {
     Apply(Queued.Command);
   }
+  AdvanceRoadPreviews();
 }
 
 void ECSHelper::Apply(const SimCommand& Command) {
@@ -230,10 +232,10 @@ void ECSHelper::BuyShares(const BuySharesCommand& Command) {
   }
 }
 
-// the way the player's tab city would lay a road to the tile under To. an
-// order with no way is reported; a preview, which is asked for on every tile
-// the cursor crosses, is not
-std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
+// where a road from the player's tab city to the tile under To would start and
+// end, with no Path yet. an order with no way is reported; a preview, which is
+// asked for on every tile the cursor crosses, is not
+std::optional<ECSHelper::RoadPlan> ECSHelper::FindRoadEnds(
     int PlayerId, const Vec3& To, bool Report) {
   const Globe* WorldGlobe = CurrentGlobe();
   const auto Tabs = TabCities();
@@ -281,18 +283,28 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
     return std::nullopt;
   }
   const auto [Start, Goal] = *Tiles;
-  RoadPlan Plan{Roads, Buildings, Start,
-                PlanRoad(*WorldGlobe, &Regions, &RoadsOf(RegistryToUse),
-                         BiomeMaskOf(Roads->Spec.Biomes), Start, Goal)};
+  RoadPlan Plan{Roads, Buildings, Start, Goal,
+                BiomeMaskOf(Roads->Spec.Biomes)};
   if (Partner != entt::null) {
     Plan.PartnerRoads = RegistryToUse->try_get<CityRoadsComponent>(Partner);
     Plan.PartnerBuildings =
         RegistryToUse->try_get<CityBuildingsComponent>(Partner);
     Plan.PartnerStart = Goal;
   }
-  if (Plan.Path.empty()) {
+  return Plan;
+}
+
+// the way the player's tab city would lay a road to the tile under To, or
+// none, which is reported
+std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(int PlayerId,
+                                                           const Vec3& To) {
+  std::optional<RoadPlan> Plan = FindRoadEnds(PlayerId, To, true);
+  if (!Plan) return std::nullopt;
+  Plan->Path = PlanRoad(*CurrentGlobe(), &Regions, &RoadsOf(RegistryToUse),
+                        Plan->Ground, Plan->Start, Plan->Goal);
+  if (Plan->Path.empty()) {
     // a road to where it already starts is no mistake, only nothing to do
-    if (Report && Start != Goal) {
+    if (Plan->Start != Plan->Goal) {
       ParentReporter->Report(
           ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
     }
@@ -348,7 +360,7 @@ std::vector<ECSHelper::RoadShare> ECSHelper::QuoteRoad(RoadPlan* Plan) {
 
 void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
   std::optional<RoadPlan> Plan =
-      PlanCityRoad(Command.PlayerId, Command.Position, true);
+      PlanCityRoad(Command.PlayerId, Command.Position);
   if (!Plan) return;
   // a road to another of the player's cities is shared between them, each
   // laying the half nearest it, and each paid for by its own constructors
@@ -376,12 +388,73 @@ void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
   }
 }
 
-// draws the way a road to Command.Position would go, from the city to the
-// tile, or hides the line if there is none, and tells the player what it
-// would cost
+// only the last place asked for is worth an answer: a cursor crosses several
+// tiles in a tick
 void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
+  RoadPreviews[Command.PlayerId].Next = Command.Position;
+}
+
+void ECSHelper::AdvanceRoadPreviews() {
+  if (RoadPreviews.empty()) return;
+  const int Budget = Pathfinder::ExpansionsPerSearch(RoadPreviews.size());
+  for (auto& [PlayerId, Preview] : RoadPreviews) {
+    AdvanceRoadPreview(PlayerId, &Preview, Budget);
+  }
+  std::erase_if(RoadPreviews, [](const auto& Entry) {
+    return !Entry.second.Next && !Entry.second.Search;
+  });
+}
+
+void ECSHelper::AdvanceRoadPreview(int PlayerId, RoadPreview* Preview,
+                                   int Budget) {
+  // the search under way is finished before the next is begun, so a cursor
+  // that never rests still draws a line
+  if (!Preview->Search) {
+    Preview->Position = *std::exchange(Preview->Next, std::nullopt);
+    const std::optional<RoadPlan> Ends =
+        FindRoadEnds(PlayerId, Preview->Position, false);
+    if (Ends) {
+      Preview->Start = Ends->Start;
+      Preview->Goal = Ends->Goal;
+      Preview->Ground = Ends->Ground;
+      Preview->Expansions = kRoadSearchExpansions;
+      Preview->Search = BeginRoadSearch(*CurrentGlobe(), &Regions,
+                                        Ends->Ground, Ends->Start, Ends->Goal);
+    }
+    if (!Preview->Search) {
+      AnswerRoadPreview(PlayerId, Preview->Position, std::nullopt);
+      return;
+    }
+  }
+  const int Share = std::min(Budget, Preview->Expansions);
+  const PathStatus Status =
+      Pathfinder::Step(*Preview->Search, *CurrentGlobe(), Preview->Ground,
+                       Share, &RoadsOf(RegistryToUse));
+  Preview->Expansions -= Share;
+  if (Status == PathStatus::InProgress && Preview->Expansions > 0) return;
+
+  const AStarState Search = *std::exchange(Preview->Search, std::nullopt);
   std::optional<RoadPlan> Plan =
-      PlanCityRoad(Command.PlayerId, Command.Position, false);
+      FindRoadEnds(PlayerId, Preview->Position, false);
+  if (Plan && (Plan->Start != Preview->Start || Plan->Goal != Preview->Goal ||
+               Plan->Ground != Preview->Ground)) {
+    // another city was picked, or one was founded, while it was searching
+    if (!Preview->Next) Preview->Next = Preview->Position;
+    return;
+  }
+  if (Plan && Status == PathStatus::Found) {
+    const std::deque<uint32_t> Path = Pathfinder::ReconstructPath(Search);
+    Plan->Path.assign(Path.begin(), Path.end());
+  } else {
+    Plan.reset();
+  }
+  AnswerRoadPreview(PlayerId, Preview->Position, std::move(Plan));
+}
+
+// draws the way a road to Position would go, from the city to the tile, or
+// hides the line if there is none, and tells the player what it would cost
+void ECSHelper::AnswerRoadPreview(int PlayerId, const Vec3& Position,
+                                  std::optional<RoadPlan> Plan) {
   std::vector<Vec3> Points;
   RoadQuoteEvent Quote;
   if (Plan) {
@@ -395,16 +468,14 @@ void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
     Quote.Valid = true;
     Quote.Nothing = NothingToBuild(Shares);
     Quote.Price = TotalPrice(Shares);
-    Quote.Affordable =
-        MoneyOf(*RegistryToUse, Command.PlayerId) >= Quote.Price;
+    Quote.Affordable = MoneyOf(*RegistryToUse, PlayerId) >= Quote.Price;
   }
-  const auto Inbox = PlayerInboxes.find(Command.PlayerId);
+  const auto Inbox = PlayerInboxes.find(PlayerId);
   if (Inbox != PlayerInboxes.end()) {
     Inbox->second->Enqueue(Quote);
   }
-  Links.RenderQueue->Enqueue(
-      UpdatePathPreviewEvent(std::move(Points), Plan.has_value(),
-                             Command.PlayerId, true));
+  Links.RenderQueue->Enqueue(UpdatePathPreviewEvent(
+      std::move(Points), Plan.has_value(), PlayerId, true));
 }
 
 void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
@@ -1047,6 +1118,8 @@ void ECSHelper::ClearSelection(const ClearSelectionCommand& Command) {
 }
 
 void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
+  // a road still being searched for would put the line back
+  RoadPreviews.erase(Command.PlayerId);
   // collected first, for the same reason as UnselectAllOf
   std::vector<entt::entity> Searching;
   auto Requests =
@@ -1076,6 +1149,7 @@ void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
 void ECSHelper::OnGlobeBuilt(const GlobeBuiltEvent& Event) {
   Links.World = Event.World;
   Regions.Clear();
+  RoadPreviews.clear();
 }
 
 void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
@@ -1740,6 +1814,7 @@ void ECSHelper::ClearWorld() {
   Links.RenderQueue->Enqueue(RoadsLaidEvent({}, 0, true));
   CommandQueue->Clear();
   LocalQueue->Clear();
+  RoadPreviews.clear();
   // every player is forgotten until the next game registers their inbox
   // again, and so is what each was last sent: a later game tells a player
   // everything afresh rather than leaving them with what they were last told

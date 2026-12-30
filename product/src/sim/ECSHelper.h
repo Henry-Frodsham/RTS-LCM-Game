@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include <entt/entt.hpp>
+#include <map>            // NOLINT(build/include_order)
 #include <memory>         // NOLINT
 #include <optional>       // NOLINT(build/include_order)
 #include <string>         // NOLINT(build/include_order)
@@ -151,6 +152,11 @@ class ECSHelper {
 
   // applies everything queued on LocalQueue so far. world thread only
   void ApplyLocalCommands();
+  // whether ApplyLocalCommands has anything to do: a command, or a road
+  // preview still being searched for. not while the world thread is running
+  bool HasLocalWork() const {
+    return !LocalQueue->Empty() || !RoadPreviews.empty();
+  }
 
   // how the simulation is wired to the rest of the game (SimulationLinks.h):
   // the built globe, and each player's inbox. any thread may queue here;
@@ -307,13 +313,15 @@ class ECSHelper {
                             const Vec3& Position, const Vec3& Up,
                             int PlayerId, const std::string& Name) const;
 
-  // a road the player's tab city could lay: where its way starts and the
-  // tiles after it
+  // a road the player's tab city could lay: where its way starts and ends,
+  // the ground it can cross, and the tiles after its start
   struct RoadPlan {
     CityRoadsComponent* Roads;
     CityBuildingsComponent* Buildings;
     uint32_t Start;
-    std::vector<uint32_t> Path;
+    uint32_t Goal;
+    BiomeMask Ground;
+    std::vector<uint32_t> Path = {};
     // the player's other city the road ends at, if it does, and its own
     // tile: it lays the second half of the way (SplitRoad)
     CityRoadsComponent* PartnerRoads = nullptr;
@@ -335,8 +343,28 @@ class ECSHelper {
   // the shares the plan is laid in, its path moved into them
   std::vector<RoadShare> QuoteRoad(RoadPlan* Plan);
   // none if the city can't lay it: see BuildRoadCommand
-  std::optional<RoadPlan> PlanCityRoad(int PlayerId, const Vec3& To,
+  std::optional<RoadPlan> FindRoadEnds(int PlayerId, const Vec3& To,
                                        bool Report);
+  std::optional<RoadPlan> PlanCityRoad(int PlayerId, const Vec3& To);
+
+  // a player's road preview: the search under way, if there is one, and the
+  // place asked for since. it is searched for a budget at a time, as units'
+  // path previews are, so it can't hold up a tick
+  struct RoadPreview {
+    std::optional<Vec3> Next;
+    std::optional<AStarState> Search;
+    // what Search is for, and how many expansions it has left
+    Vec3 Position;
+    uint32_t Start = InvalidTileID;
+    uint32_t Goal = InvalidTileID;
+    BiomeMask Ground = 0;
+    int Expansions = 0;
+  };
+  std::map<int, RoadPreview> RoadPreviews;
+  void AdvanceRoadPreviews();
+  void AdvanceRoadPreview(int PlayerId, RoadPreview* Preview, int Budget);
+  void AnswerRoadPreview(int PlayerId, const Vec3& Position,
+                         std::optional<RoadPlan> Plan);
   // the buildings of PlayerId's tab city, if they own it
   CityBuildingsComponent* OwnTabBuildings(int PlayerId);
 };

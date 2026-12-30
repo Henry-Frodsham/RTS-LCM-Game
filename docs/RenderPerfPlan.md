@@ -1,9 +1,40 @@
 <!-- Copyright (c) 2026 Henry Frodsham -->
 # Render performance plan
 
-December 2026. What to do about the most expensive features, and about the globe. Only step 0, the measuring, is built.
+December 2026. What to do about the most expensive features, and about the globe. **Built:** measuring, P1, G1, P2, P3 and P4 (see Results). **Not built:** G2, and everything deferred. The rest of this document is the plan as it was made, with its measurements from before.
 
 Measured with `tools/drive.py measure` on a Ryzen 5700X3D and an RTX 5070 Ti, Release, hidden 1920x1080 window, 120 fps cap, with another game running. Figures marked *est.* are predictions to be checked, not measurements.
+
+## Results
+
+Same machine and method, one viewport, before and after. "CPU" is the frame's mean less the time spent waiting for the frame cap.
+
+| Step | Measure | Before | After | Target | |
+|---|---|---|---|---|---|
+| P1 | 2,681 units marching, worst render queue | 6.8 ms | 0.6-0.9 ms, once 2.2 | | |
+| | the same, worst render frame | 7.4-8.3 ms | 1.3-3.6 ms | 3 ms | met in most runs |
+| | the same, `sim/Movement` a tick | 1.06-1.6 ms | 0.43 ms | | |
+| G1 | lens toggled, or another deposit picked: worst render frame | 9-21 ms | 0.7-1.0 ms | 2 ms | met |
+| | the same, GPU p99 | 2.6 ms | 0.17 ms | | |
+| | memory | 206 MB | 126 MB | | |
+| P2 | city preview, CPU a frame | 1.09 ms | 0.60 ms | 0.7 ms | met |
+| | the same, UI draws | 113 | 2 | | |
+| P3 | what 2,681 idle units add to a frame, CPU | 0.55 ms | 0.28 ms | 0.25 ms | just missed |
+| P4 | road preview, worst tick | 9-10 ms | 2.6 ms | | |
+
+What differs from the plan:
+
+- **G1** needs no upload for another deposit either. Every deposit's richness is on the card from the start, four to a stream of 4 bytes a vertex, and a uniform picks one (`GlobeLens.h`).
+- **P2.2** skips the change rather than the group: a caption, fit, colour or visibility that is already so does nothing, so there is nothing to refit.
+- **P2.3** was worth it. Draws cost about 1.5 us each, and every changed caption also made and freed two buffers on the card. Now no piece of the UI has a buffer.
+- **P3** keeps a list of the units that are moving in place of cached matrices: building the matrices is 0.04 ms, and it was visiting every unit that cost. 0.04 of the 0.28 is facing arrows, which are deferred.
+- Drawing the houses of a settlement preview instanced was tried, gained nothing that could be measured, and was taken out.
+
+**Cities at four players' scale** need nothing: 80 cities take 2.4 ms a tick when new (worst 4.7) and 0.9 ms after 16 minutes (worst 2.9).
+
+**Four armies** still take 11-13 ms a tick, nearly all of it `RefreshUnitRanges`, which is deferred. It is now the largest cost in the game by far.
+
+**G2 waits** for `drive.py` to be able to open split screen.
 
 ## The aim
 
