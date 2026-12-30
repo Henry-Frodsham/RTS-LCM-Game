@@ -1,0 +1,105 @@
+{
+  "asset": {
+    "version": "2.0",
+    "copyright": "Copyright (c) 2026 Henry Frodsham",
+    "generator": "unit.gltf box squashed to a house"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "house"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "house",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3",
+      "min": [
+        -0.003,
+        0,
+        -0.003
+      ],
+      "max": [
+        0.003,
+        0.006,
+        0.003
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 36,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 288,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 576,
+      "byteLength": 192,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 768,
+      "byteLength": 72,
+      "target": 34963
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 840,
+      "uri": "data:application/octet-stream;base64,pptEO6abxDumm0S7pptEu6abxDumm0Q7pptEO6abxDumm0Q7pptEOwAAAACmm0Q7pptEu6abxDumm0Q7pptEuwAAAACmm0Q7pptEuwAAAACmm0Q7pptEu6abxDumm0S7pptEuwAAAACmm0S7pptEuwAAAACmm0S7pptEOwAAAACmm0Q7pptEuwAAAACmm0Q7pptEOwAAAACmm0S7pptEO6abxDumm0Q7pptEOwAAAACmm0Q7pptEuwAAAACmm0S7pptEO6abxDumm0S7pptEOwAAAACmm0S7pptEu6abxDumm0S7pptEO6abxDumm0Q7pptEu6abxDumm0Q7pptEOwAAAACmm0S7pptEO6abxDumm0S7pptEu6abxDumm0S7AAAAAAAAgD8AAACAAAAAAAAAgD8AAACAAAAAAAAAgD8AAACAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AACAvwAAAAAAAACAAACAvwAAAAAAAACAAACAvwAAAAAAAACAAAAAAAAAgL8AAACAAAAAAAAAgL8AAACAAAAAAAAAgL8AAACAAACAPwAAAAAAAACAAACAPwAAAAAAAACAAACAPwAAAAAAAACAAAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAgD8AAACAAAAAAAAAAAAAAIA/AACAvwAAAAAAAACAAAAAAAAAgL8AAACAAACAPwAAAAAAAACAAAAAAAAAAAAAAIC/AAAgPwAAAD8AAGA/AACAPgAAID8AAIA+AADAPgAAgD4AACA/AAAAAAAAwD4AAAAAAADAPgAAgD8AACA/AABAPwAAwD4AAEA/AAAAPgAAAD8AAMA+AACAPgAAAD4AAIA+AADAPgAAAD8AACA/AACAPgAAwD4AAIA+AADAPgAAQD8AACA/AAAAPwAAwD4AAAA/AABgPwAAAD8AACA/AACAPgAAID8AAIA/AADAPgAAAD8AACA/AAAAPwAAID8AAEA/AAABAAIAAwAEAAUABgAHAAgACQAKAAsADAANAA4ADwAQABEAAAASAAEAAwATAAQABgAUAAcACQAVAAoADAAWAA0ADwAXABAA"
+    }
+  ]
+}

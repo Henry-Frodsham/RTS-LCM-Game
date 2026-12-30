@@ -1,13 +1,15 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include <array>
 #include <cstddef>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "core/EventQueue.h"
 #include "input/InputTranslator.h"
 #include "sim/PlacementSurvey.h"
 #include "ui/GenericButton.h"
+#include "ui/ResourceTable.h"
 #include "ui/UIGroupedBoundBox.h"
 #include "ui/UILabel.h"
 
@@ -16,13 +18,11 @@
 // once it is locked, "Place city here?", whose buttons are pressed on the main
 // thread and reach the instance's inbox as SettlementConfirmedCommand /
 // SettlementCancelledCommand. through both, it says whether the spot will do,
-// or why not, and a panel down the right lists what the ground there offers,
-// each resource coloured from red on poor ground to green on rich
+// or why not, and a table down the right shows what the ground there offers
+// (ResourceTable)
 class SettlementPrompt {
  public:
   enum class Step { Hidden, PickSpot, Confirm };
-  // the most resources listed. the last says how many more there are
-  static constexpr std::size_t kResourceLines = 8;
 
   SettlementPrompt(InputTranslator* Translator, EventQueue* Inbox,
                    int ThreadId);
@@ -47,13 +47,14 @@ class SettlementPrompt {
   GenericButton Cancel;
   UIGroupedBoundBox Box;
 
-  UILabel Ground;
-  UILabel ResourceTitle;
-  std::array<UILabel, kResourceLines> Resources;
-  UIGroupedBoundBox DetailsBox;
+  // one for each list of goods there has been, a city's and a village's, made
+  // when first surveyed, and which of them the last survey is in: past the
+  // end for one that lists none
+  std::vector<std::unique_ptr<ResourceTable>> Tables;
+  std::size_t Listed = 0;
 
+  int Thread;
   Step Shown = Step::Hidden;
   bool Known = false;
   bool Valid = false;
-  std::size_t Listed = 0;
 };

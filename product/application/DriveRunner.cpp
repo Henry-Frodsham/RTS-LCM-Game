@@ -124,6 +124,7 @@ DriveRunner::DriveRunner(Application* Owner, std::string Folder,
       Events(0, Window),
       CommandsPath(Dir + "/commands.jsonl"),
       ResultsPath(Dir + "/results.jsonl") {
+  App->RenderSingleton.SetGpuTiming(true);
   std::filesystem::create_directories(Dir);
   // a fresh conversation: whatever an earlier run left is of no use
   std::ofstream(CommandsPath, std::ios::trunc).close();
@@ -189,6 +190,14 @@ void DriveRunner::Frame(double WholeFrameMs) {
     Rec.UiUpdate.push_back(Timings.UiUpdateMs);
     Rec.UiRender.push_back(Timings.UiRenderMs);
     Rec.Draws.push_back(Timings.UiDraws);
+    // the card may finish no frame between two of these, or several
+    const std::optional<GpuTimings> Gpu = App->RenderSingleton.GetGpuTimings();
+    if (Gpu && Gpu->Frame != Rec.LastGpuFrame) {
+      Rec.LastGpuFrame = Gpu->Frame;
+      Rec.Gpu.push_back(Gpu->TotalMs());
+      Rec.GpuScene.push_back(Gpu->SceneMs);
+      Rec.GpuUi.push_back(Gpu->UiMs);
+    }
   }
   if (!Current && Queue.empty()) ReadNewCommands();
   if (!Current && !Queue.empty()) {
@@ -561,6 +570,11 @@ std::optional<json> DriveRunner::Measure(Active* Now) {
       {"render_queue_ms", StatsJson(Rec.Queue)},
       {"ui_update_ms", StatsJson(Rec.UiUpdate)},
       {"ui_render_ms", StatsJson(Rec.UiRender)},
+      {"ui_draws", StatsJson(Rec.Draws)},
+      {"gpu_frames", Rec.Gpu.size()},
+      {"gpu_ms", StatsJson(Rec.Gpu)},
+      {"gpu_scene_ms", StatsJson(Rec.GpuScene)},
+      {"gpu_ui_ms", StatsJson(Rec.GpuUi)},
       {"tick_ms", StatsJson(Ticks)},
       {"ticks", Ticks.size()},
       {"tick_ms_per_second", Rounded(TickTotal / std::max(Seconds, 1e-6))},
@@ -592,17 +606,32 @@ std::optional<json> DriveRunner::ScreenShot(Active* Now) {
 
 std::optional<json> DriveRunner::NewGame(Active* Now) {
   const AppState State = App->StateManager.GetStateFor(PrimaryStateOwner());
+  const int Seats = Now->Cmd.value("seats", 1);
   if (Now->Age == 0) {
     if (State != AppState::MENU)
       return Failure("new_game starts from the menu");
+    if (Seats < 1 || Seats > kSeatsPerPeer)
+      return Failure("seats is 1 to " + std::to_string(kSeatsPerPeer));
     App->AppQueue->Enqueue(OpenLobbyEvent{NetOptions::Role::Offline});
     Now->Memo["phase"] = 1;
     return std::nullopt;
   }
   const int Phase = Now->Memo["phase"].get<int>();
   if (Phase == 1 && State == AppState::LOBBY && Now->Age > 5) {
-    App->AppQueue->Enqueue(StartGameEvent{});
-    Now->Memo["phase"] = 2;
+    if (static_cast<int>(App->Input.GetRoster().Seats().size()) >= Seats) {
+      App->FuzzPadSet.PressA(false);
+      SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+      App->AppQueue->Enqueue(StartGameEvent{});
+      Now->Memo["phase"] = 2;
+    } else if (!Now->Memo.contains("pads")) {
+      // SDL gives pads' input only to a window with focus, which this one
+      // never has
+      SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+      App->FuzzPadSet.Plug(Seats - 1);
+      Now->Memo["pads"] = Now->Age;
+    } else if (Now->Age == Now->Memo["pads"].get<int>() + 5) {
+      App->FuzzPadSet.PressA(true);
+    }
   } else if (Phase == 2 && State == AppState::GAME) {
     Now->Memo["phase"] = 3;
     Now->Memo["settled"] = Now->Age;

@@ -1,0 +1,16 @@
+[
+  {"cmd": "include", "file": "prelude_game.json"},
+  {"cmd": "populate", "blueprint": "unit", "count": 12000, "cluster": 5, "seed": 5805442657, "player": 1},
+  {"cmd": "populate", "blueprint": "unit", "count": 12000, "cluster": 5, "seed": 1658697902, "player": 2},
+  {"cmd": "populate", "blueprint": "unit", "count": 12000, "cluster": 5, "seed": 16586979020, "player": 3},
+  {"cmd": "populate", "blueprint": "unit", "count": 12000, "cluster": 5, "seed": 18245676922, "player": 4},
+  {"cmd": "wait", "seconds": 2},
+  {"cmd": "world"},
+  {"cmd": "measure", "seconds": 8, "label": "four armies idle, apart"},
+  {"cmd": "order_move", "seed": 25, "player": 1},
+  {"cmd": "order_move", "seed": 26, "player": 2},
+  {"cmd": "order_move", "seed": 27, "player": 3},
+  {"cmd": "order_move", "seed": 28, "player": 4},
+  {"cmd": "measure", "seconds": 4, "label": "four armies ordered at once, marching"},
+  {"cmd": "world"}
+]

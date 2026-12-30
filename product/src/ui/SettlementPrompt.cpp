@@ -2,13 +2,10 @@
 #include "ui/SettlementPrompt.h"
 
 #include <algorithm>
-#include <cstdint>
-#include <cstdio>
+#include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
-#include "sim/Deposits.h"
 #include "ui/InteractionWheelCallbackCommands.h"
 #include "ui/UiStyle.h"
 
@@ -20,38 +17,9 @@ constexpr float kStatusY = kTitleY + 0.035f;
 constexpr float kHintY = kStatusY + 0.035f;
 constexpr float kButtonY = kStatusY + 0.05f;
 constexpr float kButtonGap = 0.07f;
-// the details' lines, which end at the right and grow leftwards
-constexpr float kDetailsRight = 0.98f;
-constexpr float kLineHeight = 0.03f;
 constexpr char kHintColour[] = "#A0A0A0";
 constexpr char kGoodColour[] = "#40D060";
 constexpr char kBadColour[] = "#FF5040";
-// the richness, in percent, a resource is fully red at or below and fully
-// green at or above. ordinary ground, between them, is yellow
-constexpr int32_t kPoorRichness = 50;
-constexpr int32_t kRichRichness = 180;
-
-UILabel Detail(const std::string& Name, int Line, int ThreadId,
-               const std::string& Colour = "WHITE") {
-  return UILabel(Name, "",
-                 {kDetailsRight, kTitleY + kLineHeight * Line}, ThreadId, 1.f,
-                 Colour);
-}
-
-template <std::size_t... Lines>
-std::array<UILabel, sizeof...(Lines)> ResourceLabels(
-    int ThreadId, std::index_sequence<Lines...>) {
-  return {Detail("settlement_resource_" + std::to_string(Lines),
-                 static_cast<int>(Lines) + 2, ThreadId)...};
-}
-
-std::vector<const UIElement*> DetailMembers(
-    const UILabel& Ground, const UILabel& Title,
-    const std::array<UILabel, SettlementPrompt::kResourceLines>& Resources) {
-  std::vector<const UIElement*> Members = {&Ground, &Title};
-  for (const UILabel& Each : Resources) Members.push_back(&Each);
-  return Members;
-}
 
 std::string BiomeName(BiomeType Biome) {
   const auto Index = static_cast<std::size_t>(Biome);
@@ -83,34 +51,6 @@ std::string ProblemText(const PlacementSurveyEvent& Survey) {
   }
   return "";
 }
-
-std::string ResourceText(const PlacementResource& Resource) {
-  if (Resource.Levels <= 0) return Resource.Goods;
-  return Resource.Goods + ": " + std::to_string(Resource.Levels) +
-         (Resource.Levels == 1 ? " level" : " levels") + " at " +
-         std::to_string(Resource.Richness) + "%";
-}
-
-// a resource with no levels, a village's, shows no richness to colour
-std::string ResourceColour(const PlacementResource& Resource) {
-  if (Resource.Levels <= 0) return "WHITE";
-  constexpr int kFull = 255;
-  constexpr int kLeast = 64;
-  const int32_t Richness =
-      std::clamp(Resource.Richness, kPoorRichness, kRichRichness);
-  int Red = kFull;
-  int Green = kFull;
-  if (Richness < kNeutralRichness) {
-    Green = kLeast + (kFull - kLeast) * (Richness - kPoorRichness) /
-                         (kNeutralRichness - kPoorRichness);
-  } else {
-    Red = kFull - (kFull - kLeast) * (Richness - kNeutralRichness) /
-                      (kRichRichness - kNeutralRichness);
-  }
-  char Hex[8];
-  std::snprintf(Hex, sizeof(Hex), "#%02X%02X%02X", Red, Green, kLeast);
-  return Hex;
-}
 }  // namespace
 
 SettlementPrompt::SettlementPrompt(InputTranslator* Translator,
@@ -141,13 +81,7 @@ SettlementPrompt::SettlementPrompt(InputTranslator* Translator,
           std::vector<const UIElement*>{&PickTitle, &PickHint, &ConfirmTitle,
                                         &Good, &Bad, &Confirm, &Cancel},
           ThreadId),
-      Ground(Detail("settlement_ground", 0, ThreadId)),
-      ResourceTitle(
-          Detail("settlement_resource_title", 1, ThreadId, kHintColour)),
-      Resources(ResourceLabels(ThreadId,
-                               std::make_index_sequence<kResourceLines>())),
-      DetailsBox("settlement_details_box",
-                 DetailMembers(Ground, ResourceTitle, Resources), ThreadId) {
+      Thread(ThreadId) {
   Apply();
 }
 
@@ -170,21 +104,17 @@ void SettlementPrompt::ShowSurvey(const PlacementSurveyEvent& Survey) {
   Good.SetText(Survey.Cost > 0
                    ? "Can be placed here for " + std::to_string(Survey.Cost)
                    : "Can be placed here");
-  std::string Where = BiomeName(Survey.Biome);
-  if (Survey.Biome != BiomeType::Ocean) {
-    Where += Survey.Coast ? ", coastal" : ", inland";
-  }
-  Ground.SetText(Where);
 
-  const std::size_t Count = Survey.Resources.size();
-  ResourceTitle.SetText(Count > 0 ? "Resources" : "No resources");
-  Listed = std::min(Count, kResourceLines);
-  for (std::size_t i = 0; i < Listed; ++i) {
-    const bool More = i + 1 == kResourceLines && Count > kResourceLines;
-    Resources[i].SetText(More ? "and " + std::to_string(Count - i) + " more"
-                              : ResourceText(Survey.Resources[i]));
-    Resources[i].SetColour(More ? "WHITE"
-                                : ResourceColour(Survey.Resources[i]));
+  const auto Same = std::find_if(
+      Tables.begin(), Tables.end(),
+      [&Survey](const auto& Each) { return Each->Lists(Survey.Resources); });
+  Listed = static_cast<std::size_t>(Same - Tables.begin());
+  if (Same != Tables.end()) {
+    (*Same)->Update(Survey.Resources);
+  } else if (!Survey.Resources.empty()) {
+    Tables.push_back(std::make_unique<ResourceTable>(
+        "settlement_resources_" + std::to_string(Tables.size()),
+        Survey.Resources, Thread));
   }
   Apply();
 }
@@ -202,11 +132,7 @@ void SettlementPrompt::Apply() {
   Bad.ChangeVisibility(Open && Known && !Valid);
   Box.ChangeVisibility(Open);
 
-  const bool Details = Open && Known;
-  Ground.ChangeVisibility(Details);
-  ResourceTitle.ChangeVisibility(Details);
-  for (std::size_t i = 0; i < kResourceLines; ++i) {
-    Resources[i].ChangeVisibility(Details && i < Listed);
+  for (std::size_t i = 0; i < Tables.size(); ++i) {
+    Tables[i]->ChangeVisibility(Open && Known && i == Listed);
   }
-  DetailsBox.ChangeVisibility(Details);
 }

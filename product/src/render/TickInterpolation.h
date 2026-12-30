@@ -37,6 +37,9 @@ struct TickPositions {
     Current = Latest;
   }
 
+  // nothing has moved it for two ticks, so At is the same at any Alpha
+  bool Still() const { return Previous == Current && Current == Latest; }
+
   // where to draw the unit, Alpha of the way (0-1, clamped) from the tick
   // before last to the last one
   Vec3 At(float Alpha) const {

@@ -138,6 +138,12 @@
     <ClCompile Include="CursorRayTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GlobeChunksTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeLensTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="DepositTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

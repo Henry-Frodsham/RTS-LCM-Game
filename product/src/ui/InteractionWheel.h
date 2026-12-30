@@ -106,11 +106,12 @@ class InteractionWheel {
   // laying a road is two steps after BUILD ROAD is pressed, both shown by
   // RoadPrompt. first the player picks the road's end: the path it would take
   // follows the cursor (PreviewRoadEnd) until a click or trigger locks it
-  // (ConfirmRoadEnd). then they are asked "Build road?": CONFIRM orders it, and
-  // CANCEL goes back to picking the end. cancelling while picking the end, by
-  // the interaction wheel bind or BACK, drops the road. the world is not
-  // selectable meanwhile (IsPlacingRoad), so another city can't be picked
-  // in the middle of a road to it
+  // (ConfirmRoadEnd). once the simulation has found a path there, they are
+  // asked "Build road?", and with none the end is let go of. CONFIRM orders it,
+  // and CANCEL goes back to picking the end. cancelling while picking the end,
+  // by the interaction wheel bind or BACK, drops the road. the world is not
+  // selectable meanwhile (IsPlacingRoad), so another city can't be picked in
+  // the middle of a road to it
   bool IsPlacingRoad() const { return Road != RoadStep::None; }
   bool IsPickingRoadEnd() const { return Road == RoadStep::PickEnd; }
   void PreviewRoadEnd(const GlobeRayHit& Hit);
@@ -182,10 +183,13 @@ class InteractionWheel {
   // made the first time VILLAGE is pressed, with that option's choices
   std::unique_ptr<VillagePrompt> Villager;
 
-  enum class RoadStep { None, PickEnd, Confirm };
+  // Locking is an end clicked that the simulation hasn't answered for yet
+  enum class RoadStep { None, PickEnd, Locking, Confirm };
   RoadStep Road = RoadStep::None;
-  // where the road ends, once the player has locked it
+  // the end previewed last, and what the simulation found of a road to it,
+  // once it has answered
   Vec3 RoadEnd = Vec3::Zero();
+  std::optional<RoadQuoteEvent> RoadQuote;
   uint32_t LastRoadTile = InvalidTileID;
   bool RoadConfirmed = false;
 
@@ -261,6 +265,9 @@ class InteractionWheel {
   bool StepBackRoad();
   void EndRoadPlacement();
   void SendRoadPreview(const GlobeRayHit& Hit);
+  // asks "Build road?" of an end being locked, or lets go of it, once the
+  // simulation has said whether there is a road to it
+  void SettleRoadEnd();
 
   bool Visibility = false;
 

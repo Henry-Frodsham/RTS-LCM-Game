@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <deque>
 #include <optional>
 #include <string>
 #include <utility>
@@ -477,7 +478,8 @@ std::vector<UpdatePathPreviewEvent> Previewed(
   std::vector<UpdatePathPreviewEvent> Lines;
   World->NoRenderer.Bus.Subscribe<UpdatePathPreviewEvent>(
       [&Lines](const UpdatePathPreviewEvent& Line) { Lines.push_back(Line); });
-  World->Factory.Apply(Command);
+  World->Factory.LocalQueue->Enqueue(Command);
+  while (World->Factory.HasLocalWork()) World->Factory.ApplyLocalCommands();
   World->NoRenderer.Queue.Dispatch();
   return Lines;
 }
@@ -500,6 +502,89 @@ TEST_CASE("PreviewRoadCommand - the way the road would go is drawn from the "
         TestGlobe().GetTileSurfacePosition(World.Way.To));
   CHECK(World.Roads().Orders.empty());
   CHECK_EQ(MoneyOf(World.Registry, kPlayer), 1000);
+}
+
+TEST_CASE("PreviewRoadCommand - only the last place asked for is answered, "
+          "by the way the road would be laid") {
+  OrderWorld World;
+  const Globe& G = TestGlobe();
+  std::vector<UpdatePathPreviewEvent> Lines;
+  World.NoRenderer.Bus.Subscribe<UpdatePathPreviewEvent>(
+      [&Lines](const UpdatePathPreviewEvent& Line) { Lines.push_back(Line); });
+  const Vec3 First = G.GetTileSurfacePosition(World.Way.From);
+  const Vec3 Last = G.GetTileSurfacePosition(World.Way.To);
+  for (const Vec3& To : {First, Last, First, Last}) {
+    World.Factory.LocalQueue->Enqueue(PreviewRoadCommand(kPlayer, To));
+  }
+  CHECK(World.Factory.HasLocalWork());
+  while (World.Factory.HasLocalWork()) World.Factory.ApplyLocalCommands();
+  World.NoRenderer.Queue.Dispatch();
+  REQUIRE_EQ(Lines.size(), 1u);
+  CHECK(Lines[0].Points.back() == Last);
+
+  World.Order(World.Way);
+  const std::vector<uint32_t>& Laid = World.Roads().Orders.front().Path;
+  REQUIRE_EQ(Lines[0].Points.size(), Laid.size() + 1);
+  for (std::size_t i = 0; i < Laid.size(); ++i) {
+    CHECK(Lines[0].Points[i + 1] == G.GetTileSurfacePosition(Laid[i]));
+  }
+
+  // a preview the end of the game finds waiting goes with it
+  World.Factory.Apply(PreviewRoadCommand(kPlayer, Last));
+  REQUIRE(World.Factory.HasLocalWork());
+  World.Factory.LinkBus->Publish(ClearWorldEvent());
+  CHECK_FALSE(World.Factory.HasLocalWork());
+}
+
+TEST_CASE("CancelPathPreviewCommand - a road preview not yet answered is "
+          "dropped, and only that player's") {
+  OrderWorld World;
+  std::vector<UpdatePathPreviewEvent> Lines;
+  World.NoRenderer.Bus.Subscribe<UpdatePathPreviewEvent>(
+      [&Lines](const UpdatePathPreviewEvent& Line) { Lines.push_back(Line); });
+  const PreviewRoadCommand Ask(
+      kPlayer, TestGlobe().GetTileSurfacePosition(World.Way.To));
+
+  World.Factory.Apply(Ask);
+  World.Factory.Apply(CancelPathPreviewCommand(kPlayer + 1));
+  CHECK(World.Factory.HasLocalWork());
+  World.Factory.Apply(CancelPathPreviewCommand(kPlayer));
+  CHECK_FALSE(World.Factory.HasLocalWork());
+  World.Factory.ApplyLocalCommands();
+  World.NoRenderer.Queue.Dispatch();
+  REQUIRE_EQ(Lines.size(), 2u);
+  CHECK_FALSE(Lines[0].Visible);
+  CHECK_FALSE(Lines[1].Visible);
+
+  // and the next one asked for is answered as ever
+  World.Factory.Apply(Ask);
+  while (World.Factory.HasLocalWork()) World.Factory.ApplyLocalCommands();
+  World.NoRenderer.Queue.Dispatch();
+  REQUIRE_EQ(Lines.size(), 3u);
+  CHECK(Lines[2].Visible);
+}
+
+TEST_CASE("BeginRoadSearch - stepped a little at a time it finds the way "
+          "PlanRoad does") {
+  const Globe& G = TestGlobe();
+  Pathfinder::RegionCache Regions;
+  const OrderWorld World;
+  const BiomeMask Mask = BiomeMaskOf(
+      World.Registry.get<CityRoadsComponent>(World.City).Spec.Biomes);
+  std::optional<AStarState> Search =
+      BeginRoadSearch(G, &Regions, Mask, World.Way.From, World.Way.To);
+  REQUIRE(Search.has_value());
+  PathStatus Status = PathStatus::InProgress;
+  for (int i = 0; i < 1000 && Status == PathStatus::InProgress; ++i) {
+    Status = Pathfinder::Step(*Search, G, Mask, 1);
+  }
+  REQUIRE(Status == PathStatus::Found);
+  const std::deque<uint32_t> Path = Pathfinder::ReconstructPath(*Search);
+  CHECK(std::vector<uint32_t>(Path.begin(), Path.end()) ==
+        PlanRoad(G, &Regions, nullptr, Mask, World.Way.From, World.Way.To));
+  CHECK_FALSE(BeginRoadSearch(G, &Regions, Mask, World.Way.From,
+                              World.Way.From));
+  CHECK_FALSE(BeginRoadSearch(G, &Regions, 0, World.Way.From, World.Way.To));
 }
 
 TEST_CASE("PreviewRoadCommand - a way the city can't lay hides the line") {

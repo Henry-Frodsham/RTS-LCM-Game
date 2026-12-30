@@ -1,0 +1,14 @@
+[
+  {"cmd": "wait", "element": "menu_play_1"},
+  {"cmd": "new_game", "seats": 4},
+  {"cmd": "wait", "seconds": 2},
+  {"cmd": "measure", "seconds": 8, "label": "four viewports, empty globe"},
+  {"cmd": "screenshot", "file": "split_screen.png"},
+  {"cmd": "populate", "blueprint": "city", "count": 20, "seed": 2},
+  {"cmd": "populate", "blueprint": "unit", "count": 12000, "cluster": 5, "seed": 5805442657},
+  {"cmd": "wait", "seconds": 3},
+  {"cmd": "world"},
+  {"cmd": "measure", "seconds": 8, "label": "four viewports, army and cities"},
+  {"cmd": "order_move", "seed": 25},
+  {"cmd": "measure", "seconds": 4, "label": "four viewports, army marching"}
+]

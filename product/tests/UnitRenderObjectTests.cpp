@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 #include <entt/entt.hpp>
 
@@ -74,6 +75,15 @@ struct RenderFixture {
     return RenderSystem::GetInstance().GetUnitRenderObjects(Unit);
   }
 };
+
+// a tick's movement in which only Unit walked, without turning
+SyncUnitMotionEvent MovedTo(entt::entity Unit, const Vec3& Position) {
+  UnitMotion Moved;
+  Moved.Unit = Unit;
+  Moved.Position = Position;
+  Moved.Up = kSurfaceNormal;
+  return SyncUnitMotionEvent({Moved});
+}
 }  // namespace
 
 TEST_CASE("UnitRenderObjects - the render side keeps a unit's objects and "
@@ -235,13 +245,57 @@ TEST_CASE("UnitRenderObjects - a position update addressed to a unit moves "
 
   const Vec3 Destination(3.f, 2.f, 1.f);
   RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(SetEntPositionEvent(Unit, Destination));
+  RS.RenderQueue->Enqueue(MovedTo(Unit, Destination));
   RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
   RS.PlaceUnitsBetweenTicks(1.f);
 
   CHECK(F.Objects(Unit)->Position == Destination);
   CHECK(F.Objects(Other)->Position == kPosition);
+}
+
+TEST_CASE("UnitRenderObjects - one tick's movement moves every unit in it, "
+          "and turns the mesh and arrow of only those that turned") {
+  RenderFixture F;
+  RenderSystem& RS = RenderSystem::GetInstance();
+  const entt::entity Turner = F.Request("objects_motion_turner");
+  const entt::entity Walker = F.Request("objects_motion_walker");
+  F.Render();
+  const Quat ArrowBefore = F.Objects(Walker)->Arrow.Orientation;
+
+  UnitMotion Turned;
+  Turned.Unit = Turner;
+  Turned.Position = Vec3(1.f, 0.f, 0.f);
+  Turned.Up = kSurfaceNormal;
+  Turned.Forward = Vec3(1.f, 0.f, 0.f);
+  Turned.Turned = true;
+  UnitMotion Walked;
+  Walked.Unit = Walker;
+  Walked.Position = Vec3(2.f, 0.f, 0.f);
+  Walked.Up = Vec3(0.f, 0.f, 1.f);
+  UnitMotion Unknown = Turned;
+  Unknown.Unit = entt::null;
+  RS.RenderQueue->Enqueue(SyncUnitMotionEvent({Turned, Unknown, Walked}));
+  RS.RenderQueue->Enqueue(SimTickEndedEvent{});
+  F.Render();
+  RS.PlaceUnitsBetweenTicks(1.f);
+
+  const UnitRenderObjects* First = F.Objects(Turner);
+  CHECK(First->Position == Turned.Position);
+  CHECK(First->HasHeading);
+  const Vec3 Ahead = First->Orientation.Rotate(Vec3::UnitZ());
+  CHECK(Ahead.x == doctest::Approx(1.f));
+  const Vec3 Pointing = First->Arrow.Orientation.Rotate(Vec3::UnitZ());
+  CHECK(Pointing.x == doctest::Approx(1.f));
+
+  // stood on its new ground, but its arrow left as it was
+  const UnitRenderObjects* Second = F.Objects(Walker);
+  CHECK(Second->Position == Walked.Position);
+  CHECK_FALSE(Second->HasHeading);
+  CHECK(Second->Orientation.Rotate(Vec3::UnitY()).z == doctest::Approx(1.f));
+  const Vec3 Was = ArrowBefore.Rotate(Vec3::UnitZ());
+  const Vec3 Is = Second->Arrow.Orientation.Rotate(Vec3::UnitZ());
+  CHECK((Is - Was).Length() == doctest::Approx(0.f));
 }
 
 // the simulation ticks 20 times a second, so a unit moved straight to each
@@ -256,7 +310,7 @@ TEST_CASE("UnitRenderObjects - a unit is drawn between where it stood the "
   F.Render();
 
   const Vec3 Step = kPosition + Vec3(2.f, 0.f, 0.f);
-  RS.RenderQueue->Enqueue(SetEntPositionEvent(Unit, Step));
+  RS.RenderQueue->Enqueue(MovedTo(Unit, Step));
   F.Render();
 
   // the tick that moved it hasn't ended, so it is drawn where it was
@@ -276,6 +330,14 @@ TEST_CASE("UnitRenderObjects - a unit is drawn between where it stood the "
   F.Render();
   RS.PlaceUnitsBetweenTicks(0.25f);
   CHECK(F.Objects(Unit)->Position == Step);
+
+  // and it goes on from there when it sets off again
+  const Vec3 Next = Step + Vec3(0.f, 0.f, 2.f);
+  RS.RenderQueue->Enqueue(MovedTo(Unit, Next));
+  RS.RenderQueue->Enqueue(SimTickEndedEvent{});
+  F.Render();
+  RS.PlaceUnitsBetweenTicks(0.5f);
+  CHECK(F.Objects(Unit)->Position == Step + Vec3(0.f, 0.f, 1.f));
 }
 
 TEST_CASE("UnitRenderObjects - a new unit is drawn where it was made, before "
@@ -338,7 +400,7 @@ TEST_CASE("UnitRenderObjects - an event for a unit that has been destroyed "
   // still queued from before the death, as an order issued the same frame
   // would be
   RenderSystem& RS = RenderSystem::GetInstance();
-  RS.RenderQueue->Enqueue(SetEntPositionEvent(Doomed, Vec3(1.f, 1.f, 1.f)));
+  RS.RenderQueue->Enqueue(MovedTo(Doomed, Vec3(1.f, 1.f, 1.f)));
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(Doomed, "RED_UNIT"));
   RS.RenderQueue->Enqueue(ChangeFacingArrowVisibilityEvent(Doomed, true));
   CHECK_NOTHROW(F.Render());

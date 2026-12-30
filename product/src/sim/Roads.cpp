@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,21 +67,29 @@ std::size_t CityRoadsComponent::Remaining() const {
   return Left;
 }
 
-std::vector<uint32_t> PlanRoad(const Globe& G, Pathfinder::RegionCache* Regions,
-                               const RoadMap* Roads, BiomeMask Mask,
-                               uint32_t From, uint32_t To) {
+std::optional<AStarState> BeginRoadSearch(const Globe& G,
+                                          Pathfinder::RegionCache* Regions,
+                                          BiomeMask Mask, uint32_t From,
+                                          uint32_t To) {
   const uint32_t Count = G.GetTileCount();
   if (From == To || From >= Count || To >= Count ||
       !MaskAllows(Mask, G.GetTile(To).GetBiome()) ||
       !Pathfinder::MayConnect(Regions->Get(G, Mask), From, To)) {
+    return std::nullopt;
+  }
+  return Pathfinder::BeginSearch(G, From, To);
+}
+
+std::vector<uint32_t> PlanRoad(const Globe& G, Pathfinder::RegionCache* Regions,
+                               const RoadMap* Roads, BiomeMask Mask,
+                               uint32_t From, uint32_t To) {
+  std::optional<AStarState> Search =
+      BeginRoadSearch(G, Regions, Mask, From, To);
+  if (!Search || Pathfinder::Step(*Search, G, Mask, kRoadSearchExpansions,
+                                  Roads) != PathStatus::Found) {
     return {};
   }
-  AStarState Search = Pathfinder::BeginSearch(G, From, To);
-  if (Pathfinder::Step(Search, G, Mask, kRoadSearchExpansions, Roads) !=
-      PathStatus::Found) {
-    return {};
-  }
-  const std::deque<uint32_t> Path = Pathfinder::ReconstructPath(Search);
+  const std::deque<uint32_t> Path = Pathfinder::ReconstructPath(*Search);
   return {Path.begin(), Path.end()};
 }
 

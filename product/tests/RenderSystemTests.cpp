@@ -5,6 +5,7 @@
 #include <Windows.h>
 #endif
 
+#include <optional>
 #include <utility>
 
 #include "render/RenderSystem.h"
@@ -26,6 +27,61 @@ TEST_CASE("RenderSystem - asking for frame stats turns on nothing else") {
   const uint32_t Others = BGFX_DEBUG_WIREFRAME | BGFX_DEBUG_IFH |
                           BGFX_DEBUG_TEXT | BGFX_DEBUG_PROFILER;
   CHECK_EQ(BgfxDebugFlags(true) & Others, 0u);
+}
+
+TEST_CASE("RenderSystem - the graphics card is timed in any build, beside the "
+         "overlay or without it") {
+  CHECK_EQ(BgfxDebugFlags(false, true), BGFX_DEBUG_PROFILER);
+  CHECK_EQ(BgfxDebugFlags(true, true),
+           BgfxDebugFlags(true) | BGFX_DEBUG_PROFILER);
+}
+
+TEST_CASE("ReadGpuTimings - splits the scene from the UI over every viewport") {
+  bgfx::ViewStats Views[4] = {};
+  for (uint16_t Index = 0; Index < 4; ++Index) Views[Index].view = Index;
+  Views[0].gpuTimeBegin = 1000;
+  Views[0].gpuTimeEnd = 3000;
+  Views[1].gpuTimeBegin = 3000;
+  Views[1].gpuTimeEnd = 3500;
+  Views[2].gpuTimeBegin = 3500;
+  Views[2].gpuTimeEnd = 4500;
+  // a view whose end isn't in yet counts for nothing, not less than nothing
+  Views[3].gpuTimeBegin = 4500;
+  bgfx::Stats Stats = {};
+  Stats.gpuTimerFreq = 1000000;
+  // the whole frame's own times, idling included, are left out of it
+  Stats.gpuTimeBegin = 1000;
+  Stats.gpuTimeEnd = 90000;
+  Stats.gpuFrameNum = 7;
+  Stats.numViews = 4;
+  Stats.viewStats = Views;
+  const std::optional<GpuTimings> Times = ReadGpuTimings(Stats);
+  REQUIRE(Times.has_value());
+  CHECK_EQ(Times->Frame, 7u);
+  CHECK(Times->TotalMs() == doctest::Approx(3.5));
+  CHECK(Times->SceneMs == doctest::Approx(3.0));
+  CHECK(Times->UiMs == doctest::Approx(0.5));
+}
+
+TEST_CASE("ReadGpuTimings - nothing where the card gave no times") {
+  bgfx::ViewStats View = {};
+  View.gpuTimeBegin = 1;
+  View.gpuTimeEnd = 2;
+  bgfx::Stats Good = {};
+  Good.gpuTimerFreq = 1000;
+  Good.numViews = 1;
+  Good.viewStats = &View;
+  REQUIRE(ReadGpuTimings(Good).has_value());
+
+  bgfx::Stats NoClock = Good;
+  NoClock.gpuTimerFreq = 0;
+  CHECK_FALSE(ReadGpuTimings(NoClock).has_value());
+  bgfx::Stats NoViews = Good;
+  NoViews.numViews = 0;
+  CHECK_FALSE(ReadGpuTimings(NoViews).has_value());
+  // a view timed, but no frame of it finished
+  View.gpuTimeEnd = View.gpuTimeBegin;
+  CHECK_FALSE(ReadGpuTimings(Good).has_value());
 }
 
 TEST_CASE("RenderSystem - singleton behaviour") {

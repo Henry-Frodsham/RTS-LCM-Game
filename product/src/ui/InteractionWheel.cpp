@@ -516,6 +516,8 @@ void InteractionWheel::SendRoadPreview(const GlobeRayHit& Hit) {
     return;
   }
   LastRoadTile = Hit.TileID;
+  RoadEnd = Hit.HitPoint;
+  RoadQuote.reset();
   Factory->LocalQueue->Enqueue(PreviewRoadCommand(SimPlayerId, Hit.HitPoint));
 }
 
@@ -526,22 +528,37 @@ void InteractionWheel::PreviewRoadEnd(const GlobeRayHit& Hit) {
 }
 
 // the path drawn is the one for the tile that was last previewed, so the one
-// clicked is previewed first if the cursor has crossed into another since
+// clicked is previewed first if the cursor has crossed into another since. the
+// road goes to the point previewed, so what is laid is what was drawn
 void InteractionWheel::ConfirmRoadEnd(const GlobeRayHit& Hit) {
   if (Road != RoadStep::PickEnd || !Hit.DidHit) {
     return;
   }
   SendRoadPreview(Hit);
-  RoadEnd = Hit.HitPoint;
+  Road = RoadStep::Locking;
+  SettleRoadEnd();
+}
+
+void InteractionWheel::SettleRoadEnd() {
+  if (Road != RoadStep::Locking || !RoadQuote) return;
+  if (!RoadQuote->Valid) {
+    Road = RoadStep::PickEnd;
+    return;
+  }
   Road = RoadStep::Confirm;
   RoadPrompter->Show(RoadPrompt::Step::BuildRoad);
 }
 
 void InteractionWheel::ApplyRoadQuote(const RoadQuoteEvent& Quote) {
-  // one that arrives after the road is dropped has nowhere to show
-  if (RoadPrompter && IsPlacingRoad()) {
-    RoadPrompter->ShowQuote(Quote);
+  // one that arrives after the road is dropped, or for a tile the cursor has
+  // left, has nowhere to show
+  if (!RoadPrompter || !IsPlacingRoad() || LastRoadTile == InvalidTileID ||
+      Quote.Position != RoadEnd) {
+    return;
   }
+  RoadQuote = Quote;
+  RoadPrompter->ShowQuote(Quote);
+  SettleRoadEnd();
 }
 
 void InteractionWheel::OnRoadBuildConfirmed() {
@@ -570,6 +587,7 @@ bool InteractionWheel::StepBackRoad() {
     case RoadStep::None:
       return false;
     case RoadStep::PickEnd:
+    case RoadStep::Locking:
       EndRoadPlacement();
       return true;
     case RoadStep::Confirm:

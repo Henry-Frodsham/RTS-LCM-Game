@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,15 @@ struct CityRoadsComponent {
 // tick at a time
 inline constexpr int kRoadSearchExpansions = 20000;
 
+struct AStarState;  // sim/Pathfinder.h
+
+// a search for the way PlanRoad finds, for a caller that steps it a budget at
+// a time, or none where PlanRoad would find none without looking
+std::optional<AStarState> BeginRoadSearch(const Globe& G,
+                                          Pathfinder::RegionCache* Regions,
+                                          BiomeMask Mask, uint32_t From,
+                                          uint32_t To);
+
 // the way from tile From to tile To over ground of Mask, the tiles after
 // From in order, empty for none: From == To, ground Mask doesn't cross, or no
 // way within kRoadSearchExpansions. it favours the roads Roads has
@@ -116,8 +126,10 @@ std::vector<uint32_t> PlanRoad(const Globe& G, Pathfinder::RegionCache* Regions,
                                uint32_t From, uint32_t To);
 
 // how near a road's end, as a share of the globe's radius, must be to a city
-// of the player's for the road to go to the city
+// of the player's for the road to go to the city, and to a village of theirs,
+// which has a shorter reach so ground beside it can still be picked
 inline constexpr float kRoadSnapFraction = 0.06f;
+inline constexpr float kRoadVillageSnapFraction = 0.03f;
 
 // a road Path (the tiles after its start) that ends at a city, shared by the
 // city it starts from and the one it ends at: each lays half of the tiles

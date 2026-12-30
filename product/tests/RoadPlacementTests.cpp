@@ -92,6 +92,19 @@ struct RoadWheelWorld {
     InstanceInbox.Dispatch();
   }
 
+  // the simulation's answer for the road previewed to At
+  void Answer(const Vec3& At, bool Valid = true) {
+    RoadQuoteEvent Quote;
+    Quote.Position = At;
+    Quote.Valid = Valid;
+    Quote.Affordable = Valid;
+    Wheel.ApplyRoadQuote(Quote);
+  }
+  void LockEnd() {
+    Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+    Answer(Vec3(0, 1, 0));
+  }
+
   void ContextAction() {
     Wheel.OnContextActionCommand(
         ContextActionCommand(ActionContext(0.5f, 0.5f, true, Thread, nullptr)));
@@ -172,7 +185,7 @@ TEST_CASE("Road placement - confirming the end locks the path and asks "
   World.Local();
 
   // the cursor crossed to another tile before the click: that one is drawn
-  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.LockEnd();
   CHECK(World.Wheel.IsPlacingRoad());
   CHECK_FALSE(World.Wheel.IsPickingRoadEnd());
   CHECK_FALSE(World.EndPromptShown());
@@ -192,6 +205,58 @@ TEST_CASE("Road placement - confirming the end locks the path and asks "
   CHECK(World.BuildPromptShown());
 }
 
+TEST_CASE("Road placement - \"Build road?\" isn't asked until there is a path "
+          "to the end clicked, and never with none") {
+  const Vec3 Here(1, 0, 0);
+  const Vec3 There(0, 1, 0);
+  RoadWheelWorld World;
+  World.PressBuildRoad();
+
+  // known to have no path before the click: there is nothing to lock
+  World.Wheel.PreviewRoadEnd(HitOn(3, Here));
+  World.Answer(Here, false);
+  World.Wheel.ConfirmRoadEnd(HitOn(3, Here));
+  CHECK(World.Wheel.IsPickingRoadEnd());
+  CHECK(World.EndPromptShown());
+  CHECK_FALSE(World.BuildPromptShown());
+
+  // clicked before the answer: it waits, and one for another tile, or a
+  // CONFIRM, is not it
+  World.Wheel.ConfirmRoadEnd(HitOn(4, There));
+  CHECK_FALSE(World.BuildPromptShown());
+  World.Answer(Here);
+  World.Press(true);
+  CHECK_FALSE(World.BuildPromptShown());
+  CHECK(World.Ordered().empty());
+  World.Answer(There, false);
+  CHECK(World.Wheel.IsPickingRoadEnd());
+  CHECK(World.EndPromptShown());
+  CHECK_FALSE(World.BuildPromptShown());
+
+  // a path found before the click is asked about at once
+  World.Wheel.PreviewRoadEnd(HitOn(3, Here));
+  World.Answer(Here);
+  CHECK_FALSE(World.BuildPromptShown());
+  World.Wheel.ConfirmRoadEnd(HitOn(3, Here));
+  CHECK(World.BuildPromptShown());
+}
+
+TEST_CASE("Road placement - an end still waiting for its path is dropped by "
+          "the wheel bind, and a late answer brings nothing back") {
+  RoadWheelWorld World;
+  World.PressBuildRoad();
+  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.ContextAction();
+  CHECK_FALSE(World.Wheel.IsPlacingRoad());
+  World.Answer(Vec3(0, 1, 0));
+  CHECK_FALSE(World.BuildPromptShown());
+  World.ContextAction();
+  World.PressBuildRoad();
+  World.Answer(Vec3(0, 1, 0));
+  CHECK(World.Wheel.IsPickingRoadEnd());
+  CHECK_FALSE(World.BuildPromptShown());
+}
+
 TEST_CASE("Road placement - a click that found no ground picks no end") {
   RoadWheelWorld World;
   World.PressBuildRoad();
@@ -205,7 +270,7 @@ TEST_CASE("Road placement - CANCEL goes back to picking the end, which "
           "previews again") {
   RoadWheelWorld World;
   World.PressBuildRoad();
-  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.LockEnd();
   World.Local();
 
   World.Press(false);
@@ -222,7 +287,7 @@ TEST_CASE("Road placement - CANCEL goes back to picking the end, which "
 TEST_CASE("Road placement - CONFIRM orders the road to the locked end") {
   RoadWheelWorld World;
   World.PressBuildRoad();
-  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.LockEnd();
   World.Local();
 
   World.Press(true);
@@ -251,7 +316,7 @@ TEST_CASE("Road placement - CONFIRM is remembered once, for the click that "
   CHECK_FALSE(World.Wheel.TakeRoadConfirmed());
 
   World.PressBuildRoad();
-  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.LockEnd();
   World.Press(true);
   CHECK(World.Wheel.TakeRoadConfirmed());
   CHECK_FALSE(World.Wheel.TakeRoadConfirmed());
@@ -280,7 +345,7 @@ TEST_CASE("Road placement - the interaction wheel bind cancels the road "
   World.ContextAction();
   CHECK(World.Wheel.IsOpen());
   World.PressBuildRoad();
-  World.Wheel.ConfirmRoadEnd(HitOn(4, Vec3(0, 1, 0)));
+  World.LockEnd();
   World.ContextAction();
   CHECK(World.Wheel.IsPickingRoadEnd());
   World.Wheel.OnBackActionCommand(

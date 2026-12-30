@@ -9,7 +9,7 @@
 ShaderProgramSource ShaderLibrary::SourceOf(ShaderProgram Program) {
   switch (Program) {
     case ShaderProgram::Globe:
-      return {"vs_colour", "fs_colour"};
+      return {"vs_globe", "fs_colour"};
     case ShaderProgram::Unit:
       return {"vs_unit", "fs_colour"};
     case ShaderProgram::OwnerOnly:
