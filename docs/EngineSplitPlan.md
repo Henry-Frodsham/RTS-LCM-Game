@@ -106,7 +106,7 @@ This is the engine's largest part, about 5,300 lines, and the closest to ready: 
 
 **Split:** `CommandCodec` (step 4). Its byte `Writer` and `Reader`, and the bundle and match messages, are engine. Encoding each `SimCommand` is game.
 
-`NetOptions` is the game's whole command line (`--watch`, `--fuzz`, `--drive` and `--max-fps` beside `--host` and `--join`), and nothing in `net/` includes it. It moves to `application/`.
+`NetOptions` is the game's whole command line (`--watch`, `--fuzz`, `--drive` and `--max-fps` beside `--host` and `--join`), and nothing else in `net/` includes it. It stays in the game's `src/net/` beside `NetMatch`, where the tests, which don't link `application/`, can reach it.
 
 ### sim
 
@@ -161,7 +161,7 @@ The economy milestone and the performance work are merged, so this can start fro
 
 ### Step 1: stale includes
 
-`input/InputDevice.h` and `sim/WorldManager.cpp` include `instance/Player.h` and use nothing from it. Remove both. `InteractionWheel.h` uses `Player` and only gets it by way of `InputDevice.h`, so it must include it itself, as must any test the build shows did the same. Delete `OverlaySystem.h` and `CameraEvent.h`, and move `NetOptions` to `application/`.
+`input/InputDevice.h` and `sim/WorldManager.cpp` include `instance/Player.h` and use nothing from it. Remove both. `InteractionWheel.h` uses `Player` and only gets it by way of `InputDevice.h`, so it must include it itself, as must any test the build shows did the same. Delete `OverlaySystem.h` and `CameraEvent.h`.
 
 *Done when:* nothing in `input/` or `sim/` includes `instance/`.
 

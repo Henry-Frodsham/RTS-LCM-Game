@@ -166,9 +166,6 @@
     <ClInclude Include="src\render\BgfxInclude.h">
       <Filter>render</Filter>
     </ClInclude>
-    <ClInclude Include="src\render\CameraEvent.h">
-      <Filter>render</Filter>
-    </ClInclude>
     <ClInclude Include="src\render\GlobeEvent.h">
       <Filter>render</Filter>
     </ClInclude>
@@ -419,9 +416,6 @@
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\OverlayModel.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\OverlaySystem.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\LineChart.h">

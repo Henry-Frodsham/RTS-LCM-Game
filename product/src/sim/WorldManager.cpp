@@ -23,7 +23,6 @@
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
 #include "sim/Roads.h"
-#include "instance/Player.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/Villages.h"

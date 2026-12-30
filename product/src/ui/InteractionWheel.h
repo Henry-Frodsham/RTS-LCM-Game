@@ -2,6 +2,7 @@
 #pragma once
 #include "sim/ECSHelper.h"
 #include "input/InputTranslator.h"
+#include "instance/Player.h"
 #include "ui/CityNamePrompt.h"
 #include "ui/VillagePrompt.h"
 #include "ui/InteractionWheelCallbackCommands.h"

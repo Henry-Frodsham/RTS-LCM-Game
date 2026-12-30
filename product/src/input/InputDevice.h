@@ -4,8 +4,6 @@
 
 #include <atomic>
 
-#include "instance/Player.h"
-
 // stores which input device it is to control how the input should be read
 enum InputDeviceType { NONE, KBM, CONTROLLER };
 
