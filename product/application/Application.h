@@ -44,6 +44,7 @@
 #include "StateEvent.h"
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
+#include "net/GlobeTerms.h"
 #include "sim/SimTick.h"
 class Application {
   friend class DriveRunner;
@@ -130,7 +131,7 @@ class Application {
   int MachinesIn = 1;
   std::vector<LobbySeat> OnlineSeats;
   std::vector<LobbySeat> SentSeats;
-  std::optional<MatchSettings> SentTerms;
+  std::optional<GlobeTerms> SentTerms;
   // the games on this network, looked for only while the join page is open,
   // and as it last listed them
   std::unique_ptr<LanBrowser> Lan;

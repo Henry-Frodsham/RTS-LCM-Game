@@ -179,9 +179,7 @@ void NetSession::StartThread() {
   });
   NetBus.Subscribe<SeatsEvent>([this](const SeatsEvent& Event) {
     if (IsHost && At == Stage::Seating) {
-      Match.Seed = Event.Terms.Seed;
-      Match.Subdivisions = Event.Terms.Subdivisions;
-      Match.Radius = Event.Terms.Radius;
+      Match.GameTerms = Event.Terms;
       TakeSeats(0, Event.Seats);
     } else if (!IsHost && At == Stage::Waiting) {
       Send(Connected[0], {kSeats, static_cast<uint8_t>(Event.Seats)});
@@ -208,9 +206,7 @@ void NetSession::StartThread() {
     if (!IsHost || At != Stage::Waiting) {
       return;
     }
-    Match.Seed = Event.Terms.Seed;
-    Match.Subdivisions = Event.Terms.Subdivisions;
-    Match.Radius = Event.Terms.Radius;
+    Match.GameTerms = Event.Terms;
     HasTerms = true;
     for (ENetPeer* Guest : Guests) {
       SendTerms(Guest);
@@ -360,7 +356,8 @@ void NetSession::SendSeats() {
 
 void NetSession::SendTerms(ENetPeer* To) {
   std::vector<uint8_t> Message{kTerms};
-  MatchCodec::EncodeMatch(Match, &Message);
+  Message.insert(Message.end(), Match.GameTerms.begin(),
+                 Match.GameTerms.end());
   Send(To, Message);
 }
 
@@ -461,12 +458,9 @@ void NetSession::Receive(ENetPeer* From, const std::vector<uint8_t>& Message) {
     LobbyQueue->Enqueue(std::move(Roster));
     return;
   } else if (Type == kTerms && !IsHost) {
-    std::optional<MatchSettings> Terms =
-        MatchCodec::DecodeMatch(Message, &Offset);
-    if (Terms && Offset == Message.size()) {
-      LobbyQueue->Enqueue(LobbyTermsEvent{*Terms});
-      return;
-    }
+    LobbyQueue->Enqueue(LobbyTermsEvent{
+        std::vector<uint8_t>(Message.begin() + 1, Message.end())});
+    return;
   } else if (Type == kSeatsWanted && !IsHost) {
     LobbyQueue->Enqueue(SeatsWantedEvent{});
     return;

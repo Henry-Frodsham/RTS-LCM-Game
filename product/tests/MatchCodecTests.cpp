@@ -56,9 +56,7 @@ TEST_CASE("MatchCodec - a match's terms come back as sent, and a machine "
   Sent.LocalPeer = 2;
   Sent.Peers = 4;
   Sent.FirstPlayerId = 6;
-  Sent.Seed = 4242;
-  Sent.Subdivisions = 6;
-  Sent.Radius = 30.5f;
+  Sent.GameTerms = {4, 0, 255};
   Sent.InputDelay = 5;
   std::vector<uint8_t> Wire;
   MatchCodec::EncodeMatch(Sent, &Wire);
@@ -69,9 +67,7 @@ TEST_CASE("MatchCodec - a match's terms come back as sent, and a machine "
   CHECK_EQ(Got->LocalPeer, 2);
   CHECK_EQ(Got->Peers, 4);
   CHECK_EQ(Got->FirstPlayerId, 6);
-  CHECK_EQ(Got->Seed, 4242u);
-  CHECK_EQ(Got->Subdivisions, 6u);
-  CHECK_EQ(Got->Radius, 30.5f);
+  CHECK(Got->GameTerms == Sent.GameTerms);
   CHECK_EQ(Got->InputDelay, 5u);
 
   for (int Peer : {-1, 4}) {

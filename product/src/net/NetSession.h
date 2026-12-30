@@ -49,11 +49,11 @@ struct LobbyRosterEvent {
   std::vector<LobbySeat> Seats;
 };
 
-// the host's globe settings (Seed, Subdivisions and Radius), for its guests
-// to show. on the host's Outgoing whenever they change; a guest hears them
+// the host's game terms (MatchSettings::GameTerms), for its guests to show.
+// on the host's Outgoing whenever they change; a guest hears them
 // on its lobby queue
 struct LobbyTermsEvent {
-  MatchSettings Terms;
+  std::vector<uint8_t> Terms;
 };
 
 // on Outgoing, from the main thread: this machine's seats, whenever they
@@ -82,11 +82,11 @@ struct LobbyEndedEvent {
   std::string Why;
 };
 
-// the reply to a SeatsWantedEvent, on Outgoing. Terms are the host's globe
-// settings, which every machine builds; a guest's are ignored
+// the reply to a SeatsWantedEvent, on Outgoing. Terms are the host's
+// game terms, which every machine starts from; a guest's are ignored
 struct SeatsEvent {
   int Seats = 1;
-  MatchSettings Terms;
+  std::vector<uint8_t> Terms;
 };
 
 // the connection to the other machines in a match, over ENet (reliable UDP).
@@ -101,7 +101,7 @@ struct SeatsEvent {
 //
 // the lobby: guests connect to the host, up to Machines in all, and every
 // machine is shown every machine's seats as they change (LobbyRosterEvent)
-// and the host's globe settings (LobbyTermsEvent). when the host starts it,
+// and the host's game terms (LobbyTermsEvent). when the host starts it,
 // every machine is asked for its seats, the host numbers the guests in the
 // order they came and gives each its first player id (FirstPlayerIds), and
 // the match starts. a guest that leaves before then is forgotten, and the
@@ -182,7 +182,7 @@ class NetSession {
   int MostMachines = 0;
   // this machine's seats, as the main thread last said
   std::vector<LobbySeat> LocalSeats;
-  // the host's globe settings, once it has said
+  // whether the host has said its game terms
   bool HasTerms = false;
   // the host's, in the lobby: the guests in the order they came, the seats
   // each has said it has, and how many seats each machine has said it plays

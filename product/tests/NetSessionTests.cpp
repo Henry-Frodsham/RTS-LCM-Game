@@ -48,20 +48,20 @@ TickBundle BundleFrom(int Peer, uint64_t Tick) {
 
 // one machine's end of a lobby: its session, the lobby queue the session
 // posts to, and what it has heard there. it answers being asked for its
-// seats with Seats, and with Terms for its globe
+// seats with Seats, and with Terms for its game
 struct Machine {
   EventBus Bus;
   EventQueue Lobby{&Bus};
   std::unique_ptr<NetSession> Session;
   int Seats = 1;
-  MatchSettings Terms;
+  std::vector<uint8_t> Terms;
   std::vector<LobbyStatusEvent> Statuses;
   int AskedForSeats = 0;
   std::optional<MatchSettings> Started;
   std::optional<std::string> Ended;
   std::vector<LobbySeat> Roster;
   int Rosters = 0;
-  std::optional<MatchSettings> HostTerms;
+  std::optional<std::vector<uint8_t>> HostTerms;
 
   Machine() {
     Bus.Subscribe<LobbyStatusEvent>(
@@ -129,9 +129,7 @@ struct Lobby {
                  const std::vector<int>& GuestSeats = {}) {
     Host = Hosting(GuestCount + 1);
     Host->Seats = HostSeats;
-    Host->Terms.Seed = 77;
-    Host->Terms.Subdivisions = 4;
-    Host->Terms.Radius = 12.5f;
+    Host->Terms = {77, 0, 4};
     std::vector<Machine*> Everyone{Host.get()};
     for (int Guest = 0; Guest < GuestCount; ++Guest) {
       const int Seats =
@@ -180,9 +178,7 @@ TEST_CASE("NetSession - machines that join are numbered 1 onwards, each is "
     CHECK_EQ(Theirs.LocalPeer, Guest + 1);
     CHECK_EQ(Theirs.Peers, 3);
     CHECK_EQ(Theirs.FirstPlayerId, Next);
-    CHECK_EQ(Theirs.Seed, 77u);
-    CHECK_EQ(Theirs.Subdivisions, 4u);
-    CHECK_EQ(Theirs.Radius, 12.5f);
+    CHECK(Theirs.GameTerms == Match.Host->Terms);
     CHECK_EQ(Theirs.InputDelay, Host.InputDelay);
     CHECK_EQ(Match.Guests[Guest]->AskedForSeats, 1);
     CHECK_EQ(Match.Session(Guest + 1)->Settings().LocalPeer, Guest + 1);
@@ -396,34 +392,27 @@ TEST_CASE("NetSession - every machine is shown every machine's seats, the "
   CHECK(AwaitLobby({Host.get()}, [&]() { return Host->Roster == HostOnly; }));
 }
 
-TEST_CASE("NetSession - a guest is shown the host's globe settings when it "
+TEST_CASE("NetSession - a guest is shown the host's game terms when it "
           "joins and whenever they change, and they are the match's") {
   std::unique_ptr<Machine> Host = Hosting(2);
-  MatchSettings Terms;
-  Terms.Seed = 12;
-  Terms.Subdivisions = 40;
-  Terms.Radius = 1.5f;
+  std::vector<uint8_t> Terms{12, 0, 40};
   Host->Session->Outgoing()->Enqueue(LobbyTermsEvent{Terms});
   std::unique_ptr<Machine> Guest = Joining(*Host);
   REQUIRE(AwaitLobby({Guest.get()}, [&]() {
-    return Guest->HostTerms && Guest->HostTerms->Seed == 12u;
+    return Guest->HostTerms && *Guest->HostTerms == Terms;
   }));
-  CHECK_EQ(Guest->HostTerms->Subdivisions, 40u);
-  CHECK_EQ(Guest->HostTerms->Radius, 1.5f);
 
-  Terms.Seed = 99;
+  Terms = {99};
   Host->Session->Outgoing()->Enqueue(LobbyTermsEvent{Terms});
   CHECK(AwaitLobby({Guest.get()}, [&]() {
-    return Guest->HostTerms && Guest->HostTerms->Seed == 99u;
+    return Guest->HostTerms && *Guest->HostTerms == Terms;
   }));
 
-  // a guest's settings are never anyone's
-  MatchSettings Mine;
-  Mine.Seed = 5;
-  Guest->Session->Outgoing()->Enqueue(LobbyTermsEvent{Mine});
+  // a guest's terms are never anyone's
+  Guest->Session->Outgoing()->Enqueue(LobbyTermsEvent{{5}});
   Host->Terms = Terms;
   Host->Start();
   REQUIRE(AwaitLobby({Host.get(), Guest.get()},
                      [&]() { return Host->Started && Guest->Started; }));
-  CHECK_EQ(Guest->Started->Seed, 99u);
+  CHECK(Guest->Started->GameTerms == Terms);
 }

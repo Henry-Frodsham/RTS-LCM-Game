@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "BaseOptionState.h"
+#include "net/GlobeTerms.h"
 #include "net/LobbySeats.h"
-#include "net/Lockstep.h"
 #include "net/NetOptions.h"
 #include "ui/UIDropdown.h"
 #include "ui/UILabel.h"
@@ -40,11 +40,10 @@ class LobbyState : public BaseOptionState {
 
   void ShowStatus(const std::string& Text) const;
 
-  // the globe settings the sliders are on, written or not: Seed,
-  // Subdivisions and Radius
-  MatchSettings CurrentTerms() const;
+  // the globe settings the sliders are on, written or not
+  GlobeTerms CurrentTerms() const;
   // a guest's: the host's globe settings
-  void ShowTerms(const MatchSettings& Terms) const;
+  void ShowTerms(const GlobeTerms& Terms) const;
 
   // one line per seat, in order. only redrawn when they change
   void ShowSeats(const std::vector<LobbySeatLine>& Lines);

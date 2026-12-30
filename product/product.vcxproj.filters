@@ -148,6 +148,9 @@
     <ClInclude Include="src\net\CommandCodec.h">
       <Filter>net</Filter>
     </ClInclude>
+    <ClInclude Include="src\net\GlobeTerms.h">
+      <Filter>net</Filter>
+    </ClInclude>
     <ClInclude Include="src\net\ByteStream.h">
       <Filter>net</Filter>
     </ClInclude>
@@ -568,6 +571,9 @@
       <Filter>instance</Filter>
     </ClCompile>
     <ClCompile Include="src\net\CommandCodec.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\net\GlobeTerms.cpp">
       <Filter>net</Filter>
     </ClCompile>
     <ClCompile Include="src\net\LanBrowser.cpp">

@@ -39,9 +39,7 @@ void EncodeMatch(const MatchSettings& Match, std::vector<uint8_t>* Out) {
   W.Bits<int32_t>(Match.LocalPeer);
   W.Bits<int32_t>(Match.Peers);
   W.Bits<int32_t>(Match.FirstPlayerId);
-  W.Bits(Match.Seed);
-  W.Bits(Match.Subdivisions);
-  W.Bits(Match.Radius);
+  W.Bytes(Match.GameTerms);
   W.Bits(Match.InputDelay);
 }
 
@@ -52,9 +50,7 @@ std::optional<MatchSettings> DecodeMatch(const std::vector<uint8_t>& Bytes,
   Match.LocalPeer = R.Bits<int32_t>();
   Match.Peers = R.Bits<int32_t>();
   Match.FirstPlayerId = R.Bits<int32_t>();
-  Match.Seed = R.Bits<uint32_t>();
-  Match.Subdivisions = R.Bits<uint32_t>();
-  Match.Radius = R.Bits<float>();
+  Match.GameTerms = R.Bytes();
   Match.InputDelay = R.Bits<uint64_t>();
   // a peer outside the match can't be this machine, and player ids start at 1
   if (!R.Ok() || Match.LocalPeer < 0 || Match.LocalPeer >= Match.Peers ||

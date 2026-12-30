@@ -24,16 +24,16 @@ struct TickBundle {
 };
 
 // the terms of a match, which the host sends each machine as it starts: the
-// peers are numbered 0 (the host) to Peers - 1, and every one builds its globe
-// from the same settings, so the simulations start the same
+// peers are numbered 0 (the host) to Peers - 1, and every one starts its
+// simulation from the same GameTerms, so they start the same
 struct MatchSettings {
   int LocalPeer = 0;
   int Peers = 1;
   // the player id of this machine's first seat (PlayerNumbering.h)
   int FirstPlayerId = 1;
-  uint32_t Seed = 0;
-  uint32_t Subdivisions = 0;
-  float Radius = 0.f;
+  // what the game's simulation starts from, as the game encoded it. nothing
+  // here reads it
+  std::vector<uint8_t> GameTerms;
   // in ticks: 3 is 150 ms, time enough for a command to cross the internet
   uint64_t InputDelay = 3;
 };
