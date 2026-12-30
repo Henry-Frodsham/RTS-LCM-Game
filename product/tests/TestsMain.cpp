@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include "render/RenderSystem.h"
+#include "render/SceneSetup.h"
 
 // doctest's own main, but for the renderer: the tests that draw share its
 // singleton, which is shut down here once they have all run, as the game's
@@ -10,6 +11,7 @@
 // its window stays hidden, so a test run doesn't take focus from whatever
 // the user has open
 int main(int argc, char** argv) {
+  RenderSystem::GetInstance().Configure(SceneSetup());
   RenderSystem::GetInstance().UseHiddenWindow();
   doctest::Context Context(argc, argv);
   const int Result = Context.run();

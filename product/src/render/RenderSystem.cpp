@@ -23,7 +23,6 @@
 #include "render/GlobeLens.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
-#include "render/MeshFolder.h"
 #include "render/SceneColours.h"
 
 namespace {
@@ -607,7 +606,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
                       Camera.Position())) {
       bgfx::setIndexBuffer(GlobeIndices, Range.First, Range.Count);
       // the rest of what is set serves the next range too
-      bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe), 0,
+      bgfx::submit(SceneView, Shaders.Get(GlobeProgram), 0,
                    BGFX_DISCARD_INDEX_BUFFER);
     }
     bgfx::discard();
@@ -634,7 +633,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     bgfx::setIndexBuffer(Mesh->Indices);
     bgfx::setInstanceDataBuffer(&Buffer);
     bgfx::setState(kSolidState);
-    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Unit));
+    bgfx::submit(SceneView, Shaders.Get(UnitProgram));
   }
 
   // what is drawn without a buffer of its own: the vertices go in bgfx's
@@ -657,7 +656,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     SetColour(ColourUniform, Colour);
     bgfx::setVertexBuffer(0, &Buffer);
     bgfx::setState(kOverlaidState | Primitive);
-    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
+    bgfx::submit(SceneView, Shaders.Get(OwnerOnlyProgram));
   };
 
   for (const auto& [Owner, Arrows] : ArrowScratch) {
@@ -700,7 +699,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
       bgfx::setVertexBuffer(0, Mesh->Vertices);
       bgfx::setIndexBuffer(Mesh->Indices);
       bgfx::setState(kGhostState);
-      bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
+      bgfx::submit(SceneView, Shaders.Get(OwnerOnlyProgram));
     }
   }
 
@@ -899,39 +898,38 @@ void RenderSystem::Init() {
 }
 
 bool RenderSystem::InitGpu() {
-  bgfx::Init Setup;
-  Setup.type = ShaderLibrary::NativeBackend();
-  // the per frame scratch the overlays are drawn from. every selected unit's
-  // facing arrow (60 vertices) goes in it once per viewport, so bgfx's 6 MB
-  // default runs out at about 2000 units in four viewports
-  Setup.limits.transientVbSize = 32 << 20;
-  Setup.callback = &ShotSink;
+  bgfx::Init Start;
+  Start.type = ShaderLibrary::NativeBackend();
+  if (Setup.ScratchBytes > 0) {
+    Start.limits.transientVbSize = Setup.ScratchBytes;
+  }
+  Start.callback = &ShotSink;
   const SDL_PropertiesID Window = SDL_GetWindowProperties(SDLWindow);
 #if defined(_WIN32)
-  Setup.platformData.nwh = SDL_GetPointerProperty(
+  Start.platformData.nwh = SDL_GetPointerProperty(
       Window, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 #elif defined(__linux__)
   // whichever of X11 and Wayland SDL opened the window with
   const char* Driver = SDL_GetCurrentVideoDriver();
   if (Driver != nullptr && SDL_strcmp(Driver, "wayland") == 0) {
-    Setup.platformData.type = bgfx::NativeWindowHandleType::Wayland;
-    Setup.platformData.ndt = SDL_GetPointerProperty(
+    Start.platformData.type = bgfx::NativeWindowHandleType::Wayland;
+    Start.platformData.ndt = SDL_GetPointerProperty(
         Window, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
-    Setup.platformData.nwh = SDL_GetPointerProperty(
+    Start.platformData.nwh = SDL_GetPointerProperty(
         Window, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
   } else {
-    Setup.platformData.ndt = SDL_GetPointerProperty(
+    Start.platformData.ndt = SDL_GetPointerProperty(
         Window, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
-    Setup.platformData.nwh = reinterpret_cast<void*>(static_cast<uintptr_t>(
+    Start.platformData.nwh = reinterpret_cast<void*>(static_cast<uintptr_t>(
         SDL_GetNumberProperty(Window, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)));
   }
 #endif
-  Setup.resolution.width = static_cast<uint32_t>(std::max(BackbufferWidth, 1));
-  Setup.resolution.height =
+  Start.resolution.width = static_cast<uint32_t>(std::max(BackbufferWidth, 1));
+  Start.resolution.height =
       static_cast<uint32_t>(std::max(BackbufferHeight, 1));
   // no vsync, as Ogre's window had none
-  Setup.resolution.reset = BGFX_RESET_NONE;
-  if (!BgfxDevice::Acquire(Setup)) {
+  Start.resolution.reset = BGFX_RESET_NONE;
+  if (!BgfxDevice::Acquire(Start)) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::RENDERER_FAILED_INIT));
     return false;
@@ -953,7 +951,7 @@ bool RenderSystem::InitGpu() {
   ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
   LensUniform = bgfx::createUniform("u_lens", bgfx::UniformType::Vec4, 4);
   RmlSampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
-  RmlRenderer.UseProgram(Shaders.Get(ShaderProgram::Rml), RmlSampler);
+  RmlRenderer.UseProgram(Shaders.Get(RmlProgram), RmlSampler);
 
   // as MeshData lays a vertex out
   MeshLayout.begin()
@@ -1243,7 +1241,8 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
 
   LoadedMesh Mesh;
   std::string Why;
-  if (!LoadGltfMesh(MeshAssetPath(kMeshFolder, MeshName), &Mesh.Data, &Why)) {
+  if (!LoadGltfMesh(MeshAssetPath(Setup.MeshFolder, MeshName), &Mesh.Data,
+                    &Why)) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::MESH_LOAD_FAILED, Why));
     return false;

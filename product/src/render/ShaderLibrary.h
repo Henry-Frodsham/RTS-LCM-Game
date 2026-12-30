@@ -1,31 +1,28 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include <array>
+#include <cstddef>
 #include <filesystem>  // NOLINT(build/c++17)
 #include <string>
 #include <vector>
 
 #include "render/BgfxInclude.h"
 
-// the shader programs the renderer draws with, compiled from shaders/*.sc by
-// the build (shaders/shaders.targets in Visual Studio, CMakeLists.txt
-// elsewhere) into resources/shaders/<backend>/.
-//
-//   Globe      vs_globe + fs_colour       the globe's vertex colours, and lens
-//   Unit       vs_unit + fs_colour        units and cities, instanced
-//   OwnerOnly  vs_position + fs_owner_only  facing arrows and path previews
-//   Rml        vs_rml + fs_rml            the UI, as RmlUi lays it out
-//                                         (RmlUiBackend.h)
-enum class ShaderProgram { Globe, Unit, OwnerOnly, Rml, Count };
-
+// a program's two shaders, by name, compiled from shaders/*.sc by the build
+// (shaders/shaders.targets in Visual Studio, CMakeLists.txt elsewhere) into
+// resources/shaders/<backend>/
 struct ShaderProgramSource {
-  const char* Vertex;
-  const char* Fragment;
+  std::string Vertex;
+  std::string Fragment;
 };
 
+// a program as ShaderLibrary::Add numbered it
+using ShaderProgramId = size_t;
+
+// the shader programs the renderer draws with: whichever it has been given
 class ShaderLibrary {
  public:
-  static ShaderProgramSource SourceOf(ShaderProgram Program);
+  // registers a program, for the next Load to load
+  ShaderProgramId Add(ShaderProgramSource Source);
 
   // the backend this platform draws with, and so the one its build compiles
   // the shaders for: Direct3D 11 on Windows, OpenGL everywhere else
@@ -40,18 +37,19 @@ class ShaderLibrary {
       const std::filesystem::path& Directory, const std::string& Name,
       std::string* Error);
 
-  // loads every program for Backend. needs bgfx running. false, and Error,
+  // loads the added programs for Backend. needs bgfx running. false, and Error,
   // if any shader is missing or bgfx refuses one; whatever loaded is kept
   // and destroyed by Destroy
   bool Load(bgfx::RendererType::Enum Backend, std::string* Error);
-  bgfx::ProgramHandle Get(ShaderProgram Program) const;
+  // invalid for one that isn't loaded, or was never added
+  bgfx::ProgramHandle Get(ShaderProgramId Program) const;
+  // the programs stay added, and can be loaded again
   void Destroy();
 
  private:
-  std::array<bgfx::ProgramHandle, static_cast<size_t>(ShaderProgram::Count)>
-      Programs = MakeInvalid();
-
-  static std::array<bgfx::ProgramHandle,
-                    static_cast<size_t>(ShaderProgram::Count)>
-  MakeInvalid();
+  struct Program {
+    ShaderProgramSource Source;
+    bgfx::ProgramHandle Handle = BGFX_INVALID_HANDLE;
+  };
+  std::vector<Program> Programs;
 };

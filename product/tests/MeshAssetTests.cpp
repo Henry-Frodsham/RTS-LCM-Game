@@ -7,7 +7,7 @@
 #include <string>
 
 #include "render/MeshAsset.h"
-#include "render/MeshFolder.h"
+#include "render/SceneSetup.h"
 #include "render/RenderSystem.h"
 
 // unit.gltf was converted from the Ogre .mesh file the game drew it with, so

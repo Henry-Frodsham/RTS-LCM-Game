@@ -49,6 +49,15 @@ struct WindowDescription {
   bool FullScreen = false;
 };
 
+// what a game asks of the renderer before Init (RenderSystem::Configure)
+struct RendererSetup {
+  // bgfx's space for what is drawn with no buffer of its own, for a frame.
+  // 0 is bgfx's default
+  uint32_t ScratchBytes = 0;
+  // the folder EnsureMeshLoaded reads from (MeshAssetPath)
+  std::filesystem::path MeshFolder;
+};
+
 // a unit's facing arrow: a solid in its own space, pointing along +z with
 // +y up, carried at Offset from the unit (in the unit's space, so it turns
 // and scales with it) but turned only by its own Orientation
@@ -279,7 +288,17 @@ class RenderSystem {
   bool HiddenWindow = false;
   int BackbufferWidth = 0;
   int BackbufferHeight = 0;
+  RendererSetup Setup;
   ShaderLibrary Shaders;
+  // the UI, as RmlUi lays it out (RmlUiBackend.h)
+  const ShaderProgramId RmlProgram = Shaders.Add({"vs_rml", "fs_rml"});
+  // the globe's vertex colours, and lens
+  const ShaderProgramId GlobeProgram = Shaders.Add({"vs_globe", "fs_colour"});
+  // units and cities, instanced
+  const ShaderProgramId UnitProgram = Shaders.Add({"vs_unit", "fs_colour"});
+  // facing arrows, zones, roads and previews
+  const ShaderProgramId OwnerOnlyProgram =
+      Shaders.Add({"vs_position", "fs_owner_only"});
   bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle LensUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
@@ -438,6 +457,9 @@ class RenderSystem {
   // RenderSystem& operator=(const RenderSystem&) = delete;
 
   void Init();
+
+  // before Init, which starts bgfx with it
+  void Configure(RendererSetup Wanted) { Setup = std::move(Wanted); }
 
   // makes Init's window hidden, and never fullscreen. the tests ask for this
   // before anything starts the renderer: a window that opens takes focus,

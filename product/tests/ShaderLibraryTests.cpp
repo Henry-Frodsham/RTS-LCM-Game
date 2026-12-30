@@ -17,9 +17,15 @@
 // colours are the ones the materials held
 
 namespace {
-constexpr ShaderProgram kAllPrograms[] = {
-    ShaderProgram::Globe, ShaderProgram::Unit, ShaderProgram::OwnerOnly,
-    ShaderProgram::Rml};  // NOLINT(whitespace/indent_namespace)
+// every program the game draws with
+const std::vector<ShaderProgramSource>& AllPrograms() {
+  static const std::vector<ShaderProgramSource> All = {
+      {"vs_globe", "fs_colour"},
+      {"vs_unit", "fs_colour"},
+      {"vs_position", "fs_owner_only"},
+      {"vs_rml", "fs_rml"}};
+  return All;
+}
 
 // where the build put this platform's shaders: Direct3D 11's on Windows,
 // OpenGL's elsewhere
@@ -73,9 +79,8 @@ TEST_CASE("ShaderLibrary - every program's shaders were compiled for this "
   REQUIRE_FALSE(Native().empty());
   CHECK(ShaderLibrary::Directory(bgfx::RendererType::Vulkan).empty());
 
-  for (ShaderProgram Program : kAllPrograms) {
-    const ShaderProgramSource Source = ShaderLibrary::SourceOf(Program);
-    for (const char* Name : {Source.Vertex, Source.Fragment}) {
+  for (const ShaderProgramSource& Source : AllPrograms()) {
+    for (const std::string& Name : {Source.Vertex, Source.Fragment}) {
       CAPTURE(Name);
       std::string Why;
       const std::vector<unsigned char> Bytes =
@@ -125,13 +130,17 @@ TEST_CASE("ShaderLibrary - bgfx takes every shader, sees the uniforms the "
   }
 
   ShaderLibrary Library;
+  std::vector<ShaderProgramId> Added;
+  for (const ShaderProgramSource& Source : AllPrograms()) {
+    Added.push_back(Library.Add(Source));
+  }
   std::string Why;
   CHECK_MESSAGE(Library.Load(ShaderLibrary::NativeBackend(), &Why), Why);
-  for (ShaderProgram Program : kAllPrograms) {
+  for (const ShaderProgramId Program : Added) {
     CHECK(bgfx::isValid(Library.Get(Program)));
   }
   Library.Destroy();
-  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Unit)));
+  CHECK_FALSE(bgfx::isValid(Library.Get(Added[1])));
 
   // a backend with nothing compiled for it is refused by name
   CHECK_FALSE(Library.Load(bgfx::RendererType::Vulkan, &Why));
@@ -217,21 +226,39 @@ TEST_CASE("ShaderLibrary - a missing shader file, a backend with no shaders "
   CHECK(ShaderLibrary::ReadBinary(Native(), "no_such_shader", nullptr).empty());
 
   CHECK(ShaderLibrary::Directory(bgfx::RendererType::Vulkan).empty());
-  const ShaderProgramSource None =
-      ShaderLibrary::SourceOf(ShaderProgram::Count);
-  CHECK(std::string(None.Vertex).empty());
-  CHECK(std::string(None.Fragment).empty());
 
   ShaderLibrary Library;
-  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Count)));
+  const ShaderProgramId Globe = Library.Add({"vs_globe", "fs_colour"});
+  CHECK_FALSE(bgfx::isValid(Library.Get(Globe + 1)));
   // nothing loaded yet
-  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Globe)));
+  CHECK_FALSE(bgfx::isValid(Library.Get(Globe)));
 
   NoopBgfx Device;
   REQUIRE(Device.Running);
   Error.clear();
   CHECK_FALSE(Library.Load(bgfx::RendererType::Vulkan, &Error));
   CHECK(Error.find("no shaders are compiled for") != std::string::npos);
-  CHECK_FALSE(bgfx::isValid(Library.Get(ShaderProgram::Globe)));
+  CHECK_FALSE(bgfx::isValid(Library.Get(Globe)));
+  Library.Destroy();
+}
+
+TEST_CASE("ShaderLibrary - a program whose shader is missing is left out, and "
+          "the rest still load") {
+  NoopBgfx Device;
+  REQUIRE(Device.Running);
+  ShaderLibrary Library;
+  const ShaderProgramId Broken = Library.Add({"vs_unit", "fs_missing"});
+  const ShaderProgramId Whole = Library.Add({"vs_unit", "fs_colour"});
+  std::string Why;
+  CHECK_FALSE(Library.Load(ShaderLibrary::NativeBackend(), &Why));
+  CHECK(Why.find("fs_missing") != std::string::npos);
+  CHECK_FALSE(bgfx::isValid(Library.Get(Broken)));
+  CHECK(bgfx::isValid(Library.Get(Whole)));
+
+  // one added after a load is loaded by the next
+  const ShaderProgramId Late = Library.Add({"vs_rml", "fs_rml"});
+  CHECK_FALSE(bgfx::isValid(Library.Get(Late)));
+  Library.Load(ShaderLibrary::NativeBackend(), nullptr);
+  CHECK(bgfx::isValid(Library.Get(Late)));
   Library.Destroy();
 }

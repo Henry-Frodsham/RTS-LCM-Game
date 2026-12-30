@@ -20,6 +20,7 @@
 #include "core/PerfZones.h"
 #include "input/PlayerNumbering.h"
 #include "net/LobbySeats.h"
+#include "render/SceneSetup.h"
 #include "ui/UiDump.h"
 
 namespace {
@@ -616,6 +617,7 @@ void Application::SyncInstanceStates() {
 
 // helper method to enforce correct initialising order of worldmanager
 SDL_Window* Application::InitAndGetWindow(RenderSystem& Render) {
+  Render.Configure(SceneSetup());
   Render.Init();
   return Render.GetSDLWindow();
 }

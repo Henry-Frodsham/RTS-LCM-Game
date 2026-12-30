@@ -4,21 +4,12 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
-ShaderProgramSource ShaderLibrary::SourceOf(ShaderProgram Program) {
-  switch (Program) {
-    case ShaderProgram::Globe:
-      return {"vs_globe", "fs_colour"};
-    case ShaderProgram::Unit:
-      return {"vs_unit", "fs_colour"};
-    case ShaderProgram::OwnerOnly:
-      return {"vs_position", "fs_owner_only"};
-    case ShaderProgram::Rml:
-      return {"vs_rml", "fs_rml"};
-    default:
-      return {"", ""};
-  }
+ShaderProgramId ShaderLibrary::Add(ShaderProgramSource Source) {
+  Programs.push_back({std::move(Source)});
+  return Programs.size() - 1;
 }
 
 bgfx::RendererType::Enum ShaderLibrary::NativeBackend() {
@@ -56,14 +47,6 @@ std::vector<unsigned char> ShaderLibrary::ReadBinary(
   return Bytes;
 }
 
-std::array<bgfx::ProgramHandle, static_cast<size_t>(ShaderProgram::Count)>
-ShaderLibrary::MakeInvalid() {
-  std::array<bgfx::ProgramHandle, static_cast<size_t>(ShaderProgram::Count)>
-      Handles;
-  Handles.fill(BGFX_INVALID_HANDLE);
-  return Handles;
-}
-
 bool ShaderLibrary::Load(bgfx::RendererType::Enum Backend,
                          std::string* Error) {
   const std::filesystem::path Dir = Directory(Backend);
@@ -75,7 +58,7 @@ bool ShaderLibrary::Load(bgfx::RendererType::Enum Backend,
     return false;
   }
 
-  auto LoadShader = [&](const char* Name) -> bgfx::ShaderHandle {
+  auto LoadShader = [&](const std::string& Name) -> bgfx::ShaderHandle {
     std::vector<unsigned char> Bytes = ReadBinary(Dir, Name, Error);
     if (Bytes.empty()) {
       return BGFX_INVALID_HANDLE;
@@ -88,18 +71,16 @@ bool ShaderLibrary::Load(bgfx::RendererType::Enum Backend,
       *Error = std::string("bgfx refused the shader ") + Name;
     }
     if (bgfx::isValid(Shader)) {
-      bgfx::setName(Shader, Name);
+      bgfx::setName(Shader, Name.c_str());
     }
     return Shader;
   };
 
   bool AllLoaded = true;
-  for (size_t Index = 0; Index < Programs.size(); ++Index) {
-    if (bgfx::isValid(Programs[Index])) {
+  for (auto& [Source, Handle] : Programs) {
+    if (bgfx::isValid(Handle)) {
       continue;
     }
-    const ShaderProgramSource Source =
-        SourceOf(static_cast<ShaderProgram>(Index));
     bgfx::ShaderHandle Vertex = LoadShader(Source.Vertex);
     bgfx::ShaderHandle Fragment = LoadShader(Source.Fragment);
     if (!bgfx::isValid(Vertex) || !bgfx::isValid(Fragment)) {
@@ -109,11 +90,11 @@ bool ShaderLibrary::Load(bgfx::RendererType::Enum Backend,
       continue;
     }
     // the program owns its shaders from here, and destroys them with it
-    Programs[Index] = bgfx::createProgram(Vertex, Fragment, true);
-    if (!bgfx::isValid(Programs[Index])) {
+    Handle = bgfx::createProgram(Vertex, Fragment, true);
+    if (!bgfx::isValid(Handle)) {
       if (Error != nullptr) {
-        *Error = std::string("bgfx could not link ") + Source.Vertex +
-                 " with " + Source.Fragment;
+        *Error = "bgfx could not link " + Source.Vertex + " with " +
+                 Source.Fragment;
       }
       AllLoaded = false;
     }
@@ -121,19 +102,18 @@ bool ShaderLibrary::Load(bgfx::RendererType::Enum Backend,
   return AllLoaded;
 }
 
-bgfx::ProgramHandle ShaderLibrary::Get(ShaderProgram Program) const {
-  const size_t Index = static_cast<size_t>(Program);
-  if (Index >= Programs.size()) {
+bgfx::ProgramHandle ShaderLibrary::Get(ShaderProgramId Program) const {
+  if (Program >= Programs.size()) {
     return BGFX_INVALID_HANDLE;
   }
-  return Programs[Index];
+  return Programs[Program].Handle;
 }
 
 void ShaderLibrary::Destroy() {
-  for (bgfx::ProgramHandle& Program : Programs) {
-    if (bgfx::isValid(Program)) {
-      bgfx::destroy(Program);
+  for (Program& Each : Programs) {
+    if (bgfx::isValid(Each.Handle)) {
+      bgfx::destroy(Each.Handle);
     }
-    Program = BGFX_INVALID_HANDLE;
+    Each.Handle = BGFX_INVALID_HANDLE;
   }
 }
