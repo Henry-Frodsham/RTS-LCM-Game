@@ -737,6 +737,7 @@ void RenderSystem::DrawUiContext(Rml::Context* Context,
   {
     ScopedAddMs Timer(&Timings.UiRenderMs);
     Context->Render();
+    RmlRenderer.EndContext();
   }
   Timings.UiDraws += RmlRenderer.DrawsThisContext();
 }

@@ -250,6 +250,8 @@ struct OverlayFitPanelToTextEvent {
         AnchorX(Anchor),
         MinWidth(Narrowest),
         Square(MakeSquare) {}
+
+  bool operator==(const OverlayFitPanelToTextEvent&) const = default;
 };
 
 

@@ -52,7 +52,10 @@ bool OverlayController::IsKnownMaterial(const std::string& Material) const {
 void OverlayController::SetMaterial(const std::string& Name,
                                     const std::string& Material) {
   UiElement* Element = Model.Find(Name);
-  if (Element == nullptr || !IsKnownMaterial(Material)) {
+  // every element the cursor isn't on is let go of each time it moves, so
+  // most of these change nothing
+  if (Element == nullptr || Element->Material == Material ||
+      !IsKnownMaterial(Material)) {
     return;
   }
   Element->Material = Material;
@@ -469,6 +472,14 @@ void OverlayController::FitPanelToText(OverlayFitPanelToTextEvent Event) {
   Record("fit " + Event.PanelName + " to " + Event.TextName);
   const std::string PanelName = Event.PanelName;
   const std::string Overlay = Event.OverlayToFindIn;
+  const auto Asked = Fits.find(PanelName);
+  const auto Done = FitResults.find(PanelName);
+  // the same fit of the same caption, already made
+  if (Asked != Fits.end() && Asked->second == Event &&
+      Done != FitResults.end() && Done->second.first == *Panel &&
+      Done->second.second == *Text) {
+    return;
+  }
   Fits.insert_or_assign(PanelName, std::move(Event));
   if (!Batching) {
     ApplyFit(Fits.at(PanelName));
@@ -516,6 +527,7 @@ void OverlayController::ApplyFit(const OverlayFitPanelToTextEvent& Fit,
   Text->Top = PadY;
   Text->Width = PanelWidth;
   Text->Height = PanelHeight;
+  FitResults.insert_or_assign(Fit.PanelName, std::make_pair(*Panel, *Text));
   Redraw(Fit.PanelName);
   Redraw(Fit.TextName);
 }
@@ -1037,6 +1049,7 @@ void OverlayController::RefitGroupsNow(const std::string& Overlay) {
         Any = true;
       }
     }
+    const UiElement Was = *Box;
     Box->Visible = Any;
     Record("refit " + Fitted.Name + (Any ? "" : " (empty)"));
     if (Any) {
@@ -1051,7 +1064,7 @@ void OverlayController::RefitGroupsNow(const std::string& Overlay) {
       Box->Width = Bounds.Width + (PadX * 2.f);
       Box->Height = Bounds.Height + (PadY * 2.f);
     }
-    Redraw(Fitted.Name);
+    if (*Box != Was) Redraw(Fitted.Name);
   }
 }
 
@@ -1087,6 +1100,8 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
   const std::string PanelName = Event.NameOfExisting + "_Panel";
   UiElement* Panel = Model.Find(PanelName);
   const bool HasOwnPanel = Panel != nullptr;
+  const UiElement TextWas = *Text;
+  const UiElement PanelWas = HasOwnPanel ? *Panel : UiElement();
 
   if (Event.NewDimensions != std::vector<float>{-1.f, -1.f}) {
     Text->Width = Event.NewDimensions[0];
@@ -1118,6 +1133,8 @@ void OverlayController::EditText(OverlayEditTextEvent Event) {
     }
   }
   Record("text " + Event.NameOfExisting + " \"" + Text->Caption + "\"");
+  // a page may write all it shows every tick, most of it as it already was
+  if (*Text == TextWas && (!HasOwnPanel || *Panel == PanelWas)) return;
   Redraw(Event.NameOfExisting);
   if (HasOwnPanel) Redraw(PanelName);
   for (TextEntry& Entry : Entries) {
@@ -1144,6 +1161,9 @@ void OverlayController::ChangeOverlayVisibility(
   }
 
   Record((Event.Visibility ? "show " : "hide ") + Event.ObjectName);
+  // a group told to show may not be showing, having no member that is
+  const Group* Asked = FindGroup(Event.ObjectName);
+  if ((Asked ? Asked->Shown : Element->Visible) == Event.Visibility) return;
   Element->Visible = Event.Visibility;
   // a hidden pie's label goes with it
   if (!Event.Visibility && FindPie(Event.ObjectName) != nullptr) {

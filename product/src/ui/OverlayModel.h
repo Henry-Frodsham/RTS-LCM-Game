@@ -56,6 +56,8 @@ struct UiElement {
   // a caption too wide for its box is drawn cut short, ending in "...".
   // Caption stays whole
   bool Ellipsis = false;
+
+  bool operator==(const UiElement&) const = default;
 };
 
 struct UiOverlay {

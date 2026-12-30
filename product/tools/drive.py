@@ -144,7 +144,7 @@ def table(answer):
     lines = ["%s: %d frames in %.1f s, %.0f fps, %d ticks, memory %s MB" % (
         answer.get("label") or "measure", answer["frames"], answer["seconds"], answer["fps"],
         answer["ticks"], answer["memory_mb"])]
-    keys = ["frame_ms", "render_ms", "ui_update_ms", "ui_render_ms", "tick_ms"]
+    keys = ["frame_ms", "render_ms", "ui_update_ms", "ui_render_ms", "ui_draws", "tick_ms"]
     if answer.get("gpu_frames"):
         keys += ["gpu_ms", "gpu_scene_ms", "gpu_ui_ms"]
     else:

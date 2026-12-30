@@ -570,6 +570,7 @@ std::optional<json> DriveRunner::Measure(Active* Now) {
       {"render_queue_ms", StatsJson(Rec.Queue)},
       {"ui_update_ms", StatsJson(Rec.UiUpdate)},
       {"ui_render_ms", StatsJson(Rec.UiRender)},
+      {"ui_draws", StatsJson(Rec.Draws)},
       {"gpu_frames", Rec.Gpu.size()},
       {"gpu_ms", StatsJson(Rec.Gpu)},
       {"gpu_scene_ms", StatsJson(Rec.GpuScene)},
