@@ -62,7 +62,7 @@ What is **not** in the way: the `RenderSystem::GetInstance()` calls across `ui/`
 
 | Engine | Game |
 |---|---|
-| `BgfxDevice`, `BgfxInclude`, `MeshAsset`, `OrbitCamera`, `ViewFrustum`, `ViewPortController`, `RmlUiBackend`, `ScreenShot`, `RenderTimings`, `ResizeEvent`, `TickInterpolation` | `GlobeInterface`, `GlobeEvent`, `GlobeChunks`, `GlobeLens`, `UnitIndicatorController` |
+| `BgfxDevice`, `BgfxInclude`, `BgfxMath`, `CameraEvent`, `MeshAsset`, `SceneLayer`, `OrbitCamera`, `ViewFrustum`, `ViewPortController`, `RmlUiBackend`, `ScreenShot`, `RenderTimings`, `ResizeEvent`, `TickInterpolation` | `GlobeInterface`, `GlobeEvent`, `GlobeChunks`, `GlobeLens`, `SceneColours`, `UnitIndicatorController`, `WorldScene` |
 
 **Split:**
 - `RenderSystem` (step 5).
@@ -71,7 +71,7 @@ What is **not** in the way: the `RenderSystem::GetInstance()` calls across `ui/`
 - `RenderEvent`: the two camera events are engine. `ScaleEntityEvent` is game.
 - `varying.def.sc`: both sides need one, as every shader is compiled against it. The engine's holds what `vs_rml` and `fs_rml` use. The game's keeps `a_color1` (the lens) and the instance data.
 
-**Delete:** `CameraEvent.h`, which is empty.
+The empty `CameraEvent.h` went in step 1. Step 3 made the one there now, which holds the camera events.
 
 `GlobeChunks` takes nothing from the game but `VisualMeshBufferData`, yet it only works for a mesh that is roughly a sphere, so by rule 1 it stays.
 
@@ -218,10 +218,11 @@ class SceneLayer {
 
 In this order, each a commit that leaves the game running:
 
-1. `ShaderLibrary` takes registered programs in place of its enum, and `Init` is given the size of the per-frame scratch space (`transientVbSize`), which the game sets to today's 32 MB, and the folder meshes are in, in place of `RenderSystem` reading the game's `kMeshFolder`.
-2. Move the scene's state and handlers into `WorldScene`, still owned and called directly by `RenderSystem`. Nothing but the class boundary changes.
-3. Put `SceneLayer` between them. `Application` makes the `WorldScene` and hands it over, before `Init`.
-4. Move what is left of the game out: `LinksForSimulation`, `SendGlobeTo`, `AnnounceGlobe` and `GetGlobeInterface` go to `WorldScene`.
+1. `ShaderLibrary` takes registered programs in place of its enum, and the renderer is told (`RenderSystem::Configure`, before `Init`) the size of the per-frame scratch space (`transientVbSize`), which the game sets to today's 32 MB, and the folder meshes are in, in place of reading the game's `kMeshFolder`.
+2. Move the scene's state and handlers into `WorldScene`, still owned and called directly by `RenderSystem`. Nothing but the class boundary changes. `LinksForSimulation`, `SendGlobeTo`, `AnnounceGlobe` and `GetGlobeInterface` go with it, as they are the globe's.
+3. Put `SceneLayer` between them. `InstallWorldScene` makes the `WorldScene` and hands it over, before `Init`; `Application` and the tests' `main` both call it.
+
+The camera events stay in the engine, so a viewport remembers the point its camera orbits rather than `RenderSystem` asking the globe for its centre.
 
 `SceneLayer` shows bgfx to the game on purpose. Hiding it would mean inventing a drawing API with one user.
 

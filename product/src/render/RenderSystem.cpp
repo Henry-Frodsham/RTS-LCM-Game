@@ -7,13 +7,10 @@
 #endif
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -21,7 +18,6 @@
 #include "render/BgfxDevice.h"
 #include "render/BgfxMath.h"
 #include "render/MeshAsset.h"
-#include "render/WorldScene.h"
 
 namespace {
 // the camera's projection takes depth to -1 to 1, as OpenGL (and Ogre) do.
@@ -104,7 +100,6 @@ RenderSystem::RenderSystem()
 
   RenderConfig =
       std::make_unique<ConfigManager>("VideoSettings", &RenderErrorReporter);
-  Scene = std::make_unique<WorldScene>(this);
 }
 RenderSystem::~RenderSystem() { Shutdown(); }
 
@@ -113,8 +108,8 @@ void RenderSystem::Shutdown() {
     return;
   }
   HasShutDown = true;
-  // waits for a globe still being built, and frees what it has on the GPU
-  Scene->ReleaseGpu();
+  // before the overlays, which it may draw with, and bgfx
+  if (Scene) Scene->ReleaseGpu();
   // the overlays hold RmlUi elements, so they go before RmlUi does
   OverlayControl.reset();
   // RmlUi releases its geometry and textures here, so before bgfx goes
@@ -174,7 +169,7 @@ void RenderSystem::RenderFrame(float TickAlpha) {
         }
       }
     }
-    Scene->Update(TickAlpha);
+    if (Scene) Scene->Update(TickAlpha);
 
     if (Gpu) {
       int Width = 0, Height = 0;
@@ -185,7 +180,7 @@ void RenderSystem::RenderFrame(float TickAlpha) {
       {
         PERF_ZONE("render/Upload");
         UploadMeshes();
-        Scene->Upload();
+        if (Scene) Scene->Upload();
       }
       const size_t MaxViews = bgfx::getCaps()->limits.maxViews;
       {
@@ -207,7 +202,7 @@ void RenderSystem::RenderFrame(float TickAlpha) {
     }
     {
       PERF_ZONE("render/CameraSnapshots");
-      Scene->OnFrameDrawn();
+      if (Scene) Scene->OnFrameDrawn();
     }
     Timings.TotalMs = std::chrono::duration<double, std::milli>(
                           std::chrono::steady_clock::now() - FrameStart)
@@ -276,7 +271,7 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   bgfx::setViewTransform(SceneView, View, Projection);
   bgfx::touch(SceneView);
 
-  Scene->Draw(*Controller, SceneView);
+  if (Scene) Scene->Draw(*Controller, SceneView);
   // whatever a scene leaves set would be the UI's first draw's too
   bgfx::discard();
 
@@ -472,7 +467,7 @@ bool RenderSystem::InitGpu() {
       .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
       .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
       .end();
-  Scene->OnGpuReady();
+  if (Scene) Scene->OnGpuReady();
   return true;
 }
 
@@ -493,7 +488,7 @@ ViewPortController* RenderSystem::CreateViewPort() {
                                                              BackbufferHeight))
           .get();
 
-  Scene->OnViewPortCreated(newController);
+  if (Scene) Scene->OnViewPortCreated(newController);
 
   if (RmlStarted) {
     UiContexts[newController] = Rml::CreateContext(
@@ -592,7 +587,7 @@ void RenderSystem::InitRenderResponsibility() {
   RenderBus->Subscribe<ConfigAppliedEvent>(std::bind(
       &RenderSystem::ReloadConfiguration, this, std::placeholders::_1));
 
-  Scene->Listen(RenderBus.get());
+  if (Scene) Scene->Listen(RenderBus.get());
 }
 
 // VideoSettings has been rewritten, and is only reread. the window is built

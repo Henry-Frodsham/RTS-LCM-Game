@@ -45,6 +45,7 @@
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
 #include "net/GlobeTerms.h"
+#include "render/WorldScene.h"
 #include "sim/SimTick.h"
 class Application {
   friend class DriveRunner;
@@ -74,6 +75,8 @@ class Application {
   BS::thread_pool<> Workers;
   ApplicationStateManager StateManager;
   RenderSystem& RenderSingleton;
+  // what it draws. made before Input, which starts the renderer
+  WorldScene* World;
 
   InputListener Input;
   WorldManager WM;

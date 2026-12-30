@@ -14,7 +14,7 @@
 #include "render/WorldScene.h"
 
 // units are drawn one instanced draw per mesh per view, and only those whose
-// bounding sphere is in the view's frustum (RenderSystem::DrawViewPort).
+// bounding sphere is in the view's frustum (WorldScene::Draw).
 // these build the frustum and the batches from tables of the tests' own, so
 // no units left by other tests in the renderer's table get in
 

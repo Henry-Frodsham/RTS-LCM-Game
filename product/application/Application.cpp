@@ -20,8 +20,6 @@
 #include "core/PerfZones.h"
 #include "input/PlayerNumbering.h"
 #include "net/LobbySeats.h"
-#include "render/SceneSetup.h"
-#include "render/WorldScene.h"
 #include "ui/UiDump.h"
 
 namespace {
@@ -44,13 +42,14 @@ Application::Application(const NetOptions& Net)
       AppQueue(std::make_unique<EventQueue>(Appbus.get())),
       Workers(std::thread::hardware_concurrency()),
       RenderSingleton(RenderSystem::GetInstance()),
+      World(InstallWorldScene(&RenderSingleton)),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
-      WM(RenderSingleton.GetScene()->LinksForSimulation()),
+      WM(World->LinksForSimulation()),
       Instances(&UpdateAndReturn(), WM.CompFactory.get(), Appbus.get(),
                 AppQueue.get(), &Workers),
       StartupNet(Net),
       Menu(AppQueue.get()),
-      Loading(AppQueue.get()),
+      Loading(AppQueue.get(), World->GetGlobeInterface()),
       Game(AppQueue.get()),
       Pause(AppQueue.get(), nullptr, PrimaryStateOwner()),
       Options(AppQueue.get()),
@@ -59,7 +58,7 @@ Application::Application(const NetOptions& Net)
   // the globe is built after the simulation exists. the render side sends
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
-  RenderSingleton.GetScene()->SendGlobeTo(WM.CompFactory->LinkInbox.get());
+  World->SendGlobeTo(WM.CompFactory->LinkInbox.get());
   Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
   MaxFps = Net.MaxFps;
   if (!Net.DrivePath.empty()) {
@@ -461,7 +460,7 @@ void Application::OnMatchStarted(const MatchStartedEvent& Event) {
   CollectTicks(true);
   Match = std::make_unique<NetMatch>(Event.Match, Session->Incoming(),
                                      Session->Outgoing());
-  RenderSingleton.GetScene()->GetGlobeInterface()->FixSettings(
+  World->GetGlobeInterface()->FixSettings(
       Terms->Seed, Terms->Subdivisions, Terms->Radius);
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOADING});
 }
@@ -618,7 +617,6 @@ void Application::SyncInstanceStates() {
 
 // helper method to enforce correct initialising order of worldmanager
 SDL_Window* Application::InitAndGetWindow(RenderSystem& Render) {
-  Render.Configure(SceneSetup());
   Render.Init();
   return Render.GetSDLWindow();
 }

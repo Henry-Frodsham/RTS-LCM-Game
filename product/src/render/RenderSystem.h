@@ -27,6 +27,7 @@
 #include "render/RenderTimings.h"
 #include "render/RmlUiBackend.h"
 #include "render/ScreenShot.h"
+#include "render/SceneLayer.h"
 #include "render/ShaderLibrary.h"
 #include "render/ViewPortController.h"
 
@@ -75,11 +76,9 @@ uint32_t BgfxDebugFlags(bool ShowFrameStats, bool TimeGpu = false);
 // being timed, no timed frame is finished yet, or the card can't be timed
 std::optional<GpuTimings> ReadGpuTimings(const bgfx::Stats& Stats);
 
-class WorldScene;
-
 // base rendering system in singleton pattern
 // SDL makes the window and bgfx draws into it: each viewport's share of the
-// window gets the scene (WorldScene.h) through its own camera, then the overlay
+// window gets the scene (SceneLayer.h) through its own camera, then the overlay
 // model drawn over it
 class RenderSystem {
  private:
@@ -109,7 +108,8 @@ class RenderSystem {
 
   ViewPortController* DefaultViewPort;
 
-  std::unique_ptr<WorldScene> Scene;
+  // what is drawn under the UI, or null for nothing
+  std::unique_ptr<SceneLayer> Scene;
 
   WindowDescription RenderWindowSettings;
 
@@ -188,6 +188,10 @@ class RenderSystem {
 
   // before Init, which starts bgfx with it
   void Configure(RendererSetup Wanted) { Setup = std::move(Wanted); }
+  // before Init too: what to draw under the UI. without one there is only UI
+  void SetScene(std::unique_ptr<SceneLayer> Layer) {
+    Scene = std::move(Layer);
+  }
 
   // makes Init's window hidden, and never fullscreen. the tests ask for this
   // before anything starts the renderer: a window that opens takes focus,
@@ -254,9 +258,6 @@ class RenderSystem {
 
   ViewPortController* GetPrimaryViewport();
   std::vector<ViewPortController*> ViewPortList() const;
-
-  // what is drawn under the UI
-  WorldScene* GetScene() const { return Scene.get(); }
 
   // the RmlUi context drawn over Viewport, or null for a viewport this
   // system didn't make. main thread only

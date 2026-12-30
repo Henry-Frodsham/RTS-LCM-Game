@@ -31,7 +31,7 @@ struct ScreenRect {
 // there and waiting a frame or more for the answer - every frame, while the
 // hold-to-preview gesture was held.
 //
-// RenderSystem takes one of these for every viewport a device controls at
+// WorldScene takes one of these for every viewport a device controls at
 // the end of each RenderFrame and sends it to that player's instance (see
 // WorldScene::PublishCameraSnapshots), so a ray built from it goes through
 // the scene as the player last saw it

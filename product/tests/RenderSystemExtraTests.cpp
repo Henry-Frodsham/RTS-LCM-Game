@@ -33,7 +33,7 @@ TEST_CASE("RenderSystem - GetRenderWindowDimensions returns positive width "
   CHECK(Dims[1] > 0.f);
 }
 
-TEST_CASE("RenderSystem - a road is previewed as wide as it is once laid, and "
+TEST_CASE("WorldScene - a road is previewed as wide as it is once laid, and "
           "narrower than the way a unit would walk") {
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.Init();

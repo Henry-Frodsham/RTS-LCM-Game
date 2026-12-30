@@ -40,7 +40,7 @@ struct WheelFixture {
   entt::registry Registry;
   ErrorReporter Reporter;
   // no globe for a click to meet the ground on first, whatever another test
-  // has left in RenderSystem: the clicks below are aimed at units alone
+  // has left in WorldScene: the clicks below are aimed at units alone
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
 

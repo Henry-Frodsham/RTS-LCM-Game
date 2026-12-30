@@ -235,6 +235,20 @@ constexpr uint64_t kOverlaidState = kBlended | BGFX_STATE_MSAA;
 constexpr uint64_t kGhostState = kBlended | kDepth | kCulled;
 }  // namespace
 
+WorldScene* InstallWorldScene(RenderSystem* Renderer) {
+  RendererSetup Setup;
+  // every selected unit's facing arrow (60 vertices) goes in the scratch
+  // space once per viewport, so bgfx's 6 MB default runs out at about 2000
+  // units in four viewports
+  Setup.ScratchBytes = 32 << 20;
+  Setup.MeshFolder = kMeshFolder;
+  Renderer->Configure(std::move(Setup));
+  auto Scene = std::make_unique<WorldScene>(Renderer);
+  WorldScene* Installed = Scene.get();
+  Renderer->SetScene(std::move(Scene));
+  return Installed;
+}
+
 WorldScene::WorldScene(RenderSystem* Drawer)
     : Renderer(Drawer),
       GlobeInt(std::make_unique<GlobeInterface>(

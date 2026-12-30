@@ -15,7 +15,7 @@
 // an instance builds its cursor ray from a snapshot of its camera, on its own
 // thread, instead of sending the cursor to the render thread and waiting for
 // the ray to come back. these check the snapshot gives the ray the camera
-// itself would have, and that RenderSystem hands each player their own
+// itself would have, and that WorldScene hands each player their own
 
 namespace {
 // points across the viewport: centre, corners, and somewhere off-centre
@@ -132,7 +132,7 @@ struct CameraInbox {
 };
 }  // namespace
 
-TEST_CASE("RenderSystem - a published camera is sent to the inbox of the "
+TEST_CASE("WorldScene - a published camera is sent to the inbox of the "
          "instance its viewport is drawn for, and builds that camera's "
          "rays") {
   ViewPortController* Viewport = OrbitingViewport(6.f);
@@ -150,7 +150,7 @@ TEST_CASE("RenderSystem - a published camera is sent to the inbox of the "
                Viewport->TakeCameraSnapshot().RayThrough(0.3f, 0.6f));
 }
 
-TEST_CASE("RenderSystem - a viewport no device controls sends nothing, even "
+TEST_CASE("WorldScene - a viewport no device controls sends nothing, even "
          "with an inbox") {
   ViewPortController* Viewport = OrbitingViewport(6.f);
   CameraInbox Inbox;
@@ -164,7 +164,7 @@ TEST_CASE("RenderSystem - a viewport no device controls sends nothing, even "
   CHECK_EQ(Inbox.Received, 0);
 }
 
-TEST_CASE("RenderSystem - a camera that moves after it was sent doesn't "
+TEST_CASE("WorldScene - a camera that moves after it was sent doesn't "
          "change what was sent, so a ray matches what was drawn") {
   ViewPortController* Viewport = OrbitingViewport(6.f);
   static InputDevice Mover(nullptr, InputDeviceType::KBM);

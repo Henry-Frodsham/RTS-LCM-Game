@@ -12,7 +12,7 @@
 #include "render/RenderSystem.h"
 
 // each unit's render objects (its mesh, where it is drawn and its facing
-// arrow) live on the render side, in RenderSystem's own table keyed by the
+// arrow) live on the render side, in WorldScene's own table keyed by the
 // unit's entity. the world side holds no
 // pointers to them: it names the unit in every event, and nothing is sent
 // back.

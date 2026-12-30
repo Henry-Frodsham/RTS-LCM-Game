@@ -19,12 +19,16 @@
 #include "render/GlobeInterface.h"
 #include "render/RenderEvent.h"
 #include "render/RenderSystem.h"
+#include "render/SceneLayer.h"
 #include "render/TickInterpolation.h"
 #include "render/UnitIndicatorController.h"
 #include "render/ViewFrustum.h"
 #include "render/ViewPortController.h"
 #include "sim/SimulationLinks.h"
 #include "sim/WorldEvent.h"
+
+// where the game's meshes are, for MeshAssetPath
+inline constexpr const char* kMeshFolder = "resources/globe/mesh";
 
 // a unit's facing arrow: a solid in its own space, pointing along +z with
 // +y up, carried at Offset from the unit (in the unit's space, so it turns
@@ -166,29 +170,24 @@ UnitBanner PreviewBanner(int Owner, const SettlementPreviewObject& Preview);
 
 // this game's world as it is drawn: the globe and its lens, the units and
 // their facing arrows, zones, roads, previews, bars and banners. it hears of
-// them on the render bus, and RenderSystem calls it at each point in a frame.
-// main thread only
-class WorldScene {
+// them on the render bus. main thread only
+class WorldScene : public SceneLayer {
  public:
   explicit WorldScene(RenderSystem* Renderer);
 
-  // subscribes to its events on the render bus, once there are overlays to
-  // draw bars and banners with
-  void Listen(EventBus* RenderBus);
-  void OnGpuReady();
-  void OnViewPortCreated(ViewPortController* ViewPort);
-  // once a frame, after the render queue is drained
-  void Update(float TickAlpha);
-  // takes a new globe to the GPU
-  void Upload();
+  void Listen(EventBus* RenderBus) override;
+  void OnGpuReady() override;
+  void OnViewPortCreated(ViewPortController* ViewPort) override;
+  void Update(float TickAlpha) override;
+  void Upload() override;
   // the globe, then every unit, then what is drawn over them: facing arrows
   // and path previews, which ignore depth and so have to come last. the view
   // draws in the order things are submitted
-  void Draw(const ViewPortController& ViewPort, bgfx::ViewId SceneView);
-  void OnFrameDrawn() { PublishCameraSnapshots(); }
-  // waits for a globe still being built, and frees what is on the GPU. there
-  // is no drawing after
-  void ReleaseGpu();
+  void Draw(const ViewPortController& ViewPort,
+            bgfx::ViewId SceneView) override;
+  void OnFrameDrawn() override { PublishCameraSnapshots(); }
+  // waits for a globe still being built
+  void ReleaseGpu() override;
 
   // moves every unit's node TickAlpha of the way from where it stood the tick
   // before last to where it stood last tick, and its health bar with it. run
@@ -354,3 +353,7 @@ class WorldScene {
 
   void ReloadConfiguration(const ConfigAppliedEvent& Event);
 };
+
+// gives Renderer this game's scene and what the scene needs of it, before its
+// Init. the scene is Renderer's, and lasts until its Shutdown
+WorldScene* InstallWorldScene(RenderSystem* Renderer);

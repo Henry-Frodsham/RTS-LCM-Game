@@ -3,7 +3,11 @@
 #include "render/RenderSystem.h"
 #include "render/WorldScene.h"
 
-// the scene the tests' one renderer draws
-inline WorldScene& TestScene() {
-  return *RenderSystem::GetInstance().GetScene();
+// set by TestsMain.cpp before any test runs
+inline WorldScene*& TestScenePointer() {
+  static WorldScene* Scene = nullptr;
+  return Scene;
 }
+
+// the scene the tests' one renderer draws
+inline WorldScene& TestScene() { return *TestScenePointer(); }

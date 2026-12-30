@@ -667,7 +667,7 @@ void WorldManager::RefreshUnitIndicators(float DT) {
 
   // health bars. each entry says where the unit stands; the render side pins
   // the bar to the top of the unit's mesh from there (see
-  // RenderSystem::SyncUnitIndicators)
+  // WorldScene::SyncUnitIndicators)
   std::vector<UnitIndicatorEntry> Snapshot;
   auto BarView = Registry.view<HealthComponent, TransformComponent>();
   for (auto [Entity, Health, Transform] : BarView.each()) {
