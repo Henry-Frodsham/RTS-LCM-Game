@@ -82,7 +82,7 @@ struct UnitRenderObjects {
   // was: scaled, then turned, then moved
   Vec3 Position;
   Quat Orientation;
-  // the way it was last told to face (FaceEntityEvent), kept as it is turned
+  // the way it last turned (SyncUnitMotionEvent), kept as it is turned
   // to the surface. unused until HasHeading
   Vec3 Heading;
   bool HasHeading = false;
@@ -107,6 +107,8 @@ struct UnitRenderObjects {
   TickPositions Motion;
 
   bool HasMesh() const { return !MeshName.empty(); }
+  // turned to stand on the surface, facing its Heading if it has one
+  void StandOn(const Vec3& Normal);
   Mat4 Transform() const;
   // the facing arrow's: at its offset from the unit, turned its own way
   Mat4 ArrowTransform() const;
@@ -362,7 +364,7 @@ class RenderSystem {
 
   void CreateEntityFromEvent(CreateUnitMeshEvent Event);
 
-  void SetEntPosFromEvent(SetEntPositionEvent Event);
+  void SyncUnitMotion(const SyncUnitMotionEvent& Event);
 
   // every unit's positions move on a tick: see TickPositions
   void EndUnitTick(SimTickEndedEvent Event);
@@ -370,7 +372,6 @@ class RenderSystem {
   void ScaleEntityFromEvent(ScaleEntityEvent Event);
 
   void RotateEntityToSurfaceNormal(RotateEntToSurfaceNormalEvent Event);
-  void FaceEntity(FaceEntityEvent Event);
 
   void ChangeEntityMaterial(ChangeEntMaterialEvent Event);
 

@@ -1100,14 +1100,12 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::CreateEntityFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<ScaleEntityEvent>(std::bind(
       &RenderSystem::ScaleEntityFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<SetEntPositionEvent>(std::bind(
-      &RenderSystem::SetEntPosFromEvent, this, std::placeholders::_1));
+  RenderBus->Subscribe<SyncUnitMotionEvent>(
+      std::bind(&RenderSystem::SyncUnitMotion, this, std::placeholders::_1));
   RenderBus->Subscribe<SimTickEndedEvent>(std::bind(
       &RenderSystem::EndUnitTick, this, std::placeholders::_1));
   RenderBus->Subscribe<RotateEntToSurfaceNormalEvent>(std::bind(
       &RenderSystem::RotateEntityToSurfaceNormal, this, std::placeholders::_1));
-  RenderBus->Subscribe<FaceEntityEvent>(
-      std::bind(&RenderSystem::FaceEntity, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeEntMaterialEvent>(std::bind(
       &RenderSystem::ChangeEntityMaterial, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeUnitVisibilityEvent>(std::bind(
@@ -1381,6 +1379,11 @@ void RenderSystem::CreateEntityFromEvent(CreateUnitMeshEvent Event) {
   Objects->MeshLabel = Event.EntityName;
   Objects->MeshTop = Meshes.at(Event.MeshName).BoundsMax.y;
 }
+void UnitRenderObjects::StandOn(const Vec3& Normal) {
+  Orientation = HasHeading ? ComputeFacingOrientation(Heading, Normal)
+                           : Quat::RotationBetween(Vec3::UnitY(), Normal)
+                                 .Normalised();
+}
 void RenderSystem::RotateEntityToSurfaceNormal(
     RotateEntToSurfaceNormalEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
@@ -1389,24 +1392,23 @@ void RenderSystem::RotateEntityToSurfaceNormal(
   // Event.SurfaceNormal now comes straight from GlobeRayHit::SurfaceNormal,
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
-  Objects->Orientation =
-      Objects->HasHeading
-          ? ComputeFacingOrientation(Objects->Heading, Event.SurfaceNormal)
-          : Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal)
-                .Normalised();
+  Objects->StandOn(Event.SurfaceNormal);
 }
-void RenderSystem::FaceEntity(FaceEntityEvent Event) {
-  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects) return;
-  Objects->Heading = Event.Forward;
-  Objects->HasHeading = true;
-  Objects->Orientation = ComputeFacingOrientation(Event.Forward, Event.Up);
-}
-void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
-  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects) return;
-  // the unit itself is moved each frame, see PlaceUnitsBetweenTicks
-  Objects->Motion.MoveTo(Event.Vec);
+void RenderSystem::SyncUnitMotion(const SyncUnitMotionEvent& Event) {
+  for (const UnitMotion& Moved : Event.Moves) {
+    UnitRenderObjects* Objects = FindUnitObjects(Moved.Unit);
+    if (!Objects) continue;
+    // the unit itself is moved each frame, see PlaceUnitsBetweenTicks
+    Objects->Motion.MoveTo(Moved.Position);
+    if (Moved.Turned) {
+      Objects->Heading = Moved.Forward;
+      Objects->HasHeading = true;
+    }
+    Objects->StandOn(Moved.Up);
+    if (Moved.Turned && Objects->HasArrow) {
+      Objects->Arrow.Orientation = Objects->Orientation;
+    }
+  }
 }
 
 void RenderSystem::EndUnitTick(SimTickEndedEvent) {
