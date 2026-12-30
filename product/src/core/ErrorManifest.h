@@ -234,7 +234,7 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
       "the match could not be joined or filled", "Network"}},
     {ErrorCode::NET_BAD_MESSAGE,
      {ErrorCode::NET_BAD_MESSAGE, ErrorLevel::ERR,
-      "a network message could not be read, and was dropped", "Network"}},
+      "a network message could not be read", "Network"}},
     {ErrorCode::NET_PEER_LEFT,
      {ErrorCode::NET_PEER_LEFT, ErrorLevel::ERR,
       "a machine left the match, and the game goes on without it",

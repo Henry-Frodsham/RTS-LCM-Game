@@ -247,6 +247,12 @@
     <ClCompile Include="LockstepTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="MatchCodecTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ByteStreamTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="MatrixTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

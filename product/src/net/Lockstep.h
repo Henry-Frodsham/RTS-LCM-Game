@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "input/PlayerNumbering.h"
-#include "sim/SimCommand.h"
 
 // one peer's commands for one tick, and the hash of its simulation after an
 // earlier tick, as sent to every other peer every tick, empty or not: an
@@ -15,7 +14,8 @@
 struct TickBundle {
   uint64_t Tick = 0;
   int Peer = 0;
-  std::vector<QueuedCommand> Commands;
+  // as the game encoded them. nothing here reads them
+  std::vector<uint8_t> Commands;
   // the hash of the sender's simulation once HashedTick was applied
   // (HashSimulation), or no hash yet
   uint64_t HashedTick = 0;
@@ -47,8 +47,10 @@ std::vector<int> FirstPlayerIds(const std::vector<int>& SeatsByPeer);
 // T + InputDelay by every peer, which gives it that long to arrive, and no
 // peer applies a tick until it has every peer's bundle for it.
 //
-// no transport and no threads: the world thread hands it what it sent and
-// what arrived, and asks whether the next tick can run
+// what a command is, and the order a tick's are applied in, are the game's:
+// here they are only bytes. no transport and no threads either: the world
+// thread hands it what it sent and what arrived, and asks whether the next
+// tick can run
 class Lockstep {
  public:
   Lockstep(int LocalPeer, std::set<int> Peers, uint64_t InputDelay);
@@ -56,7 +58,7 @@ class Lockstep {
   // this peer's commands given on tick Now, put off to Now + InputDelay,
   // with the hash of its simulation after tick Now - 1 if there was one.
   // the bundle is kept for this peer and returned for sending to the rest
-  TickBundle Schedule(uint64_t Now, std::vector<QueuedCommand> Commands,
+  TickBundle Schedule(uint64_t Now, std::vector<uint8_t> Commands,
                       std::optional<uint64_t> PreviousHash);
 
   // a bundle from another peer. one from a peer not in the game, or for a
@@ -67,9 +69,9 @@ class Lockstep {
   // need none: nothing could have been given for them
   bool Ready(uint64_t Tick) const;
 
-  // every peer's commands for a ready tick, in (tick, player, sequence)
-  // order, which is the same on every peer. the tick is forgotten after
-  std::vector<QueuedCommand> Take(uint64_t Tick);
+  // every peer's bundle for a ready tick, in peer order, which is the same
+  // on every peer. the tick is forgotten after
+  std::vector<TickBundle> Take(uint64_t Tick);
 
   // a peer has left: ticks from From on don't wait for its bundles. the host
   // decides From, the tick after the last bundle it relayed from the peer,

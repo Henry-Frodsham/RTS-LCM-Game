@@ -118,6 +118,9 @@
     <ClCompile Include="src\net\Lockstep.cpp">
       <Filter>net</Filter>
     </ClCompile>
+    <ClCompile Include="src\net\MatchCodec.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
     <ClCompile Include="src\net\NetMatch.cpp">
       <Filter>net</Filter>
     </ClCompile>
@@ -474,6 +477,9 @@
     <ClInclude Include="src\net\CommandCodec.h">
       <Filter>net</Filter>
     </ClInclude>
+    <ClInclude Include="src\net\ByteStream.h">
+      <Filter>net</Filter>
+    </ClInclude>
     <ClInclude Include="src\net\LanBrowser.h">
       <Filter>net</Filter>
     </ClInclude>
@@ -484,6 +490,9 @@
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="src\net\Lockstep.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\net\MatchCodec.h">
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="src\net\NetMatch.h">

@@ -1,10 +1,13 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "net/CommandCodec.h"
+#include "net/MatchCodec.h"
 #include "DetachedRenderQueue.h"
 #include "net/NetMatch.h"
 #include "net/NetSession.h"
@@ -51,9 +54,9 @@ void Deliver(Machine* From, Machine* To) {
   EventBus Relay;
   Relay.Subscribe<SendBundleEvent>([To](const SendBundleEvent& Event) {
     std::vector<uint8_t> Bytes;
-    CommandCodec::EncodeBundle(Event.Bundle, &Bytes);
+    MatchCodec::EncodeBundle(Event.Bundle, &Bytes);
     size_t Offset = 0;
-    To->Incoming.Enqueue(*CommandCodec::DecodeBundle(Bytes, &Offset));
+    To->Incoming.Enqueue(*MatchCodec::DecodeBundle(Bytes, &Offset));
   });
   From->Sent.Dispatch(Relay);
 }
@@ -182,4 +185,98 @@ TEST_CASE("NetMatch - a machine leaving isn't the end of the match") {
   A.Incoming.Enqueue(PeerLeftEvent{1, 0});
   CHECK(A.Match.TryStep(&A.World));
   CHECK_FALSE(A.Match.Ended());
+}
+
+TEST_CASE("NetMatch - a tick's commands are applied in player order, each "
+          "player's in the order given, whichever machine sent them") {
+  Machine A(0), B(1);
+  Start(&A, &B);
+  // machine 0 is first by number, but gives the later player's commands
+  for (const char* Name : {"b1", "b2"}) {
+    A.World.CompFactory->CommandQueue->Enqueue(Unit(2, Name));
+  }
+  for (const char* Name : {"a1", "a2"}) {
+    B.World.CompFactory->CommandQueue->Enqueue(Unit(1, Name));
+  }
+  RunBoth(&A, &B, 3);
+  auto Owners = [](const Machine& M) {
+    std::vector<std::pair<uint32_t, int>> Out;
+    for (auto [Entity, Owner] :
+         M.World.GetRegistry().view<OwnershipComponent>().each()) {
+      Out.emplace_back(static_cast<uint32_t>(Entity), Owner.PlayerID);
+    }
+    std::sort(Out.begin(), Out.end());
+    return Out;
+  };
+  CHECK(Owners(A) == Owners(B));
+  REQUIRE_EQ(Owners(A).size(), 4u);
+  CHECK_EQ(Owners(A)[0].second, 1);
+  CHECK_EQ(Owners(A)[1].second, 1);
+  CHECK_EQ(Owners(A)[2].second, 2);
+  CHECK_EQ(Owners(A)[3].second, 2);
+}
+
+TEST_CASE("NetMatch - the simulations stay the same state for state through "
+          "a fight") {
+  Machine A(0), B(1);
+  Start(&A, &B);
+  A.World.CompFactory->CommandQueue->Enqueue(Unit(1, "a1"));
+  B.World.CompFactory->CommandQueue->Enqueue(Unit(2, "b1"));
+  RunBoth(&A, &B, 3);
+  for (int Tick = 0; Tick < 40; ++Tick) {
+    const uint64_t Before = HashSimulation(A.World.GetRegistry());
+    RunBoth(&A, &B, 1);
+    CAPTURE(Tick);
+    REQUIRE_EQ(HashSimulation(A.World.GetRegistry()),
+               HashSimulation(B.World.GetRegistry()));
+    // and the fight does change something
+    CHECK_NE(HashSimulation(A.World.GetRegistry()), Before);
+  }
+}
+
+TEST_CASE("NetMatch - a simulation that drifts is found out by both "
+          "machines") {
+  Machine A(0), B(1);
+  Start(&A, &B);
+  A.World.CompFactory->CommandQueue->Enqueue(Unit(1, "a1"));
+  RunBoth(&A, &B, 5);
+  REQUIRE_EQ(A.Units(), 1u);
+
+  // something outside the commands moves the unit on A only
+  const entt::entity Moved =
+      *A.World.GetRegistry().view<TransformComponent>().begin();
+  A.World.CompFactory->TryGetComponent<TransformComponent>(Moved)
+      ->Position.x += 0.001f;
+  const uint64_t Drifted = A.Match.TicksRun();
+  RunBoth(&A, &B, 6);
+  REQUIRE(A.Match.State().DesyncedAt().has_value());
+  REQUIRE(B.Match.State().DesyncedAt().has_value());
+  CHECK_EQ(*A.Match.State().DesyncedAt(), Drifted);
+  CHECK_EQ(*B.Match.State().DesyncedAt(), Drifted);
+}
+
+TEST_CASE("NetMatch - commands that can't be read end the match, at their "
+          "tick, with nothing of the tick applied") {
+  Machine A(0);
+  A.GiveGlobe();
+  REQUIRE(A.Match.TryStep(&A.World));
+  A.World.CompFactory->CommandQueue->Enqueue(Unit(1, "a1"));
+  // a whole command, then part of another
+  TickBundle Broken;
+  Broken.Tick = 2;
+  Broken.Peer = 1;
+  Broken.Commands = CommandCodec::EncodeAll(
+      {QueuedCommand{2, 2, 0, Unit(2, "b1")}});
+  Broken.Commands.push_back(0);
+  A.Incoming.Enqueue(TickBundle(Broken));
+
+  // the ticks before it still run
+  CHECK(A.Match.TryStep(&A.World));
+  CHECK(A.Match.TryStep(&A.World));
+  CHECK_FALSE(A.Match.Ended());
+  CHECK_FALSE(A.Match.TryStep(&A.World));
+  CHECK(A.Match.Ended());
+  CHECK_FALSE(A.Match.TryStep(&A.World));
+  CHECK_EQ(A.Match.TicksRun(), 2u);
+  CHECK_EQ(A.Units(), 0u);
 }

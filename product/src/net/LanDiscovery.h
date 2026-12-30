@@ -18,7 +18,7 @@ inline constexpr uint16_t kDefaultDiscoveryPort = 7778;
 inline constexpr size_t kLanNameMax = 32;
 // bump whenever the lobby or match messages change, so a build is never
 // shown a host it can't play with
-inline constexpr uint8_t kLanProtocol = 1;
+inline constexpr uint8_t kLanProtocol = 2;
 
 // what a host says of itself
 struct LanReply {

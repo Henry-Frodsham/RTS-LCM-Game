@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "input/PlayerNumbering.h"
-#include "net/CommandCodec.h"
+#include "net/MatchCodec.h"
 
 namespace {
 // the first byte of every message
@@ -360,7 +360,7 @@ void NetSession::SendSeats() {
 
 void NetSession::SendTerms(ENetPeer* To) {
   std::vector<uint8_t> Message{kTerms};
-  CommandCodec::EncodeMatch(Match, &Message);
+  MatchCodec::EncodeMatch(Match, &Message);
   Send(To, Message);
 }
 
@@ -394,7 +394,7 @@ void NetSession::StartMatch() {
     Theirs.LocalPeer = Peer;
     Theirs.FirstPlayerId = Firsts[Peer];
     std::vector<uint8_t> Welcome{kWelcome};
-    CommandCodec::EncodeMatch(Theirs, &Welcome);
+    MatchCodec::EncodeMatch(Theirs, &Welcome);
     Send(Guests[Index], Welcome);
     Connected[Peer] = Guests[Index];
   }
@@ -416,7 +416,7 @@ void NetSession::Receive(ENetPeer* From, const std::vector<uint8_t>& Message) {
   size_t Offset = 1;
   if (Type == kBundle && At == Stage::Playing) {
     std::optional<TickBundle> Bundle =
-        CommandCodec::DecodeBundle(Message, &Offset);
+        MatchCodec::DecodeBundle(Message, &Offset);
     if (Bundle && Offset == Message.size()) {
       if (IsHost) {
         // a machine speaks only for itself
@@ -462,7 +462,7 @@ void NetSession::Receive(ENetPeer* From, const std::vector<uint8_t>& Message) {
     return;
   } else if (Type == kTerms && !IsHost) {
     std::optional<MatchSettings> Terms =
-        CommandCodec::DecodeMatch(Message, &Offset);
+        MatchCodec::DecodeMatch(Message, &Offset);
     if (Terms && Offset == Message.size()) {
       LobbyQueue->Enqueue(LobbyTermsEvent{*Terms});
       return;
@@ -480,7 +480,7 @@ void NetSession::Receive(ENetPeer* From, const std::vector<uint8_t>& Message) {
     return;
   } else if (Type == kWelcome && !IsHost && At == Stage::Waiting) {
     std::optional<MatchSettings> Settings =
-        CommandCodec::DecodeMatch(Message, &Offset);
+        MatchCodec::DecodeMatch(Message, &Offset);
     if (Settings) {
       Match = *Settings;
       At = Stage::Playing;
@@ -504,7 +504,7 @@ void NetSession::Send(ENetPeer* To, const std::vector<uint8_t>& Message) {
 // to every machine this one is connected to but the bundle's own
 void NetSession::SendBundle(const TickBundle& Bundle) {
   std::vector<uint8_t> Message{kBundle};
-  CommandCodec::EncodeBundle(Bundle, &Message);
+  MatchCodec::EncodeBundle(Bundle, &Message);
   for (auto& [Index, Peer] : Connected) {
     if (Index != Bundle.Peer) {
       Send(Peer, Message);

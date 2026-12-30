@@ -1,140 +1,54 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "net/CommandCodec.h"
 
-#include <algorithm>
-#include <bit>
-#include <cstring>
 #include <optional>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
-namespace {
-class Writer {
- public:
-  explicit Writer(std::vector<uint8_t>* Bytes) : Out(Bytes) {}
+#include "net/ByteStream.h"
 
-  template <typename T>
-  void Bits(T Value) {
-    static_assert(std::is_trivially_copyable_v<T>);
-    uint8_t Raw[sizeof(T)];
-    std::memcpy(Raw, &Value, sizeof(T));
-    // little endian whatever the machine
-    if constexpr (std::endian::native == std::endian::big) {
-      std::reverse(std::begin(Raw), std::end(Raw));
-    }
-    Out->insert(Out->end(), std::begin(Raw), std::end(Raw));
-  }
+namespace {
+class Writer : public ByteWriter {
+ public:
+  using ByteWriter::ByteWriter;
+
   void Vec(const Vec3& V) {
     Bits(V.x);
     Bits(V.y);
     Bits(V.z);
   }
-  void Text(const std::string& S) {
-    Bits(static_cast<uint32_t>(S.size()));
-    Out->insert(Out->end(), S.begin(), S.end());
-  }
   void Biomes(const std::vector<BiomeType>& List) {
-    Bits(static_cast<uint32_t>(List.size()));
+    Count(List.size());
     for (BiomeType Biome : List) Bits(Biome);
   }
   void Entity(entt::entity E) { Bits(static_cast<uint32_t>(E)); }
   void Counts(const std::vector<int32_t>& List) {
-    Bits(static_cast<uint32_t>(List.size()));
+    Count(List.size());
     for (const int32_t Value : List) Bits(Value);
   }
-
- private:
-  std::vector<uint8_t>* Out;
 };
 
-// reads in step with Writer. once a read runs past the end every later read
-// gives zero and Ok() is false
-class Reader {
+class Reader : public ByteReader {
  public:
-  Reader(const std::vector<uint8_t>& Bytes, size_t Offset)
-      : In(Bytes), At(Offset) {}
+  using ByteReader::ByteReader;
 
-  template <typename T>
-  T Bits() {
-    T Value{};
-    if (!Ok() || In.size() - At < sizeof(T)) {
-      Failed = true;
-      return Value;
-    }
-    uint8_t Raw[sizeof(T)];
-    std::memcpy(Raw, In.data() + At, sizeof(T));
-    if constexpr (std::endian::native == std::endian::big) {
-      std::reverse(std::begin(Raw), std::end(Raw));
-    }
-    std::memcpy(&Value, Raw, sizeof(T));
-    At += sizeof(T);
-    return Value;
-  }
   Vec3 Vec() {
     const float X = Bits<float>(), Y = Bits<float>(), Z = Bits<float>();
     return Vec3(X, Y, Z);
   }
-  std::string Text() {
-    const uint32_t Size = Bits<uint32_t>();
-    if (!Ok() || In.size() - At < Size) {
-      Failed = true;
-      return {};
-    }
-    std::string S(In.begin() + At, In.begin() + At + Size);
-    At += Size;
-    return S;
-  }
-  std::vector<BiomeType> Biomes() {
-    const uint32_t Count = Bits<uint32_t>();
-    std::vector<BiomeType> List;
-    // a count larger than what is left can't be real
-    if (!Ok() || In.size() - At < Count) {
-      Failed = true;
-      return List;
-    }
-    for (uint32_t Index = 0; Index < Count; ++Index) {
-      List.push_back(Bits<BiomeType>());
-    }
-    return List;
-  }
-  entt::entity Entity() { return static_cast<entt::entity>(Bits<uint32_t>()); }
-  std::vector<entt::entity> Entities() {
-    const uint32_t Count = Bits<uint32_t>();
-    std::vector<entt::entity> List;
-    // a count larger than what is left can't be real
-    if (!Ok() || (In.size() - At) / sizeof(uint32_t) < Count) {
-      Failed = true;
-      return List;
-    }
-    for (uint32_t Index = 0; Index < Count; ++Index) {
-      List.push_back(Entity());
-    }
-    return List;
-  }
-
-  std::vector<int32_t> Counts() {
-    const uint32_t Count = Bits<uint32_t>();
-    std::vector<int32_t> List;
-    // a count larger than what is left can't be real
-    if (!Ok() || (In.size() - At) / sizeof(int32_t) < Count) {
-      Failed = true;
-      return List;
-    }
-    for (uint32_t Index = 0; Index < Count; ++Index) {
-      List.push_back(Bits<int32_t>());
-    }
-    return List;
-  }
-
-  bool Ok() const { return !Failed; }
-  size_t Offset() const { return At; }
+  std::vector<BiomeType> Biomes() { return List<BiomeType>(); }
+  entt::entity Entity() { return Bits<entt::entity>(); }
+  std::vector<entt::entity> Entities() { return List<entt::entity>(); }
+  std::vector<int32_t> Counts() { return List<int32_t>(); }
 
  private:
-  const std::vector<uint8_t>& In;
-  size_t At;
-  bool Failed = false;
+  template <typename T>
+  std::vector<T> List() {
+    std::vector<T> Items(Count(sizeof(T)));
+    for (T& Item : Items) Item = Bits<T>();
+    return Items;
+  }
 };
 
 void Write(Writer& W, const CameraSnapshot& Camera) {
@@ -615,71 +529,23 @@ std::optional<QueuedCommand> Decode(const std::vector<uint8_t>& Bytes,
   return QueuedCommand{Tick, PlayerId, Sequence, std::move(*Command)};
 }
 
-void EncodeBundle(const TickBundle& Bundle, std::vector<uint8_t>* Out) {
-  Writer W(Out);
-  W.Bits(Bundle.Tick);
-  W.Bits<int32_t>(Bundle.Peer);
-  W.Bits<uint8_t>(Bundle.HasHash);
-  W.Bits(Bundle.HashedTick);
-  W.Bits(Bundle.Hash);
-  W.Bits(static_cast<uint32_t>(Bundle.Commands.size()));
-  for (const QueuedCommand& Command : Bundle.Commands) {
-    Encode(Command, Out);
+std::vector<uint8_t> EncodeAll(const std::vector<QueuedCommand>& Commands) {
+  std::vector<uint8_t> Bytes;
+  for (const QueuedCommand& Command : Commands) {
+    Encode(Command, &Bytes);
   }
+  return Bytes;
 }
 
-std::optional<TickBundle> DecodeBundle(const std::vector<uint8_t>& Bytes,
-                                       size_t* Offset) {
-  Reader R(Bytes, *Offset);
-  TickBundle Bundle;
-  Bundle.Tick = R.Bits<uint64_t>();
-  Bundle.Peer = R.Bits<int32_t>();
-  Bundle.HasHash = R.Bits<uint8_t>() != 0;
-  Bundle.HashedTick = R.Bits<uint64_t>();
-  Bundle.Hash = R.Bits<uint64_t>();
-  const uint32_t Count = R.Bits<uint32_t>();
-  // every command takes more than a byte, so a count larger than what is
-  // left can't be real
-  if (!R.Ok() || Count > Bytes.size() - R.Offset()) return std::nullopt;
-  size_t At = R.Offset();
-  for (uint32_t Index = 0; Index < Count; ++Index) {
+std::optional<std::vector<QueuedCommand>> DecodeAll(
+    const std::vector<uint8_t>& Bytes) {
+  std::vector<QueuedCommand> Commands;
+  for (size_t At = 0; At < Bytes.size();) {
     std::optional<QueuedCommand> Command = Decode(Bytes, &At);
     if (!Command) return std::nullopt;
-    Bundle.Commands.push_back(std::move(*Command));
+    Commands.push_back(std::move(*Command));
   }
-  *Offset = At;
-  return Bundle;
-}
-
-void EncodeMatch(const MatchSettings& Match, std::vector<uint8_t>* Out) {
-  Writer W(Out);
-  W.Bits<int32_t>(Match.LocalPeer);
-  W.Bits<int32_t>(Match.Peers);
-  W.Bits<int32_t>(Match.FirstPlayerId);
-  W.Bits(Match.Seed);
-  W.Bits(Match.Subdivisions);
-  W.Bits(Match.Radius);
-  W.Bits(Match.InputDelay);
-}
-
-std::optional<MatchSettings> DecodeMatch(const std::vector<uint8_t>& Bytes,
-                                         size_t* Offset) {
-  Reader R(Bytes, *Offset);
-  MatchSettings Match;
-  Match.LocalPeer = R.Bits<int32_t>();
-  Match.Peers = R.Bits<int32_t>();
-  Match.FirstPlayerId = R.Bits<int32_t>();
-  Match.Seed = R.Bits<uint32_t>();
-  Match.Subdivisions = R.Bits<uint32_t>();
-  Match.Radius = R.Bits<float>();
-  Match.InputDelay = R.Bits<uint64_t>();
-  // a peer outside the match can't be this machine, and player ids start at 1
-  if (!R.Ok() || Match.LocalPeer < 0 || Match.LocalPeer >= Match.Peers ||
-      Match.FirstPlayerId < kOfflineFirstPlayerId) {
-    return std::nullopt;
-  }
-  *Offset = R.Offset();
-  return Match;
+  return Commands;
 }
 
 }  // namespace CommandCodec

@@ -41,9 +41,8 @@ TickBundle BundleFrom(int Peer, uint64_t Tick) {
   Bundle.HasHash = true;
   Bundle.HashedTick = Tick - 4;
   Bundle.Hash = 0xABCDEF0123456789ull;
-  Bundle.Commands.push_back(
-      QueuedCommand{Tick, Peer * kSeatsPerPeer + 1, 0,
-                    ClearSelectionCommand(Peer * kSeatsPerPeer + 1)});
+  // the session doesn't read them, so any bytes do
+  Bundle.Commands = {0, 255, static_cast<uint8_t>(Peer)};
   return Bundle;
 }
 
@@ -300,8 +299,7 @@ TEST_CASE("NetSession - a bundle reaches every other machine, passed on by "
     CHECK_EQ(Bundle.Tick, 10u);
     CHECK_EQ(Bundle.Peer, 1);
     CHECK_EQ(Bundle.Hash, 0xABCDEF0123456789ull);
-    REQUIRE_EQ(Bundle.Commands.size(), 1u);
-    CHECK_EQ(Bundle.Commands[0].PlayerId, kSeatsPerPeer + 1);
+    CHECK(Bundle.Commands == BundleFrom(1, 10).Commands);
   }
 
   // the host's own reaches both guests

@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <set>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -19,14 +18,11 @@ Lockstep::Lockstep(int LocalPeer, std::set<int> Peers, uint64_t InputDelay)
   Everyone.insert(Local);
 }
 
-TickBundle Lockstep::Schedule(uint64_t Now, std::vector<QueuedCommand> Commands,
+TickBundle Lockstep::Schedule(uint64_t Now, std::vector<uint8_t> Commands,
                               std::optional<uint64_t> PreviousHash) {
   TickBundle Bundle;
   Bundle.Tick = Now + Delay;
   Bundle.Peer = Local;
-  for (QueuedCommand& Command : Commands) {
-    Command.Tick = Bundle.Tick;
-  }
   Bundle.Commands = std::move(Commands);
   if (PreviousHash && Now > 0) {
     Bundle.HasHash = true;
@@ -53,11 +49,6 @@ void Lockstep::Receive(TickBundle Bundle) {
     } else if (Bundle.HashedTick + kHashWindow >= NextToApply) {
       EarlyHashes[Bundle.HashedTick].push_back(Bundle.Hash);
     }
-  }
-  // a peer's commands are stamped by that peer, but only the bundle's tick
-  // and peer are trusted
-  for (QueuedCommand& Command : Bundle.Commands) {
-    Command.Tick = Bundle.Tick;
   }
   const uint64_t Tick = Bundle.Tick;
   const int Peer = Bundle.Peer;
@@ -92,29 +83,22 @@ bool Lockstep::Ready(uint64_t Tick) const {
   });
 }
 
-std::vector<QueuedCommand> Lockstep::Take(uint64_t Tick) {
-  std::vector<QueuedCommand> Commands;
+std::vector<TickBundle> Lockstep::Take(uint64_t Tick) {
+  std::vector<TickBundle> Bundles;
   auto Found = Waiting.find(Tick);
   if (Found != Waiting.end()) {
     for (auto& [Peer, Bundle] : Found->second) {
-      for (QueuedCommand& Command : Bundle.Commands) {
-        Commands.push_back(std::move(Command));
-      }
+      Bundles.push_back(std::move(Bundle));
     }
     Waiting.erase(Found);
   }
-  std::sort(Commands.begin(), Commands.end(),
-            [](const QueuedCommand& A, const QueuedCommand& B) {
-              return std::tie(A.Tick, A.PlayerId, A.Sequence) <
-                     std::tie(B.Tick, B.PlayerId, B.Sequence);
-            });
   NextToApply = std::max(NextToApply, Tick + 1);
   if (NextToApply > kHashWindow) {
     const uint64_t Oldest = NextToApply - kHashWindow;
     OwnHashes.erase(OwnHashes.begin(), OwnHashes.lower_bound(Oldest));
     EarlyHashes.erase(EarlyHashes.begin(), EarlyHashes.lower_bound(Oldest));
   }
-  return Commands;
+  return Bundles;
 }
 
 void Lockstep::Compare(uint64_t Tick, uint64_t Hash) {
