@@ -271,6 +271,7 @@ class RenderSystem {
   int BackbufferHeight = 0;
   ShaderLibrary Shaders;
   bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
+  bgfx::UniformHandle LensUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle RmlSampler = BGFX_INVALID_HANDLE;
 
@@ -291,25 +292,20 @@ class RenderSystem {
   bool TimeGpu = false;
   void ApplyDebugFlags();
   ScreenShotSink ShotSink;
-  // the globe's colours, which are a vertex buffer of their own
   bgfx::VertexLayout GlobeColourLayout;
+  bgfx::VertexLayout GlobeRichnessLayout;
   bgfx::VertexLayout PositionLayout;
   UnitInstanceBatches InstanceScratch;
   // this frame's facing arrows, gathered once and drawn in every view
   FacingArrowBatches ArrowScratch;
-  // the globe's positions, which never change, and its colours, which the
-  // lens does, so only they are sent again
+  // the globe's positions, its biomes' colours and its richness in every
+  // deposit (GlobeLens.h), none of which change once it is made
   bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
-  bgfx::DynamicVertexBufferHandle GlobeColours = BGFX_INVALID_HANDLE;
-  // what the lens recolours it from: the globe's colours as the biomes
-  // coloured them, with each vertex's richness, and the deposits they are of
-  VisualMeshBufferData GlobeMesh;
-  // the colours last painted, kept to be written over next time
-  std::vector<float> GlobePainted;
+  bgfx::VertexBufferHandle GlobeColours = BGFX_INVALID_HANDLE;
+  std::vector<bgfx::VertexBufferHandle> GlobeRichness;
+  void DestroyGlobeBuffers();
   std::vector<DepositSpec> GlobeDeposits;
   int32_t ActiveLens = -1;
-  // paints the globe's buffer for ActiveLens
-  void PaintGlobe();
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
 
   // every mesh a unit has asked for, by name

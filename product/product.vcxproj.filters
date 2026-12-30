@@ -172,6 +172,9 @@
     <ClInclude Include="src\render\GlobeEvent.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\GlobeLens.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\GlobeInterface.h">
       <Filter>render</Filter>
     </ClInclude>
@@ -556,6 +559,9 @@
       <Filter>net</Filter>
     </ClCompile>
     <ClCompile Include="src\render\BgfxDevice.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\GlobeLens.cpp">
       <Filter>render</Filter>
     </ClCompile>
     <ClCompile Include="src\render\GlobeInterface.cpp">

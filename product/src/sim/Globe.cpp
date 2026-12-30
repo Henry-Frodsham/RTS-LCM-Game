@@ -565,35 +565,6 @@ VisualMeshBufferData Globe::BuildVisualMeshData(
   return Result;
 }
 
-void LensedColours(const VisualMeshBufferData& Mesh,
-                   const std::vector<DepositSpec>& Deposits, int32_t Lens,
-                   std::vector<float>* Out) {
-  *Out = Mesh.Colours;
-  if (Lens < 0 || static_cast<std::size_t>(Lens) >= Deposits.size() ||
-      Mesh.DepositCount != Deposits.size()) {
-    return;
-  }
-  const std::size_t Which = static_cast<std::size_t>(Lens);
-  // where there is a deposit the colour is the deposit's by richness, which
-  // takes 256 values, and not the biome's: worked out once each
-  std::array<LensColour, 256> ByRichness;
-  for (std::size_t Richness = 0; Richness < ByRichness.size(); ++Richness) {
-    ByRichness[Richness] = LensColourFor(
-        Deposits[Which], static_cast<uint8_t>(Richness), {0.f, 0.f, 0.f});
-  }
-  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
-    float* c = &(*Out)[i * 3];
-    const uint8_t Richness = Mesh.Richness[i * Mesh.DepositCount + Which];
-    const LensColour Lit = Richness == kNoDeposit
-                               ? LensColourFor(Deposits[Which], Richness,
-                                               {c[0], c[1], c[2]})
-                               : ByRichness[Richness];
-    c[0] = Lit.r;
-    c[1] = Lit.g;
-    c[2] = Lit.b;
-  }
-}
-
 Globe::SurfaceSample Globe::SampleSurface(const Vec3& Direction) const {
   // the slope over about a refined triangle of the game's globe either side
   constexpr float kNormalStep = 0.002f;

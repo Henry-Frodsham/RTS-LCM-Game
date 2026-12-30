@@ -7,6 +7,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -18,6 +19,7 @@
 
 #include "core/PerfZones.h"
 #include "render/BgfxDevice.h"
+#include "render/GlobeLens.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
 #include "render/RenderColours.h"
@@ -367,11 +369,9 @@ void RenderSystem::Shutdown() {
       if (bgfx::isValid(Mesh.Vertices)) bgfx::destroy(Mesh.Vertices);
       if (bgfx::isValid(Mesh.Indices)) bgfx::destroy(Mesh.Indices);
     }
-    if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
-    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
-    if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+    DestroyGlobeBuffers();
     for (bgfx::UniformHandle Uniform :
-         {OwnerUniform, ColourUniform, RmlSampler}) {
+         {OwnerUniform, ColourUniform, LensUniform, RmlSampler}) {
       if (bgfx::isValid(Uniform)) bgfx::destroy(Uniform);
     }
     Shaders.Destroy();
@@ -479,17 +479,19 @@ void RenderSystem::RenderFrame(float TickAlpha) {
   }
 }
 
-void RenderSystem::PaintGlobe() {
-  if (!bgfx::isValid(GlobeColours)) return;
-  LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
-  const auto Bytes = static_cast<uint32_t>(GlobePainted.size() * sizeof(float));
-  bgfx::update(GlobeColours, 0, bgfx::copy(GlobePainted.data(), Bytes));
-}
+void RenderSystem::SetLens(SetLensEvent Event) { ActiveLens = Event.Deposit; }
 
-void RenderSystem::SetLens(SetLensEvent Event) {
-  if (Event.Deposit == ActiveLens) return;
-  ActiveLens = Event.Deposit;
-  PaintGlobe();
+void RenderSystem::DestroyGlobeBuffers() {
+  if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+  if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
+  if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+  for (const bgfx::VertexBufferHandle Stream : GlobeRichness) {
+    if (bgfx::isValid(Stream)) bgfx::destroy(Stream);
+  }
+  GlobeVertices = BGFX_INVALID_HANDLE;
+  GlobeColours = BGFX_INVALID_HANDLE;
+  GlobeIndices = BGFX_INVALID_HANDLE;
+  GlobeRichness.clear();
 }
 
 void RenderSystem::ResizeTo(int Width, int Height) {
@@ -505,31 +507,29 @@ void RenderSystem::ResizeTo(int Width, int Height) {
 void RenderSystem::UploadWaiting() {
   VisualMeshBufferData GlobeData;
   if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
-    if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
-    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
-    if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+    DestroyGlobeBuffers();
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
                    static_cast<uint32_t>(GlobeData.IndexData.size() *
                                          sizeof(uint32_t))),
         BGFX_BUFFER_INDEX32);
-    GlobeData.IndexData = {};
-    GlobeMesh = std::move(GlobeData);
     GlobeDeposits = GlobeInt->GetGlobe() != nullptr
                         ? GlobeInt->GetGlobe()->GetDeposits()
                         : std::vector<DepositSpec>{};
     GlobeVertices = bgfx::createVertexBuffer(
-        bgfx::copy(GlobeMesh.Positions.data(),
-                   static_cast<uint32_t>(GlobeMesh.Positions.size() *
+        bgfx::copy(GlobeData.Positions.data(),
+                   static_cast<uint32_t>(GlobeData.Positions.size() *
                                          sizeof(float))),
         PositionLayout);
-    // the lens never moves a vertex
-    GlobeMesh.Positions = {};
-    LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
-    GlobeColours = bgfx::createDynamicVertexBuffer(
-        bgfx::copy(GlobePainted.data(),
-                   static_cast<uint32_t>(GlobePainted.size() * sizeof(float))),
-        GlobeColourLayout);
+    const auto Bytes = [](const std::vector<uint8_t>& Data) {
+      return bgfx::copy(Data.data(), static_cast<uint32_t>(Data.size()));
+    };
+    GlobeColours = bgfx::createVertexBuffer(Bytes(PackGlobeColours(GlobeData)),
+                                            GlobeColourLayout);
+    for (size_t i = 0; i < RichnessStreamCount(GlobeData); ++i) {
+      GlobeRichness.push_back(bgfx::createVertexBuffer(
+          Bytes(PackRichness(GlobeData, i)), GlobeRichnessLayout));
+    }
   }
 
   for (auto& [Name, Mesh] : Meshes) {
@@ -588,6 +588,13 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     bgfx::setTransform(Model);
     bgfx::setVertexBuffer(0, GlobeVertices);
     bgfx::setVertexBuffer(1, GlobeColours);
+    GlobeLens Lens = GlobeLensFor(GlobeDeposits, ActiveLens);
+    if (Lens.Stream >= GlobeRichness.size()) Lens = GlobeLens();
+    bgfx::setVertexBuffer(2, GlobeRichness[Lens.Stream]);
+    const std::array<std::array<float, 4>, 4> LensValues = {
+        Lens.Channel, Lens.Poorest, Lens.Richest, Lens.Rank};
+    bgfx::setUniform(LensUniform, LensValues.data(),
+                     static_cast<uint16_t>(LensValues.size()));
     bgfx::setIndexBuffer(GlobeIndices);
     bgfx::setState(kSolidState);
     bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
@@ -933,6 +940,7 @@ bool RenderSystem::InitGpu() {
   }
   OwnerUniform = bgfx::createUniform("u_owner", bgfx::UniformType::Vec4);
   ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
+  LensUniform = bgfx::createUniform("u_lens", bgfx::UniformType::Vec4, 4);
   RmlSampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
   RmlRenderer.UseProgram(Shaders.Get(ShaderProgram::Rml), RmlSampler);
 
@@ -942,9 +950,12 @@ bool RenderSystem::InitGpu() {
       .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
       .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
       .end();
-  // as Globe::BuildVisualMeshData lays the colours out
+  // as PackGlobeColours and PackRichness lay them out
   GlobeColourLayout.begin()
-      .add(bgfx::Attrib::Color0, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+      .end();
+  GlobeRichnessLayout.begin()
+      .add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
       .end();
   PositionLayout.begin()
       .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)

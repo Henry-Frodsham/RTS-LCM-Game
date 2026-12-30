@@ -11,7 +11,7 @@
 // the build (shaders/shaders.targets in Visual Studio, CMakeLists.txt
 // elsewhere) into resources/shaders/<backend>/.
 //
-//   Globe      vs_colour + fs_colour      the globe's vertex colours
+//   Globe      vs_globe + fs_colour       the globe's vertex colours, and lens
 //   Unit       vs_unit + fs_colour        units and cities, instanced
 //   OwnerOnly  vs_position + fs_owner_only  facing arrows and path previews
 //   Rml        vs_rml + fs_rml            the UI, as RmlUi lays it out
