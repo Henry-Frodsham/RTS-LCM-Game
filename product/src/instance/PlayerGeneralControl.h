@@ -85,11 +85,16 @@ class PlayerGeneralControl {
   // isn't known yet, or the ray misses the globe
   bool GroundAt(float ScreenX, float ScreenY, GlobeRayHit* Out) const;
 
+  // whether the player's UI covers a point on the viewport: a click there is
+  // the UI's
+  bool IsOverUi(float ScreenX, float ScreenY) const;
+
   // the biome of the ground under the cursor, if the cursor is on it
   std::optional<BiomeType> BiomeUnderCursor() const;
 
-  // the click that picks the end of the road being placed
-  void ConfirmRoadEnd(const ActionContext& Context);
+  // the click that picks where the road being placed ends, or the settlement
+  // stands
+  void ConfirmSpot(const ActionContext& Context);
 
   // the click half of a finished select gesture - one ray at where the cursor
   // came back up, sent to the simulation to pick with

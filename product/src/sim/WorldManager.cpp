@@ -26,6 +26,7 @@
 #include "instance/Player.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
+#include "sim/Villages.h"
 
 namespace {
 // how long a unit keeps showing its health bar and facing arrow after it
@@ -242,6 +243,7 @@ void WorldManager::Tick(float DT, const std::vector<QueuedCommand>* Commands) {
   }
   {
     PERF_ZONE("sim/GrowCities");
+    BindVillages(&Registry);
     GrowCities(&Registry);
   }
   {
@@ -382,6 +384,7 @@ void WorldManager::AdvanceMovingEntities(float DT) {
   constexpr float kArrivalEpsilonSq = 1e-6f;
   const RoadMap* Roads = FindRoads(Registry);
 
+  std::vector<UnitMotion> Moves;
   auto View = Registry.view<MovableComponent, TransformComponent>();
   for (auto [Entity, Mover, Transform] : View.each()) {
     if (!Mover.IsMoving()) {
@@ -389,8 +392,8 @@ void WorldManager::AdvanceMovingEntities(float DT) {
     }
 
     FacingComponent* Facing = Registry.try_get<FacingComponent>(Entity);
-    FacingArrowComponent* Arrow =
-        Registry.try_get<FacingArrowComponent>(Entity);
+    UnitMotion Moved;
+    Moved.Unit = Entity;
 
     // the walk happens on the transform. the render side is only told the
     // result, and ignores it for a unit whose objects it hasn't made yet.
@@ -413,16 +416,10 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         // vector usable for the front-arc attack check, rather than a raw
         // chord direction. a mover with no FacingComponent still has its
         // mesh turned to face the way it goes
-        Vec3 Heading;
-        Vec3* Forward = Facing ? &Facing->Forward : &Heading;
         if (ComputeSurfaceFacing(Transform.Position, TargetPos, Transform.Up,
-                                 Forward)) {
-          if (Arrow) {
-            Links.RenderQueue->Enqueue(UpdateFacingArrowOrientationEvent(
-                Entity, *Forward, Transform.Up));
-          }
-          Links.RenderQueue->Enqueue(
-              FaceEntityEvent(Entity, *Forward, Transform.Up));
+                                 &Moved.Forward)) {
+          Moved.Turned = true;
+          if (Facing) Facing->Forward = Moved.Forward;
         }
       }
 
@@ -431,15 +428,18 @@ void WorldManager::AdvanceMovingEntities(float DT) {
         Transform.Up = WorldGlobe->GetTileSurfaceNormal(NextTile);
         Budget -= std::sqrt(DistSq) * Cost;
         Mover.Path.pop_front();
-        Links.RenderQueue->Enqueue(
-            RotateEntToSurfaceNormalEvent(Entity, Transform.Up));
       } else {
         Transform.Position += Delta * (Budget / (std::sqrt(DistSq) * Cost));
         Budget = 0.f;
       }
     }
 
-    Links.RenderQueue->Enqueue(SetEntPositionEvent(Entity, Transform.Position));
+    Moved.Position = Transform.Position;
+    Moved.Up = Transform.Up;
+    Moves.push_back(Moved);
+  }
+  if (!Moves.empty()) {
+    Links.RenderQueue->Enqueue(SyncUnitMotionEvent(std::move(Moves)));
   }
 }
 

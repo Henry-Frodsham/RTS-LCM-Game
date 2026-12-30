@@ -45,6 +45,7 @@ SpawnCityCommand GoodsCity() {
   Smelter.Staff[static_cast<std::size_t>(SocialClass::Skilled)] = 2;
   Smelter.HasLevels = true;
   Smelter.Coastal = true;
+  Smelter.Biomes = {BiomeType::Hills, BiomeType::Forest};
   Smelter.Cost = 9876543210;
   Smelter.Points = 12;
   Smelter.Land[static_cast<std::size_t>(BiomeType::Forest)] = 150;
@@ -89,6 +90,9 @@ std::vector<QueuedCommand> OneOfEach() {
       Stamped(BuySharesCommand(4, "mill")),
       Stamped(BuildRoadCommand(5, Vec3(0.25f, -3.f, 8.f))),
       Stamped(PreviewRoadCommand(6, Vec3(-0.5f, 2.f, 4.f))),
+      Stamped(FoundVillageCommand(7, Vec3(1.5f, -2.f, 0.25f), "lumber_camp",
+                                  "node", "entity")),
+      Stamped(PreviewSettlementCommand(8, "city", Vec3(-1.f, 0.5f, 3.f))),
   };
 }
 

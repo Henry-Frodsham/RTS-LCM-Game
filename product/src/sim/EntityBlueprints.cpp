@@ -28,6 +28,8 @@ constexpr float kMaxSecondsPerPerson = 86400.f;
 // bounds on a city's "buildings", so the work towards a unit fits in 64 bits
 // (CityStockComponent) however many people the city has
 constexpr int32_t kMaxRings = 8;
+// the furthest a settlement's placing rules reach, in tiles
+constexpr int32_t kMaxPlacingTiles = 1000;
 constexpr int32_t kMaxYield = 10000;
 // the most markets a caravan may trade in on a trip
 constexpr int32_t kMaxStops = 16;
@@ -523,6 +525,10 @@ bool ReadBuildings(const Json& Entry, const std::string& Where,
         !Read(Item, "coastal", Building, &Spec.Coastal, Error)) {
       return false;
     }
+    if (Item.contains("biomes") &&
+        !ReadBiomes(Item, Building, &Spec.Biomes, Error)) {
+      return false;
+    }
     const std::array<std::pair<const char*, ResourceCounts*>, 3> Rates = {{
         {"per_minute", &Spec.PerMinute},
         {"inputs", &Spec.Inputs},
@@ -705,9 +711,10 @@ bool ReadProjects(const Json& Entry, const std::string& Where,
   return true;
 }
 
-// the catalogue's "banner_tiers": each a name for when its banners shrink and
-// go (BannerTier). optional, as is either distance in a tier, but a tier that
-// shrinks has to go somewhere further out
+// the catalogue's "banner_tiers": each a name for how its banners shrink
+// (BannerTier). all optional. a tier that shrinks either hides, further out
+// ("hide_from"), or stops shrinking at "min_scale" ("shrink_to"). "size" is
+// its banners' full size, at most a whole banner
 bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
   const auto Found = Root.find("banner_tiers");
   if (Found == Root.end()) {
@@ -726,18 +733,102 @@ bool ReadBannerTiers(const Json& Root, BannerTiers* Out, std::string* Error) {
          !ReadPositive(Entry, "shrink_from", Where, &Tier.ShrinkFrom,
                        Error)) ||
         (Entry.contains("hide_from") &&
-         !ReadPositive(Entry, "hide_from", Where, &Tier.HideFrom, Error))) {
+         !ReadPositive(Entry, "hide_from", Where, &Tier.HideFrom, Error)) ||
+        (Entry.contains("shrink_to") &&
+         !ReadPositive(Entry, "shrink_to", Where, &Tier.ShrinkTo, Error)) ||
+        (Entry.contains("min_scale") &&
+         !ReadPositive(Entry, "min_scale", Where, &Tier.MinScale, Error)) ||
+        (Entry.contains("size") &&
+         !ReadPositive(Entry, "size", Where, &Tier.Size, Error))) {
       return false;
     }
-    if (Entry.contains("shrink_from") && !Entry.contains("hide_from")) {
-      return Fail(Error, Where + " shrinks but never hides");
+    if (Tier.Size > 1.f) {
+      return Fail(Error, Where + "'s \"size\" is above one");
+    }
+    if (Tier.MinScale > 1.f) {
+      return Fail(Error, Where + "'s \"min_scale\" is above one");
+    }
+    if (Entry.contains("shrink_from") && !Entry.contains("hide_from") &&
+        !Entry.contains("shrink_to")) {
+      return Fail(Error, Where + " shrinks but never stops");
+    }
+    if (Entry.contains("hide_from") && Entry.contains("shrink_to")) {
+      return Fail(Error, Where + " both hides and stops shrinking");
     }
     if (Tier.ShrinkFrom > Tier.HideFrom) {
       return Fail(Error, Where + " hides before it shrinks");
     }
+    if (Tier.ShrinkFrom > Tier.ShrinkTo) {
+      return Fail(Error, Where + " stops shrinking before it starts");
+    }
     (*Out)[Name] = Tier;
   }
   return true;
+}
+
+// a village's "village": the "max_per_city" villages one city may have (at
+// least 1), and the people it holds: "cap_share" percent of its parent's
+// heads (0 to 100), and never fewer than its "floor". it is founded within
+// "radius" tiles of its parent (at least 1), for "cost", with "settlers"
+// heads (at least 1) moved from its parent
+bool ReadVillage(const Json& Entry, const std::string& Where,
+                 const std::vector<ResourceSpec>& Goods, VillageSpec* Out,
+                 std::string* Error) {
+  const Json& Found = Entry["village"];
+  const std::string Inner = Where + "'s village";
+  if (!Found.is_object()) return Fail(Error, Inner + " is not an object");
+  if (!Read(Found, "max_per_city", Inner, &Out->MaxPerCity, Error) ||
+      !Read(Found, "cap_share", Inner, &Out->CapShare, Error) ||
+      !Read(Found, "floor", Inner, &Out->Floor, Error) ||
+      !Read(Found, "radius", Inner, &Out->Radius, Error) ||
+      !Read(Found, "settlers", Inner, &Out->Settlers, Error) ||
+      !ReadMoney(Found, "cost", Inner, &Out->Cost, Error)) {
+    return false;
+  }
+  if (Out->Radius < 1 || Out->Radius > kMaxPlacingTiles) {
+    return Fail(Error, Inner + "'s \"radius\" is not 1 to " +
+                           std::to_string(kMaxPlacingTiles));
+  }
+  if (Out->Settlers < 1 || Out->Settlers > kMaxYield) {
+    return Fail(Error, Inner + "'s \"settlers\" is out of range");
+  }
+  if (Out->MaxPerCity < 1 || Out->MaxPerCity > kMaxYield) {
+    return Fail(Error, Inner + "'s \"max_per_city\" is out of range");
+  }
+  if (Out->CapShare < 0 || Out->CapShare > 100) {
+    return Fail(Error, Inner + "'s \"cap_share\" is not 0 to 100");
+  }
+  if (Out->Floor < 0 || Out->Floor > kMaxYield) {
+    return Fail(Error, Inner + "'s \"floor\" is out of range");
+  }
+  std::vector<std::string> Resources;
+  for (const ResourceSpec& Good : Goods) Resources.push_back(Good.Key);
+  Out->Food.assign(Resources.size(), 0);
+  if (Found.contains("food_slots") &&
+      !Read(Found, "food_slots", Inner, &Out->FoodSlots, Error)) {
+    return false;
+  }
+  if (Out->FoodSlots < 0 || Out->FoodSlots > kMaxYield) {
+    return Fail(Error, Inner + "'s \"food_slots\" is out of range");
+  }
+  if (Found.contains("trade_discount") &&
+      !Read(Found, "trade_discount", Inner, &Out->TradeDiscount, Error)) {
+    return false;
+  }
+  if (Out->TradeDiscount < 0 || Out->TradeDiscount > 100) {
+    return Fail(Error, Inner + "'s \"trade_discount\" is not 0 to 100");
+  }
+  if (Found.contains("construction")) {
+    float Points = 0.f;
+    if (!Read(Found, "construction", Inner, &Points, Error)) return false;
+    if (Points < 0.f || Points * 100.f > kMaxYield) {
+      return Fail(Error, Inner + "'s \"construction\" is out of range");
+    }
+    Out->Construction = static_cast<int32_t>(std::lround(Points * 100.f));
+  }
+  return !Found.contains("food") ||
+         ReadTable(Found["food"], Inner + "'s food", Resources, 100.f,
+                   &Out->Food, Error);
 }
 
 bool ReadBlueprint(const Json& Entry, std::size_t Index,
@@ -827,6 +918,14 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
         !ReadZone(Entry, Where, &Out->Zone, Error)) {
       return false;
     }
+    if (Entry.contains("city_spacing") &&
+        !Read(Entry, "city_spacing", Where, &Out->CitySpacing, Error)) {
+      return false;
+    }
+    if (Out->CitySpacing < 0 || Out->CitySpacing > kMaxPlacingTiles) {
+      return Fail(Error, Where + "'s \"city_spacing\" is not 0 to " +
+                             std::to_string(kMaxPlacingTiles));
+    }
     if (Entry.contains("projects") &&
         !ReadProjects(Entry, Where, Goods, Out->Buildings, &Out->Projects,
                       Error)) {
@@ -834,6 +933,14 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
     }
     if (Entry.contains("road") &&
         !ReadRoad(Entry, Where, Goods, &Out->Road, Error)) {
+      return false;
+    }
+    if (Entry.contains("village") &&
+        !ReadVillage(Entry, Where, Goods, &Out->Village.emplace(), Error)) {
+      return false;
+    }
+    if (Entry.contains("villages") &&
+        !Read(Entry, "villages", Where, &Out->Villages, Error)) {
       return false;
     }
     return true;
@@ -859,9 +966,13 @@ bool ReadBlueprint(const Json& Entry, std::size_t Index,
       return Fail(Error, Where + " is a unit, and only a city has buildings");
     }
     if (Entry.contains("zone") || Entry.contains("projects") ||
-        Entry.contains("road")) {
+        Entry.contains("road") || Entry.contains("village")) {
       return Fail(Error, Where + " is a unit, and only a city has a zone, "
-                                 "projects and roads");
+                                 "projects, roads or a village");
+    }
+    if (Entry.contains("villages") || Entry.contains("city_spacing")) {
+      return Fail(Error, Where + " is a unit, and only a city founds "
+                                 "villages or keeps a \"city_spacing\"");
     }
     if (Out->Mesh.empty()) {
       return Fail(Error, Where + " is a unit, and has no \"mesh\"");
@@ -928,6 +1039,18 @@ std::optional<EntityCatalogue> EntityCatalogue::Parse(const std::string& Text,
     }
   }
   for (const EntityBlueprint& Blueprint : Catalogue.Blueprints) {
+    // a city founds villages from a village blueprint with something to
+    // specialise in
+    if (!Blueprint.Villages.empty()) {
+      const EntityBlueprint* Village = Catalogue.Find(Blueprint.Villages);
+      if (Village == nullptr || !Village->Village ||
+          Village->Buildings.Buildings.empty()) {
+        Fail(Error, "blueprint \"" + Blueprint.Name +
+                        "\" founds villages from \"" + Blueprint.Villages +
+                        "\", which is no village with buildings");
+        return std::nullopt;
+      }
+    }
     for (const std::string& Name : Blueprint.Trains) {
       if (!Names.count(Name)) {
         Fail(Error, "blueprint \"" + Blueprint.Name +

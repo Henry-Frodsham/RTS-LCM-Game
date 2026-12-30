@@ -117,8 +117,13 @@ TEST_CASE("RmlUiRenderer - a document is laid out and drawn through bgfx") {
   Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
   CHECK_EQ(Renderer.DrawsThisContext(), 0);
   F.Context->Render();
-  // the box, and its caption's glyphs
-  CHECK_GE(Renderer.DrawsThisContext(), 2);
+  Renderer.EndContext();
+  // the box shares a draw with its caption's glyphs
+  const int Draws = Renderer.DrawsThisContext();
+  CHECK_GE(Draws, 1);
+  // and there is nothing left to draw
+  Renderer.EndContext();
+  CHECK_EQ(Renderer.DrawsThisContext(), Draws);
 
   // a new context starts its count again
   Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
@@ -137,10 +142,85 @@ TEST_CASE("RmlUiRenderer - a draw with a texture bgfx can't resolve is "
   Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
   // handle 0x10000 maps to bgfx's invalid index, 0xFFFF
   Renderer.RenderGeometry(Geometry, Rml::Vector2f(0.f, 0.f), 0x10000);
+  Renderer.EndContext();
   CHECK_EQ(Renderer.DrawsThisContext(), 0);
   Renderer.RenderGeometry(Geometry, Rml::Vector2f(0.f, 0.f), 0);
+  Renderer.EndContext();
   CHECK_EQ(Renderer.DrawsThisContext(), 1);
   Renderer.ReleaseGeometry(Geometry);
+}
+
+TEST_CASE("RmlUiRenderer - pieces share a draw until the texture, scissor or "
+          "transform changes") {
+  UiFixture F;
+  RmlUiRenderer& Renderer = F.RS.GetRmlRenderer();
+  const Rml::Vertex Corners[3] = {};
+  const int Order[3] = {0, 1, 2};
+  const Rml::CompiledGeometryHandle Piece = Renderer.CompileGeometry(
+      Rml::Span<const Rml::Vertex>(Corners, 3), Rml::Span<const int>(Order, 3));
+  const Rml::byte White[4] = {255, 255, 255, 255};
+  const auto Texture = [&]() {
+    return Renderer.GenerateTexture(Rml::Span<const Rml::byte>(White, 4),
+                                    Rml::Vector2i(1, 1));
+  };
+  const Rml::TextureHandle One = Texture();
+  const Rml::TextureHandle Two = Texture();
+  const auto Draw = [&](Rml::TextureHandle With) {
+    Renderer.RenderGeometry(Piece, Rml::Vector2f(1.f, 2.f), With);
+  };
+  const auto Begin = [&]() {
+    Renderer.BeginContext(1, 0, 0, 800, 600, 800, 600);
+  };
+  const auto DrawsMade = [&]() {
+    Renderer.EndContext();
+    return Renderer.DrawsThisContext();
+  };
+
+  // untextured pieces go with any texture, but two textures don't mix
+  Begin();
+  for (const Rml::TextureHandle With : {Rml::TextureHandle(0), One,
+                                        Rml::TextureHandle(0), One}) {
+    Draw(With);
+  }
+  CHECK_EQ(DrawsMade(), 1);
+  Begin();
+  Draw(One);
+  Draw(Two);
+  Draw(One);
+  CHECK_EQ(DrawsMade(), 3);
+
+  // told the scissor it already has, it goes on gathering
+  Begin();
+  Draw(One);
+  Renderer.SetScissorRegion(Rml::Rectanglei::FromSize({10, 10}));
+  Renderer.EnableScissorRegion(true);
+  Draw(One);
+  Renderer.SetScissorRegion(Rml::Rectanglei::FromSize({10, 10}));
+  Renderer.EnableScissorRegion(true);
+  Draw(One);
+  Renderer.SetScissorRegion(Rml::Rectanglei::FromSize({20, 10}));
+  Draw(One);
+  CHECK_EQ(DrawsMade(), 3);
+
+  Begin();
+  Draw(One);
+  const Rml::Matrix4f Turn = Rml::Matrix4f::Identity();
+  Renderer.SetTransform(&Turn);
+  Draw(One);
+  Renderer.SetTransform(nullptr);
+  CHECK_EQ(DrawsMade(), 2);
+
+  // a texture going away is drawn with first, and what a context left
+  // undrawn isn't drawn in the next
+  Begin();
+  Draw(Two);
+  Renderer.ReleaseTexture(Two);
+  CHECK_EQ(Renderer.DrawsThisContext(), 1);
+  Draw(One);
+  Begin();
+  CHECK_EQ(DrawsMade(), 0);
+  Renderer.ReleaseTexture(One);
+  Renderer.ReleaseGeometry(Piece);
 }
 
 TEST_CASE("RmlUiRenderer - the context's hit tests find the box where it was "

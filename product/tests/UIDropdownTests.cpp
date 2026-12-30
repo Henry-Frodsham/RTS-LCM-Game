@@ -181,3 +181,29 @@ TEST_CASE("UIDropdown - set, it shows the choice without reporting it; one "
   CHECK(Button.Visible);
   CHECK_FALSE(D.Open());
 }
+
+TEST_CASE("UIDropdown - restricted, it lists only the options allowed, one "
+          "under another, and chooses the first of them") {
+  Dropdown D(2985);
+  D.Element.Restrict({false, true});
+  D.RS.RenderQueue->Dispatch();
+  CHECK_EQ(D.Element.GetChosen(), 1u);
+  const UiElement& Button = D.Find("_mode");
+  D.PressOn(Button);
+  CHECK_FALSE(D.Row(0).Visible);
+  REQUIRE(D.Row(1).Visible);
+  // in the first row's place
+  CHECK(D.Row(1).Top == doctest::Approx(Button.Top + Button.Height));
+  D.Press(0.9f, 0.9f);
+
+  // a choice that stays allowed is kept, and with none allowed all are listed
+  D.Element.Restrict({true, true});
+  D.RS.RenderQueue->Dispatch();
+  CHECK_EQ(D.Element.GetChosen(), 1u);
+  D.Element.Restrict({});
+  D.RS.RenderQueue->Dispatch();
+  D.PressOn(Button);
+  CHECK(D.Row(0).Visible);
+  CHECK(D.Row(1).Visible);
+  CHECK(D.Chosen.empty());
+}

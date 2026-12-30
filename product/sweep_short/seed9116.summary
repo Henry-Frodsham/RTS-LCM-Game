@@ -1,0 +1,51 @@
+D3D11 WARNING: ID3D11VertexShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11VertexShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11VertexShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11VertexShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11VertexShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11VertexShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+D3D11 WARNING: ID3D11PixelShader::SetPrivateData: Existing private data of same name with different size found! [ STATE_SETTING WARNING #55: SETPRIVATEDATA_CHANGINGPARAMS]
+FUZZ: state 3 at tick 20
+FUZZ: state 1 at tick 87
+FUZZ: state 5 at tick 96
+FUZZ: state 4 at tick 109
+FUZZ: tick 200, 0 things in the world
+FUZZ: tick 400, 0 things in the world
+FUZZ: tick 600, 0 things in the world
+FUZZ: tick 800, 0 things in the world
+FUZZ: tick 1000, 0 things in the world
+FUZZ: tick 1200, 0 things in the world
+FUZZ: tick 1400, 0 things in the world
+FUZZ: state 0 at tick 1532
+FUZZ-UI: interaction_wheel_3_1 pressed 1 times
+FUZZ-UI: lens_bar_1 pressed 2 times
+FUZZ-UI: lens_group_1 pressed 2 times
+FUZZ-UI: lens_pick_option3_1 pressed 1 times
+FUZZ-UI: main_options_apply_1 pressed 3 times
+FUZZ-UI: main_options_back_1 pressed 2 times
+FUZZ-UI: main_options_drag_threshold_fill_1 pressed 1 times
+FUZZ-UI: main_options_drag_threshold_handle_1 pressed 2 times
+FUZZ-UI: main_options_input_group_1 pressed 1 times
+FUZZ-UI: main_options_joystick_deadzone_1 pressed 2 times
+FUZZ-UI: main_options_joystick_deadzone_handle_1 pressed 1 times
+FUZZ-UI: main_options_motion_scale_handle_1 pressed 1 times
+FUZZ-UI: main_options_online_group_1 pressed 1 times
+FUZZ-UI: main_options_orbit_sensitivity_1 pressed 2 times
+FUZZ-UI: main_options_orbit_sensitivity_fill_1 pressed 1 times
+FUZZ-UI: main_options_page_1 pressed 1 times
+FUZZ-UI: main_options_shoulder_zoom_1 pressed 3 times
+FUZZ-UI: main_options_shoulder_zoom_handle_1 pressed 1 times
+FUZZ-UI: main_options_trigger_threshold_1 pressed 3 times
+FUZZ-UI: main_options_trigger_threshold_handle_1 pressed 1 times
+FUZZ-UI: top_bar_1 pressed 1 times

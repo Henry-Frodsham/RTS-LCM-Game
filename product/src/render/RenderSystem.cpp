@@ -7,6 +7,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -18,6 +19,7 @@
 
 #include "core/PerfZones.h"
 #include "render/BgfxDevice.h"
+#include "render/GlobeLens.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
 #include "render/RenderColours.h"
@@ -38,6 +40,9 @@ constexpr size_t kRoadVerticesPerDraw = 30000;
 // terrain between its corners doesn't hide it
 constexpr float kCityZoneHalfWidthFraction = 0.0015f;
 constexpr float kCityZoneLiftFraction = 0.002f;
+// the ground of a settlement being placed, clear of the terrain between its
+// rings and of any zone line under it
+constexpr float kPlacementLiftFraction = 0.004f;
 // how far a house sinks into the ground, as a share of its own height. not of
 // the globe's radius: a house is one size whatever the globe's, so a big
 // globe would bury it
@@ -266,17 +271,41 @@ constexpr uint64_t kSolidState = kWriteColour | kDepth | kCulled;
 // PATH_PREVIEW were: depth neither tested nor written, blended, no culling
 constexpr uint64_t kBlended = kWriteColour | BGFX_STATE_BLEND_ALPHA;
 constexpr uint64_t kOverlaidState = kBlended | BGFX_STATE_MSAA;
+// the houses of a settlement being placed: blended, but with depth, so the
+// far side of one doesn't show through its near side
+constexpr uint64_t kGhostState = kBlended | kDepth | kCulled;
 constexpr uint64_t kUiState = kBlended;
 
 std::pair<SDL_WindowID, bool*> CloseWatch;
 }  // namespace
 
-uint32_t BgfxDebugFlags(bool ShowFrameStats) {
-#ifdef NDEBUG
-  return BGFX_DEBUG_NONE;
-#else
-  return ShowFrameStats ? BGFX_DEBUG_STATS : BGFX_DEBUG_NONE;
+uint32_t BgfxDebugFlags(bool ShowFrameStats, bool TimeGpu) {
+  uint32_t Flags = TimeGpu ? BGFX_DEBUG_PROFILER : BGFX_DEBUG_NONE;
+#ifndef NDEBUG
+  if (ShowFrameStats) Flags |= BGFX_DEBUG_STATS;
 #endif
+  return Flags;
+}
+
+std::optional<GpuTimings> ReadGpuTimings(const bgfx::Stats& Stats) {
+  if (Stats.gpuTimerFreq <= 0) return std::nullopt;
+  const auto Ms = [&Stats](int64_t Begin, int64_t End) {
+    return 1000.0 * static_cast<double>(std::max<int64_t>(End - Begin, 0)) /
+           static_cast<double>(Stats.gpuTimerFreq);
+  };
+  GpuTimings Times;
+  Times.Frame = Stats.gpuFrameNum;
+  // the views alone: Stats' own gpuTimeBegin to gpuTimeEnd takes in the card
+  // idling until the next frame, so it follows the frame rate, not the work
+  for (uint16_t Index = 0; Index < Stats.numViews; ++Index) {
+    const bgfx::ViewStats& View = Stats.viewStats[Index];
+    // a viewport's scene view is its first, and its UI's the second
+    double* Into =
+        View.view % kViewsPerViewPort == 0 ? &Times.SceneMs : &Times.UiMs;
+    *Into += Ms(View.gpuTimeBegin, View.gpuTimeEnd);
+  }
+  if (Times.TotalMs() <= 0) return std::nullopt;
+  return Times;
 }
 
 bool SDLCALL WatchForClose(void* User, SDL_Event* Event) {
@@ -340,11 +369,9 @@ void RenderSystem::Shutdown() {
       if (bgfx::isValid(Mesh.Vertices)) bgfx::destroy(Mesh.Vertices);
       if (bgfx::isValid(Mesh.Indices)) bgfx::destroy(Mesh.Indices);
     }
-    if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
-    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
-    if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+    DestroyGlobeBuffers();
     for (bgfx::UniformHandle Uniform :
-         {OwnerUniform, ColourUniform, RmlSampler}) {
+         {OwnerUniform, ColourUniform, LensUniform, RmlSampler}) {
       if (bgfx::isValid(Uniform)) bgfx::destroy(Uniform);
     }
     Shaders.Destroy();
@@ -452,17 +479,19 @@ void RenderSystem::RenderFrame(float TickAlpha) {
   }
 }
 
-void RenderSystem::PaintGlobe() {
-  if (!bgfx::isValid(GlobeColours)) return;
-  LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
-  const auto Bytes = static_cast<uint32_t>(GlobePainted.size() * sizeof(float));
-  bgfx::update(GlobeColours, 0, bgfx::copy(GlobePainted.data(), Bytes));
-}
+void RenderSystem::SetLens(SetLensEvent Event) { ActiveLens = Event.Deposit; }
 
-void RenderSystem::SetLens(SetLensEvent Event) {
-  if (Event.Deposit == ActiveLens) return;
-  ActiveLens = Event.Deposit;
-  PaintGlobe();
+void RenderSystem::DestroyGlobeBuffers() {
+  if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
+  if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
+  if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+  for (const bgfx::VertexBufferHandle Stream : GlobeRichness) {
+    if (bgfx::isValid(Stream)) bgfx::destroy(Stream);
+  }
+  GlobeVertices = BGFX_INVALID_HANDLE;
+  GlobeColours = BGFX_INVALID_HANDLE;
+  GlobeIndices = BGFX_INVALID_HANDLE;
+  GlobeRichness.clear();
 }
 
 void RenderSystem::ResizeTo(int Width, int Height) {
@@ -477,32 +506,31 @@ void RenderSystem::ResizeTo(int Width, int Height) {
 
 void RenderSystem::UploadWaiting() {
   VisualMeshBufferData GlobeData;
-  if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
-    if (bgfx::isValid(GlobeVertices)) bgfx::destroy(GlobeVertices);
-    if (bgfx::isValid(GlobeColours)) bgfx::destroy(GlobeColours);
-    if (bgfx::isValid(GlobeIndices)) bgfx::destroy(GlobeIndices);
+  if (GlobeInt->TakeMeshData(&GlobeData, &Chunks) &&
+      GlobeData.VertexCount > 0) {
+    DestroyGlobeBuffers();
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
                    static_cast<uint32_t>(GlobeData.IndexData.size() *
                                          sizeof(uint32_t))),
         BGFX_BUFFER_INDEX32);
-    GlobeData.IndexData = {};
-    GlobeMesh = std::move(GlobeData);
     GlobeDeposits = GlobeInt->GetGlobe() != nullptr
                         ? GlobeInt->GetGlobe()->GetDeposits()
                         : std::vector<DepositSpec>{};
     GlobeVertices = bgfx::createVertexBuffer(
-        bgfx::copy(GlobeMesh.Positions.data(),
-                   static_cast<uint32_t>(GlobeMesh.Positions.size() *
+        bgfx::copy(GlobeData.Positions.data(),
+                   static_cast<uint32_t>(GlobeData.Positions.size() *
                                          sizeof(float))),
         PositionLayout);
-    // the lens never moves a vertex
-    GlobeMesh.Positions = {};
-    LensedColours(GlobeMesh, GlobeDeposits, ActiveLens, &GlobePainted);
-    GlobeColours = bgfx::createDynamicVertexBuffer(
-        bgfx::copy(GlobePainted.data(),
-                   static_cast<uint32_t>(GlobePainted.size() * sizeof(float))),
-        GlobeColourLayout);
+    const auto Bytes = [](const std::vector<uint8_t>& Data) {
+      return bgfx::copy(Data.data(), static_cast<uint32_t>(Data.size()));
+    };
+    GlobeColours = bgfx::createVertexBuffer(Bytes(PackGlobeColours(GlobeData)),
+                                            GlobeColourLayout);
+    for (size_t i = 0; i < RichnessStreamCount(GlobeData); ++i) {
+      GlobeRichness.push_back(bgfx::createVertexBuffer(
+          Bytes(PackRichness(GlobeData, i)), GlobeRichnessLayout));
+    }
   }
 
   for (auto& [Name, Mesh] : Meshes) {
@@ -553,6 +581,9 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   // the unclaimed menu viewport, as Ogre's viewingPlayerID was
   const float Viewer = static_cast<float>(Controller->GetViewerPlayerId());
 
+  const ViewFrustum Frustum = ViewFrustum::FromViewProjection(
+      Camera.ViewProjection(Controller->Aspect()));
+
   if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices) &&
       bgfx::isValid(GlobeColours)) {
     float Model[16];
@@ -561,16 +592,27 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     bgfx::setTransform(Model);
     bgfx::setVertexBuffer(0, GlobeVertices);
     bgfx::setVertexBuffer(1, GlobeColours);
-    bgfx::setIndexBuffer(GlobeIndices);
+    GlobeLens Lens = GlobeLensFor(GlobeDeposits, ActiveLens);
+    if (Lens.Stream >= GlobeRichness.size()) Lens = GlobeLens();
+    bgfx::setVertexBuffer(2, GlobeRichness[Lens.Stream]);
+    const std::array<std::array<float, 4>, 4> LensValues = {
+        Lens.Channel, Lens.Poorest, Lens.Richest, Lens.Rank};
+    bgfx::setUniform(LensUniform, LensValues.data(),
+                     static_cast<uint16_t>(LensValues.size()));
     bgfx::setState(kSolidState);
-    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
+    for (const IndexRange& Range :
+         VisibleGlobe(Chunks, Frustum, GlobeInt->GetGlobeCentre(),
+                      Camera.Position())) {
+      bgfx::setIndexBuffer(GlobeIndices, Range.First, Range.Count);
+      // the rest of what is set serves the next range too
+      bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe), 0,
+                   BGFX_DISCARD_INDEX_BUFFER);
+    }
+    bgfx::discard();
   }
 
   // one instanced draw per mesh, of the units the camera can see
-  CollectUnitInstances(UnitObjects, Meshes,
-                       ViewFrustum::FromViewProjection(
-                           Camera.ViewProjection(Controller->Aspect())),
-                       &InstanceScratch);
+  CollectUnitInstances(UnitObjects, Meshes, Frustum, &InstanceScratch);
   for (const auto& [MeshName, Instances] : InstanceScratch) {
     const LoadedMesh* Mesh = FindMesh(MeshName);
     if (Instances.empty() || Mesh == nullptr ||
@@ -638,6 +680,28 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
     }
   }
 
+  for (const auto& [Owner, Preview] : SettlementPreviews) {
+    if (Owner != Controller->GetViewerPlayerId()) continue;
+    const Rgba& Colour = Preview.Valid ? RenderColours::kPlacementValid
+                                       : RenderColours::kPlacementInvalid;
+    SubmitPositions(Preview.Ground, Mat4::Identity(),
+                    static_cast<float>(Owner), Colour,
+                    BGFX_STATE_DEPTH_TEST_LEQUAL);
+    const LoadedMesh* Mesh = FindMesh(Preview.HouseMesh);
+    if (Mesh == nullptr || !bgfx::isValid(Mesh->Vertices)) continue;
+    for (const Mat4& House : Preview.Houses) {
+      float Model[16];
+      ToBgfx(House, Model);
+      bgfx::setTransform(Model);
+      SetVec4(OwnerUniform, static_cast<float>(Owner), Viewer, 0.f, 0.f);
+      SetColour(ColourUniform, Colour);
+      bgfx::setVertexBuffer(0, Mesh->Vertices);
+      bgfx::setIndexBuffer(Mesh->Indices);
+      bgfx::setState(kGhostState);
+      bgfx::submit(SceneView, Shaders.Get(ShaderProgram::OwnerOnly));
+    }
+  }
+
   for (const auto& [Owner, Preview] : PathPreviews) {
     if (!Preview.Visible) continue;
     SubmitPositions(Preview.Strip, Mat4::Identity(),
@@ -681,6 +745,7 @@ void RenderSystem::DrawUiContext(Rml::Context* Context,
   {
     ScopedAddMs Timer(&Timings.UiRenderMs);
     Context->Render();
+    RmlRenderer.EndContext();
   }
   Timings.UiDraws += RmlRenderer.DrawsThisContext();
 }
@@ -870,8 +935,7 @@ bool RenderSystem::InitGpu() {
     return false;
   }
 
-  bgfx::setDebug(
-      BgfxDebugFlags(RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
+  ApplyDebugFlags();
 
   std::string Why;
   if (!Shaders.Load(bgfx::getRendererType(), &Why)) {
@@ -885,6 +949,7 @@ bool RenderSystem::InitGpu() {
   }
   OwnerUniform = bgfx::createUniform("u_owner", bgfx::UniformType::Vec4);
   ColourUniform = bgfx::createUniform("u_colour", bgfx::UniformType::Vec4);
+  LensUniform = bgfx::createUniform("u_lens", bgfx::UniformType::Vec4, 4);
   RmlSampler = bgfx::createUniform("s_texture", bgfx::UniformType::Sampler);
   RmlRenderer.UseProgram(Shaders.Get(ShaderProgram::Rml), RmlSampler);
 
@@ -894,9 +959,12 @@ bool RenderSystem::InitGpu() {
       .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
       .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
       .end();
-  // as Globe::BuildVisualMeshData lays the colours out
+  // as PackGlobeColours and PackRichness lay them out
   GlobeColourLayout.begin()
-      .add(bgfx::Attrib::Color0, 3, bgfx::AttribType::Float)
+      .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+      .end();
+  GlobeRichnessLayout.begin()
+      .add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
       .end();
   PositionLayout.begin()
       .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
@@ -1052,14 +1120,12 @@ void RenderSystem::InitRenderResponsibility() {
       &RenderSystem::CreateEntityFromEvent, this, std::placeholders::_1));
   RenderBus->Subscribe<ScaleEntityEvent>(std::bind(
       &RenderSystem::ScaleEntityFromEvent, this, std::placeholders::_1));
-  RenderBus->Subscribe<SetEntPositionEvent>(std::bind(
-      &RenderSystem::SetEntPosFromEvent, this, std::placeholders::_1));
+  RenderBus->Subscribe<SyncUnitMotionEvent>(
+      std::bind(&RenderSystem::SyncUnitMotion, this, std::placeholders::_1));
   RenderBus->Subscribe<SimTickEndedEvent>(std::bind(
       &RenderSystem::EndUnitTick, this, std::placeholders::_1));
   RenderBus->Subscribe<RotateEntToSurfaceNormalEvent>(std::bind(
       &RenderSystem::RotateEntityToSurfaceNormal, this, std::placeholders::_1));
-  RenderBus->Subscribe<FaceEntityEvent>(
-      std::bind(&RenderSystem::FaceEntity, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeEntMaterialEvent>(std::bind(
       &RenderSystem::ChangeEntityMaterial, this, std::placeholders::_1));
   RenderBus->Subscribe<ChangeUnitVisibilityEvent>(std::bind(
@@ -1086,6 +1152,8 @@ void RenderSystem::InitRenderResponsibility() {
       std::bind(&RenderSystem::AddRoads, this, std::placeholders::_1));
   RenderBus->Subscribe<UpdateCityZoneEvent>(
       std::bind(&RenderSystem::UpdateCityZone, this, std::placeholders::_1));
+  RenderBus->Subscribe<UpdateSettlementPreviewEvent>(std::bind(
+      &RenderSystem::UpdateSettlementPreview, this, std::placeholders::_1));
 
   // globe events
   RenderBus->Subscribe<ChangeGlobeVisibilityEvent>(std::bind(
@@ -1128,10 +1196,22 @@ void RenderSystem::ReloadConfiguration(ConfigAppliedEvent Event) {
   }
 
   RenderConfig->LoadOrReload();
-  if (Gpu) {
-    bgfx::setDebug(BgfxDebugFlags(
-        RenderConfig->GetValueOrDefault<bool>("DebugFrameStats")));
-  }
+  if (Gpu) ApplyDebugFlags();
+}
+
+void RenderSystem::ApplyDebugFlags() {
+  bgfx::setDebug(BgfxDebugFlags(
+      RenderConfig->GetValueOrDefault<bool>("DebugFrameStats"), TimeGpu));
+}
+
+void RenderSystem::SetGpuTiming(bool On) {
+  TimeGpu = On;
+  if (Gpu) ApplyDebugFlags();
+}
+
+std::optional<GpuTimings> RenderSystem::GetGpuTimings() const {
+  if (!Gpu || !TimeGpu) return std::nullopt;
+  return ReadGpuTimings(*bgfx::getStats());
 }
 
 // the bars have to be re-pinned every frame, not only when the units change -
@@ -1212,8 +1292,15 @@ void CollectUnitInstances(
   for (auto& [Name, Instances] : *Out) {
     Instances.clear();
   }
+  // most units share a mesh with the one before, which saves looking it and
+  // its batch up by name again for every unit
+  const std::string* LastName = nullptr;
+  const LoadedMesh* Mesh = nullptr;
+  std::vector<UnitInstance>* Batch = nullptr;
   for (const auto& [Unit, Objects] : Units) {
-    const auto House = Meshes.find(Objects.Zone.HouseMesh);
+    const auto House = Objects.Zone.Houses.empty()
+                           ? Meshes.end()
+                           : Meshes.find(Objects.Zone.HouseMesh);
     if (House != Meshes.end()) {
       const LoadedMesh& Mesh = House->second;
       const Vec3 Middle = (Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f;
@@ -1237,9 +1324,13 @@ void CollectUnitInstances(
       }
     }
     if (!Objects.HasMesh() || Objects.Hidden) continue;
-    const auto Found = Meshes.find(Objects.MeshName);
-    if (Found == Meshes.end()) continue;
-    const LoadedMesh* Mesh = &Found->second;
+    if (LastName == nullptr || *LastName != Objects.MeshName) {
+      LastName = &Objects.MeshName;
+      const auto Found = Meshes.find(Objects.MeshName);
+      Mesh = Found == Meshes.end() ? nullptr : &Found->second;
+      Batch = Mesh == nullptr ? nullptr : &(*Out)[Objects.MeshName];
+    }
+    if (Mesh == nullptr) continue;
     // the sphere round the mesh's box, carried with the unit
     const Mat4 Transform = Objects.Transform();
     const Vec3 Centre = Transform.TransformPoint(
@@ -1257,8 +1348,20 @@ void CollectUnitInstances(
     Instance.ColourAndOwner[1] = Colour.G;
     Instance.ColourAndOwner[2] = Colour.B;
     Instance.ColourAndOwner[3] = Objects.OwnerId;
-    (*Out)[Objects.MeshName].push_back(Instance);
+    Batch->push_back(Instance);
   }
+}
+
+const SettlementPreviewObject* RenderSystem::GetSettlementPreview(
+    int OwnerId) const {
+  auto Found = SettlementPreviews.find(OwnerId);
+  return Found == SettlementPreviews.end() ? nullptr : &Found->second;
+}
+
+const std::vector<std::vector<Vec3>>* RenderSystem::GetRoads(
+    int OwnerId) const {
+  const auto Found = Roads.find(OwnerId);
+  return Found == Roads.end() ? nullptr : &Found->second;
 }
 
 const PathPreviewObject* RenderSystem::GetPathPreview(int OwnerId) const {
@@ -1307,6 +1410,11 @@ void RenderSystem::CreateEntityFromEvent(CreateUnitMeshEvent Event) {
   Objects->MeshLabel = Event.EntityName;
   Objects->MeshTop = Meshes.at(Event.MeshName).BoundsMax.y;
 }
+void UnitRenderObjects::StandOn(const Vec3& Normal) {
+  Orientation = HasHeading ? ComputeFacingOrientation(Heading, Normal)
+                           : Quat::RotationBetween(Vec3::UnitY(), Normal)
+                                 .Normalised();
+}
 void RenderSystem::RotateEntityToSurfaceNormal(
     RotateEntToSurfaceNormalEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
@@ -1315,37 +1423,50 @@ void RenderSystem::RotateEntityToSurfaceNormal(
   // Event.SurfaceNormal now comes straight from GlobeRayHit::SurfaceNormal,
   // i.e. the actual face normal of the triangle that was hit - this already
   // accounts for per-tile elevation, unlike the old sphere-radial normal.
-  Objects->Orientation =
-      Objects->HasHeading
-          ? ComputeFacingOrientation(Objects->Heading, Event.SurfaceNormal)
-          : Quat::RotationBetween(Vec3::UnitY(), Event.SurfaceNormal)
-                .Normalised();
+  Objects->StandOn(Event.SurfaceNormal);
 }
-void RenderSystem::FaceEntity(FaceEntityEvent Event) {
-  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects) return;
-  Objects->Heading = Event.Forward;
-  Objects->HasHeading = true;
-  Objects->Orientation = ComputeFacingOrientation(Event.Forward, Event.Up);
-}
-void RenderSystem::SetEntPosFromEvent(SetEntPositionEvent Event) {
-  UnitRenderObjects* Objects = FindUnitObjects(Event.Unit);
-  if (!Objects) return;
-  // the unit itself is moved each frame, see PlaceUnitsBetweenTicks
-  Objects->Motion.MoveTo(Event.Vec);
+void RenderSystem::SyncUnitMotion(const SyncUnitMotionEvent& Event) {
+  for (const UnitMotion& Moved : Event.Moves) {
+    UnitRenderObjects* Objects = FindUnitObjects(Moved.Unit);
+    if (!Objects) continue;
+    // the unit itself is moved each frame, see PlaceUnitsBetweenTicks
+    Objects->Motion.MoveTo(Moved.Position);
+    MovingUnits.insert(Moved.Unit);
+    if (Moved.Turned) {
+      Objects->Heading = Moved.Forward;
+      Objects->HasHeading = true;
+    }
+    Objects->StandOn(Moved.Up);
+    if (Moved.Turned && Objects->HasArrow) {
+      Objects->Arrow.Orientation = Objects->Orientation;
+    }
+  }
 }
 
 void RenderSystem::EndUnitTick(SimTickEndedEvent) {
-  for (auto& [Unit, Objects] : UnitObjects) {
-    Objects.Motion.EndTick();
+  std::vector<entt::entity> Arrived;
+  for (const entt::entity Unit : MovingUnits) {
+    UnitRenderObjects* Objects = FindUnitObjects(Unit);
+    if (Objects) Objects->Motion.EndTick();
+    if (!Objects || Objects->Motion.Still()) {
+      Arrived.push_back(Unit);
+      if (Objects) Objects->Position = Objects->Motion.Current;
+    }
   }
+  for (const entt::entity Unit : Arrived) MovingUnits.erase(Unit);
+  PinsStale = PinsStale || !Arrived.empty();
 }
 
 void RenderSystem::PlaceUnitsBetweenTicks(float TickAlpha) {
-  for (auto& [Unit, Objects] : UnitObjects) {
-    Objects.Position = Objects.Motion.At(TickAlpha);
+  for (const entt::entity Unit : MovingUnits) {
+    if (UnitRenderObjects* Objects = FindUnitObjects(Unit)) {
+      Objects->Position = Objects->Motion.At(TickAlpha);
+    }
   }
-  PinUnitIndicators();
+  if (PinsStale || !MovingUnits.empty()) {
+    PinUnitIndicators();
+    PinsStale = false;
+  }
 }
 void RenderSystem::ScaleEntityFromEvent(ScaleEntityEvent Event) {
   // to make my life easier ill just be scaling every axis
@@ -1363,10 +1484,12 @@ void RenderSystem::DestroyUnitRenderObjects(
 
 void RenderSystem::SyncUnitIndicators(SyncUnitIndicatorsEvent Event) {
   IndicatorSnapshot = std::move(Event.Entries);
+  PinsStale = true;
 }
 
-void RenderSystem::SyncUnitBanners(SyncUnitBannersEvent Event) {
-  BannerSnapshot = std::move(Event.Banners);
+void RenderSystem::SyncUnitBanners(const SyncUnitBannersEvent& Event) {
+  if (IndicatorControl) IndicatorControl->SyncBanners(Event.Banners);
+  PinsStale = true;
 }
 
 void RenderSystem::PinUnitIndicators() {
@@ -1396,21 +1519,44 @@ void RenderSystem::PinUnitIndicators() {
 
   IndicatorControl->SyncIndicators(SyncUnitIndicatorsEvent(std::move(Pinned)));
 
-  IndicatorControl->SyncBanners(PinBanners(BannerSnapshot, UnitObjects));
+  // pinned in place rather than copied. last frame's preview banners go, as
+  // they are over no unit
+  std::vector<UnitBanner> Banners =
+      PinBanners(IndicatorControl->TakeBanners(), UnitObjects);
+  for (const auto& [Owner, Preview] : SettlementPreviews) {
+    if (!Preview.Caption.empty()) {
+      Banners.push_back(PreviewBanner(Owner, Preview));
+    }
+  }
+  IndicatorControl->SyncBanners(std::move(Banners));
+}
+
+UnitBanner PreviewBanner(int Owner, const SettlementPreviewObject& Preview) {
+  // wide enough for "Mountain, coastal"
+  constexpr float kWidthInHeights = 6.5f;
+  UnitBanner Banner;
+  Banner.Position = Preview.Middle.Position;
+  Banner.Up = Preview.Middle.Up;
+  Banner.Clears = Preview.Edge;
+  Banner.Caption = Preview.Caption;
+  Banner.Owner = Owner;
+  Banner.ShownTo = Owner;
+  Banner.WidthInHeights = kWidthInHeights;
+  return Banner;
 }
 
 std::vector<UnitBanner> PinBanners(
-    const std::vector<UnitBanner>& Banners,
+    std::vector<UnitBanner> Banners,
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units) {
-  std::vector<UnitBanner> Pinned;
-  Pinned.reserve(Banners.size());
-  for (UnitBanner Banner : Banners) {
-    const auto Found = Units.find(Banner.Entity);
+  size_t Kept = 0;
+  for (size_t Index = 0; Index < Banners.size(); ++Index) {
+    const auto Found = Units.find(Banners[Index].Entity);
     if (Found == Units.end() || Found->second.Hidden) continue;
-    Banner.Position = Found->second.Position;
-    Pinned.push_back(std::move(Banner));
+    if (Kept != Index) Banners[Kept] = std::move(Banners[Index]);
+    Banners[Kept++].Position = Found->second.Position;
   }
-  return Pinned;
+  Banners.resize(Kept);
+  return Banners;
 }
 
 void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
@@ -1512,7 +1658,8 @@ void RenderSystem::UpdatePathPreview(UpdatePathPreviewEvent Event) {
   }
 
   const float HalfWidth =
-      GlobeInt->GetGlobeRadius() * kPathPreviewHalfWidthFraction;
+      GlobeInt->GetGlobeRadius() *
+      (Event.Road ? kRoadHalfWidthFraction : kPathPreviewHalfWidthFraction);
   Preview.Strip = BuildPathPreviewRibbon(Event.Points,
                                          GlobeInt->GetGlobeCentre(), HalfWidth);
   Preview.Visible = true;
@@ -1579,6 +1726,42 @@ void RenderSystem::UpdateCityZone(UpdateCityZoneEvent Event) {
   const float Height = Meshes.at(Event.HouseMesh).BoundsMax.y;
   for (const GroundPoint& House : Event.Houses) {
     Zone.Houses.push_back(HouseTransform(House, Height));
+  }
+}
+
+void RenderSystem::UpdateSettlementPreview(UpdateSettlementPreviewEvent Event) {
+  if (Event.Rings.empty()) {
+    SettlementPreviews.erase(Event.OwnerID);
+    return;
+  }
+  SettlementPreviewObject& Preview = SettlementPreviews[Event.OwnerID];
+  Preview = {};
+  Preview.Valid = Event.Valid;
+  Preview.Caption = std::move(Event.Caption);
+  // the first ring is the middle itself
+  if (!Event.Rings[0].empty()) Preview.Middle = Event.Rings[0][0];
+  for (const GroundPoint& Point : Event.Rings.back()) {
+    Preview.Edge.push_back(Point.Position);
+  }
+  const float Lift = GlobeInt->GetGlobeRadius() * kPlacementLiftFraction;
+  const auto Lifted = [Lift](const GroundPoint& Point) {
+    return Point.Position + Point.Up * Lift;
+  };
+  // each ring to the next as two triangles a corner
+  for (size_t Ring = 0; Ring + 1 < Event.Rings.size(); ++Ring) {
+    const std::vector<GroundPoint>& In = Event.Rings[Ring];
+    const std::vector<GroundPoint>& Out = Event.Rings[Ring + 1];
+    for (size_t i = 0; i + 1 < std::min(In.size(), Out.size()); ++i) {
+      const Vec3 A = Lifted(In[i]), B = Lifted(Out[i]);
+      const Vec3 C = Lifted(Out[i + 1]), D = Lifted(In[i + 1]);
+      Preview.Ground.insert(Preview.Ground.end(), {A, B, C, A, C, D});
+    }
+  }
+  if (Event.HouseMesh.empty() || !EnsureMeshLoaded(Event.HouseMesh)) return;
+  Preview.HouseMesh = Event.HouseMesh;
+  const float Height = Meshes.at(Event.HouseMesh).BoundsMax.y;
+  for (const GroundPoint& House : Event.Houses) {
+    Preview.Houses.push_back(HouseTransform(House, Height));
   }
 }
 

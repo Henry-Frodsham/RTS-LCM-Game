@@ -12,6 +12,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <entt/container/dense_set.hpp>
+
 #include "render/BgfxInclude.h"
 #include "core/ConfigEvent.h"
 #include "core/ConfigManager.h"
@@ -82,7 +84,7 @@ struct UnitRenderObjects {
   // was: scaled, then turned, then moved
   Vec3 Position;
   Quat Orientation;
-  // the way it was last told to face (FaceEntityEvent), kept as it is turned
+  // the way it last turned (SyncUnitMotionEvent), kept as it is turned
   // to the surface. unused until HasHeading
   Vec3 Heading;
   bool HasHeading = false;
@@ -107,6 +109,8 @@ struct UnitRenderObjects {
   TickPositions Motion;
 
   bool HasMesh() const { return !MeshName.empty(); }
+  // turned to stand on the surface, facing its Heading if it has one
+  void StandOn(const Vec3& Normal);
   Mat4 Transform() const;
   // the facing arrow's: at its offset from the unit, turned its own way
   Mat4 ArrowTransform() const;
@@ -167,7 +171,7 @@ void CollectFacingArrows(
 // keeps its banner. a click is tested against where the tick left the unit
 // (ECSHelper::BannerUnder), a sliver away at most
 std::vector<UnitBanner> PinBanners(
-    const std::vector<UnitBanner>& Banners,
+    std::vector<UnitBanner> Banners,
     const std::unordered_map<entt::entity, UnitRenderObjects>& Units);
 
 // a player's hold-to-preview path line: a ribbon along the path, as a
@@ -176,6 +180,23 @@ struct PathPreviewObject {
   std::vector<Vec3> Strip;
   bool Visible = false;
 };
+
+// the settlement a player is placing (UpdateSettlementPreviewEvent): the
+// ground of its zone as triangles, and its houses, each drawn in HouseMesh
+// where its transform puts it. Caption goes on a banner over Middle, above
+// the zone's Edge
+struct SettlementPreviewObject {
+  std::vector<Vec3> Ground;
+  std::vector<Mat4> Houses;
+  std::string HouseMesh;
+  bool Valid = false;
+  GroundPoint Middle;
+  std::vector<Vec3> Edge;
+  std::string Caption;
+};
+
+// the banner over the settlement Owner is placing, which only they see
+UnitBanner PreviewBanner(int Owner, const SettlementPreviewObject& Preview);
 
 // the game window's close button, as SDL reports it while its events are
 // pumped (on the main thread, in InputListener::Update). User is a
@@ -186,8 +207,12 @@ bool SDLCALL WatchForClose(void* User, SDL_Event* Event);
 
 // the flags for bgfx::setDebug. VideoSettings' DebugFrameStats puts bgfx's
 // frame time overlay on screen, in a debug build only: a release build always
-// gets none
-uint32_t BgfxDebugFlags(bool ShowFrameStats);
+// gets none. TimeGpu has the graphics card time each view, in any build
+uint32_t BgfxDebugFlags(bool ShowFrameStats, bool TimeGpu = false);
+
+// the times in bgfx's stats, or nothing while it has none: the views aren't
+// being timed, no timed frame is finished yet, or the card can't be timed
+std::optional<GpuTimings> ReadGpuTimings(const bgfx::Stats& Stats);
 
 // base rendering system in singleton pattern
 // SDL makes the window and bgfx draws into it: each viewport's share of the
@@ -231,6 +256,9 @@ class RenderSystem {
   // is drawn on its own player's viewport only, as a unit's selection colour
   // is (see AddOwnerShipToEnt)
   std::unordered_map<int, PathPreviewObject> PathPreviews;
+  // the settlement each player is placing, by player id. none for a player who
+  // isn't
+  std::unordered_map<int, SettlementPreviewObject> SettlementPreviews;
   // the roads each player has laid, as the triangles of their ribbons in
   // chunks that each fit one draw, drawn on that player's viewport only
   // (RoadsLaidEvent)
@@ -252,6 +280,7 @@ class RenderSystem {
   int BackbufferHeight = 0;
   ShaderLibrary Shaders;
   bgfx::UniformHandle OwnerUniform = BGFX_INVALID_HANDLE;
+  bgfx::UniformHandle LensUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle ColourUniform = BGFX_INVALID_HANDLE;
   bgfx::UniformHandle RmlSampler = BGFX_INVALID_HANDLE;
 
@@ -262,6 +291,8 @@ class RenderSystem {
   bool RmlStarted = false;
   // built up through a frame, and kept as it ends
   RenderTimings Timings;
+  bool TimeGpu = false;
+  void ApplyDebugFlags();
   std::unordered_map<ViewPortController*, Rml::Context*> UiContexts;
   // the overlays drawn over every viewport
   Rml::Context* SharedUiContext = nullptr;
@@ -270,26 +301,23 @@ class RenderSystem {
   bgfx::VertexLayout MeshLayout;
   // bgfx's errors, and the screenshots asked for with RequestScreenShot
   ScreenShotSink ShotSink;
-  // the globe's colours, which are a vertex buffer of their own
   bgfx::VertexLayout GlobeColourLayout;
+  bgfx::VertexLayout GlobeRichnessLayout;
   bgfx::VertexLayout PositionLayout;
   UnitInstanceBatches InstanceScratch;
   // this frame's facing arrows, gathered once and drawn in every view
   FacingArrowBatches ArrowScratch;
-  // the globe's positions, which never change, and its colours, which the
-  // lens does, so only they are sent again
+  // the globe's positions, its biomes' colours and its richness in every
+  // deposit (GlobeLens.h), none of which change once it is made
   bgfx::VertexBufferHandle GlobeVertices = BGFX_INVALID_HANDLE;
-  bgfx::DynamicVertexBufferHandle GlobeColours = BGFX_INVALID_HANDLE;
-  // what the lens recolours it from: the globe's colours as the biomes
-  // coloured them, with each vertex's richness, and the deposits they are of
-  VisualMeshBufferData GlobeMesh;
-  // the colours last painted, kept to be written over next time
-  std::vector<float> GlobePainted;
+  bgfx::VertexBufferHandle GlobeColours = BGFX_INVALID_HANDLE;
+  std::vector<bgfx::VertexBufferHandle> GlobeRichness;
+  void DestroyGlobeBuffers();
   std::vector<DepositSpec> GlobeDeposits;
   int32_t ActiveLens = -1;
-  // paints the globe's buffer for ActiveLens
-  void PaintGlobe();
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
+  // the runs of GlobeIndices each viewport picks what to draw from
+  GlobeChunks Chunks;
 
   // every mesh a unit has asked for, by name
   std::unordered_map<std::string, LoadedMesh> Meshes;
@@ -313,6 +341,11 @@ class RenderSystem {
   // held: events from the world side name the unit, never the objects. only
   // touched on the thread that drains RenderQueue
   std::unordered_map<entt::entity, UnitRenderObjects> UnitObjects;
+  // the units still on their way between two ticks' positions. the rest are
+  // drawn where they stand, and cost nothing to place each frame
+  entt::dense_set<entt::entity> MovingUnits;
+  // the bars or banners changed since they were last pinned
+  bool PinsStale = false;
 
   // the inboxes SendGlobeTo has been given, sent the globe once it is built
   std::vector<EventQueue*> GlobeListeners;
@@ -343,7 +376,7 @@ class RenderSystem {
 
   void CreateEntityFromEvent(CreateUnitMeshEvent Event);
 
-  void SetEntPosFromEvent(SetEntPositionEvent Event);
+  void SyncUnitMotion(const SyncUnitMotionEvent& Event);
 
   // every unit's positions move on a tick: see TickPositions
   void EndUnitTick(SimTickEndedEvent Event);
@@ -351,7 +384,6 @@ class RenderSystem {
   void ScaleEntityFromEvent(ScaleEntityEvent Event);
 
   void RotateEntityToSurfaceNormal(RotateEntToSurfaceNormalEvent Event);
-  void FaceEntity(FaceEntityEvent Event);
 
   void ChangeEntityMaterial(ChangeEntMaterialEvent Event);
 
@@ -379,17 +411,19 @@ class RenderSystem {
   std::vector<UnitIndicatorEntry> IndicatorSnapshot;
 
   // keeps the tick's banners, pinned with the bars
-  void SyncUnitBanners(SyncUnitBannersEvent Event);
-  std::vector<UnitBanner> BannerSnapshot;
+  void SyncUnitBanners(const SyncUnitBannersEvent& Event);
 
   // pins each health bar in IndicatorSnapshot to the top of its unit's mesh,
-  // and each banner in BannerSnapshot to its unit, where the unit is drawn
-  // this frame, and hands them to the indicator controller
+  // and each banner IndicatorControl holds to its unit, where the unit is drawn
+  // this frame, and hands them to the indicator controller with the banners
+  // of the settlements being placed
   void PinUnitIndicators();
 
   void UpdatePathPreview(UpdatePathPreviewEvent Event);
   void AddRoads(RoadsLaidEvent Event);
   void UpdateCityZone(UpdateCityZoneEvent Event);
+
+  void UpdateSettlementPreview(UpdateSettlementPreviewEvent Event);
 
   // an options page rewrote VideoSettings or GlobeSettings - reread it, so a
   // later read is current. nothing here is applied to the window on the spot:
@@ -469,6 +503,10 @@ class RenderSystem {
   // a player's path preview, or null before they first previewed one. for
   // tests
   const PathPreviewObject* GetPathPreview(int OwnerId) const;
+  // the triangles of the roads OwnerId has laid, or null for none. for tests
+  const std::vector<std::vector<Vec3>>* GetRoads(int OwnerId) const;
+  // the settlement OwnerId is placing, or null
+  const SettlementPreviewObject* GetSettlementPreview(int OwnerId) const;
 
   SDL_Window* GetSDLWindow();
 
@@ -497,6 +535,11 @@ class RenderSystem {
 
   // where the last frame's render time went. main thread only
   const RenderTimings& GetTimings() const { return Timings; }
+
+  // has the graphics card's time measured from here on, for GetGpuTimings
+  void SetGpuTiming(bool On);
+  // the newest frame the card has finished with. main thread only
+  std::optional<GpuTimings> GetGpuTimings() const;
 
   // what the simulation is handed to reach the render side: this system's
   // render queue, and the globe if one is built already. a later one is sent

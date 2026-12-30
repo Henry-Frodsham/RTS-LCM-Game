@@ -101,6 +101,9 @@ struct BuildingSpec {
   std::array<int32_t, kBiomeCount> Land{};
   // may stand only in a city with sea in its land, without a cap
   bool Coastal = false;
+  // a village's specialisation: the biomes a village founded with it may
+  // stand on (Villages.h). none for any other building
+  std::vector<BiomeType> Biomes;
   ResourceCounts PerMinute{};
   ResourceCounts Inputs{};
   ResourceCounts Upkeep{};
@@ -231,7 +234,7 @@ struct CityBuildingsComponent {
   // kNoGood
   std::vector<int32_t> Output;
   std::vector<int32_t> ShortOf;
-  // each class's heads left without a job
+  // each class's heads left without a job: a village's farmers have one
   ClassCounts Idle{};
   // what the filled guard posts, and any other, keep
   int32_t Security = 0;
@@ -506,6 +509,10 @@ enum class ProblemKind : uint8_t {
   Slowed,
   StoreFull,
   HousingFull,
+  // one of its villages (Subject indexes VillagesOf) short of a basic good,
+  // or with all the people its cap holds
+  VillageShort,
+  VillageFull,
   Idle
 };
 struct CityProblem {
@@ -521,9 +528,10 @@ struct CityProblem {
 // the most problems a city's tab shows
 inline constexpr std::size_t kMaxProblems = 3;
 
-// a city's worst kMaxProblems problems as of its last tick of work: each
-// kind in ProblemKind's order, the worst of a kind first, and a tie in
-// order of class, building or good
-std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
-                                      const CityPopulationComponent& People,
-                                      const CityStockComponent& Stock);
+// a city's worst kMaxProblems problems as of its last tick of work, its
+// villages' (VillageProblems) among them: each kind in ProblemKind's order,
+// the worst of a kind first, and a tie in order of class, building or good
+std::vector<CityProblem> FindProblems(
+    const CityBuildingsComponent& Buildings,
+    const CityPopulationComponent& People, const CityStockComponent& Stock,
+    const std::vector<CityProblem>& Villages = {});

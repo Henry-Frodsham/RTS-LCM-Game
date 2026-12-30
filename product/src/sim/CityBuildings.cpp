@@ -17,6 +17,7 @@
 #include "sim/Roads.h"
 #include "sim/SimClock.h"
 #include "sim/Treasury.h"
+#include "sim/Villages.h"
 
 int32_t BuildingSpec::StaffPerLevel() const {
   int32_t Total = 0;
@@ -676,6 +677,25 @@ void WorkBuildings(entt::registry* Registry) {
       Buildings.Profit[i] = Profit / Ticks;
       Profits += PayStakes(i, Profit);
     }
+    // a village's idle peasants work its land, up to its food slots, and are
+    // paid what they make. it builds its queued levels itself, for nothing
+    if (const auto* Village = Registry->try_get<VillageComponent>(Entity)) {
+      if (!Buildings.Queue.empty()) {
+        Buildings.Built +=
+            int64_t{std::max(Village->Spec.Construction, 0)} * Ticks;
+      }
+      constexpr auto kLand = static_cast<std::size_t>(SocialClass::Peasants);
+      const int32_t Farmers = std::clamp(Buildings.Idle[kLand], int32_t{0},
+                                         Village->Spec.FoodSlots);
+      // working the land is a job
+      Buildings.Idle[kLand] -= Farmers;
+      const Amounts Made = Times(Village->Spec.Food, Farmers * Ticks, Count);
+      for (std::size_t r = 0; r < Count; ++r) {
+        Supply[r] += Made[r] / Ticks;
+        Stock.Progress[r] += Made[r];
+        if (r < Stock.Prices.size()) Pay[kLand] += Made[r] * Stock.Prices[r];
+      }
+    }
     if (BuiltTurn > 0) {
       Buildings.PointCost =
           (BuildBill * kWorkPerUnit + BuiltTurn - 1) / BuiltTurn;
@@ -1114,10 +1134,11 @@ void TradeMarkets(entt::registry* Registry,
   }
 }
 
-std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
-                                      const CityPopulationComponent& People,
-                                      const CityStockComponent& Stock) {
-  std::vector<CityProblem> Found;
+std::vector<CityProblem> FindProblems(
+    const CityBuildingsComponent& Buildings,
+    const CityPopulationComponent& People, const CityStockComponent& Stock,
+    const std::vector<CityProblem>& Villages) {
+  std::vector<CityProblem> Found = Villages;
   const auto NoneComing = [&Stock](int32_t Good) {
     const auto r = static_cast<std::size_t>(Good);
     return Good >= 0 && (r >= Stock.Inbound.size() || Stock.Inbound[r] <= 0);
@@ -1180,6 +1201,12 @@ std::vector<CityProblem> FindProblems(const CityBuildingsComponent& Buildings,
     };
     const bool Repeated = std::any_of(
         Distinct.begin(), Distinct.end(), [&](const CityProblem& Other) {
+          // each village a line of its own
+          if (Problem.Kind == ProblemKind::VillageShort ||
+              Problem.Kind == ProblemKind::VillageFull) {
+            return Other.Kind == Problem.Kind &&
+                   Other.Subject == Problem.Subject;
+          }
           return Other.Good == Problem.Good &&
                  (Other.Kind == Problem.Kind ||
                   (Shortage(Other.Kind) && Shortage(Problem.Kind)));

@@ -153,12 +153,14 @@ int64_t TripTicks(float Length, float Speed);
 int64_t FoodCost(const CityStockComponent& Market, const CaravanSpec& Caravan,
                  float Distance, int32_t Running = 100);
 
-// a market a caravan could trade with: its city, and the length of the way
-// to it (TripLengths)
+// a market a caravan could trade with: its city, the length of the way to it
+// (TripLengths), and the percent off the trip's food and wages a trip there
+// costs (a village and its parent's, TradeDiscount)
 struct TradePartner {
   entt::entity City = entt::null;
   const CityStockComponent* Stock = nullptr;
   float Length = 0.f;
+  int32_t Discount = 0;
 };
 
 // a round trip from Home: the market, the trade out, and what the trip

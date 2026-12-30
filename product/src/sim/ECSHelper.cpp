@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <map>
 #include <memory>
@@ -19,6 +20,7 @@
 #include "sim/UnitBanners.h"
 #include "sim/UnitPicking.h"
 #include "sim/UnitRenderEvent.h"
+#include "sim/Villages.h"
 
 // helper class responsible for creating components
 // however, doesnt manage or evaluate components
@@ -73,6 +75,7 @@ void ECSHelper::ApplyLocalCommands() {
   for (const QueuedCommand& Queued : LocalQueue->Take()) {
     Apply(Queued.Command);
   }
+  AdvanceRoadPreviews();
 }
 
 void ECSHelper::Apply(const SimCommand& Command) {
@@ -97,6 +100,8 @@ void ECSHelper::Apply(const SimCommand& Command) {
           [this](const BuySharesCommand& C) { BuyShares(C); },
           [this](const BuildRoadCommand& C) { BuildRoad(C); },
           [this](const PreviewRoadCommand& C) { PreviewRoad(C); },
+          [this](const FoundVillageCommand& C) { FoundVillage(C); },
+          [this](const PreviewSettlementCommand& C) { PreviewSettlement(C); },
       },
       Command);
 }
@@ -227,10 +232,10 @@ void ECSHelper::BuyShares(const BuySharesCommand& Command) {
   }
 }
 
-// the way the player's tab city would lay a road to the tile under To. an
-// order with no way is reported; a preview, which is asked for on every tile
-// the cursor crosses, is not
-std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
+// where a road from the player's tab city to the tile under To would start and
+// end, with no Path yet. an order with no way is reported; a preview, which is
+// asked for on every tile the cursor crosses, is not
+std::optional<ECSHelper::RoadPlan> ECSHelper::FindRoadEnds(
     int PlayerId, const Vec3& To, bool Report) {
   const Globe* WorldGlobe = CurrentGlobe();
   const auto Tabs = TabCities();
@@ -252,20 +257,30 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
       Roads == nullptr || Buildings == nullptr) {
     return NoCity();
   }
-  // near enough one of the player's other cities, the road goes to it
+  // near enough another of the player's cities or villages, the road goes to
+  // it. near two, it goes to the one it is further within the reach of. one
+  // that can lay roads shares the work
   entt::entity Partner = entt::null;
   Vec3 Target = To;
-  float Nearest = WorldGlobe->GetRadius() * kRoadSnapFraction;
-  for (auto [Other, OtherOwner, OtherAt, OtherRoads, OtherBuildings] :
+  float Nearest = 1.f;
+  for (auto [Other, OtherOwner, OtherAt, OtherBuildings] :
        RegistryToUse
-           ->view<OwnershipComponent, TransformComponent, CityRoadsComponent,
+           ->view<OwnershipComponent, TransformComponent,
                   CityBuildingsComponent>()
            .each()) {
-    const float Away = (OtherAt.Position - To).Length();
-    if (Other != City && OtherOwner.PlayerID == PlayerId &&
-        OtherRoads.Spec.Enabled() && Away <= Nearest) {
+    if (Other == City || OtherOwner.PlayerID != PlayerId) continue;
+    const auto* OtherRoads =
+        RegistryToUse->try_get<CityRoadsComponent>(Other);
+    const bool Lays = OtherRoads != nullptr && OtherRoads->Spec.Enabled();
+    const bool Village = RegistryToUse->all_of<VillageComponent>(Other);
+    if (!Lays && !Village) continue;
+    const float Reach =
+        WorldGlobe->GetRadius() *
+        (Village ? kRoadVillageSnapFraction : kRoadSnapFraction);
+    const float Away = (OtherAt.Position - To).Length() / Reach;
+    if (Away <= Nearest) {
       Nearest = Away;
-      Partner = Other;
+      Partner = Lays ? Other : entt::entity{entt::null};
       Target = OtherAt.Position;
     }
   }
@@ -278,18 +293,28 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(
     return std::nullopt;
   }
   const auto [Start, Goal] = *Tiles;
-  RoadPlan Plan{Roads, Buildings, Start,
-                PlanRoad(*WorldGlobe, &Regions, &RoadsOf(RegistryToUse),
-                         BiomeMaskOf(Roads->Spec.Biomes), Start, Goal)};
+  RoadPlan Plan{Roads, Buildings, Start, Goal,
+                BiomeMaskOf(Roads->Spec.Biomes)};
   if (Partner != entt::null) {
     Plan.PartnerRoads = RegistryToUse->try_get<CityRoadsComponent>(Partner);
     Plan.PartnerBuildings =
         RegistryToUse->try_get<CityBuildingsComponent>(Partner);
     Plan.PartnerStart = Goal;
   }
-  if (Plan.Path.empty()) {
+  return Plan;
+}
+
+// the way the player's tab city would lay a road to the tile under To, or
+// none, which is reported
+std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(int PlayerId,
+                                                           const Vec3& To) {
+  std::optional<RoadPlan> Plan = FindRoadEnds(PlayerId, To, true);
+  if (!Plan) return std::nullopt;
+  Plan->Path = PlanRoad(*CurrentGlobe(), &Regions, &RoadsOf(RegistryToUse),
+                        Plan->Ground, Plan->Start, Plan->Goal);
+  if (Plan->Path.empty()) {
     // a road to where it already starts is no mistake, only nothing to do
-    if (Report && Start != Goal) {
+    if (Plan->Start != Plan->Goal) {
       ParentReporter->Report(
           ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
     }
@@ -345,7 +370,7 @@ std::vector<ECSHelper::RoadShare> ECSHelper::QuoteRoad(RoadPlan* Plan) {
 
 void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
   std::optional<RoadPlan> Plan =
-      PlanCityRoad(Command.PlayerId, Command.Position, true);
+      PlanCityRoad(Command.PlayerId, Command.Position);
   if (!Plan) return;
   // a road to another of the player's cities is shared between them, each
   // laying the half nearest it, and each paid for by its own constructors
@@ -373,14 +398,76 @@ void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
   }
 }
 
-// draws the way a road to Command.Position would go, from the city to the
-// tile, or hides the line if there is none, and tells the player what it
-// would cost
+// only the last place asked for is worth an answer: a cursor crosses several
+// tiles in a tick
 void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
+  RoadPreviews[Command.PlayerId].Next = Command.Position;
+}
+
+void ECSHelper::AdvanceRoadPreviews() {
+  if (RoadPreviews.empty()) return;
+  const int Budget = Pathfinder::ExpansionsPerSearch(RoadPreviews.size());
+  for (auto& [PlayerId, Preview] : RoadPreviews) {
+    AdvanceRoadPreview(PlayerId, &Preview, Budget);
+  }
+  std::erase_if(RoadPreviews, [](const auto& Entry) {
+    return !Entry.second.Next && !Entry.second.Search;
+  });
+}
+
+void ECSHelper::AdvanceRoadPreview(int PlayerId, RoadPreview* Preview,
+                                   int Budget) {
+  // the search under way is finished before the next is begun, so a cursor
+  // that never rests still draws a line
+  if (!Preview->Search) {
+    Preview->Position = *std::exchange(Preview->Next, std::nullopt);
+    const std::optional<RoadPlan> Ends =
+        FindRoadEnds(PlayerId, Preview->Position, false);
+    if (Ends) {
+      Preview->Start = Ends->Start;
+      Preview->Goal = Ends->Goal;
+      Preview->Ground = Ends->Ground;
+      Preview->Expansions = kRoadSearchExpansions;
+      Preview->Search = BeginRoadSearch(*CurrentGlobe(), &Regions,
+                                        Ends->Ground, Ends->Start, Ends->Goal);
+    }
+    if (!Preview->Search) {
+      AnswerRoadPreview(PlayerId, Preview->Position, std::nullopt);
+      return;
+    }
+  }
+  const int Share = std::min(Budget, Preview->Expansions);
+  const PathStatus Status =
+      Pathfinder::Step(*Preview->Search, *CurrentGlobe(), Preview->Ground,
+                       Share, &RoadsOf(RegistryToUse));
+  Preview->Expansions -= Share;
+  if (Status == PathStatus::InProgress && Preview->Expansions > 0) return;
+
+  const AStarState Search = *std::exchange(Preview->Search, std::nullopt);
   std::optional<RoadPlan> Plan =
-      PlanCityRoad(Command.PlayerId, Command.Position, false);
+      FindRoadEnds(PlayerId, Preview->Position, false);
+  if (Plan && (Plan->Start != Preview->Start || Plan->Goal != Preview->Goal ||
+               Plan->Ground != Preview->Ground)) {
+    // another city was picked, or one was founded, while it was searching
+    if (!Preview->Next) Preview->Next = Preview->Position;
+    return;
+  }
+  if (Plan && Status == PathStatus::Found) {
+    const std::deque<uint32_t> Path = Pathfinder::ReconstructPath(Search);
+    Plan->Path.assign(Path.begin(), Path.end());
+  } else {
+    Plan.reset();
+  }
+  AnswerRoadPreview(PlayerId, Preview->Position, std::move(Plan));
+}
+
+// draws the way a road to Position would go, from the city to the tile, or
+// hides the line if there is none, and tells the player what it would cost
+void ECSHelper::AnswerRoadPreview(int PlayerId, const Vec3& Position,
+                                  std::optional<RoadPlan> Plan) {
   std::vector<Vec3> Points;
   RoadQuoteEvent Quote;
+  Quote.Position = Position;
   if (Plan) {
     const Globe& WorldGlobe = *CurrentGlobe();
     Points.reserve(Plan->Path.size() + 1);
@@ -392,16 +479,14 @@ void ECSHelper::PreviewRoad(const PreviewRoadCommand& Command) {
     Quote.Valid = true;
     Quote.Nothing = NothingToBuild(Shares);
     Quote.Price = TotalPrice(Shares);
-    Quote.Affordable =
-        MoneyOf(*RegistryToUse, Command.PlayerId) >= Quote.Price;
+    Quote.Affordable = MoneyOf(*RegistryToUse, PlayerId) >= Quote.Price;
   }
-  const auto Inbox = PlayerInboxes.find(Command.PlayerId);
+  const auto Inbox = PlayerInboxes.find(PlayerId);
   if (Inbox != PlayerInboxes.end()) {
     Inbox->second->Enqueue(Quote);
   }
-  Links.RenderQueue->Enqueue(
-      UpdatePathPreviewEvent(std::move(Points), Plan.has_value(),
-                             Command.PlayerId));
+  Links.RenderQueue->Enqueue(UpdatePathPreviewEvent(
+      std::move(Points), Plan.has_value(), PlayerId, true));
 }
 
 void ECSHelper::FundBuilding(const FundBuildingCommand& Command) {
@@ -460,29 +545,27 @@ entt::entity ECSHelper::SpawnFromBlueprint(
       MoneyOf(*RegistryToUse, Command.PlayerId) < Blueprint->Cost) {
     return entt::null;
   }
+  if (Blueprint->Archetype == EntityArchetype::City) {
+    const PlacementProblem Problem =
+        SurveyCity(Command.PlayerId, *Blueprint, Command.Position).Problem;
+    if (Problem == PlacementProblem::NearCity ||
+        Problem == PlacementProblem::Crowded) {
+      ParentReporter->Report(ErrorDetail::CreateError(ErrorCode::CITY_CROWDED));
+      return entt::null;
+    }
+  }
 
   entt::entity Placed = entt::null;
   switch (Blueprint->Archetype) {
     case EntityArchetype::City: {
-      SpawnCityCommand City(Command.NodeName, Blueprint->Mesh,
-                            Command.EntityName, Command.Position,
-                            Command.SurfaceNormal, Blueprint->Biomes,
-                            Blueprint->UnitsPerMinute, Command.PlayerId);
-      City.Trains = Blueprint->Trains;
-      City.Destroyable = Blueprint->Destroyable;
-      City.PickRadius = Blueprint->PickRadius;
-      City.PickHeight = Blueprint->PickHeight;
-      City.Banner = Blueprint->Banner;
-      City.Name = CleanCityName(Command.Name);
-      City.Population = Blueprint->Population;
-      City.Resources = Catalogue.Resources();
-      City.Buildings = Blueprint->Buildings;
-      City.Storage = Blueprint->Storage;
-      City.StartingStock = Blueprint->StartingStock;
-      City.Zone = Blueprint->Zone;
-      City.Projects = Blueprint->Projects;
-      City.Road = Blueprint->Road;
-      Placed = SpawnCity(City);
+      Placed = SpawnCity(CityFrom(*Blueprint, Command.NodeName,
+                                  Command.EntityName, Command.Position,
+                                  Command.SurfaceNormal, Command.PlayerId,
+                                  Command.Name));
+      if (!Blueprint->Villages.empty()) {
+        RegistryToUse->emplace<FoundsVillagesComponent>(Placed,
+                                                       Blueprint->Villages);
+      }
       break;
     }
     case EntityArchetype::Unit: {
@@ -504,6 +587,368 @@ entt::entity ECSHelper::SpawnFromBlueprint(
     Spend(RegistryToUse, Command.PlayerId, Blueprint->Cost);
   }
   return Placed;
+}
+
+SpawnCityCommand ECSHelper::CityFrom(const EntityBlueprint& Blueprint,
+                                     const std::string& NodeName,
+                                     const std::string& EntityName,
+                                     const Vec3& Position, const Vec3& Up,
+                                     int PlayerId,
+                                     const std::string& Name) const {
+  SpawnCityCommand City(NodeName, Blueprint.Mesh, EntityName, Position, Up,
+                        Blueprint.Biomes, Blueprint.UnitsPerMinute, PlayerId);
+  City.Trains = Blueprint.Trains;
+  City.Destroyable = Blueprint.Destroyable;
+  City.PickRadius = Blueprint.PickRadius;
+  City.PickHeight = Blueprint.PickHeight;
+  City.Banner = Blueprint.Banner;
+  City.Name = CleanCityName(Name);
+  City.Population = Blueprint.Population;
+  City.Resources = Catalogue.Resources();
+  City.Buildings = Blueprint.Buildings;
+  City.Storage = Blueprint.Storage;
+  City.StartingStock = Blueprint.StartingStock;
+  City.Zone = Blueprint.Zone;
+  City.Projects = Blueprint.Projects;
+  City.Road = Blueprint.Road;
+  return City;
+}
+
+namespace {
+// the village blueprint City founds from, if it can found one more
+const EntityBlueprint* NextVillage(const entt::registry& Registry,
+                                   const EntityCatalogue& Catalogue,
+                                   entt::entity City) {
+  const auto* Founds = Registry.try_get<FoundsVillagesComponent>(City);
+  if (Founds == nullptr) return nullptr;
+  const EntityBlueprint* Blueprint = Catalogue.Find(Founds->Blueprint);
+  if (Blueprint == nullptr || !Blueprint->Village) return nullptr;
+  const std::size_t Has = VillagesOf(Registry, City).size();
+  return Has < static_cast<std::size_t>(Blueprint->Village->MaxPerCity)
+             ? Blueprint
+             : nullptr;
+}
+}  // namespace
+
+namespace {
+bool Allows(const std::vector<BiomeType>& Biomes, BiomeType Biome) {
+  return std::find(Biomes.begin(), Biomes.end(), Biome) != Biomes.end();
+}
+
+ErrorCode VillageError(PlacementProblem Problem) {
+  switch (Problem) {
+    case PlacementProblem::NoSlot:
+      return ErrorCode::VILLAGE_NO_SLOT;
+    case PlacementProblem::BadGround:
+    case PlacementProblem::TouchesSea:
+      return ErrorCode::VILLAGE_BAD_SITE;
+    case PlacementProblem::TooFar:
+      return ErrorCode::VILLAGE_TOO_FAR;
+    case PlacementProblem::Crowded:
+      return ErrorCode::VILLAGE_CROWDED;
+    case PlacementProblem::NoSettlers:
+      return ErrorCode::VILLAGE_NO_SETTLERS;
+    case PlacementProblem::Unaffordable:
+      return ErrorCode::VILLAGE_UNAFFORDABLE;
+    default:
+      return ErrorCode::VILLAGE_NO_CITY;
+  }
+}
+}  // namespace
+
+ECSHelper::SettlementSite ECSHelper::SurveyVillage(int PlayerId,
+                                                   const Vec3& At) const {
+  SettlementSite Site;
+  // the first thing wrong is the one reported
+  const auto Wrong = [&Site](PlacementProblem Problem) {
+    if (Site.Problem == PlacementProblem::None) Site.Problem = Problem;
+  };
+  const Globe* G = CurrentGlobe();
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(PlayerId);
+  if (G == nullptr || Tab == Tabs.end()) {
+    Wrong(PlacementProblem::NoCity);
+    return Site;
+  }
+  const entt::entity Parent = Tab->second;
+  const auto* Owner = RegistryToUse->try_get<OwnershipComponent>(Parent);
+  const auto* Founds = RegistryToUse->try_get<FoundsVillagesComponent>(Parent);
+  const auto* Home = RegistryToUse->try_get<TransformComponent>(Parent);
+  const auto* People = RegistryToUse->try_get<CityPopulationComponent>(Parent);
+  const EntityBlueprint* Blueprint =
+      Founds != nullptr ? Catalogue.Find(Founds->Blueprint) : nullptr;
+  if (Owner == nullptr || Owner->PlayerID != PlayerId || Home == nullptr ||
+      People == nullptr || Blueprint == nullptr || !Blueprint->Village) {
+    Wrong(PlacementProblem::NoCity);
+    return Site;
+  }
+  const VillageSpec& Spec = *Blueprint->Village;
+  Site.Parent = Parent;
+  Site.Blueprint = Blueprint;
+  if (NextVillage(*RegistryToUse, Catalogue, Parent) == nullptr) {
+    Wrong(PlacementProblem::NoSlot);
+  }
+
+  // the ground suits a specialisation, and none of the village's zone is in
+  // the sea: it stands where it was asked to, as large as it should be
+  Site.Tile = G->FindTileAt(At - G->GetCenter());
+  Site.Biome = G->GetTile(Site.Tile).GetBiome();
+  Site.Up = G->GetTileSurfaceNormal(Site.Tile);
+  const std::vector<BuildingSpec>& Choices = Blueprint->Buildings.Buildings;
+  if (!Blueprint->AllowsBiome(Site.Biome) ||
+      std::none_of(Choices.begin(), Choices.end(),
+                   [&Site](const BuildingSpec& Each) {
+                     return Allows(Each.Biomes, Site.Biome);
+                   })) {
+    Wrong(PlacementProblem::BadGround);
+  }
+  Site.Capacity =
+      std::max(VillageCapacity(Spec, People->Total()), Spec.Settlers);
+  const float Radius =
+      ZoneRadius(Blueprint->Zone, Site.Capacity, Site.Capacity);
+  Site.Fit = FitZone(At, Site.Up, Radius, *G);
+  if (Site.Fit.Radius < Radius || (Site.Fit.Middle - At).Length() > 0.f) {
+    Wrong(PlacementProblem::TouchesSea);
+    // shown where it was wanted, not where the sea would push it
+    Site.Fit.Middle = At;
+    Site.Fit.Radius = Radius;
+  }
+
+  // measured between the two zones' edges: from the middle of a city whose
+  // zone is wider than Radius tiles, no ground is both near and clear
+  const auto* Around = RegistryToUse->try_get<CityZoneComponent>(Parent);
+  const Vec3 Middle = Around != nullptr ? Around->Middle : Home->Position;
+  const float Edge = Around != nullptr ? Around->Radius : 0.f;
+  if ((Middle - Site.Fit.Middle).Length() - Edge - Site.Fit.Radius >
+      static_cast<float>(Spec.Radius) * G->GetTileSpacing()) {
+    Wrong(PlacementProblem::TooFar);
+  }
+  if (OnSettlement(Site.Fit)) Wrong(PlacementProblem::Crowded);
+
+  // its first heads come from its parent, by its own mix
+  PopulationSpec First = Blueprint->Population;
+  First.Start = Spec.Settlers;
+  First.Capacity = Site.Capacity;
+  Site.Settlers = StartingPopulation(First).Heads;
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    if (People->Heads[c] < Site.Settlers[c]) {
+      Wrong(PlacementProblem::NoSettlers);
+    }
+  }
+  if (MoneyOf(*RegistryToUse, PlayerId) < Spec.Cost) {
+    Wrong(PlacementProblem::Unaffordable);
+  }
+  return Site;
+}
+
+bool ECSHelper::OnSettlement(const ZoneFit& Fit) const {
+  for (const auto [Other, Zone] :
+       RegistryToUse->view<const CityZoneComponent>().each()) {
+    if ((Zone.Middle - Fit.Middle).Length() < Zone.Radius + Fit.Radius) {
+      return true;
+    }
+  }
+  return false;
+}
+
+ECSHelper::SettlementSite ECSHelper::SurveyCity(
+    int PlayerId, const EntityBlueprint& Blueprint, const Vec3& At) const {
+  SettlementSite Site;
+  const Globe* G = CurrentGlobe();
+  if (G == nullptr) {
+    Site.Problem = PlacementProblem::BadGround;
+    return Site;
+  }
+  Site.Blueprint = &Blueprint;
+  Site.Tile = G->FindTileAt(At - G->GetCenter());
+  Site.Biome = G->GetTile(Site.Tile).GetBiome();
+  Site.Up = G->GetTileSurfaceNormal(Site.Tile);
+  Site.Capacity = StartingPopulation(Blueprint.Population).Capacity;
+  const float Radius =
+      ZoneRadius(Blueprint.Zone, Site.Capacity, Site.Capacity);
+  if (!Blueprint.AllowsBiome(Site.Biome)) {
+    // shown where it was wanted: fitted to the land, one asked for at sea
+    // would be drawn on the nearest shore
+    Site.Fit = {At, Radius, false};
+    Site.Problem = PlacementProblem::BadGround;
+    return Site;
+  }
+  Site.Fit = FitZone(At, Site.Up, Radius, *G);
+  // between their middles, so a city that grows keeps no one further away
+  const float Spacing =
+      static_cast<float>(Blueprint.CitySpacing) * G->GetTileSpacing();
+  const auto Cities = RegistryToUse->view<const CityZoneComponent>(
+      entt::exclude<VillageComponent>);
+  for (const auto [Other, Zone] : Cities.each()) {
+    if ((Zone.Middle - Site.Fit.Middle).Length() < Spacing) {
+      Site.Problem = PlacementProblem::NearCity;
+      return Site;
+    }
+  }
+  if (OnSettlement(Site.Fit)) {
+    Site.Problem = PlacementProblem::Crowded;
+    return Site;
+  }
+  if (MoneyOf(*RegistryToUse, PlayerId) < Blueprint.Cost) {
+    Site.Problem = PlacementProblem::Unaffordable;
+  }
+  return Site;
+}
+
+std::vector<PlacementResource> ECSHelper::ResourcesAt(
+    const EntityBlueprint& Blueprint, const SettlementSite& Site) const {
+  std::vector<PlacementResource> Found;
+  const Globe* G = CurrentGlobe();
+  if (G == nullptr || Site.Tile == InvalidTileID) return Found;
+  // the land and richness SpawnCity would give it
+  const BuildingsSpec& Spec = Blueprint.Buildings;
+  const std::vector<uint32_t> Tiles = TilesAround(*G, Site.Tile, Spec.Rings);
+  const BiomeCounts Land = LandAround(*G, Site.Tile, Spec.Rings);
+  const std::vector<ResourceSpec>& Goods = Catalogue.Resources();
+  // by good: whether any building here makes it, the levels of those the
+  // ground allows, and their richness, each level's added up
+  struct Tally {
+    bool Made = false;
+    int64_t Levels = 0;
+    int64_t Richness = 0;
+  };
+  std::vector<Tally> Tallies(Goods.size());
+  for (const BuildingSpec& Building : Spec.Buildings) {
+    if (!Blueprint.Village && !Building.IsLand()) continue;
+    const int64_t Levels =
+        !Blueprint.Village ? MaxLevels(Building, Land, Site.Fit.Coast)
+        : Allows(Building.Biomes, Site.Biome) ? kNoLevelCap
+                                              : 0;
+    int32_t Richness = kNeutralRichness;
+    const int32_t Deposit = FindDeposit(G->GetDeposits(), Building.Deposit);
+    if (Levels > 0 && Deposit >= 0) {
+      Richness = RichnessAround(*G, Tiles, static_cast<std::size_t>(Deposit),
+                                Building.Land);
+    }
+    for (std::size_t g = 0;
+         g < std::min(Goods.size(), Building.PerMinute.size()); ++g) {
+      if (Building.PerMinute[g] <= 0) continue;
+      Tallies[g].Made = true;
+      Tallies[g].Levels += Levels;
+      Tallies[g].Richness += Levels * Richness;
+    }
+  }
+  for (std::size_t g = 0; g < Goods.size(); ++g) {
+    const Tally& Each = Tallies[g];
+    if (!Each.Made) continue;
+    PlacementResource Resource{Goods[g].Label};
+    if (Each.Levels > 0) {
+      Resource.Levels = static_cast<int32_t>(
+          std::min<int64_t>(Each.Levels, kNoLevelCap));
+      Resource.Richness = static_cast<int32_t>(Each.Richness / Each.Levels);
+    }
+    Found.push_back(std::move(Resource));
+  }
+  return Found;
+}
+
+void ECSHelper::PreviewSettlement(const PreviewSettlementCommand& Command) {
+  UpdateSettlementPreviewEvent Ghost(Command.PlayerId);
+  const EntityBlueprint* Blueprint = Catalogue.Find(Command.Blueprint);
+  if (Blueprint != nullptr && Blueprint->Archetype == EntityArchetype::City) {
+    const SettlementSite Site =
+        Blueprint->Village
+            ? SurveyVillage(Command.PlayerId, Command.Position)
+            : SurveyCity(Command.PlayerId, *Blueprint, Command.Position);
+    PlacementSurveyEvent Survey;
+    Survey.Position = Command.Position;
+    Survey.Problem = Site.Problem;
+    Survey.Biome = Site.Biome;
+    Survey.Coast = Site.Fit.Coast;
+    Survey.Cost =
+        Blueprint->Village ? Blueprint->Village->Cost : Blueprint->Cost;
+    Survey.Resources = ResourcesAt(*Blueprint, Site);
+    const auto Inbox = PlayerInboxes.find(Command.PlayerId);
+    if (Inbox != PlayerInboxes.end()) {
+      Inbox->second->Enqueue(std::move(Survey));
+    }
+    if (Site.Tile != InvalidTileID) {
+      // close enough together that the ground doesn't poke through between
+      constexpr int kRings = 4;
+      for (int Ring = 0; Ring <= kRings; ++Ring) {
+        Ghost.Rings.push_back(
+            LayOutCity(Site.Fit.Middle, Site.Up,
+                       Site.Fit.Radius * static_cast<float>(Ring) / kRings, 0,
+                       CurrentGlobe())
+                .Outline);
+      }
+      Ghost.Valid = Site.Problem == PlacementProblem::None;
+      Ghost.Caption = kBiomeNames[static_cast<std::size_t>(Site.Biome)];
+      if (Site.Biome != BiomeType::Ocean) {
+        Ghost.Caption += Site.Fit.Coast ? ", coastal" : ", inland";
+      }
+      Ghost.Houses = LayOutCity(Site.Fit.Middle, Site.Up, Site.Fit.Radius,
+                                HousesFor(Blueprint->Zone, Site.Capacity),
+                                CurrentGlobe())
+                         .Houses;
+      Ghost.HouseMesh = Blueprint->Zone.HouseMesh;
+    }
+  }
+  Links.RenderQueue->Enqueue(std::move(Ghost));
+}
+
+void ECSHelper::FoundVillage(const FoundVillageCommand& Command) {
+  const auto Refuse = [this](ErrorCode Code) {
+    ParentReporter->Report(ErrorDetail::CreateError(Code));
+  };
+  const SettlementSite Site = SurveyVillage(Command.PlayerId, Command.Position);
+  if (Site.Problem != PlacementProblem::None) {
+    Refuse(VillageError(Site.Problem));
+    return;
+  }
+  const EntityBlueprint* Blueprint = Site.Blueprint;
+  const VillageSpec& Spec = *Blueprint->Village;
+  const auto Chosen = std::find_if(
+      Blueprint->Buildings.Buildings.begin(),
+      Blueprint->Buildings.Buildings.end(),
+      [&Command](const BuildingSpec& B) {
+        return B.Name == Command.Specialisation;
+      });
+  if (Chosen == Blueprint->Buildings.Buildings.end() ||
+      !Allows(Chosen->Biomes, Site.Biome)) {
+    Refuse(ErrorCode::VILLAGE_BAD_SITE);
+    return;
+  }
+  const entt::entity Parent = Site.Parent;
+  const ClassCounts& Settlers = Site.Settlers;
+  if (!Spend(RegistryToUse, Command.PlayerId, Spec.Cost)) {
+    Refuse(ErrorCode::VILLAGE_UNAFFORDABLE);
+    return;
+  }
+
+  const auto* ParentName = RegistryToUse->try_get<CityNameComponent>(Parent);
+  SpawnCityCommand Village = CityFrom(
+      *Blueprint, Command.NodeName, Command.EntityName, Command.Position,
+      Site.Up, Command.PlayerId,
+      (ParentName != nullptr ? ParentName->Name + " " : std::string()) +
+          Chosen->Label);
+  Village.Population.Start = Spec.Settlers;
+  Village.Population.Capacity = Site.Capacity;
+  // its one building, at a level
+  BuildingSpec Building = *Chosen;
+  Building.Levels = 1;
+  Building.HasLevels = true;
+  Village.Buildings.Buildings = {Building};
+  const entt::entity Placed = SpawnCity(Village);
+  RegistryToUse->emplace<VillageComponent>(Placed, Parent, Spec);
+  // each settler brings its share of its class's savings
+  auto& Moved = RegistryToUse->get<CityPopulationComponent>(Placed);
+  auto* Home = &RegistryToUse->get<CityPopulationComponent>(Parent);
+  for (std::size_t c = 0; c < kSocialClassCount; ++c) {
+    const int64_t Share =
+        Home->Heads[c] > 0
+            ? std::max<int64_t>(Home->Savings[c], 0) / Home->Heads[c] *
+                  Settlers[c]
+            : 0;
+    Home->Heads[c] -= Settlers[c];
+    Home->Savings[c] -= Share;
+    Moved.Savings[c] = Share;
+  }
 }
 
 std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
@@ -552,6 +997,30 @@ std::vector<WheelOption> ECSHelper::WheelOptionsFor(int PlayerId) const {
     }
     AnyDestroyable =
         AnyDestroyable || RegistryToUse->all_of<DestroyableComponent>(Entity);
+  }
+  // the tab city, if the player's own, may found a village
+  const auto Tabs = TabCities();
+  const auto Tab = Tabs.find(PlayerId);
+  const auto* TabOwner =
+      Tab != Tabs.end()
+          ? RegistryToUse->try_get<OwnershipComponent>(Tab->second)
+          : nullptr;
+  if (TabOwner != nullptr && TabOwner->PlayerID == PlayerId) {
+    if (const EntityBlueprint* Village =
+            NextVillage(*RegistryToUse, Catalogue, Tab->second)) {
+      WheelOption Found;
+      Found.Kind = WheelActionKind::Village;
+      Found.Label = Village->Label;
+      Found.Blueprint = Village->Name;
+      Found.Archetype = EntityArchetype::City;
+      Found.Biomes = Village->Biomes;
+      Found.Cost = Village->Village->Cost;
+      for (const BuildingSpec& Building : Village->Buildings.Buildings) {
+        Found.Choices.push_back(
+            {Building.Name, Building.Label, Building.Biomes});
+      }
+      Options.push_back(std::move(Found));
+    }
   }
   if (CanRoad) {
     WheelOption Road;
@@ -678,6 +1147,8 @@ void ECSHelper::ClearSelection(const ClearSelectionCommand& Command) {
 }
 
 void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
+  // a road still being searched for would put the line back
+  RoadPreviews.erase(Command.PlayerId);
   // collected first, for the same reason as UnselectAllOf
   std::vector<entt::entity> Searching;
   auto Requests =
@@ -707,6 +1178,7 @@ void ECSHelper::CancelPathPreview(const CancelPathPreviewCommand& Command) {
 void ECSHelper::OnGlobeBuilt(const GlobeBuiltEvent& Event) {
   Links.World = Event.World;
   Regions.Clear();
+  RoadPreviews.clear();
 }
 
 void ECSHelper::OnRegisterPlayerInbox(const RegisterPlayerInboxEvent& Event) {
@@ -1052,10 +1524,18 @@ void ECSHelper::SendCityBuildings() {
                    ? Stock->Goods[Good].Label
                    : std::string();
       };
+      const std::vector<entt::entity> Villages =
+          VillagesOf(*RegistryToUse, City);
       for (const CityProblem& Problem :
-           FindProblems(*Buildings, *People, *Stock)) {
+           FindProblems(*Buildings, *People, *Stock,
+                        VillageProblems(*RegistryToUse, City))) {
         std::string Subject;
-        if (Problem.Kind == ProblemKind::Slowed) {
+        if (Problem.Kind == ProblemKind::VillageShort ||
+            Problem.Kind == ProblemKind::VillageFull) {
+          const auto* Name = RegistryToUse->try_get<CityNameComponent>(
+              Villages[Problem.Subject]);
+          if (Name != nullptr) Subject = Name->Name;
+        } else if (Problem.Kind == ProblemKind::Slowed) {
           Subject = Buildings->Buildings[Problem.Subject].Label;
         } else if (Problem.Subject >= 0) {
           Subject = kSocialClassNames[Problem.Subject].Label;
@@ -1063,6 +1543,22 @@ void ECSHelper::SendCityBuildings() {
         Event.Problems.push_back({Problem.Kind, Subject,
                                   GoodLabel(Problem.Good), Problem.Amount,
                                   Problem.NoneComing});
+      }
+    }
+    if (const auto* Village = RegistryToUse->try_get<VillageComponent>(City);
+        Village != nullptr && RegistryToUse->valid(Village->Parent)) {
+      if (const auto* Name =
+              RegistryToUse->try_get<CityNameComponent>(Village->Parent)) {
+        Event.Parent = Name->Name;
+      }
+    }
+    if (const auto* Founds =
+            RegistryToUse->try_get<FoundsVillagesComponent>(City)) {
+      const EntityBlueprint* Blueprint = Catalogue.Find(Founds->Blueprint);
+      if (Blueprint != nullptr && Blueprint->Village) {
+        Event.Villages =
+            static_cast<int32_t>(VillagesOf(*RegistryToUse, City).size());
+        Event.MaxVillages = Blueprint->Village->MaxPerCity;
       }
     }
     SendIfChanged(PlayerId, Event, &SentBuildings);
@@ -1347,6 +1843,7 @@ void ECSHelper::ClearWorld() {
   Links.RenderQueue->Enqueue(RoadsLaidEvent({}, 0, true));
   CommandQueue->Clear();
   LocalQueue->Clear();
+  RoadPreviews.clear();
   // every player is forgotten until the next game registers their inbox
   // again, and so is what each was last sent: a later game tells a player
   // everything afresh rather than leaving them with what they were last told

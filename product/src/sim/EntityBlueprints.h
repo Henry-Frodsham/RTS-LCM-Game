@@ -12,6 +12,7 @@
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/UnitBanners.h"
+#include "sim/Villages.h"
 
 // every kind of entity a player can put on the globe, read from
 // resources/entities/blueprints.json (EntityCatalogue::DefaultPath). a new
@@ -59,6 +60,10 @@ struct EntityBlueprint {
   BuildingsSpec Buildings;
   // its ground and houses, from its optional "zone": none without one
   ZoneSpec Zone;
+  // a city's: the fewest tiles between its middle and any other city's, whoever
+  // owns it, from its optional "city_spacing". villages don't count. 0 for no
+  // limit
+  int32_t CitySpacing = 0;
   // what it can build, from its optional "projects"
   std::vector<CityProjectSpec> Projects;
   // the roads it can build, from its optional "road": none without one
@@ -69,6 +74,13 @@ struct EntityBlueprint {
   // how much of each good it starts with and keeps back, from its optional
   // "starting_stock": none without one
   int32_t StartingStock = 0;
+  // a village's, from its optional "village": a city with one is a village,
+  // bound to a city (Villages.h)
+  std::optional<VillageSpec> Village;
+  // a city's: the village blueprint it founds villages from, from its
+  // optional "villages". none without it. a village's buildings are the
+  // specialisations it may be founded with, each where its "biomes" allow
+  std::string Villages;
 
   // a unit's
   float Health = 0.f;

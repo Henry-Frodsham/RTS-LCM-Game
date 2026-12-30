@@ -172,6 +172,12 @@
     <ClInclude Include="src\render\GlobeEvent.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\GlobeChunks.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\GlobeLens.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\GlobeInterface.h">
       <Filter>render</Filter>
     </ClInclude>
@@ -310,6 +316,12 @@
     <ClInclude Include="src\sim\Treasury.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\Villages.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sim\PlacementSurvey.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\UnitBanners.h">
       <Filter>sim</Filter>
     </ClInclude>
@@ -349,7 +361,16 @@
     <ClInclude Include="src\ui\CityNamePrompt.h">
       <Filter>ui</Filter>
     </ClInclude>
+    <ClInclude Include="src\ui\VillagePrompt.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="src\ui\RoadPrompt.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\ResourceTable.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ui\SettlementPrompt.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\CityPopulationWindow.h">
@@ -546,6 +567,12 @@
     <ClCompile Include="src\render\BgfxDevice.cpp">
       <Filter>render</Filter>
     </ClCompile>
+    <ClCompile Include="src\render\GlobeChunks.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\GlobeLens.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
     <ClCompile Include="src\render\GlobeInterface.cpp">
       <Filter>render</Filter>
     </ClCompile>
@@ -630,6 +657,9 @@
     <ClCompile Include="src\sim\Treasury.cpp">
       <Filter>sim</Filter>
     </ClCompile>
+    <ClCompile Include="src\sim\Villages.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
     <ClCompile Include="src\sim\WorldManager.cpp">
       <Filter>sim</Filter>
     </ClCompile>
@@ -651,7 +681,16 @@
     <ClCompile Include="src\ui\CityNamePrompt.cpp">
       <Filter>ui</Filter>
     </ClCompile>
+    <ClCompile Include="src\ui\VillagePrompt.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="src\ui\RoadPrompt.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\ResourceTable.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ui\SettlementPrompt.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\CityPopulationWindow.cpp">

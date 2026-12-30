@@ -91,6 +91,10 @@ GameInstance::GameInstance(ErrorReporter* ParentR, EventQueue* ParentQ,
   LocalBus->Subscribe<RoadQuoteEvent>([this](const RoadQuoteEvent& Event) {
     InstanceUIWheel->ApplyRoadQuote(Event);
   });
+  LocalBus->Subscribe<PlacementSurveyEvent>(
+      [this](const PlacementSurveyEvent& Event) {
+        InstanceUIWheel->ApplyPlacementSurvey(Event);
+      });
   LocalBus->Subscribe<MoneyEvent>([this](const MoneyEvent& Event) {
     GamePlayer->Money = Event.Money;
     PlayerUIOverlay->ShowMoney(Event.Money, Event.Trend);
@@ -114,7 +118,8 @@ void GameInstance::Run(float DT) {
   // or clicked
   InstanceTranslator->SetKeyOrbitLocked(
       !GameplayActive || PlayerUIOverlay->HasPanelOpen() ||
-      InstanceUIWheel->IsOpen() || InstanceUIWheel->IsNamingCity());
+      InstanceUIWheel->IsOpen() || InstanceUIWheel->IsNamingCity() ||
+      InstanceUIWheel->IsFoundingVillage());
   InstanceTranslator->Update(DT);
   for (const InstanceAction& Action : InstanceTranslator->TakeActions()) {
     if (GameplayActive ||
@@ -125,6 +130,7 @@ void GameInstance::Run(float DT) {
 
   PlayerUIOverlay->Update();
   if (GameplayActive) {
+    PlayerUIOverlay->StandAside(InstanceUIWheel->IsPlacing());
     const ControlFrame Frame = PlayerControl->Update(DT);
     PlayerUIOverlay->ShowBiome(Frame.HoveredBiome);
     ApplyControlFrame(Frame);

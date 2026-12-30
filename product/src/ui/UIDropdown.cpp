@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include "ui/UIDropdown.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -48,6 +49,8 @@ UIDropdown::UIDropdown(std::string DropdownName,
   if (State->Options.empty()) {
     State->Options.push_back("");
   }
+  State->Listed = std::vector<std::atomic<bool>>(State->Options.size());
+  for (std::atomic<bool>& Listed : State->Listed) Listed = true;
 
   RenderSystem& RS = RenderSystem::GetInstance();
   RS.RenderQueue->Enqueue(
@@ -101,9 +104,30 @@ UIDropdown::UIDropdown(std::string DropdownName,
                if (OnChoose) OnChoose(Queue, Index);
              }
            });
-    Fit(State->Rows.back(), *State, Index + 1);
   }
+  FitRows(*State);
   ShowList(*State, false);
+}
+
+void UIDropdown::FitRows(const DropdownState& Shared) {
+  size_t Row = 0;
+  for (size_t Index = 0; Index < Shared.Rows.size(); ++Index) {
+    if (Shared.Listed[Index]) Fit(Shared.Rows[Index], Shared, ++Row);
+  }
+}
+
+void UIDropdown::Restrict(const std::vector<bool>& Allowed) {
+  const bool Any = std::find(Allowed.begin(), Allowed.end(), true) !=
+                   Allowed.end();
+  size_t First = State->Options.size();
+  for (size_t Index = 0; Index < State->Listed.size(); ++Index) {
+    const bool Listed = !Any || (Index < Allowed.size() && Allowed[Index]);
+    State->Listed[Index] = Listed;
+    if (Listed && First == State->Options.size()) First = Index;
+  }
+  FitRows(*State);
+  ShowList(*State, false);
+  if (!State->Listed[State->Chosen]) SetChosen(First);
 }
 
 void UIDropdown::ChangeVisibility(bool Visible) {
@@ -129,11 +153,13 @@ void UIDropdown::SetChosen(size_t Index) {
 
 void UIDropdown::ShowList(const DropdownState& Shared, bool Shown) {
   RenderSystem& RS = RenderSystem::GetInstance();
-  for (const std::string& Box : Shared.Rows) {
+  for (size_t Index = 0; Index < Shared.Rows.size(); ++Index) {
+    const std::string& Box = Shared.Rows[Index];
+    const bool Visible = Shown && Shared.Listed[Index];
     RS.RenderQueue->Enqueue(
-        ChangeOverlayVisibilityEvent(Shared.Overlay, Box, Shown));
+        ChangeOverlayVisibilityEvent(Shared.Overlay, Box, Visible));
     RS.RenderQueue->Enqueue(
-        ChangeOverlayVisibilityEvent(Shared.Overlay, TextOf(Box), Shown));
+        ChangeOverlayVisibilityEvent(Shared.Overlay, TextOf(Box), Visible));
   }
   RS.RenderQueue->Enqueue(
       ChangeOverlayVisibilityEvent(Shared.Overlay, Shared.Catcher, Shown));

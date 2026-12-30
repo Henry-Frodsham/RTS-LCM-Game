@@ -13,6 +13,7 @@
 #include "sim/CityResources.h"
 #include "sim/CursorRay.h"
 #include "sim/Globe.h"
+#include "sim/PlacementSurvey.h"
 #include "sim/WorldEvent.h"
 
 // what other threads send an instance on its one inbox
@@ -84,8 +85,11 @@ struct MoneyEvent {
 };
 
 // what the road last previewed would cost the player to lay. not Valid when
-// there is no road to the tile, which the player is shown nothing for
+// there is no road to the tile, which the player is shown nothing for.
+// Position is the one asked about, so an answer that arrives after the cursor
+// has moved on can be told from the latest
 struct RoadQuoteEvent {
+  Vec3 Position = Vec3::Zero();
   bool Valid = false;
   // every tile of it already has a road
   bool Nothing = false;
@@ -185,6 +189,11 @@ struct CityBuildingsEvent {
   ClassCounts Wages{};
   // its worst problems, worst first
   std::vector<ProblemReport> Problems;
+  // a village's parent city, or for a city that founds villages, how many it
+  // has of the most it may: none and none for neither
+  std::string Parent;
+  int32_t Villages = 0;
+  int32_t MaxVillages = 0;
   CityBuildingsEvent(std::vector<BuildingReport> Reports,
                      const ClassCounts& Jobless, int32_t Kept)
       : Buildings(std::move(Reports)), Idle(Jobless), Security(Kept) {}

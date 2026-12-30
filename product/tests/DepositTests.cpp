@@ -252,34 +252,6 @@ TEST_CASE("Globe deposits - the drawn mesh carries each vertex's "
   }
 }
 
-TEST_CASE("Globe deposits - a lens paints only the colours, as the deposit "
-          "has them") {
-  const Globe World = MakeGlobe();
-  const VisualMeshBufferData Mesh = World.BuildVisualMeshData(1);
-
-  // off, or at nothing, it is as it was
-  std::vector<float> Lit = {1.f, 2.f, 3.f};  // what was there is replaced
-  LensedColours(Mesh, World.GetDeposits(), -1, &Lit);
-  CHECK(Lit == Mesh.Colours);
-  LensedColours(Mesh, World.GetDeposits(), 2, &Lit);
-  CHECK(Lit == Mesh.Colours);
-
-  LensedColours(Mesh, World.GetDeposits(), 0, &Lit);
-  REQUIRE_EQ(Lit.size(), Mesh.Colours.size());
-  bool Changed = false;
-  for (std::size_t i = 0; i < Mesh.VertexCount; ++i) {
-    const LensColour Expect = LensColourFor(
-        World.GetDeposits()[0], Mesh.Richness[i * 2],
-        {Mesh.Colours[i * 3], Mesh.Colours[i * 3 + 1],
-         Mesh.Colours[i * 3 + 2]});
-    CHECK_EQ(Lit[i * 3], Expect.r);
-    CHECK_EQ(Lit[i * 3 + 1], Expect.g);
-    CHECK_EQ(Lit[i * 3 + 2], Expect.b);
-    Changed = Changed || Lit[i * 3] != Mesh.Colours[i * 3];
-  }
-  CHECK(Changed);
-}
-
 namespace {
 BuildingSpec Mine(const std::string& Deposit) {
   BuildingSpec Spec;

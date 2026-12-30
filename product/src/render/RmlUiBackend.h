@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>  // NOLINT(build/c++17)
 #include <string>
+#include <vector>
 
 #include "render/BgfxInclude.h"
 #include "core/ErrorReporter.h"
@@ -32,12 +33,14 @@ class RmlUiSystem : public Rml::SystemInterface {
   ErrorReporter Reporter;
 };
 
-// draws RmlUi's geometry with bgfx: each compiled piece a vertex and index
-// buffer of its own, in a viewport's UI view, through the Rml program
-// (vs_rml + fs_rml). RmlUi's coordinates are the pixels of the size the
-// context was laid out at; the UI view's projection is the viewport's 0 to 1
-// space (RenderSystem.cpp's UiProjection), so each draw is scaled down by
-// that size, and a context laid out at one viewport's size fills another.
+// draws RmlUi's geometry with bgfx, in a viewport's UI view, through the Rml
+// program (vs_rml + fs_rml). a document is many small pieces, and every change
+// of a caption makes a new one, so none has a buffer on the card: what is
+// drawn is gathered up in order and sent in as few draws as its textures,
+// scissors and transforms allow. RmlUi's coordinates are the pixels of the
+// size the context was laid out at; the UI view's projection is the viewport's
+// 0 to 1 space (RenderSystem.cpp's UiProjection), so each draw is scaled down
+// by that size, and a context laid out at one viewport's size fills another.
 //
 // main thread only, like the rest of the renderer
 class RmlUiRenderer : public Rml::RenderInterface {
@@ -50,6 +53,8 @@ class RmlUiRenderer : public Rml::RenderInterface {
   // pixel rectangle in the window, and the size it was laid out at
   void BeginContext(bgfx::ViewId View, int Left, int Top, int Width,
                     int Height, int LayoutWidth, int LayoutHeight);
+  // draws what is still gathered. after the context's Render
+  void EndContext();
 
   // frees the white texture. RmlUi has released everything else by then
   void Destroy();
@@ -74,7 +79,7 @@ class RmlUiRenderer : public Rml::RenderInterface {
   void SetScissorRegion(Rml::Rectanglei Region) override;
   void SetTransform(const Rml::Matrix4f* Transform) override;
 
-  // how many draws have been submitted since BeginContext. for tests
+  // how many draws have been submitted since BeginContext
   int DrawsThisContext() const { return Draws; }
   // bgfx textures made and not yet released, the white one included
   int LiveTextureCount() const { return LiveTextures; }
@@ -88,6 +93,13 @@ class RmlUiRenderer : public Rml::RenderInterface {
   bgfx::ViewId View = 0;
   int ViewLeft = 0, ViewTop = 0, ViewWidth = 1, ViewHeight = 1;
   int LayoutWidth = 1, LayoutHeight = 1;
+
+  // the draw being gathered: triangles, moved to where they go. one with no
+  // texture yet takes the first it is given, as untextured pieces don't use it
+  std::vector<Rml::Vertex> BatchVertices;
+  std::vector<uint32_t> BatchIndices;
+  bgfx::TextureHandle BatchTexture = BGFX_INVALID_HANDLE;
+  void Flush();
 
   bool Scissoring = false;
   Rml::Rectanglei Scissor;

@@ -356,6 +356,28 @@ TEST_CASE("Caravans - the best trip earns most over its wages, out and "
   CHECK_EQ(BestTrip(Home, Post, ClassCounts{}, {}).Market, entt::null);
 }
 
+TEST_CASE("Caravans - a discounted trip, as a village's with its parent, "
+          "eats and costs its wages less, so earns more") {
+  BuildingSpec Post = PostSpec().Buildings[0];
+  Post.Caravan.Food = Rates({{kMeat, 100}});
+  const CityStockComponent Home = Market(5, 30, 0);
+  const CityStockComponent Dear = Market(30, 0, 100);
+  ClassCounts Wages{};
+  Wages[kPeasants] = 1;
+  const entt::entity There = static_cast<entt::entity>(1);
+  const Trip Full = BestTrip(Home, Post, Wages, {{There, &Dear, 1.f}});
+  const Trip Half = BestTrip(Home, Post, Wages, {{There, &Dear, 1.f, 50}});
+  REQUIRE_GT(Full.Food, 0);
+  CHECK_EQ(Half.Food, Full.Food / 2);
+  CHECK_EQ(Half.Earns, Half.Gross - Half.Ticks / 2);
+  CHECK_GT(Half.Earns, Full.Earns);
+  // all of it off, and nothing past the whole
+  CHECK_EQ(BestTrip(Home, Post, Wages, {{There, &Dear, 1.f, 100}}).Food, 0);
+  CHECK_EQ(BestTrip(Home, Post, Wages, {{There, &Dear, 1.f, 250}}).Food, 0);
+  CHECK_EQ(BestTrip(Home, Post, Wages, {{There, &Dear, 1.f, -50}}).Food,
+           Full.Food);
+}
+
 TEST_CASE("Caravans - a caravan eats as it walks, bought at its market's "
           "prices, and nothing without food or a way to walk") {
   CaravanSpec Spec;

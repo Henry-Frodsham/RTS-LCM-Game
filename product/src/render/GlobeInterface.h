@@ -10,6 +10,7 @@
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
 #include "sim/Globe.h"
+#include "render/GlobeChunks.h"
 #include "render/GlobeEvent.h"
 #include "core/ErrorReporter.h"
 
@@ -73,10 +74,10 @@ class GlobeInterface {
 
   const Globe* GetGlobe() const { return CGlobe.get(); }
 
-  // the built globe's vertex and index buffers, handed over once: true, with
-  // Out filled, the first time it is asked after a build, and false after.
-  // RenderSystem takes them to the GPU
-  bool TakeMeshData(VisualMeshBufferData* Out);
+  // the built globe's vertex and index buffers, and the chunks its indices are
+  // in, handed over once: true, with both filled, the first time it is asked
+  // after a build, and false after. RenderSystem takes them to the GPU
+  bool TakeMeshData(VisualMeshBufferData* Out, GlobeChunks* Chunks);
 
   // whether the state the game is in wants the globe on screen
   bool IsGlobeVisible() const { return GlobeVisible; }
@@ -99,9 +100,11 @@ class GlobeInterface {
   // is complete, so nothing can be handed a half built world
   std::unique_ptr<Globe> PendingGlobe;
   VisualMeshBufferData PendingMeshData;
+  GlobeChunks PendingChunks;
 
   // the built globe's buffers, waiting for TakeMeshData
   VisualMeshBufferData BuiltMeshData;
+  GlobeChunks BuiltChunks;
   bool MeshDataWaiting = false;
 
   std::future<void> GenerationTask;

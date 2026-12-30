@@ -25,6 +25,12 @@
     <ClInclude Include="TestGlobe.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="CloseCities.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="PlaceSettlement.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TestPlayerInbox.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -81,6 +87,9 @@
     <ClCompile Include="RoadPlacementTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="SettlementPlacementTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="BiomeVarietyTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -127,6 +136,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="CursorRayTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeChunksTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeLensTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="DepositTests.cpp">
@@ -364,6 +379,21 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="UnitBannerTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VillageBuildingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VillageFoodTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VillageFoundingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VillagePromptTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VillageTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="UnitIndicatorPolicyTests.cpp">

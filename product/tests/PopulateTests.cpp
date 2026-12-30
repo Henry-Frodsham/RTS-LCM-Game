@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 
+#include "CloseCities.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "sim/Populate.h"
@@ -94,6 +95,7 @@ TEST_CASE("Populate - a city is selected by index, or refused") {
   SimulationLinks Links = NoRenderer.Links();
   Links.World = &TestGlobe();
   WorldManager WM(Links);
+  AllowCloseCities(&WM);
   CHECK_FALSE(QueueSelectCity(&WM, 1, 0));
   AddMoney(&WM.GetRegistry(), 1, 100000);
   QueuePopulation(&WM, 1, "city", 2, 3);

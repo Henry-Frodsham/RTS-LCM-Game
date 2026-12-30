@@ -3,9 +3,12 @@
 
 #include <RmlUi/Core.h>
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
+#include "core/PerfZones.h"
 #include "input/ActionCommand.h"
 #include "render/RenderSystem.h"
 #include "ui/GenericButton.h"
@@ -352,4 +355,86 @@ TEST_CASE("UIGroupedBoundBox - events in a batch fit their groups once, at "
   Control.BeginBatch();
   Control.EndBatch();
   CHECK_FALSE(Group->Visible);
+}
+
+namespace {
+// how many elements Change has drawn again
+int64_t Redrawn(const std::function<void()>& Change) {
+  perf::TakeSamples();
+  perf::SetRecording(true);
+  Change();
+  perf::SetRecording(false);
+  for (const PerfSample& Sample : perf::TakeSamples()) {
+    if (Sample.Name == "uimirror/Sync") return Sample.Calls;
+  }
+  return 0;
+}
+}  // namespace
+
+TEST_CASE("OverlayController - told what it already shows, it draws nothing "
+          "again, and draws what does change") {
+  OverlayController& Control = Controller();
+  const std::string Overlay = "T949_Overlay";
+  Control.CreateOverlay(CreateOverlayEvent(Overlay));
+  AddButton(Control, Overlay, "T949_A", 0.1f, 0.1f);
+  AddButton(Control, Overlay, "T949_B", 0.3f, 0.2f);
+  UiElement Caption;
+  Caption.Name = "T949_Text";
+  Caption.Kind = UiElementKind::Text;
+  Caption.Overlay = Overlay;
+  Caption.Caption = "100";
+  REQUIRE(Control.AddCaption(Caption));
+  Control.GroupElements(
+      OverlayGroupEvent("T949_Group", Overlay, {"T949_A", "T949_B"}));
+
+  const auto Write = [&](const std::string& Text) {
+    return Redrawn([&]() {
+      Control.EditText(OverlayEditTextEvent("T949_Text", Overlay, {-1.f, -1.f},
+                                            {-1.f, -1.f}, "USE_OLD", Text));
+    });
+  };
+  const auto Show = [&](const std::string& Name, bool Shown) {
+    return Redrawn([&]() {
+      Control.ChangeOverlayVisibility(
+          ChangeOverlayVisibilityEvent(Overlay, Name, Shown));
+    });
+  };
+  const UiElement* Group = Control.GetModel().Find("T949_Group");
+  const float Wide = Group->Width;
+
+  CHECK_EQ(Write("100"), 0);
+  CHECK_EQ(Show("T949_B", true), 0);
+
+  CHECK_GT(Write("200"), 0);
+  CHECK_EQ(Control.GetModel().Find("T949_Text")->Caption, "200");
+
+  // the group still follows a member that goes and comes back
+  CHECK_GT(Show("T949_B", false), 0);
+  CHECK_LT(Group->Width, Wide);
+  CHECK_EQ(Show("T949_B", false), 0);
+  CHECK_GT(Show("T949_B", true), 0);
+  CHECK(Group->Width == doctest::Approx(Wide));
+
+  // the same fit of the same caption is made once
+  const auto Fit = [&](float X) {
+    return Redrawn([&]() {
+      Control.FitPanelToText(OverlayFitPanelToTextEvent(
+          "T949_A", "T949_Text", Overlay, {X, 0.12f}, {0.01f, 0.01f}));
+    });
+  };
+  CHECK_GT(Fit(0.2f), 0);
+  CHECK_EQ(Fit(0.2f), 0);
+  CHECK_GT(Fit(0.25f), 0);
+  Write("20000");
+  CHECK_GT(Fit(0.25f), 0);
+
+  // told to show again while it has no member to go round, it stays hidden,
+  // and is back with the member
+  Show("T949_A", false);
+  Show("T949_B", false);
+  CHECK_FALSE(Group->Visible);
+  CHECK_EQ(Show("T949_Group", true), 0);
+  CHECK_FALSE(Group->Visible);
+  Show("T949_A", true);
+  CHECK(Group->Visible);
 }

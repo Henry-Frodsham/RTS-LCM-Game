@@ -7,3 +7,8 @@
 # worker threads share mutexes with bgfx's GL context set up in
 # RenderSystem::InitGpu. uninstrumented driver code
 race:libgallium
+
+# libdbus, a system library loaded at run time, not by the game. it takes two
+# of its own mutexes in one order while RenderSystem starts and the other
+# while it shuts down, both on the main thread, so they can't deadlock
+deadlock:libdbus-1

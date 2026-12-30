@@ -57,13 +57,26 @@ struct CreateUnitMeshEvent {
 // dereferences a render object. an event for a unit the render side has no
 // objects for - one destroyed earlier in the same frame, say - does nothing
 
-// where the unit stands as of the tick under way. the render side doesn't move
-// the node straight there: it draws the unit between the last two ticks'
-// positions, see TickPositions
-struct SetEntPositionEvent {
-  entt::entity Unit;
-  Vec3 Vec;
-  SetEntPositionEvent(entt::entity U, Vec3 P) : Unit(U), Vec(P) {}
+// where a unit that walked in the tick under way ended it: its position and
+// the surface normal it stands on, and the way it faces if it Turned. its
+// mesh is stood on the normal and faces the way it last turned, and so does
+// its facing arrow
+struct UnitMotion {
+  entt::entity Unit = entt::null;
+  Vec3 Position;
+  Vec3 Up;
+  Vec3 Forward;
+  bool Turned = false;
+};
+
+// every unit that walked in the tick, in one event: an army on the march
+// would otherwise put several on the queue for each unit. the render side
+// doesn't move a unit straight to its position: it draws it between the last
+// two ticks' positions, see TickPositions
+struct SyncUnitMotionEvent {
+  std::vector<UnitMotion> Moves;
+  explicit SyncUnitMotionEvent(std::vector<UnitMotion> Ms)
+      : Moves(std::move(Ms)) {}
 };
 
 // sent by WorldManager::Step after every tick, behind everything the tick
@@ -76,16 +89,6 @@ struct RotateEntToSurfaceNormalEvent {
   Vec3 SurfaceNormal;
   RotateEntToSurfaceNormalEvent(entt::entity U, Vec3 Normal)
       : Unit(U), SurfaceNormal(Normal) {}
-};
-
-// turns a unit's mesh to face Forward, along the ground it stands on (Up),
-// and keeps it facing that way as it is later turned to the surface
-struct FaceEntityEvent {
-  entt::entity Unit;
-  Vec3 Forward;
-  Vec3 Up;
-  FaceEntityEvent(entt::entity U, Vec3 Facing, Vec3 Normal)
-      : Unit(U), Forward(Facing), Up(Normal) {}
 };
 
 struct ChangeEntMaterialEvent {
@@ -237,6 +240,21 @@ struct UpdateCityZoneEvent {
         HouseMesh(std::move(Mesh)) {}
 };
 
+// the city or village a player is placing, as it would stand: Rings are
+// loops round its zone, from its middle out to its edge, and Houses its
+// houses, drawn in HouseMesh. drawn half transparent on that player's
+// viewport only, coloured by whether it is Valid there, with Caption on a
+// banner above it. replaces the one before, and with no Rings there is none
+struct UpdateSettlementPreviewEvent {
+  int OwnerID;
+  bool Valid = false;
+  std::vector<std::vector<GroundPoint>> Rings;
+  std::vector<GroundPoint> Houses;
+  std::string HouseMesh;
+  std::string Caption;
+  explicit UpdateSettlementPreviewEvent(int Owner) : OwnerID(Owner) {}
+};
+
 // roads laid for a player: each stretch as a line along the ground, drawn on
 // that player's viewport only (RenderSystem::Roads), after every road drawn
 // before. with Clear, they are all forgotten first: the game they were laid
@@ -255,11 +273,14 @@ struct RoadsLaidEvent {
 // OwnerID is the previewing player's id: each player has a line of their
 // own (RenderSystem::PathPreviews), and a hide only hides theirs. it is also
 // drawn on the previewing player's own viewport only (fs_owner_only), the
-// same way a unit's selection colour is (see RenderSystem::AddOwnerShipToEnt)
+// same way a unit's selection colour is (see RenderSystem::AddOwnerShipToEnt).
+// with Road, it is a road being placed, drawn as wide as one that is laid
 struct UpdatePathPreviewEvent {
   std::vector<Vec3> Points;
   bool Visible;
   int OwnerID;
-  UpdatePathPreviewEvent(std::vector<Vec3> Pts, bool Vis, int Owner)
-      : Points(std::move(Pts)), Visible(Vis), OwnerID(Owner) {}
+  bool Road;
+  UpdatePathPreviewEvent(std::vector<Vec3> Pts, bool Vis, int Owner,
+                         bool IsRoad = false)
+      : Points(std::move(Pts)), Visible(Vis), OwnerID(Owner), Road(IsRoad) {}
 };

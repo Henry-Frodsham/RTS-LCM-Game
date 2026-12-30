@@ -28,10 +28,12 @@
 #include "sim/Roads.h"
 #include "sim/Treasury.h"
 #include "sim/UnitComponents.h"
+#include "sim/Villages.h"
 
 // in ProblemKind's and CaravanLeg's orders
-constexpr std::array<const char*, 5> kProblemNames = {
-    "short", "slowed", "store_full", "housing_full", "idle"};
+constexpr std::array<const char*, 7> kProblemNames = {
+    "short",         "slowed",       "store_full", "housing_full",
+    "village_short", "village_full", "idle"};
 constexpr std::array<const char*, 3> kLegNames = {"home", "out", "back"};
 
 namespace {
@@ -71,6 +73,9 @@ json City(const entt::registry& Registry, entt::entity Entity) {
   json Out = {{"id", Id(Entity)}};
   if (const auto* Name = Registry.try_get<CityNameComponent>(Entity)) {
     Out["name"] = Name->Name;
+  }
+  if (const auto* Village = Registry.try_get<VillageComponent>(Entity)) {
+    Out["village_of"] = Id(Village->Parent);
   }
   const auto* People = Registry.try_get<CityPopulationComponent>(Entity);
   const auto* Stock = Registry.try_get<CityStockComponent>(Entity);
@@ -116,7 +121,8 @@ json City(const entt::registry& Registry, entt::entity Entity) {
   if (People != nullptr && Stock != nullptr && Buildings != nullptr) {
     json List = json::array();
     for (const CityProblem& Problem :
-         FindProblems(*Buildings, *People, *Stock)) {
+         FindProblems(*Buildings, *People, *Stock,
+                      VillageProblems(Registry, Entity))) {
       List.push_back({{"kind", kProblemNames[static_cast<int>(Problem.Kind)]},
                       {"subject", Problem.Subject},
                       {"good", GoodKey(Stock->Goods, Problem.Good)},

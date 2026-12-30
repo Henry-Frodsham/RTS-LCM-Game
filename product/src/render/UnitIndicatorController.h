@@ -50,6 +50,10 @@ class UnitIndicatorController {
   void SyncIndicators(SyncUnitIndicatorsEvent Event);
   // replaces the banners to lay out, pinned to where their units are drawn
   void SyncBanners(std::vector<UnitBanner> Banners);
+  // hands them back, to be pinned again and synced: until then there are none
+  std::vector<UnitBanner> TakeBanners() {
+    return std::exchange(BannerSnapshot, {});
+  }
 
   // projects the current snapshot into every viewport and moves the pools to
   // match. runs every frame, because the bars have to track the camera even
@@ -77,6 +81,7 @@ class UnitIndicatorController {
     std::string AppliedCaption;
     std::string AppliedTextColour;
     float AppliedCharHeight;
+    float AppliedOpacity = 1.f;
     bool Visible;
   };
 
@@ -88,6 +93,11 @@ class UnitIndicatorController {
     // drawn in order, so a later slot covers an earlier one
     std::vector<BannerSlot> Banners;
     int InstanceNumber;
+    // what the banners were last laid out for. while it stands they are right
+    // where they are
+    bool BannersPlaced = false;
+    CameraSnapshot PlacedCamera;
+    int PlacedViewer = 0;
   };
 
   ViewPortPool* EnsurePoolFor(ViewPortController* ViewPort);

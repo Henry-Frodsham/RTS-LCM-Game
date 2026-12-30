@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace {
 // RmlUi's colours and textures are premultiplied
@@ -13,9 +14,13 @@ constexpr uint64_t kWriteColour = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A;
 constexpr uint64_t kRmlState = kWriteColour | kPremultiplied;
 
 struct RmlGeometry {
-  bgfx::VertexBufferHandle Vertices = BGFX_INVALID_HANDLE;
-  bgfx::IndexBufferHandle Indices = BGFX_INVALID_HANDLE;
+  std::vector<Rml::Vertex> Vertices;
+  std::vector<int> Indices;
 };
+
+// a texture coordinate no texture has. fs_rml draws such a vertex in its own
+// colour alone, so a box can share a draw with the text on it
+constexpr float kUntextured = -1.f;
 
 bgfx::TextureHandle ToTexture(Rml::TextureHandle Handle) {
   // handles are offset by one, since RmlUi takes 0 as no texture
@@ -72,6 +77,9 @@ void RmlUiRenderer::BeginContext(bgfx::ViewId UiView, int Left, int Top,
   Scissoring = false;
   HasTransform = false;
   Draws = 0;
+  BatchVertices.clear();
+  BatchIndices.clear();
+  BatchTexture = BGFX_INVALID_HANDLE;
 }
 
 void RmlUiRenderer::Destroy() {
@@ -99,17 +107,8 @@ void RmlUiRenderer::EnsureLayout() {
 
 Rml::CompiledGeometryHandle RmlUiRenderer::CompileGeometry(
     Rml::Span<const Rml::Vertex> Vertices, Rml::Span<const int> Indices) {
-  static_assert(sizeof(Rml::Vertex) == 20);
-  EnsureLayout();
-  auto* Geometry = new RmlGeometry;
-  Geometry->Vertices = bgfx::createVertexBuffer(
-      bgfx::copy(Vertices.data(),
-                 static_cast<uint32_t>(Vertices.size() * sizeof(Rml::Vertex))),
-      Layout);
-  Geometry->Indices = bgfx::createIndexBuffer(
-      bgfx::copy(Indices.data(),
-                 static_cast<uint32_t>(Indices.size() * sizeof(int))),
-      BGFX_BUFFER_INDEX32);
+  auto* Geometry = new RmlGeometry{{Vertices.begin(), Vertices.end()},
+                                   {Indices.begin(), Indices.end()}};
   return reinterpret_cast<Rml::CompiledGeometryHandle>(Geometry);
 }
 
@@ -120,17 +119,41 @@ void RmlUiRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle,
   if (Geometry == nullptr || !bgfx::isValid(Program)) {
     return;
   }
-  const bgfx::TextureHandle Bound = Texture != 0 ? ToTexture(Texture) : White;
-  // an invalid handle would index past bgfx's texture table
-  if (!bgfx::isValid(Bound)) {
+  if (Texture != 0) {
+    const bgfx::TextureHandle Bound = ToTexture(Texture);
+    // an invalid handle would index past bgfx's texture table
+    if (!bgfx::isValid(Bound)) {
+      return;
+    }
+    if (bgfx::isValid(BatchTexture) && BatchTexture.idx != Bound.idx) Flush();
+    BatchTexture = Bound;
+  }
+  const auto First = static_cast<uint32_t>(BatchVertices.size());
+  for (Rml::Vertex Vertex : Geometry->Vertices) {
+    Vertex.position += Translation;
+    if (Texture == 0) Vertex.tex_coord = {kUntextured, kUntextured};
+    BatchVertices.push_back(Vertex);
+  }
+  for (const int Index : Geometry->Indices) {
+    BatchIndices.push_back(First + static_cast<uint32_t>(Index));
+  }
+}
+
+void RmlUiRenderer::EndContext() { Flush(); }
+
+void RmlUiRenderer::Flush() {
+  if (BatchIndices.empty()) {
+    BatchVertices.clear();
+    BatchTexture = BGFX_INVALID_HANDLE;
     return;
   }
-  // pixels, moved by Translation and the element's own transform, then
-  // scaled down into the view's 0 to 1 space
+  static_assert(sizeof(Rml::Vertex) == 20);
+  EnsureLayout();
+  // pixels, moved by the element's own transform, then scaled down into the
+  // view's 0 to 1 space
   Rml::Matrix4f Model =
       Rml::Matrix4f::Scale(1.f / LayoutWidth, 1.f / LayoutHeight, 1.f);
   if (HasTransform) Model *= Transform;
-  Model *= Rml::Matrix4f::Translate(Translation.x, Translation.y, 0.f);
   bgfx::setTransform(Model.data());
 
   if (Scissoring) {
@@ -143,20 +166,52 @@ void RmlUiRenderer::RenderGeometry(Rml::CompiledGeometryHandle Handle,
                      Px((Scissor.Right() - Scissor.Left()) * X),
                      Px((Scissor.Bottom() - Scissor.Top()) * Y));
   }
-  bgfx::setVertexBuffer(0, Geometry->Vertices);
-  bgfx::setIndexBuffer(Geometry->Indices);
-  bgfx::setTexture(0, Sampler, Bound);
+
+  const auto VertexCount = static_cast<uint32_t>(BatchVertices.size());
+  const auto IndexCount = static_cast<uint32_t>(BatchIndices.size());
+  const size_t VertexBytes = VertexCount * sizeof(Rml::Vertex);
+  const size_t IndexBytes = IndexCount * sizeof(uint32_t);
+  bgfx::VertexBufferHandle OwnVertices = BGFX_INVALID_HANDLE;
+  bgfx::IndexBufferHandle OwnIndices = BGFX_INVALID_HANDLE;
+  if (bgfx::getAvailTransientVertexBuffer(VertexCount, Layout) ==
+          VertexCount &&
+      bgfx::getAvailTransientIndexBuffer(IndexCount, true) == IndexCount) {
+    bgfx::TransientVertexBuffer Vertices;
+    bgfx::TransientIndexBuffer Indices;
+    bgfx::allocTransientVertexBuffer(&Vertices, VertexCount, Layout);
+    bgfx::allocTransientIndexBuffer(&Indices, IndexCount, true);
+    std::memcpy(Vertices.data, BatchVertices.data(), VertexBytes);
+    std::memcpy(Indices.data, BatchIndices.data(), IndexBytes);
+    bgfx::setVertexBuffer(0, &Vertices);
+    bgfx::setIndexBuffer(&Indices);
+  } else {
+    // the scene has used up the frame's scratch space (facing arrows and
+    // roads are drawn from it), and the UI has to be drawn all the same
+    OwnVertices = bgfx::createVertexBuffer(
+        bgfx::copy(BatchVertices.data(), static_cast<uint32_t>(VertexBytes)),
+        Layout);
+    OwnIndices = bgfx::createIndexBuffer(
+        bgfx::copy(BatchIndices.data(), static_cast<uint32_t>(IndexBytes)),
+        BGFX_BUFFER_INDEX32);
+    bgfx::setVertexBuffer(0, OwnVertices);
+    bgfx::setIndexBuffer(OwnIndices);
+  }
+  bgfx::setTexture(0, Sampler,
+                   bgfx::isValid(BatchTexture) ? BatchTexture : White);
   bgfx::setState(kRmlState);
   bgfx::submit(View, Program);
   ++Draws;
+  // bgfx keeps them until the frame that uses them is drawn
+  if (bgfx::isValid(OwnVertices)) bgfx::destroy(OwnVertices);
+  if (bgfx::isValid(OwnIndices)) bgfx::destroy(OwnIndices);
+
+  BatchVertices.clear();
+  BatchIndices.clear();
+  BatchTexture = BGFX_INVALID_HANDLE;
 }
 
 void RmlUiRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle Handle) {
-  auto* Geometry = reinterpret_cast<RmlGeometry*>(Handle);
-  if (Geometry == nullptr) return;
-  if (bgfx::isValid(Geometry->Vertices)) bgfx::destroy(Geometry->Vertices);
-  if (bgfx::isValid(Geometry->Indices)) bgfx::destroy(Geometry->Indices);
-  delete Geometry;
+  delete reinterpret_cast<RmlGeometry*>(Handle);
 }
 
 bgfx::TextureHandle RmlUiRenderer::MakeTexture(const Rml::byte* Rgba,
@@ -193,18 +248,25 @@ Rml::TextureHandle RmlUiRenderer::GenerateTexture(
 
 void RmlUiRenderer::ReleaseTexture(Rml::TextureHandle Texture) {
   if (Texture != 0) {
+    // what is gathered may be drawn with it
+    if (BatchTexture.idx == ToTexture(Texture).idx) Flush();
     bgfx::destroy(ToTexture(Texture));
     --LiveTextures;
   }
 }
 
-void RmlUiRenderer::EnableScissorRegion(bool Enable) { Scissoring = Enable; }
+void RmlUiRenderer::EnableScissorRegion(bool Enable) {
+  if (Enable != Scissoring) Flush();
+  Scissoring = Enable;
+}
 
 void RmlUiRenderer::SetScissorRegion(Rml::Rectanglei Region) {
+  if (Scissoring && Region != Scissor) Flush();
   Scissor = Region;
 }
 
 void RmlUiRenderer::SetTransform(const Rml::Matrix4f* NewTransform) {
+  Flush();
   HasTransform = NewTransform != nullptr;
   if (HasTransform) Transform = *NewTransform;
 }

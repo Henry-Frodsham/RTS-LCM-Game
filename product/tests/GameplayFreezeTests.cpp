@@ -14,6 +14,7 @@
 
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
+#include "PlaceSettlement.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
@@ -476,9 +477,12 @@ TEST_CASE("Clear player - the instance is left as it was when it was first "
   Kbm.Game->LocalQueue->Enqueue(SetLensEnabledCommand{true});
   Kbm.Game->LocalQueue->Enqueue(AssignPlayerIdEvent{9});
   Kbm.Frame();
+  // it stands aside once the city is being placed
+  CHECK(Kbm.Shown("city_tab_actions")->Visible);
   Kbm.Tap(SDLK_R);
   Kbm.Game->LocalQueue->Enqueue(WheelSlotPressedCommand(0));
   Kbm.Frame();
+  LockSpot(Kbm.Wheel, Vec3(1.f, 0.f, 0.f));
 
   // all of it is there
   CHECK_EQ(Kbm.Owner->Money, 150);
@@ -491,11 +495,12 @@ TEST_CASE("Clear player - the instance is left as it was when it was first "
   CHECK(Kbm.Shown("top_bar")->Visible);
   CHECK_EQ(Kbm.Shown("top_bar_money")->Caption, "Money: 150 (+0.3/min)");
   CHECK_EQ(Kbm.Shown("top_bar_pool")->Caption, "Pool: 40");
-  CHECK(Kbm.Shown("city_tab_actions")->Visible);
   CHECK(Kbm.Shown("caravan_panel_box")->Visible);
   CHECK(Kbm.Shown("city_name_entry")->Visible);
   CHECK_NE(Kbm.Shown("lens_bar_title")->Caption, "Lens");
 
+  // what placing the city asked of the simulation
+  Kbm.CommandsSent();
   Kbm.Game->LocalQueue->Enqueue(ClearPlayerEvent{});
   Kbm.Frame();
 
@@ -742,6 +747,7 @@ TEST_CASE("Keyboard orbit - letters typed into a name don't turn the globe, "
   Kbm.Frame();
   Kbm.Game->LocalQueue->Enqueue(WheelSlotPressedCommand(0));
   Kbm.Frame();
+  LockSpot(Kbm.Wheel, Vec3(1.f, 0.f, 0.f));
   REQUIRE(Kbm.Wheel->IsNamingCity());
   Watch.Total = Vec2(0.f, 0.f);
   Kbm.Frame();

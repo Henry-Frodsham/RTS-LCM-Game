@@ -19,6 +19,7 @@
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
 #include "sim/UnitRenderEvent.h"
+#include "sim/Villages.h"
 
 namespace {
 int32_t At(const ResourceCounts& Counts, std::size_t r) {
@@ -213,8 +214,10 @@ Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
     if (Partner.Stock == nullptr) continue;
     const int64_t Ticks = TripTicks(Partner.Length, Caravan.Speed);
     // the food is bought at home before it sets out, so the purse buys less
+    const int64_t Paying = 100 - std::clamp(Partner.Discount, 0, 100);
     const int64_t Food =
-        FoodCost(Home, Caravan, 2.f * Partner.Length, Terms.Running);
+        FoodCost(Home, Caravan, 2.f * Partner.Length, Terms.Running) *
+        Paying / 100;
     const int64_t Purse =
         std::max<int64_t>(Terms.Purse * kMoneyPerCoin - Food, 0);
     const Trade Out = BestTrade(Home, *Partner.Stock, Terms.Capacity, Purse,
@@ -222,7 +225,7 @@ Trip BestTrip(const CityStockComponent& Home, const BuildingSpec& Building,
     const Trade Back = BestTrade(*Partner.Stock, Home, Terms.Capacity, Purse,
                                  Terms.MinLoad);
     const int64_t Gross = (Out.Gain + Back.Gain) * kMoneyPerCoin - Food;
-    const int64_t Earns = Gross - Bill * Ticks;
+    const int64_t Earns = Gross - Bill * Ticks * Paying / 100;
     if (Earns > Best.Earns) {
       Best = {Partner.City, Out, Earns, Ticks, Gross, Food};
     }
@@ -387,7 +390,8 @@ void RunCaravans(entt::registry* Registry, EventQueue* RenderQueue,
       }
       const std::optional<float> Length = Lengths->Find(*G, Mask, From, To);
       if (Length && *Length != TripLengths::kNoWay) {
-        Partners.push_back({Other, &Stock, *Length});
+        Partners.push_back(
+            {Other, &Stock, *Length, TradeDiscount(*Registry, Home, Other)});
       }
     }
     return Partners;

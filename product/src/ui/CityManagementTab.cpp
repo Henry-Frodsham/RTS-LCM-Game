@@ -29,8 +29,9 @@ constexpr float kTitleInsetY = 0.012f;
 // value column starts
 constexpr float kRowSpacing = 1.3f;
 constexpr float kValueColumn = 0.55f;
-// the population box's lines: a total, and security
-constexpr std::size_t kPopulationRows = 2;
+// the population box's lines: a total, security, and the settlement it is
+// bound to or the villages it has
+constexpr std::size_t kPopulationRows = 3;
 // the boxes' width, and the action buttons' two columns in it: each half the
 // box's width less the room kept clear of its edges and between them. a
 // button too wide for its column grows inwards, so the columns' outer edges
@@ -82,6 +83,9 @@ CityManagementTab::CityManagementTab(int ThreadId)
       PopulationName, Style.GroupColour(0), OverlayName, true));
   TotalName = AddPopulationRow(0, "Population", "total");
   SecurityName = AddPopulationRow(1, "Security", "security");
+  BoundName = AddPopulationRow(2, "", "bound");
+  BoundLabelName = "city_tab_population_bound_label_" + std::to_string(Thread);
+  SetText(BoundName, "");
 
   // the actions box, as tall as a button with the name's clearance round it
   RS.RenderQueue->Enqueue(OverlayAddBoxEvent(
@@ -350,6 +354,10 @@ std::string Describe(const ProblemReport& Problem) {
       return Problem.Good + " surplus";
     case ProblemKind::HousingFull:
       return "Housing full";
+    case ProblemKind::VillageShort:
+      return Problem.Subject + " short of " + Problem.Good;
+    case ProblemKind::VillageFull:
+      return Problem.Subject + " full";
     case ProblemKind::Idle:
       return "High unemployment";
   }
@@ -359,6 +367,17 @@ std::string Describe(const ProblemReport& Problem) {
 
 void CityManagementTab::ShowBuildings(const CityBuildingsEvent& City) {
   SetText(SecurityName, std::to_string(City.Security));
+  if (!City.Parent.empty()) {
+    SetText(BoundLabelName, "Village of");
+    SetText(BoundName, City.Parent);
+  } else if (City.MaxVillages > 0) {
+    SetText(BoundLabelName, "Villages");
+    SetText(BoundName, std::to_string(City.Villages) + " / " +
+                           std::to_string(City.MaxVillages));
+  } else {
+    SetText(BoundLabelName, "");
+    SetText(BoundName, "");
+  }
   for (std::size_t i = 0; i < kMaxProblems; ++i) {
     SetText(ProblemLines[i],
             i < City.Problems.size() ? Describe(City.Problems[i])

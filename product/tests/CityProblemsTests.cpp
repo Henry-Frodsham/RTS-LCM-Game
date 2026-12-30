@@ -349,6 +349,48 @@ TEST_CASE("City management tab - the tab's last box lists the city's "
   CHECK_FALSE(Find("city_tab_problems", Thread).Visible);
 }
 
+TEST_CASE("City management tab - a village's problems name it, and the "
+          "tab says what a settlement is bound to or has bound to it") {
+  const int Thread = NextThreadNumber();
+  EventBus Bus;
+  EventQueue Inbox{&Bus};
+  CityManagementTab Tab{Thread};
+  Tab.Listen(Bus, &Inbox, nullptr);
+  Tab.ShowFor(std::string("Sargot"));
+  CHECK_EQ(Find("city_tab_population_bound_label", Thread).Caption, "");
+  CHECK_EQ(Find("city_tab_population_bound", Thread).Caption, "");
+
+  CityBuildingsEvent City({}, ClassCounts{}, 0);
+  City.Problems = {{ProblemKind::VillageShort, "Sargot Camp", "Bread", 40},
+                   {ProblemKind::VillageFull, "Sargot Mine", "", 20}};
+  City.Villages = 2;
+  City.MaxVillages = 3;
+  Tab.ShowBuildings(City);
+  CHECK_EQ(Find("city_tab_problem_0", Thread).Caption,
+           "Sargot Camp short of Bread");
+  CHECK_EQ(Find("city_tab_problem_1", Thread).Caption, "Sargot Mine full");
+  CHECK_EQ(Find("city_tab_population_bound_label", Thread).Caption,
+           "Villages");
+  CHECK_EQ(Find("city_tab_population_bound", Thread).Caption, "2 / 3");
+
+  CityBuildingsEvent Village({}, ClassCounts{}, 0);
+  Village.Parent = "Sargot";
+  Tab.ShowBuildings(Village);
+  CHECK_EQ(Find("city_tab_population_bound_label", Thread).Caption,
+           "Village of");
+  CHECK_EQ(Find("city_tab_population_bound", Thread).Caption, "Sargot");
+
+  // neither, and the line is blank again
+  Tab.ShowBuildings(CityBuildingsEvent({}, ClassCounts{}, 0));
+  CHECK_EQ(Find("city_tab_population_bound_label", Thread).Caption, "");
+  CHECK_EQ(Find("city_tab_population_bound", Thread).Caption, "");
+  // still in its box, above the actions
+  const UiElement& Bound = Find("city_tab_population_bound", Thread);
+  const UiElement& Box = Find("city_tab_population", Thread);
+  CHECK_LE(Bound.Top + Bound.Height, Box.Top + Box.Height);
+  CHECK_LE(Box.Top + Box.Height, Find("city_tab_actions", Thread).Top);
+}
+
 TEST_CASE("City management tab - the market shows each good's net a "
           "minute, green above none and red below") {
   const int Thread = NextThreadNumber();

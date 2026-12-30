@@ -28,9 +28,9 @@ ControlFrame PlayerGeneralControl::Update(float Dt) {
   // orbiting the camera - orbiting only applies with nothing selected
   const bool Selected = InteractionWheelToNotify->HasSelection();
   const bool Holding = PlayerTranslator->HoldingRMBorLT();
-  // a road being placed has the preview line and the clicks to itself
+  // a road or settlement being placed has the cursor and the clicks to itself
   const bool Previewing =
-      Selected && Holding && !InteractionWheelToNotify->IsPlacingRoad();
+      Selected && Holding && !InteractionWheelToNotify->IsPlacing();
 
   // the wheel hears the gesture has started or ended before it hears what
   // the gesture found: a preview only counts ground found while it is
@@ -38,7 +38,7 @@ ControlFrame PlayerGeneralControl::Update(float Dt) {
   // when both went round a queue
   InteractionWheelToNotify->SetPreviewActive(Previewing);
 
-  if (Previewing || InteractionWheelToNotify->IsPickingRoadEnd()) {
+  if (Previewing || InteractionWheelToNotify->IsPickingSpot()) {
     TriggerPreviewRayTrace();
   }
   if (!Previewing && PlayerTranslator->HasRelativeMotion() && Holding) {
@@ -67,15 +67,11 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
     case DragPhase::Begin:
       // nothing on screen yet. a press that turns out to be a click should
       // never flash a zero sized rubber band
-      GestureOnUi = std::any_of(
-          LatestUiCover.begin(), LatestUiCover.end(),
-          [&Cmd](const ScreenRect& Box) {
-            return Box.Contains(Cmd.Context.MouseX, Cmd.Context.MouseY);
-          });
+      GestureOnUi = IsOverUi(Cmd.Context.MouseX, Cmd.Context.MouseY);
       break;
 
     case DragPhase::Update:
-      if (GestureOnUi || InteractionWheelToNotify->IsPlacingRoad()) break;
+      if (GestureOnUi || InteractionWheelToNotify->IsPlacing()) break;
       // only published once the gesture is a box (see
       // InputTranslator::UpdateSelectDrag), so reaching here is the band
       // earning its place on screen
@@ -93,11 +89,11 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
       }
       if (GestureOnUi) {
         GestureOnUi = false;
-      } else if (InteractionWheelToNotify->IsPlacingRoad()) {
-        // nothing is picked while a road is placed, so another city can't be
-        // selected mid-way. a click picks the road's end
+      } else if (InteractionWheelToNotify->IsPlacing()) {
+        // nothing is selected while a road or settlement is placed, so the
+        // city it is for can't change mid-way. a click picks its spot
         if (!Cmd.ExceededThreshold) {
-          ConfirmRoadEnd(Cmd.Context);
+          ConfirmSpot(Cmd.Context);
         }
       } else if (Cmd.ExceededThreshold) {
         TriggerBoxSelect(Cmd);
@@ -191,8 +187,11 @@ void PlayerGeneralControl::TriggerPreviewRayTrace() {
   if (Cursor.size() < 2 || !GroundAt(Cursor[0], Cursor[1], &Hit)) {
     return;
   }
-  if (InteractionWheelToNotify->IsPickingRoadEnd()) {
-    InteractionWheelToNotify->PreviewRoadEnd(Hit);
+  if (InteractionWheelToNotify->IsPickingSpot()) {
+    // a spot behind the UI can't be clicked, so isn't offered
+    if (!IsOverUi(Cursor[0], Cursor[1])) {
+      InteractionWheelToNotify->PreviewSpot(Hit);
+    }
   } else {
     InteractionWheelToNotify->PreviewGround(Hit);
   }
@@ -210,27 +209,29 @@ bool PlayerGeneralControl::GroundAt(float ScreenX, float ScreenY,
   return Out->DidHit;
 }
 
+bool PlayerGeneralControl::IsOverUi(float ScreenX, float ScreenY) const {
+  return std::any_of(LatestUiCover.begin(), LatestUiCover.end(),
+                     [ScreenX, ScreenY](const ScreenRect& Box) {
+                       return Box.Contains(ScreenX, ScreenY);
+                     });
+}
+
 std::optional<BiomeType> PlayerGeneralControl::BiomeUnderCursor() const {
   const std::vector<float> Cursor =
       PlayerTranslator->GetNormalizedCursorPosition();
   if (Cursor.size() < 2) {
     return std::nullopt;
   }
-  const bool OverUi = std::any_of(
-      LatestUiCover.begin(), LatestUiCover.end(),
-      [&Cursor](const ScreenRect& Box) {
-        return Box.Contains(Cursor[0], Cursor[1]);
-      });
   GlobeRayHit Hit;
-  if (OverUi || !GroundAt(Cursor[0], Cursor[1], &Hit)) {
+  if (IsOverUi(Cursor[0], Cursor[1]) || !GroundAt(Cursor[0], Cursor[1], &Hit)) {
     return std::nullopt;
   }
   return Hit.HitBiome;
 }
 
-void PlayerGeneralControl::ConfirmRoadEnd(const ActionContext& Context) {
+void PlayerGeneralControl::ConfirmSpot(const ActionContext& Context) {
   GlobeRayHit Hit;
   if (GroundAt(Context.MouseX, Context.MouseY, &Hit)) {
-    InteractionWheelToNotify->ConfirmRoadEnd(Hit);
+    InteractionWheelToNotify->ConfirmSpot(Hit);
   }
 }

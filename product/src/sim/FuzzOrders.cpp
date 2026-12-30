@@ -53,10 +53,13 @@ void FuzzOrders::Give(WorldManager* World, int PlayerId) {
                ? entt::null
                : Entities[Random.Roll(static_cast<uint32_t>(Entities.size()))];
   };
-  // a city's projects and buildings are named by its blueprint
+  // a city's projects and buildings are named by its blueprint: the first
+  // city's, as a village's come after it
   const EntityBlueprint* Town = nullptr;
   for (const EntityBlueprint& Each : Blueprints) {
-    if (Each.Archetype == EntityArchetype::City) Town = &Each;
+    if (Each.Archetype == EntityArchetype::City && Town == nullptr) {
+      Town = &Each;
+    }
   }
 
   const uint32_t Count = 1 + Random.Roll(3);

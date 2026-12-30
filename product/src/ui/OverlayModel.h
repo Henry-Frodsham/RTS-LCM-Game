@@ -36,6 +36,8 @@ struct UiElement {
   std::string Material;
   bool Transparent = false;
   bool Visible = true;
+  // 0 clear to 1 solid, over the element and what it holds
+  float Opacity = 1.f;
   // panels only: drawn with the UiStyle's border, inside its box
   bool Bordered = false;
   // drawn behind everything in its overlay on a higher layer: a grouped
@@ -54,6 +56,8 @@ struct UiElement {
   // a caption too wide for its box is drawn cut short, ending in "...".
   // Caption stays whole
   bool Ellipsis = false;
+
+  bool operator==(const UiElement&) const = default;
 };
 
 struct UiOverlay {

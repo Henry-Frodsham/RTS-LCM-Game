@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <entt/entt.hpp>
+#include <algorithm>  // NOLINT(build/include_order)
 #include <cstring>   // NOLINT(build/include_order)
 #include <optional>  // NOLINT(build/include_order)
 #include <string>    // NOLINT(build/include_order)
@@ -59,17 +60,44 @@ entt::entity Nth(uint32_t N) { return static_cast<entt::entity>(N); }
 
 // ------------------------------------------------------------ the zoom
 
-TEST_CASE("Banners - a tier's banner is full size up close, shrinks, and "
-         "then goes") {
+TEST_CASE("Banners - a tier's banner is full size up close, shrinks and "
+         "fades, and then goes") {
   const BannerTier Minor{2.f, 4.f};
   CHECK_EQ(BannerScale(Minor, 1.1f), 1.f);
   CHECK_EQ(BannerScale(Minor, 2.f), 1.f);
-  // halfway between, halfway down to the smallest it gets
-  CHECK(BannerScale(Minor, 3.f) ==
-        doctest::Approx(1.f - 0.5f * (1.f - kMinBannerScale)));
-  CHECK(BannerScale(Minor, 3.999f) > kMinBannerScale - 1e-3f);
+  CHECK_EQ(BannerOpacity(Minor, 2.f), 1.f);
+  // halfway between, half size and half solid
+  CHECK(BannerScale(Minor, 3.f) == doctest::Approx(0.5f));
+  CHECK(BannerOpacity(Minor, 3.f) == doctest::Approx(0.5f));
+  CHECK(BannerScale(Minor, 3.999f) < 0.01f);
+  CHECK(BannerOpacity(Minor, 3.999f) < 0.01f);
   CHECK_EQ(BannerScale(Minor, 4.f), 0.f);
   CHECK_EQ(BannerScale(Minor, 100.f), 0.f);
+  CHECK_EQ(BannerOpacity(Minor, 100.f), 0.f);
+}
+
+TEST_CASE("Banners - a tier that never goes shrinks to its floor, solid") {
+  BannerTier City;
+  City.ShrinkFrom = 2.f;
+  City.ShrinkTo = 4.f;
+  City.MinScale = 0.5f;
+  CHECK_EQ(BannerScale(City, 2.f), 1.f);
+  CHECK(BannerScale(City, 3.f) == doctest::Approx(0.75f));
+  CHECK_EQ(BannerScale(City, 4.f), 0.5f);
+  CHECK_EQ(BannerScale(City, 1e6f), 0.5f);
+  CHECK_EQ(BannerOpacity(City, 3.f), 1.f);
+  CHECK_EQ(BannerOpacity(City, 1e6f), 1.f);
+}
+
+TEST_CASE("Banners - a tier's size scales its banners all the way, but not "
+          "how solid they are") {
+  BannerTier Small{2.f, 4.f};
+  Small.Size = 0.5f;
+  CHECK_EQ(BannerScale(Small, 1.f), 0.5f);
+  CHECK(BannerScale(Small, 3.f) == doctest::Approx(0.25f));
+  CHECK(BannerOpacity(Small, 3.f) == doctest::Approx(0.5f));
+  CHECK_EQ(BannerOpacity(Small, 1.f), 1.f);
+  CHECK_EQ(BannerScale(Small, 4.f), 0.f);
 }
 
 TEST_CASE("Banners - the default tier never shrinks or goes") {
@@ -131,6 +159,75 @@ TEST_CASE("Banners - a banner keeps its shape on a wide viewport") {
   CHECK(Wide.Height == doctest::Approx(Square.Height));
 }
 
+TEST_CASE("Banners - one shown to a single player is on no one else's "
+          "viewport, and may be wider than the rest") {
+  UnitBanner Theirs = MakeBanner(Vec3::Zero());
+  Theirs.ShownTo = 2;
+  Theirs.WidthInHeights = 2.f * kBannerWidthInHeights;
+  const std::vector<UnitBanner> Banners = {MakeBanner(Vec3::Zero()), Theirs};
+  const auto On = [&Banners](int Viewer) {
+    return LayOutBanners(Banners, Overhead(1.f), Vec3::Zero(), 0.f, Viewer);
+  };
+  CHECK_EQ(On(0).size(), 1);
+  CHECK_EQ(On(1).size(), 1);
+  const std::vector<PlacedBanner> Both = On(2);
+  REQUIRE_EQ(Both.size(), 2);
+  const PlacedBanner& Wide = Both[Both[0].Index == 1 ? 0 : 1];
+  const PlacedBanner& Usual = Both[Both[0].Index == 1 ? 1 : 0];
+  CHECK(Wide.Width == doctest::Approx(Usual.Width * 2.f));
+  CHECK(Wide.Left + Wide.Width * 0.5f ==
+        doctest::Approx(Usual.Left + Usual.Width * 0.5f));
+}
+
+TEST_CASE("Banners - one with points to clear stands above the highest of "
+          "them, but never off the top of the viewport") {
+  const auto Lay = [](const UnitBanner& Banner) {
+    const std::vector<PlacedBanner> Placed =
+        LayOutBanners({Banner}, Overhead(1.f), Vec3::Zero(), 0.f);
+    REQUIRE_EQ(Placed.size(), 1);
+    return Placed[0];
+  };
+  UnitBanner Banner = MakeBanner(Vec3::Zero());
+  const PlacedBanner Usual = Lay(Banner);
+
+  // a small ring round the middle: over its highest point, still centred
+  for (const Vec3& Side : {Vec3(1.f, 0.f, 0.f), Vec3(-1.f, 0.f, 0.f),
+                           Vec3(0.f, 0.f, 1.f), Vec3(0.f, 0.f, -1.f)}) {
+    Banner.Clears.push_back(Side * 0.1f);
+  }
+  float Highest = 1.f;
+  for (const Vec3& Point : Banner.Clears) {
+    float X = 0.f;
+    float Y = 0.f;
+    REQUIRE(Overhead(1.f).Project(Point, &X, &Y));
+    Highest = std::min(Highest, Y);
+  }
+  const PlacedBanner Raised = Lay(Banner);
+  CHECK_LT(Raised.Top, Usual.Top);
+  CHECK(Raised.Top + Raised.Height ==
+        doctest::Approx(Highest - kBannerGap));
+  CHECK(Raised.Left == doctest::Approx(Usual.Left));
+
+  // one that reaches almost to the top, and points that can't be seen
+  for (float Reach = 0.1f; Reach < 100.f; Reach *= 1.1f) {
+    Banner.Clears = {Vec3(0.f, 0.f, Reach), Vec3(0.f, 0.f, -Reach)};
+    CHECK_GE(Lay(Banner).Top, kBannerHighest);
+  }
+
+  // with its middle past the top of the viewport, it goes with it
+  Banner.Position = Vec3(0.f, 0.f, 0.f);
+  for (const float Side : {-1000.f, 1000.f}) {
+    float X = 0.f;
+    float Y = 0.f;
+    if (!Overhead(1.f).Project(Vec3(0.f, 0.f, Side), &X, &Y) || Y >= 0.f) {
+      continue;
+    }
+    Banner.Position = Vec3(0.f, 0.f, Side);
+    CHECK(LayOutBanners({Banner}, Overhead(1.f), Vec3::Zero(), 0.f).empty());
+  }
+  CHECK_NE(Banner.Position, Vec3::Zero());
+}
+
 TEST_CASE("Banners - zoomed out past a tier, its banners shrink and then "
          "go") {
   // a globe 10 across below the camera, whose top the unit stands on: the
@@ -146,7 +243,8 @@ TEST_CASE("Banners - zoomed out past a tier, its banners shrink and then "
 
   REQUIRE_EQ(Placed.size(), 1);
   CHECK_EQ(Placed[0].Index, 0);
-  CHECK(Placed[0].Scale == doctest::Approx(1.f - 0.5f * (1.f - 0.4f)));
+  CHECK(Placed[0].Scale == doctest::Approx(0.5f));
+  CHECK(Placed[0].Opacity == doctest::Approx(0.5f));
   CHECK(Placed[0].Height == doctest::Approx(kBannerHeight * Placed[0].Scale));
 }
 
@@ -454,6 +552,26 @@ TEST_CASE("Banners - a blueprint without one has no banner, and a tier "
   CHECK_EQ(BannerScale(Major->Find("c")->Banner->Tier, 1e6f), 1.f);
 }
 
+TEST_CASE("Banners - a tier can shrink to a floor instead of going") {
+  const std::optional<EntityCatalogue> Catalogue = EntityCatalogue::Parse(
+      CatalogueWith(R"( "banner_tiers": { "t": { "shrink_from": 1.5,
+                          "shrink_to": 3, "min_scale": 0.6 } },)",
+                    R"(, "banner": "t")"),
+      nullptr);
+  REQUIRE(Catalogue.has_value());
+  const BannerTier& Tier = Catalogue->Find("c")->Banner->Tier;
+  CHECK_EQ(BannerScale(Tier, 3.f), 0.6f);
+  CHECK_EQ(BannerScale(Tier, 1e6f), 0.6f);
+  CHECK_EQ(BannerOpacity(Tier, 1e6f), 1.f);
+  CHECK_EQ(Tier.Size, 1.f);
+  const std::optional<EntityCatalogue> Sized = EntityCatalogue::Parse(
+      CatalogueWith(R"( "banner_tiers": { "t": { "size": 0.5 } },)",
+                    R"(, "banner": "t")"),
+      nullptr);
+  REQUIRE(Sized.has_value());
+  CHECK_EQ(Sized->Find("c")->Banner->Tier.Size, 0.5f);
+}
+
 TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
          "make sense, is refused") {
   CHECK(RefusalOf(CatalogueWith(Tiers(), R"(, "banner": "huge")"))
@@ -463,7 +581,7 @@ TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
   CHECK(RefusalOf(CatalogueWith(
                       R"( "banner_tiers": { "t": { "shrink_from": 2 } },)",
                       ""))
-            .find("never hides") != std::string::npos);
+            .find("never stops") != std::string::npos);
   CHECK(RefusalOf(CatalogueWith(
                       R"( "banner_tiers": { "t": { "shrink_from": 3,
                           "hide_from": 2 } },)",
@@ -472,6 +590,27 @@ TEST_CASE("Banners - a tier the catalogue hasn't got, or one that can't "
   CHECK(RefusalOf(CatalogueWith(
                       R"( "banner_tiers": { "t": { "hide_from": -1 } },)",
                       ""))
+            .find("above zero") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "hide_from": 3,
+                          "shrink_to": 4 } },)",
+                      ""))
+            .find("both") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "shrink_from": 3,
+                          "shrink_to": 2 } },)",
+                      ""))
+            .find("before it starts") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "shrink_from": 1,
+                          "shrink_to": 2, "min_scale": 2 } },)",
+                      ""))
+            .find("above one") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "size": 1.5 } },)", ""))
+            .find("size") != std::string::npos);
+  CHECK(RefusalOf(CatalogueWith(
+                      R"( "banner_tiers": { "t": { "size": 0 } },)", ""))
             .find("above zero") != std::string::npos);
   RefusalOf(CatalogueWith(R"( "banner_tiers": [ 1 ],)", ""));
   RefusalOf(CatalogueWith(Tiers(), R"(, "banner": 3)"));

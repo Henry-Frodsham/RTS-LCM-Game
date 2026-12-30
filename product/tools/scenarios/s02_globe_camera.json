@@ -6,5 +6,11 @@
   {"cmd": "measure", "seconds": 8, "label": "empty globe, zooming",
    "during": [{"cmd": "wheel", "dy": -6}, {"cmd": "wait", "frames": 2000},
               {"cmd": "wheel", "dy": 6}, {"cmd": "wait", "frames": 2000},
-              {"cmd": "wheel", "dy": -6}, {"cmd": "wait", "frames": 2000}]}
+              {"cmd": "wheel", "dy": -6}, {"cmd": "wait", "frames": 2000}]},
+  {"cmd": "wheel", "dy": -20},
+  {"cmd": "wait", "seconds": 1},
+  {"cmd": "measure", "seconds": 5, "label": "empty globe, zoomed right out"},
+  {"cmd": "wheel", "dy": 40},
+  {"cmd": "wait", "seconds": 1},
+  {"cmd": "measure", "seconds": 5, "label": "empty globe, zoomed right in"}
 ]

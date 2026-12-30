@@ -16,6 +16,7 @@
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
 #include "sim/UnitComponents.h"
+#include "sim/Villages.h"
 
 namespace {
 // 64 bit FNV-1a: small, fast, and the same everywhere
@@ -95,6 +96,16 @@ uint64_t HashSimulation(const entt::registry& Registry) {
       Hash.Add(City->Income);
       Hash.Add(City->Savings);
       Hash.Add(City->TicksToDrift);
+    }
+    if (const auto* Village = Registry.try_get<VillageComponent>(Entity)) {
+      Hash.Add(Village->Parent);
+      Hash.Add(Village->Spec.MaxPerCity);
+      Hash.Add(Village->Spec.CapShare);
+      Hash.Add(Village->Spec.Floor);
+      Hash.Add(Village->Spec.FoodSlots);
+      for (const int32_t Each : Village->Spec.Food) Hash.Add(Each);
+      Hash.Add(Village->Spec.Construction);
+      Hash.Add(Village->Spec.TradeDiscount);
     }
     if (const auto* City = Registry.try_get<CityProjectsComponent>(Entity)) {
       Hash.Add(City->Active);

@@ -37,6 +37,8 @@ struct ScreenRect {
 // RenderSystem::PublishCameraSnapshots), so a ray built from it goes through
 // the scene as the player last saw it
 struct CameraSnapshot {
+  bool operator==(const CameraSnapshot&) const = default;
+
   // the inverse of the camera's projection * view matrix, M[row][column] as
   // Ogre::Matrix4 lays it out. it takes a point in normalised device
   // coordinates back into the world

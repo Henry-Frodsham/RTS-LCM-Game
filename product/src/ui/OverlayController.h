@@ -7,6 +7,7 @@
 #include <functional>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <memory>
 #include <string>
@@ -48,6 +49,8 @@ class OverlayController {
   // every panel fitted to its text, by panel name, refitted when its
   // viewport changes size (RefitContext)
   std::unordered_map<std::string, OverlayFitPanelToTextEvent> Fits;
+  // each fitted panel and its text as the fit left them
+  std::unordered_map<std::string, std::pair<UiElement, UiElement>> FitResults;
   // by overlay, the draggable element a held press began on. it is sent
   // every press until the release, wherever the cursor goes
   std::unordered_map<std::string, std::string> Grabbed;
@@ -258,6 +261,8 @@ class OverlayController {
   void PlaceElement(const std::string& Name, float Left, float Top,
                     float Width, float Height);
   void SetVisible(const std::string& Name, bool Visible);
+  // how solid an element and what it holds is, 0 to 1
+  void SetOpacity(const std::string& Name, float Opacity);
   // recolours an element. a material that isn't one of the UI's colours is
   // reported and the element keeps the one it had
   void SetMaterial(const std::string& Name, const std::string& Material);

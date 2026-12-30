@@ -50,9 +50,7 @@ struct TileSpatialIndex {
 // Handing it to the GPU is the renderer's job (GlobeInterface), on the
 // main thread.
 struct VisualMeshBufferData {
-  // 3 floats a vertex each, in separate buffers because the renderer draws
-  // the positions as they are and repaints the colours with the lens. the
-  // normals aren't kept: no shader reads them
+  // 3 floats a vertex each. the normals aren't kept: no shader reads them
   std::vector<float> Positions;
   std::vector<float> Colours;  // as the biomes colour them
   std::vector<uint32_t> IndexData;   // 3 per face
@@ -63,14 +61,6 @@ struct VisualMeshBufferData {
   std::vector<uint8_t> Richness;
   size_t DepositCount = 0;
 };
-
-// Mesh's colours with each replaced by how rich that vertex is in
-// Deposits[Lens] (LensColourFor), the biomes' colours darkened where it holds
-// none, written to Out (which is resized, and may be reused between calls).
-// Mesh's colours as they were for a Lens outside Deposits
-void LensedColours(const VisualMeshBufferData& Mesh,
-                   const std::vector<DepositSpec>& Deposits, int32_t Lens,
-                   std::vector<float>* Out);
 
 class Globe {
  public:
@@ -119,7 +109,7 @@ class Globe {
   uint32_t FindTileAt(const Vec3& directionFromCenter) const;
 
   // globe-local surface position/normal for a tile, elevation-displaced the
-  // same way the visual mesh and CastRay's hit results are - used by
+  // same way the visual mesh is - used by
   // Pathfinder for edge costs and by GlobeInterface to place path waypoints
   Vec3 GetTileSurfacePosition(uint32_t TileID) const {
     return GetDisplacedVertexPosition(TileID);
@@ -130,18 +120,22 @@ class Globe {
 
   const Vec3& GetCenter() const { return Center; }
   float GetRadius() const { return Radius; }
+  // about how far apart neighbouring tiles' middles are
+  float GetTileSpacing() const;
 
   void SetTransform(const Vec3& center, float radius) {
     Center = center;
     Radius = radius;
   }
 
+  // where LocalRay first meets the drawn surface (SampleSurface), and the tile
+  // there, which is the one FindTileAt gives for the hit point
   GlobeRayHit CastRay(const SimRay& LocalRay) const;
 
   // the drawn surface in Direction from the centre: where it stands and its
   // normal, from the elevation field the visual mesh samples between tiles
   // (BuildVisualMeshData), so it follows the ground as drawn rather than the
-  // nearest tile, as CastRay does
+  // nearest tile
   struct SurfaceSample {
     Vec3 Position;
     Vec3 Normal;

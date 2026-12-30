@@ -30,8 +30,9 @@ UILabel::UILabel(std::string LabelName, std::string Text,
   RS.RenderQueue->Enqueue(
       OverlayAddBoxEvent(Centre, {0.f, 0.f}, BoxName, kClear, OverlayName));
   RS.RenderQueue->Enqueue(OverlayAddTextToPanelEvent{
-      BoxName, TextName, std::move(Text), std::move(TextColour), {0.f, 0.f},
-      {1.f, 1.f}});
+      BoxName, TextName, std::move(Text), "WHITE", {0.f, 0.f}, {1.f, 1.f}});
+  // WHITE is the style's own text colour
+  if (TextColour != "WHITE") SetColour(TextColour);
   FitToText();
 }
 
@@ -48,6 +49,12 @@ void UILabel::SetText(std::string NewText) const {
       TextName, OverlayName, {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
       std::move(NewText)));
   FitToText();
+}
+
+void UILabel::SetColour(const std::string& Colour) const {
+  OverlayEditTextEvent Coloured(TextName, OverlayName);
+  Coloured.NewTextColour = Colour == "WHITE" ? "" : Colour;
+  RenderSystem::GetInstance().RenderQueue->Enqueue(std::move(Coloured));
 }
 
 void UILabel::MoveTo(std::vector<float> Position) {

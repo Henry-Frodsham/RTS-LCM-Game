@@ -281,6 +281,13 @@ void Finish(entt::registry* Registry, entt::entity City,
 std::vector<entt::entity> AdvanceCityProjects(entt::registry* Registry,
                                               std::vector<RoadLaid>* Laid) {
   std::vector<entt::entity> Finished;
+  // a settlement with no projects, as a village, only builds levels
+  for (auto [Entity, Buildings] :
+       Registry
+           ->view<CityBuildingsComponent>(entt::exclude<CityProjectsComponent>)
+           .each()) {
+    BuildQueuedLevel(&Buildings);
+  }
   for (auto [Entity, Projects] :
        Registry->view<CityProjectsComponent>().each()) {
     auto* Buildings = Registry->try_get<CityBuildingsComponent>(Entity);
