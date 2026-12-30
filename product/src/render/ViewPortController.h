@@ -2,7 +2,7 @@
 #pragma once
 #include <vector>
 
-#include "sim/CursorRay.h"
+#include "core/CameraSnapshot.h"
 #include "core/EventQueue.h"
 #include "input/InputDevice.h"
 #include "render/OrbitCamera.h"

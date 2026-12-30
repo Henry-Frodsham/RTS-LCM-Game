@@ -2,7 +2,6 @@
 #pragma once
 #include <algorithm>
 
-#include "sim/Globe.h"
 #include "core/SimMath.h"
 
 // the part of the world behind a rectangle on screen: what a box drag
@@ -153,21 +152,3 @@ struct CameraSnapshot {
     return Vec3(Row(0), Row(1), Row(2));
   }
 };
-
-// where a ray in the render side's world space meets the globe, the hit
-// point back in that world space.
-//
-// the drawn globe sits one Center further out than Globe's own frame: its
-// vertices already include Center and GlobeInterface moves its scene node to
-// Center as well (see step 2 commit 7 in docs/SoftRestartPlan.md). this
-// undoes that offset, so a cursor ray agrees with what is on screen, without
-// reading the scene node from a thread that doesn't own it. Center is always
-// zero today
-inline GlobeRayHit CastWorldRayAtGlobe(const Globe& G, const SimRay& WorldRay) {
-  GlobeRayHit Hit =
-      G.CastRay(SimRay(WorldRay.Origin - G.GetCenter(), WorldRay.Direction));
-  if (Hit.DidHit) {
-    Hit.HitPoint += G.GetCenter();
-  }
-  return Hit;
-}

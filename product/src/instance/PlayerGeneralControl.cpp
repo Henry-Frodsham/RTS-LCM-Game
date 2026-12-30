@@ -7,6 +7,7 @@
 
 #include "core/ErrorReporter.h"
 #include "core/GameErrorManifest.h"
+#include "sim/GlobeRay.h"
 #include "sim/WorldEvent.h"
 
 // general player control, class controlling input translator events and

@@ -2,7 +2,7 @@
 #pragma once
 #include <cmath>
 
-#include "sim/CursorRay.h"
+#include "core/CameraSnapshot.h"
 #include "core/SimMath.h"
 
 // a camera snapshot as RenderSystem would publish it, for a camera at Eye

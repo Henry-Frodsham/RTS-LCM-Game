@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "sim/CursorRay.h"
+#include "core/CameraSnapshot.h"
 #include "sim/Globe.h"
 #include "input/InputDevice.h"
 #include "sim/InstanceInboxEvent.h"
@@ -9,6 +9,7 @@
 #include "render/OrbitCamera.h"
 #include "render/RenderSystem.h"
 #include "render/ViewPortController.h"
+#include "sim/GlobeRay.h"
 
 // an instance builds its cursor ray from a snapshot of its camera, on its own
 // thread, instead of sending the cursor to the render thread and waiting for

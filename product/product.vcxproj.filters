@@ -28,6 +28,9 @@
     <ClInclude Include="src\core\ConfigEvent.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\CameraSnapshot.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\ConfigManager.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -247,7 +250,7 @@
     <ClInclude Include="src\sim\CommonGameObjectComponents.h">
       <Filter>sim</Filter>
     </ClInclude>
-    <ClInclude Include="src\sim\CursorRay.h">
+    <ClInclude Include="src\sim\GlobeRay.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\Deposits.h">

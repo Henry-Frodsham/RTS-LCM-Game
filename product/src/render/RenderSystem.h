@@ -14,10 +14,10 @@
 
 #include <entt/container/dense_set.hpp>
 
+#include "core/CameraSnapshot.h"
 #include "render/BgfxInclude.h"
 #include "core/ConfigEvent.h"
 #include "core/ConfigManager.h"
-#include "sim/CursorRay.h"
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"

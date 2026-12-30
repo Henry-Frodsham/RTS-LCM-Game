@@ -88,7 +88,7 @@ GroundPoint Settle(const Vec3& Point, const Vec3& Up, const Globe* Ground) {
   if (Ground == nullptr) {
     return {Point, Up};
   }
-  // world space is Globe's own frame moved one Center out (CursorRay.h)
+  // world space is Globe's own frame moved one Center out (GlobeRay.h)
   const Globe::SurfaceSample Surface =
       Ground->SampleSurface(Point - Ground->GetCenter() * 2.f);
   return {Surface.Position + Ground->GetCenter(), Surface.Normal};

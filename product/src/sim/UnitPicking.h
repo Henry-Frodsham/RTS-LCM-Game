@@ -6,8 +6,8 @@
 #include <limits>     // NOLINT(build/include_order)
 #include <vector>     // NOLINT(build/include_order)
 
+#include "core/CameraSnapshot.h"
 #include "sim/CommonGameObjectComponents.h"
-#include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "core/SimMath.h"
 #include "sim/TransformComponent.h"

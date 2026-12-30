@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 
+#include "core/CameraSnapshot.h"
 #include "input/ActionCommand.h"
 #include "core/ErrorReporter.h"
 #include "ui/OverlayEvent.h"
@@ -19,7 +20,6 @@
 #include "ui/OverlayMirror.h"
 #include "ui/OverlayModel.h"
 #include "input/SharedInputEvent.h"
-#include "sim/CursorRay.h"
 
 // owned by RenderSystem exclusively
 // exclusively handles Overlay item creation and management
