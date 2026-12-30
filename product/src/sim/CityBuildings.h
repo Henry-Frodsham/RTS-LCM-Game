@@ -10,7 +10,7 @@
 #include "sim/Biome.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
-#include "sim/SimClock.h"
+#include "sim/SimTick.h"
 #include "sim/UnitBanners.h"
 
 class Globe;

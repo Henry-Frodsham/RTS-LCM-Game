@@ -690,7 +690,7 @@ void Application::Loop() {
         ZoneScopedN("SimTicks");
         PERF_ZONE("sim/TickBatch");
         return RunTicks(
-            Due,
+            Due, kSimTickSeconds,
             [this]() {
               ZoneScopedN("SimTick");
               PERF_ZONE("sim/Tick");

@@ -18,7 +18,7 @@
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/GlobeRay.h"
 #include "sim/InstanceInboxEvent.h"
-#include "sim/SimClock.h"
+#include "sim/SimTick.h"
 #include "sim/UnitBanners.h"
 #include "sim/UnitPicking.h"
 #include "sim/UnitRenderEvent.h"

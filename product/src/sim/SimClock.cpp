@@ -12,15 +12,15 @@ int SimClock::Advance(float FrameSeconds) {
   Accumulated += FrameSeconds;
 
   int Ticks = 0;
-  while (Accumulated >= kSimTickSeconds && Ticks < kMaxSimTicksPerFrame) {
-    Accumulated -= kSimTickSeconds;
+  while (Accumulated >= TickSeconds && Ticks < kMaxSimTicksPerFrame) {
+    Accumulated -= TickSeconds;
     ++Ticks;
   }
 
   // a backlog past the cap is dropped, keeping only the part of a tick
   // already under way
-  if (Accumulated >= kSimTickSeconds) {
-    Accumulated = std::fmod(Accumulated, static_cast<double>(kSimTickSeconds));
+  if (Accumulated >= TickSeconds) {
+    Accumulated = std::fmod(Accumulated, static_cast<double>(TickSeconds));
   }
   return Ticks;
 }
@@ -29,12 +29,12 @@ void SimClock::Refund(int Ticks) {
   if (Ticks <= 0) {
     return;
   }
-  Accumulated = std::min(Accumulated + Ticks * double{kSimTickSeconds},
-                         kMaxSimTicksPerFrame * double{kSimTickSeconds});
+  Accumulated = std::min(Accumulated + Ticks * double{TickSeconds},
+                         kMaxSimTicksPerFrame * double{TickSeconds});
 }
 
 float SimClock::Alpha() const {
-  return static_cast<float>(std::min(Accumulated / kSimTickSeconds, 1.0));
+  return static_cast<float>(std::min(Accumulated / TickSeconds, 1.0));
 }
 
 double SteadySeconds() {
@@ -43,13 +43,13 @@ double SteadySeconds() {
       .count();
 }
 
-int RunTicks(int Ticks, const std::function<bool()>& Step,
+int RunTicks(int Ticks, float TickSeconds, const std::function<bool()>& Step,
              const std::function<double()>& Now) {
   const double Start = Now();
   int Ran = 0;
   while (Ran < Ticks && Step()) {
     ++Ran;
-    if (Now() - Start > kSimTickSeconds) {
+    if (Now() - Start > TickSeconds) {
       break;
     }
   }

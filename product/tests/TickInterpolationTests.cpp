@@ -8,6 +8,7 @@
 #include "sim/SimClock.h"
 #include "core/SimMath.h"
 #include "render/TickInterpolation.h"
+#include "sim/SimTick.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/WorldManager.h"
 
@@ -58,7 +59,7 @@ TEST_CASE("TickPositions - an alpha outside 0-1 is clamped") {
 }
 
 TEST_CASE("SimClock - alpha is how far the clock is into the next tick") {
-  SimClock Clock;
+  SimClock Clock(kSimTickSeconds);
   CHECK(Clock.Alpha() == 0.f);
   Clock.Advance(kSimTickSeconds / 4.f);
   CHECK(Clock.Alpha() == doctest::Approx(0.25f));

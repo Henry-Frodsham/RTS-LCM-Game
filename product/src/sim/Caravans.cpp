@@ -16,6 +16,7 @@
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/Globe.h"
 #include "sim/Pathfinder.h"
+#include "sim/SimTick.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
 #include "sim/UnitRenderEvent.h"

@@ -298,6 +298,9 @@
     <ClInclude Include="src\sim\SimClock.h">
       <Filter>sim</Filter>
     </ClInclude>
+    <ClInclude Include="src\sim\SimTick.h">
+      <Filter>sim</Filter>
+    </ClInclude>
     <ClInclude Include="src\sim\SimCommand.h">
       <Filter>sim</Filter>
     </ClInclude>

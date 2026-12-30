@@ -2,13 +2,6 @@
 #pragma once
 #include <functional>
 
-// how much game time one tick of the simulation covers. every tick is this
-// long, whatever the frame rate, so the same commands on the same ticks always
-// give the same result - which a replay, a test and a lockstep peer all rely
-// on. 20 ticks a second is plenty for an RTS; the render side draws as often
-// as it likes in between
-constexpr float kSimTickSeconds = 0.05f;
-
 // the most ticks one frame may run. a frame that took longer than this many
 // ticks (a hitch, a debugger break, the globe being built) drops the rest
 // rather than running them all at once, which would make the next frame
@@ -19,6 +12,9 @@ constexpr int kMaxSimTicksPerFrame = 5;
 // whatever is left over, less than a tick, waits for the next frame
 class SimClock {
  public:
+  // for ticks TickLength seconds long
+  explicit SimClock(float TickLength) : TickSeconds(TickLength) {}
+
   // adds one frame's time and returns how many ticks are due, at most
   // kMaxSimTicksPerFrame. a negative or non-finite frame time adds nothing
   int Advance(float FrameSeconds);
@@ -34,6 +30,8 @@ class SimClock {
   float Alpha() const;
 
  private:
+  float TickSeconds;
+
   // time not yet given to a tick. a double, so a long session doesn't lose
   // the small frame times of a fast renderer to rounding
   double Accumulated = 0.0;
@@ -42,11 +40,11 @@ class SimClock {
 // seconds on a steady clock, for RunTicks to time itself by
 double SteadySeconds();
 
-// runs up to Ticks ticks, one Step each, and returns how many ran. it stops
-// early when Step returns false (a lockstep match waiting on another machine)
-// or once the ticks have taken longer than the game time they cover, as told
-// by Now: a simulation that can't keep up then runs one tick per batch and the
-// game slows down, rather than each batch running more ticks than the last
-// and leaving the units further behind. at least one tick is tried
-int RunTicks(int Ticks, const std::function<bool()>& Step,
+// runs up to Ticks ticks of TickSeconds, one Step each, and returns how many
+// ran. it stops early when Step returns false (a lockstep match waiting on
+// another machine) or once the ticks have taken longer than the game time they
+// cover, as told by Now: a simulation that can't keep up then runs one tick per
+// batch and the game slows down, rather than each batch running more ticks than
+// the last and leaving the units further behind. at least one tick is tried
+int RunTicks(int Ticks, float TickSeconds, const std::function<bool()>& Step,
              const std::function<double()>& Now = SteadySeconds);

@@ -15,7 +15,6 @@
 #include "sim/Pathfinder.h"
 #include "sim/EntityInteractionEvaluator.h"
 #include "core/ErrorReporter.h"
-#include "sim/SimClock.h"
 #include "sim/SimulationLinks.h"
 #include "sim/SpatialIndex.h"
 #include "sim/UnitComponents.h"

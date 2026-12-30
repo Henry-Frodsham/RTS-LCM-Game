@@ -15,7 +15,7 @@
 #include "sim/Deposits.h"
 #include "sim/Globe.h"
 #include "sim/Roads.h"
-#include "sim/SimClock.h"
+#include "sim/SimTick.h"
 #include "sim/Treasury.h"
 #include "sim/Villages.h"
 

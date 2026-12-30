@@ -44,6 +44,7 @@
 #include "StateEvent.h"
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
+#include "sim/SimTick.h"
 class Application {
   friend class DriveRunner;
 
@@ -76,7 +77,7 @@ class Application {
   InputListener Input;
   WorldManager WM;
   // how many of the simulation's fixed ticks each frame runs
-  SimClock SimTicks;
+  SimClock SimTicks{kSimTickSeconds};
   // the ticks running on the pool, and how many were asked of them. they may
   // outlast the frame that started them: frames go on drawing while a long
   // tick runs, and no more are started until it is done

@@ -6,6 +6,7 @@
 
 #include "DetachedRenderQueue.h"
 #include "core/SimMath.h"
+#include "sim/SimTick.h"
 #include "sim/TransformComponent.h"
 #include "sim/WorldManager.h"
 

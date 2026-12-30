@@ -9,7 +9,7 @@
 #include <entt/entt.hpp>
 
 #include "sim/CityResources.h"
-#include "sim/SimClock.h"
+#include "sim/SimTick.h"
 
 // who lives in a city, by social class. counted in whole heads, never as
 // fractions, so every lockstep simulation agrees on them (StateHash.cpp)

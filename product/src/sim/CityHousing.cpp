@@ -12,7 +12,6 @@
 #include "sim/CityPopulation.h"
 #include "sim/Globe.h"
 #include "sim/Roads.h"
-#include "sim/SimClock.h"
 
 namespace {
 // the zone line's corners, and the turn from one to the next. the turns are
