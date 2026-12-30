@@ -50,6 +50,7 @@ CMakeUserPresets.json
 ~$*.doc*
 # CMake build folders (product/CMakePresets.json)
 build/
+__pycache__/
 # stability sweep and bench outputs
 product/sweep*/
 product/sweep*.txt
