@@ -108,6 +108,7 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
                       (Fraction * (1.f - kTileGenerationShare)),
                   std::memory_order_relaxed);
             });
+        PendingChunks = SplitGlobe(&PendingMeshData);
       });
 }
 
@@ -141,6 +142,7 @@ void GlobeInterface::FinaliseGeneration() {
   // says so, which the state that asked for the world may already have said
   BuiltMeshData = std::move(PendingMeshData);
   PendingMeshData = VisualMeshBufferData();
+  BuiltChunks = std::move(PendingChunks);
   MeshDataWaiting = true;
 
   RenderSystem& RS = RenderSystem::GetInstance();
@@ -153,11 +155,13 @@ void GlobeInterface::FinaliseGeneration() {
   RS.AnnounceGlobe(CGlobe.get());
 }
 
-bool GlobeInterface::TakeMeshData(VisualMeshBufferData* Out) {
-  if (!MeshDataWaiting || Out == nullptr) {
+bool GlobeInterface::TakeMeshData(VisualMeshBufferData* Out,
+                                  GlobeChunks* Chunks) {
+  if (!MeshDataWaiting || Out == nullptr || Chunks == nullptr) {
     return false;
   }
   *Out = std::move(BuiltMeshData);
+  *Chunks = std::move(BuiltChunks);
   BuiltMeshData = VisualMeshBufferData();
   MeshDataWaiting = false;
   return true;

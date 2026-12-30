@@ -309,6 +309,8 @@ class RenderSystem {
   std::vector<DepositSpec> GlobeDeposits;
   int32_t ActiveLens = -1;
   bgfx::IndexBufferHandle GlobeIndices = BGFX_INVALID_HANDLE;
+  // the runs of GlobeIndices each viewport picks what to draw from
+  GlobeChunks Chunks;
 
   // every mesh a unit has asked for, by name
   std::unordered_map<std::string, LoadedMesh> Meshes;

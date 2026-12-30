@@ -506,7 +506,8 @@ void RenderSystem::ResizeTo(int Width, int Height) {
 
 void RenderSystem::UploadWaiting() {
   VisualMeshBufferData GlobeData;
-  if (GlobeInt->TakeMeshData(&GlobeData) && GlobeData.VertexCount > 0) {
+  if (GlobeInt->TakeMeshData(&GlobeData, &Chunks) &&
+      GlobeData.VertexCount > 0) {
     DestroyGlobeBuffers();
     GlobeIndices = bgfx::createIndexBuffer(
         bgfx::copy(GlobeData.IndexData.data(),
@@ -580,6 +581,9 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
   // the unclaimed menu viewport, as Ogre's viewingPlayerID was
   const float Viewer = static_cast<float>(Controller->GetViewerPlayerId());
 
+  const ViewFrustum Frustum = ViewFrustum::FromViewProjection(
+      Camera.ViewProjection(Controller->Aspect()));
+
   if (GlobeInt->IsGlobeVisible() && bgfx::isValid(GlobeVertices) &&
       bgfx::isValid(GlobeColours)) {
     float Model[16];
@@ -595,16 +599,20 @@ void RenderSystem::DrawViewPort(ViewPortController* Controller,
         Lens.Channel, Lens.Poorest, Lens.Richest, Lens.Rank};
     bgfx::setUniform(LensUniform, LensValues.data(),
                      static_cast<uint16_t>(LensValues.size()));
-    bgfx::setIndexBuffer(GlobeIndices);
     bgfx::setState(kSolidState);
-    bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe));
+    for (const IndexRange& Range :
+         VisibleGlobe(Chunks, Frustum, GlobeInt->GetGlobeCentre(),
+                      Camera.Position())) {
+      bgfx::setIndexBuffer(GlobeIndices, Range.First, Range.Count);
+      // the rest of what is set serves the next range too
+      bgfx::submit(SceneView, Shaders.Get(ShaderProgram::Globe), 0,
+                   BGFX_DISCARD_INDEX_BUFFER);
+    }
+    bgfx::discard();
   }
 
   // one instanced draw per mesh, of the units the camera can see
-  CollectUnitInstances(UnitObjects, Meshes,
-                       ViewFrustum::FromViewProjection(
-                           Camera.ViewProjection(Controller->Aspect())),
-                       &InstanceScratch);
+  CollectUnitInstances(UnitObjects, Meshes, Frustum, &InstanceScratch);
   for (const auto& [MeshName, Instances] : InstanceScratch) {
     const LoadedMesh* Mesh = FindMesh(MeshName);
     if (Instances.empty() || Mesh == nullptr ||

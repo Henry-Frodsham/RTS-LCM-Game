@@ -130,6 +130,9 @@
     <ClCompile Include="src\render\BgfxDevice.cpp">
       <Filter>render</Filter>
     </ClCompile>
+    <ClCompile Include="src\render\GlobeChunks.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
     <ClCompile Include="src\render\GlobeLens.cpp">
       <Filter>render</Filter>
     </ClCompile>
@@ -490,6 +493,9 @@
       <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\render\GlobeEvent.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\GlobeChunks.h">
       <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\render\GlobeLens.h">
