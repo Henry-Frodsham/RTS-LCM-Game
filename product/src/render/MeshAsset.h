@@ -28,9 +28,10 @@ struct MeshData {
   size_t VertexCount() const { return Vertices.size() / kFloatsPerVertex; }
 };
 
-// where the game's meshes are, relative to the working directory, which is
-// the exe's folder (the build copies resources there)
-std::filesystem::path MeshAssetPath(const std::string& MeshName);
+// where a mesh in Folder is. Folder is relative to the working directory,
+// which is the exe's folder (the build copies resources there)
+std::filesystem::path MeshAssetPath(const std::filesystem::path& Folder,
+                                    const std::string& MeshName);
 
 // reads the first mesh's first primitive from a .gltf or .glb file: a
 // triangle list with POSITION and NORMAL, TEXCOORD_0 if it has one (zero

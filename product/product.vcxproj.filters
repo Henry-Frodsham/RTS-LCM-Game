@@ -193,6 +193,9 @@
     <ClInclude Include="src\render\MeshAsset.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\MeshFolder.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\OrbitCamera.h">
       <Filter>render</Filter>
     </ClInclude>

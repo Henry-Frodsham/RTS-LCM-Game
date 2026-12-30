@@ -10,9 +10,9 @@
 #include <string>
 #include <utility>
 
-std::filesystem::path MeshAssetPath(const std::string& MeshName) {
-  return std::filesystem::current_path() / "resources" / "globe" / "mesh" /
-         MeshName;
+std::filesystem::path MeshAssetPath(const std::filesystem::path& Folder,
+                                    const std::string& MeshName) {
+  return std::filesystem::current_path() / Folder / MeshName;
 }
 
 namespace {

@@ -23,6 +23,7 @@
 #include "render/GlobeLens.h"
 #include "sim/InstanceInboxEvent.h"
 #include "render/MeshAsset.h"
+#include "render/MeshFolder.h"
 #include "render/SceneColours.h"
 
 namespace {
@@ -1242,7 +1243,7 @@ bool RenderSystem::EnsureMeshLoaded(const std::string& MeshName) {
 
   LoadedMesh Mesh;
   std::string Why;
-  if (!LoadGltfMesh(MeshAssetPath(MeshName), &Mesh.Data, &Why)) {
+  if (!LoadGltfMesh(MeshAssetPath(kMeshFolder, MeshName), &Mesh.Data, &Why)) {
     RenderErrorReporter.Report(
         ErrorDetail::CreateError(ErrorCode::MESH_LOAD_FAILED, Why));
     return false;

@@ -218,7 +218,7 @@ class SceneLayer {
 
 In this order, each a commit that leaves the game running:
 
-1. `ShaderLibrary` takes registered programs in place of its enum, and `Init` is given the size of the per-frame scratch space (`transientVbSize`), which the game sets to today's 32 MB.
+1. `ShaderLibrary` takes registered programs in place of its enum, and `Init` is given the size of the per-frame scratch space (`transientVbSize`), which the game sets to today's 32 MB, and the folder meshes are in, in place of `RenderSystem` reading the game's `kMeshFolder`.
 2. Move the scene's state and handlers into `WorldScene`, still owned and called directly by `RenderSystem`. Nothing but the class boundary changes.
 3. Put `SceneLayer` between them. `Application` makes the `WorldScene` and hands it over, before `Init`.
 4. Move what is left of the game out: `LinksForSimulation`, `SendGlobeTo`, `AnnounceGlobe` and `GetGlobeInterface` go to `WorldScene`.
