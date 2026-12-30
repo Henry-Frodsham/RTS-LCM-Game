@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/PerfZones.h"
+#include "core/GameErrorManifest.h"
 #include "render/BgfxDevice.h"
 #include "render/GlobeLens.h"
 #include "sim/InstanceInboxEvent.h"
@@ -1396,7 +1397,7 @@ void RenderSystem::CreateEntityFromEvent(CreateUnitMeshEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
   if (!Objects) {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::SCENE_NODE_DOESNT_EXIST,
+        GameErrorCode::SCENE_NODE_DOESNT_EXIST,
         fmt::format("entity {} had no render objects to give a mesh to",
                     Event.EntityName)));
     return;
@@ -1563,7 +1564,7 @@ void RenderSystem::CreateFacingArrow(CreateFacingArrowEvent Event) {
   UnitRenderObjects* Objects = FindUnitObjects(Event.Owner);
   if (!Objects || !Objects->HasMesh()) {
     RenderErrorReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::SCENE_NODE_DOESNT_EXIST,
+        GameErrorCode::SCENE_NODE_DOESNT_EXIST,
         "a facing arrow was asked for a unit with no render objects and "
         "mesh"));
     return;

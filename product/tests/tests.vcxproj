@@ -175,6 +175,9 @@
     <ClCompile Include="ErrorManifestTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameErrorManifestTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ErrorReporterTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -436,6 +439,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DetachedRenderQueue.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="EnumCodes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="OgreReference.h">

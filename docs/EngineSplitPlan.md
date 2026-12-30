@@ -167,7 +167,7 @@ The economy milestone and the performance work are merged, so this can start fro
 
 ### Step 2: two error manifests
 
-`Error` stores its code as a plain `uint32_t`. The engine keeps `ErrorCode` and its manifest. The game gets `GameErrorCode`, its own manifest and an overload of `CreateError`. Reporting looks the same at the call site and every number stays as it is.
+`Error` comes to store its code as a plain `uint32_t`, so it can hold either side's. The engine keeps `ErrorCode` and its manifest. The game gets `GameErrorCode`, its own manifest (`core/GameErrorManifest.h`) and an overload of `CreateError`. Reporting looks the same at the call site and every number stays as it is.
 
 Game codes: 4012 to 4014, 4024 to 4026, 4028, 4029, 4031, 4032, 4042 to 4048 and 4050 to 4057. The rest are the engine's.
 

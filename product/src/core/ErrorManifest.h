@@ -19,7 +19,7 @@ enum ErrorLevel : uint16_t {
 };
 
 // codes unique to an error, first digit denotes severity. from range 0000 -
-// 5000
+// 5000. the game's own are in GameErrorManifest.h, and no number is in both
 enum ErrorCode : uint32_t {
   // trace
   // debug
@@ -47,24 +47,14 @@ enum ErrorCode : uint32_t {
   JSON_UNOPENED_FILE = 4008,
   CUSTOM_JSON_VALUE_FAILURE = 4009,
   JSON_WRITE_ERROR = 4010,
-  SCENE_NODE_DOESNT_EXIST = 4012,
-  INSTANCE_REQUEST_NO_DEVICE = 4013,
-  BAD_VIEWPORT_CONTROL_REQUEST = 4014,
   ATTEMPT_TO_ASSIGN_VIEWPORT_TO_UNSET_OVERLAY = 4015,
   ATTEMPT_ASSIGN_OVERLAY_TO_UNSET_VIEWPORT = 4016,
   INVALID_ORDER_OF_OPERATIONS = 4017,
   ILLEGAL_OVERLAY_COMMAND = 4018,
   OVERLAY_MISSING_INFO = 4019,
   CALLBACK_FAILED = 4020,
-  ATTACK_LOGIC_FAILED = 4024,
-  PATH_INVALID_TILE = 4025,
-  PATH_DESTINATION_UNREACHABLE = 4026,
   CONFIG_VALUE_OUT_OF_RANGE = 4027,
-  GLOBE_GENERATION_FAILED = 4028,
-  WORLD_TICK_FAILED = 4029,
   MESH_LOAD_FAILED = 4030,
-  BLUEPRINTS_FAILED_LOAD = 4031,
-  UNKNOWN_BLUEPRINT = 4032,
   UI_LIBRARY_MESSAGE = 4033,
   NET_START_FAILED = 4034,
   NET_LOBBY_FAILED = 4035,
@@ -74,22 +64,7 @@ enum ErrorCode : uint32_t {
   NET_BAD_OPTIONS = 4039,
   NET_MATCH_ENDED = 4040,
   UI_GROUP_MEMBER_INVALID = 4041,
-  STATE_WATCH_WRITE_FAILED = 4042,
-  DEPOSITS_FAILED_LOAD = 4043,
-  ROAD_NO_CITY = 4044,
-  ROAD_NOTHING_TO_BUILD = 4045,
-  ROAD_UNAFFORDABLE = 4046,
-  ROAD_CONFIRM_NOT_PENDING = 4047,
-  ROAD_CONFIRM_CLICKED_THROUGH = 4048,
   OVERLAY_MIRROR_DRIFT = 4049,
-  VILLAGE_NO_CITY = 4050,
-  VILLAGE_NO_SLOT = 4051,
-  VILLAGE_BAD_SITE = 4052,
-  VILLAGE_TOO_FAR = 4053,
-  VILLAGE_CROWDED = 4054,
-  VILLAGE_NO_SETTLERS = 4055,
-  VILLAGE_UNAFFORDABLE = 4056,
-  CITY_CROWDED = 4057,
   // fatal
   RENDERER_FAILED_INIT = 5001,
   SDL_FAILED_INIT = 5002,
@@ -105,12 +80,13 @@ enum ErrorCode : uint32_t {
 
 // general information on an error
 struct Error {
-  ErrorCode Code;
+  // an ErrorCode, or a code from a manifest of the game's
+  uint32_t Code;
   ErrorLevel Level;
   std::string Message;
   std::string Origin;
 
-  Error(ErrorCode ECode, ErrorLevel ELevel, std::string EMessage,
+  Error(uint32_t ECode, ErrorLevel ELevel, std::string EMessage,
         std::string EOrigin)
       : Code(ECode), Level(ELevel), Message(EMessage), Origin(EOrigin) {}
 };
@@ -212,22 +188,6 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::JSON_WRITE_ERROR, ErrorLevel::ERR,
       "a json file couldnt be written to", "ConfigManager"}},
 
-    {ErrorCode::SCENE_NODE_DOESNT_EXIST,
-     {ErrorCode::SCENE_NODE_DOESNT_EXIST, ErrorLevel::ERR,
-      "the requested scene node didnt exist", "RenderSystem"}},
-
-    {ErrorCode::INSTANCE_REQUEST_NO_DEVICE,
-     {ErrorCode::INSTANCE_REQUEST_NO_DEVICE, ErrorLevel::ERR,
-      "creating a new instance failed because the request didnt contain a "
-      "valid device",
-      "InstanceOverseer"}},
-
-    {ErrorCode::BAD_VIEWPORT_CONTROL_REQUEST,
-     {ErrorCode::BAD_VIEWPORT_CONTROL_REQUEST, ErrorLevel::ERR,
-      "a request made by an instance thread to control their viewport was "
-      "invalid",
-      "InstanceOverseer"}},
-
     {ErrorCode::ATTEMPT_ASSIGN_OVERLAY_TO_UNSET_VIEWPORT,
      {ErrorCode::ATTEMPT_ASSIGN_OVERLAY_TO_UNSET_VIEWPORT, ErrorLevel::ERR,
       "couldnt draw an overlay over its device's viewport because the device "
@@ -254,49 +214,15 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
     {ErrorCode::CALLBACK_FAILED,
      {ErrorCode::CALLBACK_FAILED, ErrorLevel::ERR,
       "An Overlay's interaction callback failed", "OverlayController"}},
-    {ErrorCode::ATTACK_LOGIC_FAILED,
-     {ErrorCode::ATTACK_LOGIC_FAILED, ErrorLevel::ERR,
-      "Failed to attack a nearby entity due to an unknown error",
-      "WorldManager"}},
-    {ErrorCode::CALLBACK_FAILED,
-     {ErrorCode::CALLBACK_FAILED, ErrorLevel::ERR,
-      "An Overlay's interaction callback failed", "OverlayController"}},
-    {ErrorCode::PATH_INVALID_TILE,
-     {ErrorCode::PATH_INVALID_TILE, ErrorLevel::ERR,
-      "Could not resolve a valid tile for the start or destination of a "
-      "move order",
-      "Pathfinding"}},
-    {ErrorCode::PATH_DESTINATION_UNREACHABLE,
-     {ErrorCode::PATH_DESTINATION_UNREACHABLE, ErrorLevel::ERR,
-      "Exhausted the search without finding a path to the destination",
-      "Pathfinding"}},
     {ErrorCode::CONFIG_VALUE_OUT_OF_RANGE,
      {ErrorCode::CONFIG_VALUE_OUT_OF_RANGE, ErrorLevel::ERR,
       "a config value was read successfully but is not one that can be "
       "applied, so the setting has been left as it was",
       "ConfigManager"}},
-    {ErrorCode::GLOBE_GENERATION_FAILED,
-     {ErrorCode::GLOBE_GENERATION_FAILED, ErrorLevel::ERR,
-      "the worker building the globe did not finish, so there is no world to "
-      "enter",
-      "GlobeInterface"}},
-
-    {ErrorCode::WORLD_TICK_FAILED,
-     {ErrorCode::WORLD_TICK_FAILED, ErrorLevel::ERR,
-      "a simulation tick threw, and the rest of it was skipped",
-      "WorldManager"}},
     {ErrorCode::MESH_LOAD_FAILED,
      {ErrorCode::MESH_LOAD_FAILED, ErrorLevel::ERR,
       "a mesh could not be loaded, nothing is drawn with it",
       "RenderSystem"}},
-    {ErrorCode::BLUEPRINTS_FAILED_LOAD,
-     {ErrorCode::BLUEPRINTS_FAILED_LOAD, ErrorLevel::ERR,
-      "the entity blueprints could not be read, so nothing can be placed",
-      "WorldManager"}},
-    {ErrorCode::UNKNOWN_BLUEPRINT,
-     {ErrorCode::UNKNOWN_BLUEPRINT, ErrorLevel::ERR,
-      "a spawn named a blueprint the catalogue has none of",
-      "ECSHelper"}},
     {ErrorCode::UI_LIBRARY_MESSAGE,
      {ErrorCode::UI_LIBRARY_MESSAGE, ErrorLevel::ERR,
       "RmlUi reported a problem", "RmlUi"}},
@@ -324,89 +250,15 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::NET_MATCH_ENDED, ErrorLevel::ERR,
       "the match can't go on, so this machine's game has stopped",
       "Network"}},
-    {ErrorCode::DEPOSITS_FAILED_LOAD,
-     {ErrorCode::DEPOSITS_FAILED_LOAD, ErrorLevel::ERR,
-      "the resource deposits could not be read, so the map has none",
-      "GlobeInterface"}},
     {ErrorCode::UI_GROUP_MEMBER_INVALID,
      {ErrorCode::UI_GROUP_MEMBER_INVALID, ErrorLevel::ERR,
       "a grouped bound box was given a member that isn't in its overlay, so "
       "it is drawn without it",
       "OverlayController"}},
-    {ErrorCode::STATE_WATCH_WRITE_FAILED,
-     {ErrorCode::STATE_WATCH_WRITE_FAILED, ErrorLevel::ERR,
-      "the game state could not be written for a watcher, and is tried "
-      "again later",
-      "StateWatch"}},
-    {ErrorCode::ROAD_NO_CITY,
-     {ErrorCode::ROAD_NO_CITY, ErrorLevel::ERR,
-      "a road was ordered but the player has no selected city of their own "
-      "that can lay it",
-      "ECSHelper"}},
-    {ErrorCode::ROAD_NOTHING_TO_BUILD,
-     {ErrorCode::ROAD_NOTHING_TO_BUILD, ErrorLevel::ERR,
-      "a road was ordered along a path that is already all road, so nothing "
-      "was ordered",
-      "ECSHelper"}},
-    {ErrorCode::ROAD_UNAFFORDABLE,
-     {ErrorCode::ROAD_UNAFFORDABLE, ErrorLevel::ERR,
-      "a road was ordered that the player cannot afford, so nothing was "
-      "ordered",
-      "ECSHelper"}},
-    {ErrorCode::ROAD_CONFIRM_NOT_PENDING,
-     {ErrorCode::ROAD_CONFIRM_NOT_PENDING, ErrorLevel::ERR,
-      "the road CONFIRM button was pressed with no road waiting to be "
-      "confirmed, so nothing was ordered",
-      "InteractionWheel"}},
-    {ErrorCode::ROAD_CONFIRM_CLICKED_THROUGH,
-     {ErrorCode::ROAD_CONFIRM_CLICKED_THROUGH, ErrorLevel::ERR,
-      "the click on the road CONFIRM button also reached the world behind it "
-      "and picked there",
-      "PlayerGeneralControl"}},
     {ErrorCode::OVERLAY_MIRROR_DRIFT,
      {ErrorCode::OVERLAY_MIRROR_DRIFT, ErrorLevel::ERR,
       "an overlay element is drawn differently from the model",
       "OverlayMirror"}},
-    {ErrorCode::VILLAGE_NO_CITY,
-     {ErrorCode::VILLAGE_NO_CITY, ErrorLevel::ERR,
-      "a village was ordered but the player has no selected city of their "
-      "own that can found one, so none was founded",
-      "ECSHelper"}},
-    {ErrorCode::VILLAGE_NO_SLOT,
-     {ErrorCode::VILLAGE_NO_SLOT, ErrorLevel::ERR,
-      "a village was ordered for a city that has all the villages it may "
-      "have, so none was founded",
-      "ECSHelper"}},
-    {ErrorCode::VILLAGE_BAD_SITE,
-     {ErrorCode::VILLAGE_BAD_SITE, ErrorLevel::ERR,
-      "a village was ordered on ground its specialisation can't stand on, "
-      "or whose zone would be in the sea, so none was founded",
-      "ECSHelper"}},
-    {ErrorCode::VILLAGE_TOO_FAR,
-     {ErrorCode::VILLAGE_TOO_FAR, ErrorLevel::ERR,
-      "a village was ordered too far from its city, so none was founded",
-      "ECSHelper"}},
-    {ErrorCode::VILLAGE_CROWDED,
-     {ErrorCode::VILLAGE_CROWDED, ErrorLevel::ERR,
-      "a village was ordered on ground another settlement already stands "
-      "on, so none was founded",
-      "ECSHelper"}},
-    {ErrorCode::VILLAGE_NO_SETTLERS,
-     {ErrorCode::VILLAGE_NO_SETTLERS, ErrorLevel::ERR,
-      "a village was ordered from a city without the heads to settle it, "
-      "so none was founded",
-      "ECSHelper"}},
-    {ErrorCode::VILLAGE_UNAFFORDABLE,
-     {ErrorCode::VILLAGE_UNAFFORDABLE, ErrorLevel::ERR,
-      "a village was ordered that the player cannot afford, so none was "
-      "founded",
-      "ECSHelper"}},
-    {ErrorCode::CITY_CROWDED,
-     {ErrorCode::CITY_CROWDED, ErrorLevel::ERR,
-      "a city was ordered too close to another city, or on ground another "
-      "settlement already stands on, so none was founded",
-      "ECSHelper"}},
-
     // fatal
     {ErrorCode::RENDERER_FAILED_INIT,
      {ErrorCode::RENDERER_FAILED_INIT, ErrorLevel::FATAL,
@@ -441,6 +293,10 @@ const std::unordered_map<ErrorCode, Error> ErrorManifest = {
      {ErrorCode::JSON_VALUE_MISSING_KEYS, ErrorLevel::FATAL,
       "a requested key wasnt found in either custom or default maps",
       "ConfigManager"}},
+
+    {ErrorCode::TRANSLATOR_NO_DEVICE,
+     {ErrorCode::TRANSLATOR_NO_DEVICE, ErrorLevel::FATAL,
+      "an input translator was made without a device", "InputTranslator"}},
 
     {ErrorCode::IDENTICAL_OVERLAY,
      {ErrorCode::IDENTICAL_OVERLAY, ErrorLevel::FATAL,

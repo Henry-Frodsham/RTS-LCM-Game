@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/ErrorReporter.h"
+#include "core/GameErrorManifest.h"
 #include "ui/UiStyle.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
@@ -564,7 +565,7 @@ void InteractionWheel::ApplyRoadQuote(const RoadQuoteEvent& Quote) {
 void InteractionWheel::OnRoadBuildConfirmed() {
   if (Road != RoadStep::Confirm) {
     ErrorReporter().Report(
-        ErrorDetail::CreateError(ErrorCode::ROAD_CONFIRM_NOT_PENDING));
+        ErrorDetail::CreateError(GameErrorCode::ROAD_CONFIRM_NOT_PENDING));
     return;
   }
   RoadConfirmed = true;

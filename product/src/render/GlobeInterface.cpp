@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/GameErrorManifest.h"
 #include "render/RenderSystem.h"
 
 namespace {
@@ -80,7 +81,7 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
     Deposits = std::move(*Loaded);
   } else {
     GlobeReporter->Report(
-        ErrorDetail::CreateError(ErrorCode::DEPOSITS_FAILED_LOAD, Why));
+        ErrorDetail::CreateError(GameErrorCode::DEPOSITS_FAILED_LOAD, Why));
   }
 
   PendingGlobe = std::make_unique<Globe>();
@@ -130,7 +131,7 @@ void GlobeInterface::FinaliseGeneration() {
     GenerationState.store(GlobeGenerationState::NotBuilt);
 
     GlobeReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::GLOBE_GENERATION_FAILED,
+        GameErrorCode::GLOBE_GENERATION_FAILED,
         fmt::format("the world could not be built \n original error: {}",
                     e.what())));
     return;

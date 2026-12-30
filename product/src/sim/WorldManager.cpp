@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "core/PerfZones.h"
+#include "core/GameErrorManifest.h"
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
@@ -152,7 +153,7 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
     CompFactory->SetCatalogue(std::move(*Blueprints));
   } else {
     ECSReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
+        GameErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
   }
 
   // what only this class holds of a game: the path searches under way and
@@ -186,7 +187,7 @@ bool WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
   } catch (const std::exception& e) {
     Ran = false;
     ECSReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::WORLD_TICK_FAILED,
+        GameErrorCode::WORLD_TICK_FAILED,
         fmt::format("a simulation tick threw, and the rest of it was "
                     "skipped \n original error: {}",
                     e.what())));
@@ -212,7 +213,7 @@ bool WorldManager::ApplyBetweenTicks(const std::function<void()>& Apply) {
     RefreshUnitIndicators(0.f);
   } catch (const std::exception& e) {
     ECSReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::WORLD_TICK_FAILED,
+        GameErrorCode::WORLD_TICK_FAILED,
         fmt::format("applying commands between ticks threw, and the rest "
                     "were skipped \n original error: {}",
                     e.what())));
@@ -335,7 +336,7 @@ void WorldManager::AdvancePathRequests() {
           Mover.Path = std::move(Path);
         } else {
           ECSReporter->Report(ErrorDetail::CreateError(
-              ErrorCode::PATH_DESTINATION_UNREACHABLE));
+              GameErrorCode::PATH_DESTINATION_UNREACHABLE));
         }
       });
 }
@@ -631,7 +632,7 @@ void WorldManager::EvaluateTickerComponents(float DT) {
 
       catch (std::exception& e) {
         ECSReporter->Report(
-            ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
+            ErrorDetail::CreateError(GameErrorCode::ATTACK_LOGIC_FAILED));
       }
     }
     if (Fought) {

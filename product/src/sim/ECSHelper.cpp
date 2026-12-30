@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/GameErrorManifest.h"
 #include "sim/CursorRay.h"
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/InstanceInboxEvent.h"
@@ -243,7 +244,8 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::FindRoadEnds(
   if (WorldGlobe == nullptr) return std::nullopt;
   const auto NoCity = [this, Report]() {
     if (Report) {
-      ParentReporter->Report(ErrorDetail::CreateError(ErrorCode::ROAD_NO_CITY));
+      ParentReporter->Report(
+          ErrorDetail::CreateError(GameErrorCode::ROAD_NO_CITY));
     }
     return std::nullopt;
   };
@@ -288,7 +290,7 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::FindRoadEnds(
   if (!Tiles) {
     if (Report) {
       ParentReporter->Report(
-          ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
+          ErrorDetail::CreateError(GameErrorCode::PATH_INVALID_TILE));
     }
     return std::nullopt;
   }
@@ -316,7 +318,8 @@ std::optional<ECSHelper::RoadPlan> ECSHelper::PlanCityRoad(int PlayerId,
     // a road to where it already starts is no mistake, only nothing to do
     if (Plan->Start != Plan->Goal) {
       ParentReporter->Report(
-          ErrorDetail::CreateError(ErrorCode::PATH_DESTINATION_UNREACHABLE));
+          ErrorDetail::CreateError(
+              GameErrorCode::PATH_DESTINATION_UNREACHABLE));
     }
     return std::nullopt;
   }
@@ -378,12 +381,12 @@ void ECSHelper::BuildRoad(const BuildRoadCommand& Command) {
   const int64_t Total = TotalPrice(Shares);
   if (NothingToBuild(Shares)) {
     ParentReporter->Report(
-        ErrorDetail::CreateError(ErrorCode::ROAD_NOTHING_TO_BUILD));
+        ErrorDetail::CreateError(GameErrorCode::ROAD_NOTHING_TO_BUILD));
     return;
   }
   if (!Spend(RegistryToUse, Command.PlayerId, Total)) {
     ParentReporter->Report(
-        ErrorDetail::CreateError(ErrorCode::ROAD_UNAFFORDABLE));
+        ErrorDetail::CreateError(GameErrorCode::ROAD_UNAFFORDABLE));
     return;
   }
   for (RoadShare& Each : Shares) {
@@ -521,7 +524,7 @@ entt::entity ECSHelper::SpawnFromBlueprint(
   const EntityBlueprint* Blueprint = Catalogue.Find(Command.Blueprint);
   if (!Blueprint) {
     ParentReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::UNKNOWN_BLUEPRINT,
+        GameErrorCode::UNKNOWN_BLUEPRINT,
         fmt::format("player {} asked for \"{}\", which no blueprint is "
                     "called",
                     Command.PlayerId, Command.Blueprint)));
@@ -550,7 +553,8 @@ entt::entity ECSHelper::SpawnFromBlueprint(
         SurveyCity(Command.PlayerId, *Blueprint, Command.Position).Problem;
     if (Problem == PlacementProblem::NearCity ||
         Problem == PlacementProblem::Crowded) {
-      ParentReporter->Report(ErrorDetail::CreateError(ErrorCode::CITY_CROWDED));
+      ParentReporter->Report(
+          ErrorDetail::CreateError(GameErrorCode::CITY_CROWDED));
       return entt::null;
     }
   }
@@ -635,23 +639,23 @@ bool Allows(const std::vector<BiomeType>& Biomes, BiomeType Biome) {
   return std::find(Biomes.begin(), Biomes.end(), Biome) != Biomes.end();
 }
 
-ErrorCode VillageError(PlacementProblem Problem) {
+GameErrorCode VillageError(PlacementProblem Problem) {
   switch (Problem) {
     case PlacementProblem::NoSlot:
-      return ErrorCode::VILLAGE_NO_SLOT;
+      return GameErrorCode::VILLAGE_NO_SLOT;
     case PlacementProblem::BadGround:
     case PlacementProblem::TouchesSea:
-      return ErrorCode::VILLAGE_BAD_SITE;
+      return GameErrorCode::VILLAGE_BAD_SITE;
     case PlacementProblem::TooFar:
-      return ErrorCode::VILLAGE_TOO_FAR;
+      return GameErrorCode::VILLAGE_TOO_FAR;
     case PlacementProblem::Crowded:
-      return ErrorCode::VILLAGE_CROWDED;
+      return GameErrorCode::VILLAGE_CROWDED;
     case PlacementProblem::NoSettlers:
-      return ErrorCode::VILLAGE_NO_SETTLERS;
+      return GameErrorCode::VILLAGE_NO_SETTLERS;
     case PlacementProblem::Unaffordable:
-      return ErrorCode::VILLAGE_UNAFFORDABLE;
+      return GameErrorCode::VILLAGE_UNAFFORDABLE;
     default:
-      return ErrorCode::VILLAGE_NO_CITY;
+      return GameErrorCode::VILLAGE_NO_CITY;
   }
 }
 }  // namespace
@@ -893,7 +897,7 @@ void ECSHelper::PreviewSettlement(const PreviewSettlementCommand& Command) {
 }
 
 void ECSHelper::FoundVillage(const FoundVillageCommand& Command) {
-  const auto Refuse = [this](ErrorCode Code) {
+  const auto Refuse = [this](GameErrorCode Code) {
     ParentReporter->Report(ErrorDetail::CreateError(Code));
   };
   const SettlementSite Site = SurveyVillage(Command.PlayerId, Command.Position);
@@ -911,13 +915,13 @@ void ECSHelper::FoundVillage(const FoundVillageCommand& Command) {
       });
   if (Chosen == Blueprint->Buildings.Buildings.end() ||
       !Allows(Chosen->Biomes, Site.Biome)) {
-    Refuse(ErrorCode::VILLAGE_BAD_SITE);
+    Refuse(GameErrorCode::VILLAGE_BAD_SITE);
     return;
   }
   const entt::entity Parent = Site.Parent;
   const ClassCounts& Settlers = Site.Settlers;
   if (!Spend(RegistryToUse, Command.PlayerId, Spec.Cost)) {
-    Refuse(ErrorCode::VILLAGE_UNAFFORDABLE);
+    Refuse(GameErrorCode::VILLAGE_UNAFFORDABLE);
     return;
   }
 
@@ -1706,7 +1710,7 @@ void ECSHelper::MoveUnit(const MoveUnitCommand& Event) {
     const auto Tiles = ResolveMoveTiles(Transform->Position, Event.Position);
     if (!Tiles) {
       ParentReporter->Report(
-          ErrorDetail::CreateError(ErrorCode::PATH_INVALID_TILE));
+          ErrorDetail::CreateError(GameErrorCode::PATH_INVALID_TILE));
       return;
     }
     const auto [StartTile, GoalTile] = *Tiles;

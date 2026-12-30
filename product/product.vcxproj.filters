@@ -37,6 +37,9 @@
     <ClInclude Include="src\core\ErrorManifest.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="src\core\GameErrorManifest.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="src\core\ErrorReporter.h">
       <Filter>core</Filter>
     </ClInclude>
