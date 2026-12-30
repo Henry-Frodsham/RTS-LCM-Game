@@ -196,9 +196,11 @@ class NetSession {
   // the host's: the tick after the last bundle it relayed from each machine,
   // which is where everyone stops waiting for one that leaves
   std::map<int, uint64_t> RelayedUntil;
-  // the host's, if advertised: the socket probes arrive on, and what it
-  // replies (Joined and Machines are filled in as it does)
+  // the host's, if advertised: the socket probes arrive on, the game whose
+  // probes it answers, and what it replies (Joined and Machines are filled in
+  // as it does)
   std::unique_ptr<LanSocket> Advertiser;
+  std::string AdvertisedGame;
   LanReply Advert;
 
   EventBus NetBus;

@@ -40,10 +40,14 @@ bool HasHeader(const std::vector<uint8_t>& Bytes, uint8_t Kind) {
 ENetSocket AsSocket(intptr_t Handle) { return static_cast<ENetSocket>(Handle); }
 }  // namespace
 
-std::vector<uint8_t> EncodeLanProbe() { return Header(kProbe); }
+std::vector<uint8_t> EncodeLanProbe(const std::string& Game) {
+  std::vector<uint8_t> Bytes = Header(kProbe);
+  Bytes.insert(Bytes.end(), Game.begin(), Game.end());
+  return Bytes;
+}
 
-bool IsLanProbe(const std::vector<uint8_t>& Bytes) {
-  return HasHeader(Bytes, kProbe) && Bytes.size() == kHeader;
+bool IsLanProbe(const std::vector<uint8_t>& Bytes, const std::string& Game) {
+  return Bytes == EncodeLanProbe(Game);
 }
 
 std::vector<uint8_t> EncodeLanReply(const LanReply& Reply) {

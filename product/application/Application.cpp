@@ -329,7 +329,8 @@ void Application::OpenLobby(const NetOptions& Net) {
     // listed in LAN browsers under the NetSettings config's name
     ErrorReporter Reporter;
     ConfigManager Config("NetSettings", &Reporter);
-    const LanAdvert Advert{Config.GetValueOrDefault<std::string>("LobbyName"),
+    const LanAdvert Advert{kLanGame,
+                           Config.GetValueOrDefault<std::string>("LobbyName"),
                            ConfiguredDiscoveryPort(&Config)};
     Session =
         NetSession::Listen(Net.Port, Net.Machines, AppQueue.get(), Advert);
@@ -494,7 +495,8 @@ void Application::FollowBrowser() {
   }
   ErrorReporter Reporter;
   ConfigManager Net("NetSettings", &Reporter);
-  Lan = LanBrowser::Start(AppQueue.get(), ConfiguredDiscoveryPort(&Net));
+  Lan = LanBrowser::Start(AppQueue.get(), kLanGame,
+                          ConfiguredDiscoveryPort(&Net));
   Browse.ShowSearching(Lan ? "looking for games on this network"
                            : "can't look for games here: join by address");
 }

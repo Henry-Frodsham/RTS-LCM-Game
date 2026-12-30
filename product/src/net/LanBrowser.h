@@ -17,10 +17,10 @@ struct LanGamesEvent {
   std::vector<LanGame> Games;
 };
 
-// lists the matches hosted on this network (LanDiscovery.h). on a thread of
-// its own it probes Targets on the discovery port every second, and posts a
-// LanGamesEvent to the queue it was given whenever a host appears, changes,
-// or hasn't answered for a few seconds (AGENTS.md rule 1)
+// lists the matches of one game hosted on this network (LanDiscovery.h). on a
+// thread of its own it probes Targets on the discovery port every second, and
+// posts a LanGamesEvent to the queue it was given whenever a host appears,
+// changes, or hasn't answered for a few seconds (AGENTS.md rule 1)
 class LanBrowser {
  public:
   // the limited broadcast address reaches every host on the local network,
@@ -29,10 +29,10 @@ class LanBrowser {
     return {"255.255.255.255", "127.0.0.1"};
   }
 
-  // Targets are IPv4 addresses in dots. null, reported, if the network can't
-  // be started
+  // Game is as in LanAdvert, and Targets are IPv4 addresses in dots. null,
+  // reported, if the network can't be started
   static std::unique_ptr<LanBrowser> Start(
-      EventQueue* Out, uint16_t DiscoveryPort,
+      EventQueue* Out, const std::string& Game, uint16_t DiscoveryPort,
       std::vector<std::string> Targets = DefaultTargets());
 
   ~LanBrowser();
@@ -40,13 +40,14 @@ class LanBrowser {
   LanBrowser& operator=(const LanBrowser&) = delete;
 
  private:
-  LanBrowser(EventQueue* Out, uint16_t DiscoveryPort,
+  LanBrowser(EventQueue* Out, const std::string& Game, uint16_t DiscoveryPort,
              std::vector<std::string> Targets);
   void Run();
   void Probe();
 
   ErrorReporter Reporter;
   EventQueue* Games;
+  std::string Game;
   uint16_t Port;
   std::vector<std::string> Targets;
   bool EnetStarted = false;

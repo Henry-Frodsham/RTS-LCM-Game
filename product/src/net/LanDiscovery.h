@@ -8,10 +8,11 @@
 #include <string>
 #include <vector>
 
-// finding the matches hosted on this network. a browser (LanBrowser.h) sends
-// a probe to the discovery port, by broadcast and to this machine, and every
-// host waiting there for machines replies to it with a LanReply. broadcasts
-// stay on the local network: a host anywhere else is joined by its address
+// finding the matches hosted on this network. a browser (LanBrowser.h) sends a
+// probe naming its game to the discovery port, by broadcast and to this
+// machine, and every host of that game waiting there for machines replies to it
+// with a LanReply. broadcasts stay on the local network: a host anywhere else
+// is joined by its address
 
 inline constexpr uint16_t kDefaultDiscoveryPort = 7778;
 // the longest name a host is listed under, in bytes
@@ -32,9 +33,10 @@ struct LanReply {
   std::string Name;
 };
 
-// how a host is advertised: what it is listed as, and the port it answers
-// probes on (0 for any free one)
+// how a host is advertised: the game it plays, whose probes it answers, what
+// it is listed as, and the port it answers on (0 for any free one)
 struct LanAdvert {
+  std::string Game;
   std::string Name;
   uint16_t DiscoveryPort = kDefaultDiscoveryPort;
 };
@@ -45,8 +47,10 @@ struct LanGame {
   std::string Address;
 };
 
-std::vector<uint8_t> EncodeLanProbe();
-bool IsLanProbe(const std::vector<uint8_t>& Bytes);
+// asks for hosts of Game, a name no other game uses, of up to kLanNameMax
+// bytes
+std::vector<uint8_t> EncodeLanProbe(const std::string& Game);
+bool IsLanProbe(const std::vector<uint8_t>& Bytes, const std::string& Game);
 // a Name longer than kLanNameMax is cut there, at the start of a character
 std::vector<uint8_t> EncodeLanReply(const LanReply& Reply);
 // nothing for bytes cut short, too long, or from another program or build

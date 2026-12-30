@@ -115,6 +115,7 @@ std::unique_ptr<NetSession> NetSession::Listen(
           fmt::format("could not answer LAN browsers on port {}",
                       Advert->DiscoveryPort)));
     }
+    Session->AdvertisedGame = Advert->Game;
     std::random_device Random;
     Session->Advert.Id = Random();
     Session->Advert.Port = Session->Port();
@@ -245,7 +246,7 @@ void NetSession::Run() {
 // answered while machines can still join
 void NetSession::AnswerProbes() {
   while (std::optional<LanSocket::Datagram> Probe = Advertiser->Receive()) {
-    if (At != Stage::Waiting || !IsLanProbe(Probe->Bytes)) {
+    if (At != Stage::Waiting || !IsLanProbe(Probe->Bytes, AdvertisedGame)) {
       continue;
     }
     Advert.Joined = static_cast<uint8_t>(Guests.size() + 1);

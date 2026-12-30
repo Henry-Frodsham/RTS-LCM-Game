@@ -102,9 +102,9 @@ This is the engine's largest part, about 5,300 lines, and the closest to ready: 
 
 | Engine | Game |
 |---|---|
-| `NetSession`, `Lockstep`, `LanDiscovery`, `LanBrowser`, `LobbySeats` | `NetMatch`: joins a lockstep to `WorldManager`. `NetOptions` |
+| `NetSession`, `Lockstep`, `MatchCodec`, `ByteStream`, `LanDiscovery`, `LanBrowser`, `LobbySeats` | `NetMatch`: joins a lockstep to `WorldManager`. `CommandCodec`, `GlobeTerms`, `NetOptions` |
 
-**Split:** `CommandCodec` (step 4). Its byte `Writer` and `Reader`, and the bundle and match messages, are engine. Encoding each `SimCommand` is game.
+**Split:** `CommandCodec` (step 4). Its byte writer and reader (`ByteStream.h`), and the bundle and match messages (`MatchCodec`), are engine. Encoding each `SimCommand` is game, and so is the block of globe settings a match carries (`GlobeTerms`).
 
 `NetOptions` is the game's whole command line (`--watch`, `--fuzz`, `--drive` and `--max-fps` beside `--host` and `--join`), and nothing else in `net/` includes it. It stays in the game's `src/net/` beside `NetMatch`, where the tests, which don't link `application/`, can reach it.
 
@@ -185,7 +185,7 @@ One commit each, all mechanical:
 
 - `TickBundle` carries its commands as bytes. `NetMatch` encodes them as it schedules and decodes them as it takes, then sorts by (tick, player, sequence) exactly as `Lockstep::Take` does now. That sort is what keeps every machine in step, so it moves unchanged, with its tests.
 - `MatchSettings` keeps the peers, player ids and input delay. The seed, subdivisions and radius become a block of bytes the game fills and reads.
-- A LAN probe also carries which game is asking. Otherwise two games built on the engine would list each other's matches.
+- A LAN probe also carries which game is asking (`kLanGame`, in `NetOptions.h`). Otherwise two games built on the engine would list each other's matches.
 - `kLanProtocol` goes up, as the messages have changed.
 
 One behaviour needs deciding with care: `NetSession` drops a bundle it can't decode, reported as `NET_BAD_MESSAGE`. It will no longer be able to tell. `NetMatch` finds out instead, when it takes the tick, and should end the match there with the same error, because carrying on without those commands is a desync.

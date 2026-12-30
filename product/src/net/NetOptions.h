@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+// this game's matches on a network, among any other game's (LanAdvert)
+inline constexpr const char* kLanGame = "RTS LCM GAME";
 inline constexpr uint16_t kDefaultPort = 7777;
 inline constexpr int kDefaultWatchEvery = 20;
 inline constexpr const char* kDefaultWatchPath = "state.json";
