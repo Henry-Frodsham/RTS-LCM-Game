@@ -21,6 +21,7 @@
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
+#include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 #include "ui/ScreenLayout.h"

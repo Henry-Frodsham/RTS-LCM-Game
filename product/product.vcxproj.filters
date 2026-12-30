@@ -184,6 +184,9 @@
     <ClInclude Include="src\render\BgfxInclude.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\BgfxMath.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\CameraEvent.h">
       <Filter>render</Filter>
     </ClInclude>
@@ -242,6 +245,9 @@
       <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\render\ViewPortController.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\WorldScene.h">
       <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\BaseComponents.h">
@@ -634,6 +640,9 @@
       <Filter>render</Filter>
     </ClCompile>
     <ClCompile Include="src\render\ViewPortController.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\WorldScene.cpp">
       <Filter>render</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\Caravans.cpp">

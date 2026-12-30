@@ -12,6 +12,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestScene.h"
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
@@ -889,7 +890,7 @@ TEST_CASE("Housing - the renderer keeps a city's zone as a ribbon round it "
   RS.RenderQueue->Enqueue(
       UpdateCityZoneEvent(City, Layout.Outline, Layout.Houses, "house.gltf"));
   RS.RenderQueue->Dispatch();
-  const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(City);
+  const UnitRenderObjects* Objects = TestScene().GetUnitRenderObjects(City);
   REQUIRE(Objects != nullptr);
   CHECK_EQ(Objects->Zone.Ribbon.size(), Layout.Outline.size() * 2);
   CHECK_EQ(Objects->Zone.Houses.size(), 5u);
@@ -900,7 +901,7 @@ TEST_CASE("Housing - the renderer keeps a city's zone as a ribbon round it "
   RS.RenderQueue->Enqueue(UpdateCityZoneEvent(City, Layout.Outline,
                                               Layout.Houses, "nowhere.gltf"));
   RS.RenderQueue->Dispatch();
-  CHECK(RS.GetUnitRenderObjects(City)->Zone.HouseMesh.empty());
+  CHECK(TestScene().GetUnitRenderObjects(City)->Zone.HouseMesh.empty());
   RS.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(City));
   RS.RenderQueue->Dispatch();
 }
@@ -966,10 +967,10 @@ TEST_CASE("Housing - a city with no mesh still takes the selected colour, "
   RS.RenderQueue->Enqueue(CreateSceneNodeEvent(City, "zone", Vec3::Zero()));
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(City, "RED_UNIT"));
   RS.RenderQueue->Dispatch();
-  CHECK_EQ(RS.GetUnitRenderObjects(City)->Material, "RED_UNIT");
+  CHECK_EQ(TestScene().GetUnitRenderObjects(City)->Material, "RED_UNIT");
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(City, "WHITE"));
   RS.RenderQueue->Dispatch();
-  CHECK_EQ(RS.GetUnitRenderObjects(City)->Material, "WHITE");
+  CHECK_EQ(TestScene().GetUnitRenderObjects(City)->Material, "WHITE");
   RS.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(City));
   RS.RenderQueue->Dispatch();
 }

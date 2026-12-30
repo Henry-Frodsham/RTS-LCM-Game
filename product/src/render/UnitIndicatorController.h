@@ -13,7 +13,7 @@
 
 class OverlayController;
 
-// owned by RenderSystem exclusively
+// owned by WorldScene exclusively
 //
 // draws unit health bars in screen space rather than in the world. the bars
 // used to be pairs of billboards parented to each unit, which had three

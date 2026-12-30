@@ -24,6 +24,7 @@
 #include "sim/EntityBlueprints.h"
 #include "sim/TransformComponent.h"
 #include "sim/Treasury.h"
+#include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 

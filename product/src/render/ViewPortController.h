@@ -35,6 +35,9 @@ class ViewPortController {
   int WindowWidth = 0;
   int WindowHeight = 0;
 
+  // what the camera orbits
+  Vec3 OrbitPoint;
+
   int ControllingInstanceNumber = 0;
   int ViewerPlayerId = 0;
 
@@ -83,10 +86,10 @@ class ViewPortController {
   const InputDevice* GetControllingDevice() const { return ControllingDevice; }
 
   // the camera as plain data, for building cursor rays off the render
-  // thread. see RenderSystem::PublishCameraSnapshots
+  // thread. see WorldScene::PublishCameraSnapshots
   CameraSnapshot TakeCameraSnapshot() const;
 
-  // where RenderSystem::PublishCameraSnapshots sends this viewport's camera
+  // where WorldScene::PublishCameraSnapshots sends this viewport's camera
   // each frame: the inbox of the instance it is drawn for. null sends it
   // nowhere
   void SendCameraTo(EventQueue* Inbox) { CameraInbox = Inbox; }
@@ -125,7 +128,9 @@ class ViewPortController {
   // camera made before the globe was built has to be told again afterwards
   void SetClipDistances(float NearDistance, float FarDistance);
 
-  void InitOrbitCamera(const Vec3& OrbitPoint, float Distance);
+  // Around is the point to orbit from here on
+  void InitOrbitCamera(const Vec3& Around, float Distance);
+  const Vec3& GetOrbitPoint() const { return OrbitPoint; }
   void SetOrbitDistanceLimits(float MinDistance, float MaxDistance);
   void ZoomOrbitingPoint(float Delta);
 };

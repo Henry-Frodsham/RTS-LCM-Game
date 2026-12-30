@@ -21,6 +21,7 @@
 #include "input/PlayerNumbering.h"
 #include "net/LobbySeats.h"
 #include "render/SceneSetup.h"
+#include "render/WorldScene.h"
 #include "ui/UiDump.h"
 
 namespace {
@@ -44,7 +45,7 @@ Application::Application(const NetOptions& Net)
       Workers(std::thread::hardware_concurrency()),
       RenderSingleton(RenderSystem::GetInstance()),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
-      WM(RenderSingleton.LinksForSimulation()),
+      WM(RenderSingleton.GetScene()->LinksForSimulation()),
       Instances(&UpdateAndReturn(), WM.CompFactory.get(), Appbus.get(),
                 AppQueue.get(), &Workers),
       StartupNet(Net),
@@ -58,7 +59,7 @@ Application::Application(const NetOptions& Net)
   // the globe is built after the simulation exists. the render side sends
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
-  RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+  RenderSingleton.GetScene()->SendGlobeTo(WM.CompFactory->LinkInbox.get());
   Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
   MaxFps = Net.MaxFps;
   if (!Net.DrivePath.empty()) {
@@ -460,7 +461,7 @@ void Application::OnMatchStarted(const MatchStartedEvent& Event) {
   CollectTicks(true);
   Match = std::make_unique<NetMatch>(Event.Match, Session->Incoming(),
                                      Session->Outgoing());
-  RenderSingleton.GetGlobeInterface()->FixSettings(
+  RenderSingleton.GetScene()->GetGlobeInterface()->FixSettings(
       Terms->Seed, Terms->Subdivisions, Terms->Radius);
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOADING});
 }

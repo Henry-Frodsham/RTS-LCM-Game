@@ -19,6 +19,7 @@
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
+#include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
 #include "ui/UiStyle.h"

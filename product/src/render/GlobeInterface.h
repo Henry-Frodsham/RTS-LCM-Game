@@ -2,6 +2,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>  // NOLINT(build/c++11)
 #include <optional>
@@ -22,7 +23,10 @@ enum class GlobeGenerationState { NotBuilt, Building, Built };
 
 class GlobeInterface {
  public:
-  GlobeInterface();
+  // a globe is published as a GlobeGeneratedEvent on RenderQueue, and to
+  // OnBuilt straight away
+  GlobeInterface(EventQueue* RenderQueue,
+                 std::function<void(const Globe*)> OnBuilt);
 
   void Initialise();
 
@@ -76,13 +80,16 @@ class GlobeInterface {
 
   // the built globe's vertex and index buffers, and the chunks its indices are
   // in, handed over once: true, with both filled, the first time it is asked
-  // after a build, and false after. RenderSystem takes them to the GPU
+  // after a build, and false after. WorldScene takes them to the GPU
   bool TakeMeshData(VisualMeshBufferData* Out, GlobeChunks* Chunks);
 
   // whether the state the game is in wants the globe on screen
   bool IsGlobeVisible() const { return GlobeVisible; }
 
  private:
+  EventQueue* RenderQueue;
+  std::function<void(const Globe*)> OnBuilt;
+
   std::unique_ptr<Globe> CGlobe;
 
   struct FixedSettings {

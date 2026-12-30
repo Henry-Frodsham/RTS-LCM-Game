@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "TestScene.h"
 #include "render/GlobeInterface.h"
 #include "render/RenderSystem.h"
 #include "render/ViewPortController.h"
@@ -19,7 +20,7 @@
 TEST_CASE("GlobeInterface - a point on the near side of the globe is not "
          "beyond the horizon") {
   RenderSystem::GetInstance().Init();
-  GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
+  GlobeInterface* Globe = TestScene().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
   const Vec3 Centre = Globe->GetGlobeCentre();
@@ -37,7 +38,7 @@ TEST_CASE("GlobeInterface - a point on the near side of the globe is not "
 TEST_CASE("GlobeInterface - a point on the far side of the globe is beyond "
          "the horizon") {
   RenderSystem::GetInstance().Init();
-  GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
+  GlobeInterface* Globe = TestScene().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
   const Vec3 Centre = Globe->GetGlobeCentre();
@@ -52,7 +53,7 @@ TEST_CASE("GlobeInterface - a point on the far side of the globe is beyond "
 TEST_CASE("GlobeInterface - a point exactly on the horizon ring is treated as "
          "visible") {
   RenderSystem::GetInstance().Init();
-  GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
+  GlobeInterface* Globe = TestScene().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
   const Vec3 Centre = Globe->GetGlobeCentre();
@@ -75,7 +76,7 @@ TEST_CASE("GlobeInterface - a point exactly on the horizon ring is treated as "
 TEST_CASE("GlobeInterface - a viewer inside the globe has no horizon to be "
          "beyond") {
   RenderSystem::GetInstance().Init();
-  GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
+  GlobeInterface* Globe = TestScene().GetGlobeInterface();
   REQUIRE(Globe != nullptr);
 
   const Vec3 Centre = Globe->GetGlobeCentre();
@@ -98,7 +99,7 @@ TEST_CASE("ViewPortController - a point in front of the camera projects "
   // centre of the screen whatever the camera happens to be pointing at
   const Vec3 CameraPos = ViewPort->GetCameraPosition();
   const Vec3 Forward =
-      RenderSystem::GetInstance().GetGlobeInterface()->GetGlobeCentre();
+      TestScene().GetGlobeInterface()->GetGlobeCentre();
   const Vec3 Ahead = CameraPos + ((Forward - CameraPos) * 0.5f);
 
   float X = -1.f;
@@ -124,7 +125,7 @@ TEST_CASE("ViewPortController - a point behind the camera never projects") {
   // is the case the perspective divide would otherwise mirror back on screen
   const Vec3 CameraPos = ViewPort->GetCameraPosition();
   const Vec3 Centre =
-      RenderSystem::GetInstance().GetGlobeInterface()->GetGlobeCentre();
+      TestScene().GetGlobeInterface()->GetGlobeCentre();
   const Vec3 Behind = CameraPos + (CameraPos - Centre);
 
   float X = -99.f;

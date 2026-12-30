@@ -20,11 +20,13 @@
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
 #include "render/ViewPortController.h"
+#include "sim/SimulationLinks.h"
 #include "ui/OverlayController.h"
 #include "ui/UiStyle.h"
 #include "TestCatalogue.h"
 #include "TestPlayerInbox.h"
 #include "sim/WheelOption.h"
+#include "sim/WorldEvent.h"
 
 // the interaction wheel's buttons come from the components on what the
 // player has selected (ECSHelper::WheelOptionsFor): a city's

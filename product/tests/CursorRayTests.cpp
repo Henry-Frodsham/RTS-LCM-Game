@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
+#include "TestScene.h"
 #include "core/CameraSnapshot.h"
 #include "sim/Globe.h"
 #include "input/InputDevice.h"
@@ -140,7 +141,7 @@ TEST_CASE("RenderSystem - a published camera is sent to the inbox of the "
   CameraInbox Inbox;
   Viewport->SendCameraTo(&Inbox.Queue);
 
-  RenderSystem::GetInstance().PublishCameraSnapshots();
+  TestScene().PublishCameraSnapshots();
   Inbox.Queue.Dispatch();
   Viewport->SendCameraTo(nullptr);
 
@@ -156,7 +157,7 @@ TEST_CASE("RenderSystem - a viewport no device controls sends nothing, even "
   Viewport->RegisterControllingDevice(nullptr);
   Viewport->SendCameraTo(&Inbox.Queue);
 
-  RenderSystem::GetInstance().PublishCameraSnapshots();
+  TestScene().PublishCameraSnapshots();
   Inbox.Queue.Dispatch();
   Viewport->SendCameraTo(nullptr);
 
@@ -172,7 +173,7 @@ TEST_CASE("RenderSystem - a camera that moves after it was sent doesn't "
   Viewport->SendCameraTo(&Inbox.Queue);
 
   RenderSystem& RS = RenderSystem::GetInstance();
-  RS.PublishCameraSnapshots();
+  TestScene().PublishCameraSnapshots();
   const SimRay Drawn = Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f);
   Viewport->MoveCameraOrbitingPoint2DMotion(Vec2(0.4f, 0.4f), Vec3::Zero());
   REQUIRE(Viewport->TakeCameraSnapshot().RayThrough(0.5f, 0.5f).Origin !=
@@ -181,7 +182,7 @@ TEST_CASE("RenderSystem - a camera that moves after it was sent doesn't "
   Inbox.Queue.Dispatch();
   CheckSameRay(Inbox.Last.RayThrough(0.5f, 0.5f), Drawn);
 
-  RS.PublishCameraSnapshots();
+  TestScene().PublishCameraSnapshots();
   Inbox.Queue.Dispatch();
   Viewport->SendCameraTo(nullptr);
   CheckSameRay(Inbox.Last.RayThrough(0.5f, 0.5f),

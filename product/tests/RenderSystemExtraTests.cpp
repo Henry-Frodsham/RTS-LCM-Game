@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include "TestScene.h"
 #include "render/RenderSystem.h"
 #include "sim/UnitRenderEvent.h"
 
@@ -45,12 +46,12 @@ TEST_CASE("RenderSystem - a road is previewed as wide as it is once laid, and "
     RS.RenderQueue->Enqueue(
         UpdatePathPreviewEvent({From, To}, true, kOwner, Road));
     RS.RenderQueue->Dispatch();
-    const PathPreviewObject* Preview = RS.GetPathPreview(kOwner);
+    const PathPreviewObject* Preview = TestScene().GetPathPreview(kOwner);
     REQUIRE(Preview != nullptr);
     REQUIRE_EQ(Preview->Strip.size(), 4u);
     return (Preview->Strip[1] - Preview->Strip[0]).Length();
   };
-  CHECK(RS.GetRoads(kOwner) == nullptr);
+  CHECK(TestScene().GetRoads(kOwner) == nullptr);
   std::vector<GroundPoint> Stretch(2);
   Stretch[0].Position = From;
   Stretch[0].Up = Up;
@@ -58,7 +59,7 @@ TEST_CASE("RenderSystem - a road is previewed as wide as it is once laid, and "
   Stretch[1].Up = Up;
   RS.RenderQueue->Enqueue(RoadsLaidEvent({Stretch}, kOwner));
   RS.RenderQueue->Dispatch();
-  const std::vector<std::vector<Vec3>>* Laid = RS.GetRoads(kOwner);
+  const std::vector<std::vector<Vec3>>* Laid = TestScene().GetRoads(kOwner);
   REQUIRE(Laid != nullptr);
   REQUIRE_EQ(Laid->size(), 1u);
   const float LaidWidth = (Laid->front()[1] - Laid->front()[0]).Length();

@@ -8,6 +8,7 @@
 
 #include "core/SimMath.h"
 #include "render/RenderSystem.h"
+#include "render/WorldScene.h"
 
 // every visible facing arrow is drawn in one call per owner: the arrows are
 // moved into world space on the CPU (CollectFacingArrows) and their vertices

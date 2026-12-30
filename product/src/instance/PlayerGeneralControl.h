@@ -6,6 +6,7 @@
 #include <entt/entt.hpp>
 #include <optional>  // NOLINT(build/include_order)
 
+#include "core/CameraSnapshot.h"
 #include "core/EventQueue.h"
 #include "input/InputTranslator.h"
 #include "sim/InstanceInboxEvent.h"

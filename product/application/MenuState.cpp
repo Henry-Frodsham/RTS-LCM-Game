@@ -3,6 +3,8 @@
 
 #include <vector>
 
+#include "render/GlobeEvent.h"
+
 MenuState::MenuState(EventQueue* CallBacksQueue)
     : BaseState(CallBacksQueue, AppState::MENU, PrimaryStateOwner()),
       PlayButton(nullptr),

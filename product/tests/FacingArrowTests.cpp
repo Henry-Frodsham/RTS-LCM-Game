@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <string>
 
+#include "TestScene.h"
 #include "render/RenderEvent.h"
 #include "render/RenderSystem.h"
 
@@ -51,7 +52,7 @@ const UnitRenderObjects* BuildArrow(const std::string& Name, Vec3 Forward,
   }
 
   // nothing is sent back - the render side keeps the arrow under the unit
-  const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(Unit);
+  const UnitRenderObjects* Objects = TestScene().GetUnitRenderObjects(Unit);
   return Objects != nullptr && Objects->HasArrow ? Objects : nullptr;
 }
 

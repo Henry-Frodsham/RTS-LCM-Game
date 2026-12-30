@@ -33,7 +33,7 @@ struct ScreenRect {
 //
 // RenderSystem takes one of these for every viewport a device controls at
 // the end of each RenderFrame and sends it to that player's instance (see
-// RenderSystem::PublishCameraSnapshots), so a ray built from it goes through
+// WorldScene::PublishCameraSnapshots), so a ray built from it goes through
 // the scene as the player last saw it
 struct CameraSnapshot {
   bool operator==(const CameraSnapshot&) const = default;

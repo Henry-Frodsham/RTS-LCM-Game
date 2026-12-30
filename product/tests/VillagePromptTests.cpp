@@ -17,6 +17,7 @@
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
 #include "sim/ECSHelper.h"
+#include "sim/WorldEvent.h"
 #include "ui/InteractionWheel.h"
 #include "ui/VillagePrompt.h"
 

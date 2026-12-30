@@ -7,6 +7,7 @@
 #include "input/InputTranslator.h"
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
+#include "sim/WorldEvent.h"
 #include "ui/OverlayController.h"
 #include "ui/PlayerUI.h"
 #include "ui/ScreenLayout.h"

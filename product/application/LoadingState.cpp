@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include "render/WorldScene.h"
 #include "ui/UIGroupedBoundBox.h"
 
 namespace {
@@ -44,7 +45,8 @@ void LoadingState::OnEnter() {
 // finished world, so nothing here blocks - this only reads where both of them
 // have got to and reacts to it
 void LoadingState::OnMaintain() {
-  GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
+  GlobeInterface* Globe =
+      RenderSystem::GetInstance().GetScene()->GetGlobeInterface();
   const GlobeGenerationState State = Globe->GetGenerationState();
 
   ProgressBar->SetProgress(Globe->GetGenerationProgress());

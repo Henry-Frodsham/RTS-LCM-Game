@@ -15,6 +15,7 @@
 #include "sim/Biome.h"
 #include "sim/Globe.h"
 #include "sim/WheelOption.h"
+#include "sim/WorldEvent.h"
 #include <entt/entt.hpp>
 #include <memory>  // NOLINT(build/include_order)
 #include <optional>  // NOLINT(build/include_order)

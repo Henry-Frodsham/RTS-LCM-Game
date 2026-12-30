@@ -477,6 +477,9 @@
     <ClInclude Include="TestResources.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TestScene.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TestThreadIds.h">
       <Filter>Header Files</Filter>
     </ClInclude>

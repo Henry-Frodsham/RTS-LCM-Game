@@ -7,6 +7,7 @@
 
 #include "core/GameErrorManifest.h"
 #include "render/CameraEvent.h"
+#include "sim/SimulationLinks.h"
 
 InstanceOverseer::InstanceOverseer(InputListener* ParentListener,
                                    ECSHelper* Interactor, EventBus* AppBus,

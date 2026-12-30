@@ -10,6 +10,7 @@
 
 #include "core/ErrorReporter.h"
 #include "core/GameErrorManifest.h"
+#include "sim/UnitRenderEvent.h"
 #include "ui/OverlayName.h"
 #include "ui/UiStyle.h"
 

@@ -11,6 +11,7 @@
 #include "render/RenderSystem.h"
 #include "render/SceneColours.h"
 #include "render/ViewFrustum.h"
+#include "render/WorldScene.h"
 
 // units are drawn one instanced draw per mesh per view, and only those whose
 // bounding sphere is in the view's frustum (RenderSystem::DrawViewPort).

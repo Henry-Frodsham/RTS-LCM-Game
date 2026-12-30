@@ -9,6 +9,7 @@
 
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
+#include "core/CameraSnapshot.h"
 #include "core/ErrorReporter.h"
 #include "input/ActionCommand.h"
 #include "input/InputTranslator.h"

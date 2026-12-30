@@ -25,6 +25,7 @@
 #include "instance/Player.h"
 #include "instance/instanceOverseer.h"
 #include "render/RenderSystem.h"
+#include "render/WorldScene.h"
 #include "sim/CityBuildings.h"
 #include "sim/ECSHelper.h"
 #include "sim/InstanceInboxEvent.h"

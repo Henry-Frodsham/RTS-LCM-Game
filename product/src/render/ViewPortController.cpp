@@ -123,9 +123,10 @@ void ViewPortController::SetOrbitDistanceLimits(float MinDistance,
   Camera.SetDistanceLimits(MinDistance, MaxDistance);
 }
 
-void ViewPortController::InitOrbitCamera(const Vec3& OrbitPoint,
+void ViewPortController::InitOrbitCamera(const Vec3& Around,
                                          float Distance) {
-  Camera.Init(OrbitPoint, Distance);
+  OrbitPoint = Around;
+  Camera.Init(Around, Distance);
 }
 
 void ViewPortController::ZoomOrbitingPoint(float Delta) {

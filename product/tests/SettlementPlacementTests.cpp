@@ -11,6 +11,7 @@
 
 #include <entt/entt.hpp>
 
+#include "TestScene.h"
 #include "DetachedRenderQueue.h"
 #include "PlaceSettlement.h"
 #include "TestGlobe.h"
@@ -953,7 +954,7 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   Shown.Caption = "Plains, coastal";
   RS.RenderQueue->Enqueue(Shown);
   RS.RenderQueue->Dispatch();
-  const SettlementPreviewObject* Drawn = RS.GetSettlementPreview(Mine);
+  const SettlementPreviewObject* Drawn = TestScene().GetSettlementPreview(Mine);
   REQUIRE(Drawn != nullptr);
   CHECK(Drawn->Valid);
   CHECK_EQ(Drawn->Ground.size(), (Inner.Outline.size() - 1) * 6);
@@ -964,7 +965,7 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   REQUIRE_EQ(Banner.Clears.size(), Outer.Outline.size());
   CHECK_EQ(Banner.Clears[0], Outer.Outline[0].Position);
   CHECK_EQ(Banner.ShownTo, Mine);
-  CHECK(RS.GetSettlementPreview(Theirs) == nullptr);
+  CHECK(TestScene().GetSettlementPreview(Theirs) == nullptr);
   CHECK_EQ(SceneColours::kPlacementValid.A, 0.5f);
   CHECK_EQ(SceneColours::kPlacementInvalid.A, 0.5f);
 
@@ -973,12 +974,12 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   RS.RenderQueue->Enqueue(Shown);
   RS.RenderQueue->Enqueue(UpdateSettlementPreviewEvent(Theirs));
   RS.RenderQueue->Dispatch();
-  Drawn = RS.GetSettlementPreview(Mine);
+  Drawn = TestScene().GetSettlementPreview(Mine);
   REQUIRE(Drawn != nullptr);
   CHECK_FALSE(Drawn->Valid);
   CHECK_EQ(Drawn->Houses.size(), 3u);
 
   RS.RenderQueue->Enqueue(UpdateSettlementPreviewEvent(Mine));
   RS.RenderQueue->Dispatch();
-  CHECK(RS.GetSettlementPreview(Mine) == nullptr);
+  CHECK(TestScene().GetSettlementPreview(Mine) == nullptr);
 }

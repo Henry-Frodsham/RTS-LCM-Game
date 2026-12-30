@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include "render/GlobeEvent.h"
 #include "render/RenderSystem.h"
 #include "ui/UIGroupedBoundBox.h"
 

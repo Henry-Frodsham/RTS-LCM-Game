@@ -15,8 +15,10 @@
 #include "sim/InstanceInboxEvent.h"
 #include "instance/Player.h"
 #include "render/RenderSystem.h"
+#include "sim/SimulationLinks.h"
 #include "TestGlobe.h"
 #include "sim/TraversalComponents.h"
+#include "sim/WorldEvent.h"
 
 // BACK (Q on a keyboard, B on a pad) is what empties the selection: a click
 // away from your units is an order to face (see ClickSelectionTests.cpp).
