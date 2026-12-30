@@ -501,6 +501,9 @@
     <ClInclude Include="src\render\BgfxInclude.h">
       <Filter>render</Filter>
     </ClInclude>
+    <ClInclude Include="src\render\CameraEvent.h">
+      <Filter>render</Filter>
+    </ClInclude>
     <ClInclude Include="src\render\GlobeEvent.h">
       <Filter>render</Filter>
     </ClInclude>

@@ -21,6 +21,7 @@
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
+#include "render/CameraEvent.h"
 #include "render/GlobeEvent.h"
 #include "render/GlobeInterface.h"
 #include "render/MeshAsset.h"

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/GameErrorManifest.h"
+#include "render/CameraEvent.h"
 
 InstanceOverseer::InstanceOverseer(InputListener* ParentListener,
                                    ECSHelper* Interactor, EventBus* AppBus,
