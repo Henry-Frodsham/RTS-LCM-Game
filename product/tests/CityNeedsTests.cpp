@@ -15,7 +15,7 @@
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
 #include "core/ErrorReporter.h"
-#include "input/ActionCommand.h"
+#include "input/InputCommand.h"
 #include "render/RenderSystem.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"

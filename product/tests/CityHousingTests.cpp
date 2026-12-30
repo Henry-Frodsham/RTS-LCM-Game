@@ -20,7 +20,7 @@
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
-#include "input/ActionCommand.h"
+#include "input/InputCommand.h"
 #include "net/CommandCodec.h"
 #include "render/OrbitCamera.h"
 #include "render/RenderColours.h"

@@ -13,8 +13,8 @@
 #include <string>
 
 #include "core/CameraSnapshot.h"
-#include "input/ActionCommand.h"
 #include "core/ErrorReporter.h"
+#include "input/InputCommand.h"
 #include "ui/OverlayEvent.h"
 #include "ui/OverlayInfo.h"
 #include "ui/OverlayMirror.h"

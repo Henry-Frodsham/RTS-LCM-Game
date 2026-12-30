@@ -12,7 +12,7 @@
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
 #include "core/ErrorReporter.h"
-#include "input/ActionCommand.h"
+#include "input/InputCommand.h"
 #include "sim/CityBuildings.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"

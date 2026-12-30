@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "input/ActionCommand.h"
 #include "core/EventQueue.h"
+#include "input/InputCommand.h"
 #include "ui/OverlayController.h"
 #include "ui/OverlayModel.h"
 #include "ui/UiStyle.h"

@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "core/EventQueue.h"
-#include "input/ActionCommand.h"
 #include "render/RenderSystem.h"
 #include "ui/OverlayController.h"
 #include "ui/UIGroupedBoundBox.h"
@@ -15,6 +14,7 @@
 #include "ui/UITextEntry.h"
 #include "ui/UiStyle.h"
 #include "core/Utf8Text.h"
+#include "input/InputCommand.h"
 
 // a text entry is a box a press focuses, showing a blinking caret after its
 // text. typing goes into the focused one, which grows to fit, and shrinks

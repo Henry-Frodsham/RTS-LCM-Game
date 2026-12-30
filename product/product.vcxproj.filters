@@ -85,6 +85,9 @@
     <ClInclude Include="src\input\ActionCommand.h">
       <Filter>input</Filter>
     </ClInclude>
+    <ClInclude Include="src\input\InputCommand.h">
+      <Filter>input</Filter>
+    </ClInclude>
     <ClInclude Include="src\input\Cursor.h">
       <Filter>input</Filter>
     </ClInclude>

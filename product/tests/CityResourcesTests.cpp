@@ -17,7 +17,7 @@
 #include "core/ErrorReporter.h"
 #include "core/EventBus.h"
 #include "core/EventQueue.h"
-#include "input/ActionCommand.h"
+#include "input/InputCommand.h"
 #include "render/RenderSystem.h"
 #include "sim/Caravans.h"
 #include "sim/CityComponents.h"
