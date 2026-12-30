@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 InputAnalyser::InputAnalyser() {}
 

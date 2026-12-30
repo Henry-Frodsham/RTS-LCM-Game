@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "sim/Deposits.h"
+#include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
 

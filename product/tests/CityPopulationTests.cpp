@@ -23,7 +23,7 @@
 #include "sim/StateHash.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
-#include "ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 // a city's people: how a blueprint starts them, how they grow a head at a
 // time towards the city's mix, and how the city's management tab shows them.

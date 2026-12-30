@@ -10,6 +10,7 @@
 #include "render/RenderSystem.h"
 #include "sim/CityResources.h"
 #include "ui/BuildingManageWindow.h"
+#include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
 

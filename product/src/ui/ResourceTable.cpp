@@ -11,6 +11,7 @@
 #include "render/RenderSystem.h"
 #include "sim/CityBuildings.h"
 #include "sim/Deposits.h"
+#include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 #include "ui/UiTable.h"
 

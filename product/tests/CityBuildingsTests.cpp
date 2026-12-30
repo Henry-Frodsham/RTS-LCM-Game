@@ -34,6 +34,7 @@
 #include "sim/Treasury.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
+#include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 
 // a city's buildings: how the land round it caps them, how its people fill

@@ -28,7 +28,7 @@
 #include "sim/TraversalComponents.h"
 #include "ui/CityManagementTab.h"
 #include "ui/OverlayController.h"
-#include "ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 // the goods a city keeps: how the catalogue lists them, how its land is
 // counted, how its stock is sent to its player, and the market window on the

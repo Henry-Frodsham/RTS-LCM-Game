@@ -448,6 +448,9 @@
     <ClInclude Include="src\ui\ScrollBar.h">
       <Filter>ui</Filter>
     </ClInclude>
+    <ClInclude Include="src\ui\ScreenLayout.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="src\ui\SelectionBox.h">
       <Filter>ui</Filter>
     </ClInclude>

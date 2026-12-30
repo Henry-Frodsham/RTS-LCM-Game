@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "render/RenderSystem.h"
+#include "ui/ScreenLayout.h"
 #include "ui/UiStyle.h"
 
 namespace {

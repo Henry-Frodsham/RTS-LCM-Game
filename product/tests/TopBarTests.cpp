@@ -9,7 +9,7 @@
 #include "render/RenderSystem.h"
 #include "ui/OverlayController.h"
 #include "ui/PlayerUI.h"
-#include "ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 // the bar along the top of the game's screen, with the player's money, and
 // the frame rate counter that is all that is left of the device overlay
