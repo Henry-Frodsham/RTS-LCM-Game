@@ -15,6 +15,7 @@ commands in order (see `docs/Driving.md`) and prints the `measure` tables.
 | `s06_actions.json` | single actions: select, pause, lens, wheel |
 | `s07_previews.json` | the cursor moving with a village or road being placed |
 | `s08_four_players.json` | four players' armies, idle and ordered at once |
+| `s09_split_screen.json` | four viewports: an empty globe, then an army and cities |
 
 `populate` tries `count * 50` random tiles over the whole globe, so a tight
 `cluster` places far fewer than `count`: read the number from its answer, or

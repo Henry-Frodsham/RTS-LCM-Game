@@ -606,17 +606,32 @@ std::optional<json> DriveRunner::ScreenShot(Active* Now) {
 
 std::optional<json> DriveRunner::NewGame(Active* Now) {
   const AppState State = App->StateManager.GetStateFor(PrimaryStateOwner());
+  const int Seats = Now->Cmd.value("seats", 1);
   if (Now->Age == 0) {
     if (State != AppState::MENU)
       return Failure("new_game starts from the menu");
+    if (Seats < 1 || Seats > kSeatsPerPeer)
+      return Failure("seats is 1 to " + std::to_string(kSeatsPerPeer));
     App->AppQueue->Enqueue(OpenLobbyEvent{NetOptions::Role::Offline});
     Now->Memo["phase"] = 1;
     return std::nullopt;
   }
   const int Phase = Now->Memo["phase"].get<int>();
   if (Phase == 1 && State == AppState::LOBBY && Now->Age > 5) {
-    App->AppQueue->Enqueue(StartGameEvent{});
-    Now->Memo["phase"] = 2;
+    if (static_cast<int>(App->Input.GetRoster().Seats().size()) >= Seats) {
+      App->FuzzPadSet.PressA(false);
+      SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+      App->AppQueue->Enqueue(StartGameEvent{});
+      Now->Memo["phase"] = 2;
+    } else if (!Now->Memo.contains("pads")) {
+      // SDL gives pads' input only to a window with focus, which this one
+      // never has
+      SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+      App->FuzzPadSet.Plug(Seats - 1);
+      Now->Memo["pads"] = Now->Age;
+    } else if (Now->Age == Now->Memo["pads"].get<int>() + 5) {
+      App->FuzzPadSet.PressA(true);
+    }
   } else if (Phase == 2 && State == AppState::GAME) {
     Now->Memo["phase"] = 3;
     Now->Memo["settled"] = Now->Age;

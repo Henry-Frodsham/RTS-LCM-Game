@@ -35,7 +35,7 @@ A command that takes time (`wait`, `drag`, `measure`, ...) holds the ones behind
 | `drag` | `from`, `to`, `frames`, `button` | press at `from`, move to `to` over `frames` frames, release |
 | `type` | `text` | text input, as to a focused text box |
 | `wait` | `frames`, `seconds`, `state`, `element`, `element_gone`; `timeout` | holds until it comes true |
-| `new_game` | | from the menu: opens the lobby, starts the game and waits until it is playable (`load_s` in the answer) |
+| `new_game` | `seats` 1 to 8 | from the menu: opens the lobby, starts the game and waits until it is playable (`load_s` in the answer). with more than one seat, virtual pads join and the game is split screen |
 | `populate` | `blueprint`, `count`, `seed`, `player` | queues `count` of a blueprint at random places its biomes allow (units without a city to train them, cities as a player would found them) |
 | `money` | `amount`, `player` | adds money |
 | `speed` | `factor` | runs the game faster than the clock, 0 to 64 |
@@ -66,5 +66,5 @@ A command that takes time (`wait`, `drag`, `measure`, ...) holds the ones behind
 ## Limits
 
 - The window is hidden and bgfx still presents to it, so the GPU's work is real, but compositor and display latency are not measured.
-- UI boxes come from the overlay model, and are right for a one-viewport game.
+- UI boxes come from the overlay model, and are right for a one-viewport game: in split screen, `click` with `x`,`y`.
 - Clicks land in the frame after they are injected, like a real mouse's; click-to-effect latency has a frame or two in it.
