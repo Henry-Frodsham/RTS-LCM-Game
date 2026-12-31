@@ -18,13 +18,14 @@
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
-#include "core/ErrorReporter.h"
-#include "input/InputEvent.h"
-#include "input/InputListener.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/input/InputEvent.h"
+#include "engine/input/InputListener.h"
 #include "instance/GameInstance.h"
 #include "instance/Player.h"
 #include "instance/instanceOverseer.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
+#include "render/WorldScene.h"
 #include "sim/CityBuildings.h"
 #include "sim/ECSHelper.h"
 #include "sim/InstanceInboxEvent.h"
@@ -35,7 +36,7 @@
 #include "sim/WorldManager.h"
 #include "ui/InteractionWheelCallbackCommands.h"
 #include "ui/LensBar.h"
-#include "ui/OverlayController.h"
+#include "engine/ui/OverlayController.h"
 
 // leaving a game for the menu clears the world (ClearWorldEvent) and each
 // instance's part in it (ClearPlayerEvent), and an instance whose player

@@ -8,8 +8,8 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "input/SharedInputEvent.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/input/SharedInputEvent.h"
 
 #include "input/InputAnalyser.h"
 

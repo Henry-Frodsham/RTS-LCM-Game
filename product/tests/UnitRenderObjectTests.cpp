@@ -6,12 +6,13 @@
 
 #include <entt/entt.hpp>
 
+#include "TestScene.h"
 #include "sim/ECSHelper.h"
-#include "core/ErrorReporter.h"
-#include "render/RenderSystem.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/render/RenderSystem.h"
 
 // each unit's render objects (its mesh, where it is drawn and its facing
-// arrow) live on the render side, in RenderSystem's own table keyed by the
+// arrow) live on the render side, in WorldScene's own table keyed by the
 // unit's entity. the world side holds no
 // pointers to them: it names the unit in every event, and nothing is sent
 // back.
@@ -34,7 +35,7 @@ struct RenderFixture {
   entt::registry Registry;
   ErrorReporter Reporter;
   ECSHelper Factory{&Registry, &Reporter,
-                    RenderSystem::GetInstance().LinksForSimulation()};
+                    TestScene().LinksForSimulation()};
 
   // the render queue is one global shared by every test. these tests drain
   // it, so they start by dropping whatever earlier tests left on it, which
@@ -72,7 +73,7 @@ struct RenderFixture {
   void Render() { RenderSystem::GetInstance().RenderQueue->Dispatch(); }
 
   const UnitRenderObjects* Objects(entt::entity Unit) {
-    return RenderSystem::GetInstance().GetUnitRenderObjects(Unit);
+    return TestScene().GetUnitRenderObjects(Unit);
   }
 };
 
@@ -248,7 +249,7 @@ TEST_CASE("UnitRenderObjects - a position update addressed to a unit moves "
   RS.RenderQueue->Enqueue(MovedTo(Unit, Destination));
   RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
-  RS.PlaceUnitsBetweenTicks(1.f);
+  TestScene().PlaceUnitsBetweenTicks(1.f);
 
   CHECK(F.Objects(Unit)->Position == Destination);
   CHECK(F.Objects(Other)->Position == kPosition);
@@ -278,7 +279,7 @@ TEST_CASE("UnitRenderObjects - one tick's movement moves every unit in it, "
   RS.RenderQueue->Enqueue(SyncUnitMotionEvent({Turned, Unknown, Walked}));
   RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
-  RS.PlaceUnitsBetweenTicks(1.f);
+  TestScene().PlaceUnitsBetweenTicks(1.f);
 
   const UnitRenderObjects* First = F.Objects(Turner);
   CHECK(First->Position == Turned.Position);
@@ -314,21 +315,21 @@ TEST_CASE("UnitRenderObjects - a unit is drawn between where it stood the "
   F.Render();
 
   // the tick that moved it hasn't ended, so it is drawn where it was
-  RS.PlaceUnitsBetweenTicks(0.5f);
+  TestScene().PlaceUnitsBetweenTicks(0.5f);
   CHECK(F.Objects(Unit)->Position == kPosition);
 
   RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
-  RS.PlaceUnitsBetweenTicks(0.f);
+  TestScene().PlaceUnitsBetweenTicks(0.f);
   CHECK(F.Objects(Unit)->Position == kPosition);
-  RS.PlaceUnitsBetweenTicks(0.5f);
+  TestScene().PlaceUnitsBetweenTicks(0.5f);
   CHECK(F.Objects(Unit)->Position == kPosition + Vec3(1.f, 0.f, 0.f));
 
   // a tick that says nothing about it leaves it standing at the step's end,
   // however far into the next tick the clock is
   RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
-  RS.PlaceUnitsBetweenTicks(0.25f);
+  TestScene().PlaceUnitsBetweenTicks(0.25f);
   CHECK(F.Objects(Unit)->Position == Step);
 
   // and it goes on from there when it sets off again
@@ -336,7 +337,7 @@ TEST_CASE("UnitRenderObjects - a unit is drawn between where it stood the "
   RS.RenderQueue->Enqueue(MovedTo(Unit, Next));
   RS.RenderQueue->Enqueue(SimTickEndedEvent{});
   F.Render();
-  RS.PlaceUnitsBetweenTicks(0.5f);
+  TestScene().PlaceUnitsBetweenTicks(0.5f);
   CHECK(F.Objects(Unit)->Position == Step + Vec3(0.f, 0.f, 1.f));
 }
 
@@ -347,7 +348,7 @@ TEST_CASE("UnitRenderObjects - a new unit is drawn where it was made, before "
 
   const entt::entity Unit = F.Request("objects_new_still");
   F.Render();
-  RS.PlaceUnitsBetweenTicks(0.75f);
+  TestScene().PlaceUnitsBetweenTicks(0.75f);
 
   CHECK(F.Objects(Unit)->Position == kPosition);
 }
@@ -363,7 +364,7 @@ TEST_CASE("UnitRenderObjects - a unit is drawn standing on its surface "
   const Vec3 Normal = Vec3(0.f, 0.f, 1.f);
   RS.RenderQueue->Enqueue(RotateEntToSurfaceNormalEvent(Unit, Normal));
   F.Render();
-  RS.PlaceUnitsBetweenTicks(0.f);
+  TestScene().PlaceUnitsBetweenTicks(0.f);
 
   const Mat4 T = F.Objects(Unit)->Transform();
   const Vec3 Origin = T.TransformPoint(Vec3::Zero());

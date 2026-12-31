@@ -7,9 +7,11 @@
 #include <string>
 #include <vector>
 
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 #include "sim/Deposits.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the deposits a lens can show. a file that can't be read has been reported
@@ -114,13 +116,13 @@ void PlayerUI::ShowMoney(int64_t Money, int64_t Trend) {
                  : " (" + std::string(Trend > 0 ? "+" : "") +
                        HundredthsText(Trend) + "/min)";
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
-      MoneyName, "UI_Overlay_" + std::to_string(Id), {-1.f, -1.f},
+      MoneyName, PlayerOverlayName(Id), {-1.f, -1.f},
       {-1.f, -1.f}, "USE_OLD", "Money: " + std::to_string(Money) + Change));
 }
 
 void PlayerUI::ShowPool(int64_t Pool) {
   RenderSystem::GetInstance().RenderQueue->Enqueue(OverlayEditTextEvent(
-      PoolName, "UI_Overlay_" + std::to_string(Id), {-1.f, -1.f}, {-1.f, -1.f},
+      PoolName, PlayerOverlayName(Id), {-1.f, -1.f}, {-1.f, -1.f},
       "USE_OLD", "Pool: " + std::to_string(Pool)));
 }
 
@@ -155,9 +157,9 @@ void PlayerUI::ShowInGame(bool Active) {
   TopBar.ChangeVisibility(Active);
   Lens.Show(Active);
   RenderSystem::GetInstance().RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(Id), PoolName, Active));
+      PlayerOverlayName(Id), PoolName, Active));
   RenderSystem::GetInstance().RenderQueue->Enqueue(ChangeOverlayVisibilityEvent(
-      "UI_Overlay_" + std::to_string(Id), MoneyName, Active));
+      PlayerOverlayName(Id), MoneyName, Active));
 }
 
 void PlayerUI::Reset() {
@@ -182,16 +184,16 @@ void PlayerUI::SetUp() {
   /*
   RS.RenderQueue->Enqueue(OverlayAddTextEvent(
       {0.02f, 0.14f}, {1.f, 1.f}, "UnitsA_ui_" + std::to_string(Id), "RED",
-      "UI_Overlay_" + std::to_string(Id), "Units Available - 0"));
+      PlayerOverlayName(Id), "Units Available - 0"));
   RS.RenderQueue->Enqueue(OverlayAddTextEvent(
       {0.02f, 0.16f}, {1.f, 1.f}, "CitiesA_ui_" + std::to_string(Id), "RED",
-      "UI_Overlay_" + std::to_string(Id), "Cities Available - 0"));
+      PlayerOverlayName(Id), "Cities Available - 0"));
   RS.RenderQueue->Enqueue(OverlayAddTextEvent(
       {0.02f, 0.18f}, {1.f, 1.f}, "prod_ui_" + std::to_string(Id), "RED",
-      "UI_Overlay_" + std::to_string(Id), "Unit Production / m - 0"));
+      PlayerOverlayName(Id), "Unit Production / m - 0"));
   RS.RenderQueue->Enqueue(OverlayAddTextEvent(
       {0.02f, 0.2f}, {1.f, 1.f}, "prog_ui_" + std::to_string(Id), "RED",
-      "UI_Overlay_" + std::to_string(Id), "Unit Production Progress % - 0"));
+      PlayerOverlayName(Id), "Unit Production Progress % - 0"));
   */
 }
 
@@ -200,28 +202,28 @@ void PlayerUI::Update() {
   RenderSystem& RS = RenderSystem::GetInstance();
   if (GamePlayer->AvailableUnits != KnownAUnits) {
     RS.RenderQueue->Enqueue(OverlayEditTextEvent(
-        "UnitsA_ui_" + std::to_string(Id), "UI_Overlay_" + std::to_string(Id),
+        "UnitsA_ui_" + std::to_string(Id), PlayerOverlayName(Id),
         {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
         "Units Available -  " + std::to_string(GamePlayer->AvailableUnits)));
     KnownAUnits = GamePlayer->AvailableUnits;
   }
   if (GamePlayer->AvailableCities != KnownACities) {
     RS.RenderQueue->Enqueue(OverlayEditTextEvent(
-        "CitiesA_ui_" + std::to_string(Id), "UI_Overlay_" + std::to_string(Id),
+        "CitiesA_ui_" + std::to_string(Id), PlayerOverlayName(Id),
         {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
         "Cities Available -  " + std::to_string(GamePlayer->AvailableCities)));
     KnownACities = GamePlayer->AvailableCities;
   }
   if (GamePlayer->UnitProduction != KnownProd) {
     RS.RenderQueue->Enqueue(OverlayEditTextEvent(
-        "prod_ui_" + std::to_string(Id), "UI_Overlay_" + std::to_string(Id),
+        "prod_ui_" + std::to_string(Id), PlayerOverlayName(Id),
         {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
         "Unit Production / m - " + std::to_string(GamePlayer->UnitProduction)));
     KnownProd = GamePlayer->UnitProduction;
   }
   if (GamePlayer->UnitProdProg != KnownProg) {
     RS.RenderQueue->Enqueue(OverlayEditTextEvent(
-        "prog_ui_" + std::to_string(Id), "UI_Overlay_" + std::to_string(Id),
+        "prog_ui_" + std::to_string(Id), PlayerOverlayName(Id),
         {-1.f, -1.f}, {-1.f, -1.f}, "USE_OLD",
         "Unit Production Progress % - " +
             std::to_string(GamePlayer->UnitProdProg)));

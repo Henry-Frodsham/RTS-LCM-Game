@@ -1,8 +1,8 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "input/InputDevice.h"
-#include "ui/GenericButton.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
 
 // the pause menu, opened and closed by the pause button (escape, or the guide
 // button in the middle of a pad) from the game. pausing is everyone's: the

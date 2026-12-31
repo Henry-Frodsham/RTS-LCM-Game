@@ -1,7 +1,11 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "core/ErrorManifest.h"
+#include <algorithm>
+#include <vector>
+
+#include "EnumCodes.h"
+#include "engine/core/ErrorManifest.h"
 
 TEST_CASE("ErrorManifest - CreateError returns the manifest entry for an "
          "ERR level code") {
@@ -46,4 +50,24 @@ TEST_CASE("ErrorManifest - DeadDeviceIdError defaults to the manifest's "
   CHECK(E.Code == ErrorCode::SDL_DEAD_DEVICE_ID);
   CHECK(E.Level == ErrorLevel::WARNING);
   CHECK_EQ(E.SupposedId, 42);
+}
+
+TEST_CASE("ErrorManifest - AllCodes finds the codes there are and no others") {
+  const std::vector<ErrorCode> Codes = AllCodes<ErrorCode>();
+  const auto Has = [&Codes](uint32_t Code) {
+    return std::count(Codes.begin(), Codes.end(), Code) == 1;
+  };
+  CHECK(Has(ErrorCode::RENDER_WINDOW_CLOSED));
+  CHECK(Has(ErrorCode::UNRECOGNISED));
+  CHECK_FALSE(Has(4999));
+}
+
+TEST_CASE("ErrorManifest - every code has an entry of its own") {
+  const std::vector<ErrorCode> Codes = AllCodes<ErrorCode>();
+  CHECK_EQ(Codes.size(), ErrorDetail::ErrorManifest.size());
+  for (const ErrorCode Code : Codes) {
+    CAPTURE(Code);
+    REQUIRE(ErrorDetail::ErrorManifest.contains(Code));
+    CHECK_EQ(ErrorDetail::CreateError(Code).Code, Code);
+  }
 }

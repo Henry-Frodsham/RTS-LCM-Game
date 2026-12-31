@@ -9,9 +9,9 @@
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
 
-#include "net/LanBrowser.h"
-#include "net/LanDiscovery.h"
-#include "net/NetSession.h"
+#include "engine/net/LanBrowser.h"
+#include "engine/net/LanDiscovery.h"
+#include "engine/net/NetSession.h"
 
 // the codec and the list are pure. the rest are real sockets over the
 // loopback address, probing only 127.0.0.1 on a port the host chose freely,
@@ -21,6 +21,7 @@
 namespace {
 using std::chrono::milliseconds;
 constexpr milliseconds kPatience{5000};
+const char* const kGame = "this game";
 using Clock = LanGameList::Clock;
 
 LanReply SomeReply() {
@@ -59,18 +60,23 @@ struct Listing {
 }  // namespace
 
 TEST_CASE("LanDiscovery - a probe is recognised, and nothing else is") {
-  const std::vector<uint8_t> Probe = EncodeLanProbe();
-  CHECK(IsLanProbe(Probe));
-  CHECK_FALSE(IsLanProbe({}));
-  CHECK_FALSE(IsLanProbe(EncodeLanReply(SomeReply())));
+  const std::vector<uint8_t> Probe = EncodeLanProbe(kGame);
+  CHECK(IsLanProbe(Probe, kGame));
+  CHECK_FALSE(IsLanProbe({}, kGame));
+  CHECK_FALSE(IsLanProbe(EncodeLanReply(SomeReply()), kGame));
+
+  // another game's, whose name starts or continues this one's included
+  for (const char* Other : {"", "this", "this game 2", "that game"}) {
+    CHECK_FALSE(IsLanProbe(EncodeLanProbe(Other), kGame));
+  }
 
   std::vector<uint8_t> Longer = Probe;
   Longer.push_back(0);
-  CHECK_FALSE(IsLanProbe(Longer));
+  CHECK_FALSE(IsLanProbe(Longer, kGame));
   for (size_t Byte = 0; Byte < Probe.size(); ++Byte) {
     std::vector<uint8_t> Changed = Probe;
     Changed[Byte] ^= 0xFF;
-    CHECK_FALSE(IsLanProbe(Changed));
+    CHECK_FALSE(IsLanProbe(Changed, kGame));
   }
 }
 
@@ -113,7 +119,7 @@ TEST_CASE("LanDiscovery - a reply cut short, padded, or from another build "
           "or program decodes to nothing") {
   const std::vector<uint8_t> Good = EncodeLanReply(SomeReply());
   CHECK_FALSE(DecodeLanReply({}).has_value());
-  CHECK_FALSE(DecodeLanReply(EncodeLanProbe()).has_value());
+  CHECK_FALSE(DecodeLanReply(EncodeLanProbe(kGame)).has_value());
   for (size_t Length = 0; Length < Good.size(); ++Length) {
     CHECK_FALSE(DecodeLanReply(std::vector<uint8_t>(
                                    Good.begin(), Good.begin() + Length))
@@ -213,23 +219,26 @@ TEST_CASE("LanDiscovery - a host is advertised only when asked to be") {
   CHECK_EQ(Quiet->DiscoveryPort(), 0);
 
   std::unique_ptr<NetSession> Advertised =
-      NetSession::Listen(0, 2, &Lobby, LanAdvert{"named", 0});
+      NetSession::Listen(0, 2, &Lobby, LanAdvert{kGame, "named", 0});
   REQUIRE_NE(Advertised, nullptr);
   CHECK_NE(Advertised->DiscoveryPort(), 0);
 }
 
-TEST_CASE("LanDiscovery - a host answers a probe, and only a probe") {
+TEST_CASE("LanDiscovery - a host answers its own game's probe, and nothing "
+          "else") {
   EventBus Bus;
   EventQueue Lobby(&Bus);
   std::unique_ptr<NetSession> Host =
-      NetSession::Listen(0, 3, &Lobby, LanAdvert{"den pc", 0});
+      NetSession::Listen(0, 3, &Lobby, LanAdvert{kGame, "den pc", 0});
   REQUIRE_NE(Host, nullptr);
   // the host has started ENet, which the socket needs
   std::unique_ptr<LanSocket> Asker = LanSocket::Open(0, false);
   REQUIRE_NE(Asker, nullptr);
 
   CHECK(Asker->Send("127.0.0.1", Host->DiscoveryPort(), {'h', 'i'}));
-  CHECK(Asker->Send("127.0.0.1", Host->DiscoveryPort(), EncodeLanProbe()));
+  CHECK(Asker->Send("127.0.0.1", Host->DiscoveryPort(),
+                    EncodeLanProbe("another game")));
+  CHECK(Asker->Send("127.0.0.1", Host->DiscoveryPort(), EncodeLanProbe(kGame)));
   std::vector<LanReply> Replies;
   REQUIRE(Await(
       [&]() {
@@ -241,7 +250,7 @@ TEST_CASE("LanDiscovery - a host answers a probe, and only a probe") {
         }
       },
       [&]() { return !Replies.empty(); }));
-  // the junk was sent first, so had it been answered that would be in by now
+  // the rest was sent first, so had any been answered that would be in by now
   std::this_thread::sleep_for(milliseconds(50));
   int Extra = 0;
   while (auto Got = Asker->Receive()) {
@@ -259,12 +268,12 @@ TEST_CASE("LanBrowser - finds a host, and hears when a machine joins it") {
   EventBus HostBus;
   EventQueue HostLobby(&HostBus);
   std::unique_ptr<NetSession> Host =
-      NetSession::Listen(0, 4, &HostLobby, LanAdvert{"den pc", 0});
+      NetSession::Listen(0, 4, &HostLobby, LanAdvert{kGame, "den pc", 0});
   REQUIRE_NE(Host, nullptr);
 
   Listing Found;
   std::unique_ptr<LanBrowser> Browser = LanBrowser::Start(
-      &Found.Queue, Host->DiscoveryPort(), {"127.0.0.1"});
+      &Found.Queue, kGame, Host->DiscoveryPort(), {"127.0.0.1"});
   REQUIRE_NE(Browser, nullptr);
   const auto Pump = [&]() {
     Found.Queue.Dispatch();
@@ -299,13 +308,13 @@ TEST_CASE("LanBrowser - with nobody hosting, it posts nothing") {
   EventBus Bus;
   EventQueue Lobby(&Bus);
   std::unique_ptr<NetSession> Gone =
-      NetSession::Listen(0, 2, &Lobby, LanAdvert{"", 0});
+      NetSession::Listen(0, 2, &Lobby, LanAdvert{kGame, "", 0});
   REQUIRE_NE(Gone, nullptr);
   const uint16_t Port = Gone->DiscoveryPort();
   Gone.reset();
 
   std::unique_ptr<LanBrowser> Browser =
-      LanBrowser::Start(&Found.Queue, Port, {"127.0.0.1"});
+      LanBrowser::Start(&Found.Queue, kGame, Port, {"127.0.0.1"});
   REQUIRE_NE(Browser, nullptr);
   std::this_thread::sleep_for(milliseconds(200));
   Found.Queue.Dispatch();

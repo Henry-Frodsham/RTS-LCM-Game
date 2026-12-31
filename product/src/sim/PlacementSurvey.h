@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/Biome.h"
 
 // why a city or village can't be placed where a player wants it, in the

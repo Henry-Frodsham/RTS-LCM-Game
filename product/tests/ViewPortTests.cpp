@@ -2,8 +2,8 @@
 #include <doctest/doctest.h>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "render/ViewPortController.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ViewPortController.h"
 
 TEST_CASE("ViewPortController - a new viewport is the whole window") {
   ViewPortController Obj(800, 600);

@@ -3,8 +3,8 @@
 
 #include <vector>
 
-#include "ui/GenericButton.h"
-#include "render/RenderSystem.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/render/RenderSystem.h"
 
 TEST_CASE("GenericButton - construction does not throw") {
   RenderSystem::GetInstance().Init();

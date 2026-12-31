@@ -3,7 +3,7 @@
 
 #include <vector>
 
-#include "core/SampleStats.h"
+#include "engine/core/SampleStats.h"
 
 TEST_CASE("SampleStats - nothing summarises to zeroes") {
   const SampleStats Stats = Summarise({});

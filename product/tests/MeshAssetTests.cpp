@@ -6,15 +6,16 @@
 #include <fstream>
 #include <string>
 
-#include "render/MeshAsset.h"
-#include "render/RenderSystem.h"
+#include "engine/render/MeshAsset.h"
+#include "render/WorldScene.h"
+#include "engine/render/RenderSystem.h"
 
 // unit.gltf was converted from the Ogre .mesh file the game drew it with, so
 // these are that file's numbers. house.gltf is the same box, squashed
 TEST_CASE("MeshAsset - the unit loads as the box it was drawn as") {
   MeshData Unit;
   std::string Why;
-  REQUIRE(LoadGltfMesh(MeshAssetPath("unit.gltf"), &Unit, &Why));
+  REQUIRE(LoadGltfMesh(MeshAssetPath(kMeshFolder, "unit.gltf"), &Unit, &Why));
 
   CHECK_EQ(Unit.VertexCount(), 24);
   CHECK_EQ(Unit.Indices.size(), 36);
@@ -35,7 +36,7 @@ TEST_CASE("MeshAsset - the unit loads as the box it was drawn as") {
 TEST_CASE("MeshAsset - a house loads as a small box standing on its base") {
   MeshData House;
   std::string Why;
-  REQUIRE(LoadGltfMesh(MeshAssetPath("house.gltf"), &House, &Why));
+  REQUIRE(LoadGltfMesh(MeshAssetPath(kMeshFolder, "house.gltf"), &House, &Why));
 
   CHECK_EQ(House.VertexCount(), 24);
   CHECK_EQ(House.Indices.size(), 36);
@@ -48,7 +49,8 @@ TEST_CASE("MeshAsset - a house loads as a small box standing on its base") {
 TEST_CASE("MeshAsset - a missing or broken file fails and says which") {
   MeshData Mesh;
   std::string Why;
-  CHECK_FALSE(LoadGltfMesh(MeshAssetPath("no_such_mesh.gltf"), &Mesh, &Why));
+  CHECK_FALSE(LoadGltfMesh(MeshAssetPath(kMeshFolder, "no_such_mesh.gltf"),
+                           &Mesh, &Why));
   CHECK(Why.find("no_such_mesh.gltf") != std::string::npos);
 
   const std::filesystem::path Broken =
@@ -82,7 +84,8 @@ TEST_CASE("MeshAsset - the caravan is a small brown box, smaller than a "
           "unit, and a mesh with no material has no colour") {
   MeshData Caravan;
   std::string Why;
-  REQUIRE(LoadGltfMesh(MeshAssetPath("caravan.gltf"), &Caravan, &Why));
+  REQUIRE(LoadGltfMesh(MeshAssetPath(kMeshFolder, "caravan.gltf"),
+                       &Caravan, &Why));
   CHECK_EQ(Caravan.VertexCount(), 24);
   CHECK(Caravan.HasColour);
   CHECK_GT(Caravan.Colour[0], Caravan.Colour[2]);
@@ -91,7 +94,12 @@ TEST_CASE("MeshAsset - the caravan is a small brown box, smaller than a "
   CHECK_GT(Caravan.BoundsMax.z - Caravan.BoundsMin.z,
            Caravan.BoundsMax.x - Caravan.BoundsMin.x);
   MeshData Unit;
-  REQUIRE(LoadGltfMesh(MeshAssetPath("unit.gltf"), &Unit, &Why));
+  REQUIRE(LoadGltfMesh(MeshAssetPath(kMeshFolder, "unit.gltf"), &Unit, &Why));
   CHECK_FALSE(Unit.HasColour);
   CHECK_LT(Caravan.BoundsMax.y, Unit.BoundsMax.y);
+}
+
+TEST_CASE("MeshAssetPath - is in the folder it is given") {
+  CHECK(MeshAssetPath("some/meshes", "box.gltf") ==
+        std::filesystem::current_path() / "some" / "meshes" / "box.gltf");
 }

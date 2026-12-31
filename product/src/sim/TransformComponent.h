@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 
 // where a unit is, owned by the simulation. the scene node is only a copy of
 // this for drawing: movement reads and writes Position here and tells the

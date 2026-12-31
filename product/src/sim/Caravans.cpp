@@ -10,12 +10,13 @@
 #include <utility>
 #include <vector>
 
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
 #include "sim/CityComponents.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/Globe.h"
 #include "sim/Pathfinder.h"
+#include "sim/SimTick.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
 #include "sim/UnitRenderEvent.h"

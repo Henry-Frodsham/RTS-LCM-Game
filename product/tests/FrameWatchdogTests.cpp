@@ -5,7 +5,7 @@
 #include <chrono>  // NOLINT(build/c++11)
 #include <thread>  // NOLINT(build/c++11)
 
-#include "core/FrameWatchdog.h"
+#include "engine/core/FrameWatchdog.h"
 
 using std::chrono::milliseconds;
 

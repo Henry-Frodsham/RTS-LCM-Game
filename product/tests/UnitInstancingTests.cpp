@@ -7,13 +7,14 @@
 
 #include <entt/entt.hpp>
 
-#include "render/OrbitCamera.h"
-#include "render/RenderColours.h"
-#include "render/RenderSystem.h"
-#include "render/ViewFrustum.h"
+#include "engine/render/OrbitCamera.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ViewFrustum.h"
+#include "render/SceneColours.h"
+#include "render/WorldScene.h"
 
 // units are drawn one instanced draw per mesh per view, and only those whose
-// bounding sphere is in the view's frustum (RenderSystem::DrawViewPort).
+// bounding sphere is in the view's frustum (WorldScene::Draw).
 // these build the frustum and the batches from tables of the tests' own, so
 // no units left by other tests in the renderer's table get in
 
@@ -157,7 +158,7 @@ TEST_CASE("CollectUnitInstances - an instance carries the unit's transform "
       CHECK_EQ(Instance.Model[Col * 4 + Row], Transform.M[Row][Col]);
     }
   }
-  const Rgba Red = RenderColours::OwnedUnitColour("RED_UNIT");
+  const Rgba Red = SceneColours::OwnedUnitColour("RED_UNIT");
   CHECK_EQ(Instance.ColourAndOwner[0], Red.R);
   CHECK_EQ(Instance.ColourAndOwner[1], Red.G);
   CHECK_EQ(Instance.ColourAndOwner[2], Red.B);

@@ -24,9 +24,9 @@
 #endif
 
 #include "Application.h"
-#include "core/PerfZones.h"
-#include "core/SampleStats.h"
-#include "input/PlayerNumbering.h"
+#include "engine/core/PerfZones.h"
+#include "engine/core/SampleStats.h"
+#include "engine/input/PlayerNumbering.h"
 #include "sim/Populate.h"
 #include "sim/StateDump.h"
 #include "sim/Treasury.h"

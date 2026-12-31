@@ -5,7 +5,9 @@
 #include <memory>
 #include <vector>
 
-#include "core/ErrorReporter.h"
+#include "core/GameErrorManifest.h"
+#include "engine/core/ErrorReporter.h"
+#include "sim/GlobeRay.h"
 #include "sim/WorldEvent.h"
 
 // general player control, class controlling input translator events and
@@ -85,7 +87,7 @@ void PlayerGeneralControl::OnSelectDrag(DragSelectCommand Cmd) {
       // a press on CONFIRM that the UI did not claim picks in the world too
       if (InteractionWheelToNotify->TakeRoadConfirmed() && !GestureOnUi) {
         ErrorReporter().Report(ErrorDetail::CreateError(
-            ErrorCode::ROAD_CONFIRM_CLICKED_THROUGH));
+            GameErrorCode::ROAD_CONFIRM_CLICKED_THROUGH));
       }
       if (GestureOnUi) {
         GestureOnUi = false;

@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "ui/GenericLoadingProgress.h"
+#include "engine/ui/GenericLoadingProgress.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
+#include "render/GlobeInterface.h"
+#include "engine/render/RenderSystem.h"
 
 // the gap between pressing play and the game being playable. the globe is
 // built here rather than at startup, so that the settings behind it are still
@@ -15,7 +16,8 @@
 // moves the whole application into the game once it is there
 class LoadingState : public BaseState {
  public:
-  explicit LoadingState(EventQueue* CallBacksQueue);
+  // WorldGlobe is the globe it waits for
+  LoadingState(EventQueue* CallBacksQueue, GlobeInterface* WorldGlobe);
 
  protected:
   void OnInit() override;
@@ -23,6 +25,7 @@ class LoadingState : public BaseState {
   void OnMaintain() override;
 
  private:
+  GlobeInterface* Globe;
   GenericLoadingProgress* ProgressBar;
 
   // whether the build has been seen to start. a build that has started and is

@@ -7,9 +7,9 @@
 #include <utility>    // NOLINT(build/include_order)
 #include <vector>     // NOLINT(build/include_order)
 
-#include "core/SimMath.h"
+#include "engine/core/CameraSnapshot.h"
+#include "engine/core/SimMath.h"
 #include "sim/CommonGameObjectComponents.h"
-#include "sim/CursorRay.h"
 #include "sim/TransformComponent.h"
 
 // a unit's banner: a plate floating over it, the same size on screen at any

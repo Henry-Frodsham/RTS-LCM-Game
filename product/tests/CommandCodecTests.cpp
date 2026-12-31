@@ -219,94 +219,24 @@ TEST_CASE("CommandCodec - decoding picks up where the last command ended") {
   CHECK_EQ(Offset, Wire.size());
 }
 
-TEST_CASE("CommandCodec - a tick's bundle comes back whole, and a broken one "
-          "not at all") {
-  TickBundle Sent;
-  Sent.Tick = 99;
-  Sent.Peer = 3;
-  Sent.HasHash = true;
-  Sent.HashedTick = 95;
-  Sent.Hash = 0x0123456789ABCDEFull;
-  Sent.Commands = OneOfEach();
-  std::vector<uint8_t> Wire;
-  CommandCodec::EncodeBundle(Sent, &Wire);
-
-  size_t Offset = 0;
-  const auto Got = CommandCodec::DecodeBundle(Wire, &Offset);
+TEST_CASE("CommandCodec - a tick's commands come back whole and in order, and "
+          "broken ones not at all") {
+  const std::vector<QueuedCommand> Sent = OneOfEach();
+  const std::vector<uint8_t> Wire = CommandCodec::EncodeAll(Sent);
+  const auto Got = CommandCodec::DecodeAll(Wire);
   REQUIRE(Got.has_value());
-  CHECK_EQ(Offset, Wire.size());
-  CHECK_EQ(Got->Tick, 99u);
-  CHECK_EQ(Got->Peer, 3);
-  CHECK(Got->HasHash);
-  CHECK_EQ(Got->HashedTick, 95u);
-  CHECK_EQ(Got->Hash, 0x0123456789ABCDEFull);
-  REQUIRE_EQ(Got->Commands.size(), Sent.Commands.size());
-  for (size_t Index = 0; Index < Sent.Commands.size(); ++Index) {
-    CHECK(Bytes(Got->Commands[Index]) == Bytes(Sent.Commands[Index]));
+  REQUIRE_EQ(Got->size(), Sent.size());
+  for (size_t Index = 0; Index < Sent.size(); ++Index) {
+    CHECK(Bytes((*Got)[Index]) == Bytes(Sent[Index]));
   }
 
-  // an empty one is a bundle too
-  std::vector<uint8_t> Empty;
-  CommandCodec::EncodeBundle(TickBundle{}, &Empty);
-  Offset = 0;
-  REQUIRE(CommandCodec::DecodeBundle(Empty, &Offset).has_value());
-  CHECK(CommandCodec::DecodeBundle(Empty, &Offset) == std::nullopt);
+  // no commands are no bytes
+  CHECK(CommandCodec::EncodeAll({}).empty());
+  REQUIRE(CommandCodec::DecodeAll({}).has_value());
+  CHECK(CommandCodec::DecodeAll({})->empty());
 
-  // cut anywhere, or claiming more commands than it carries
-  for (size_t Length = 0; Length < Wire.size(); Length += 7) {
-    const std::vector<uint8_t> Cut(Wire.begin(), Wire.begin() + Length);
-    Offset = 0;
-    CHECK_FALSE(CommandCodec::DecodeBundle(Cut, &Offset).has_value());
-    CHECK_EQ(Offset, 0u);
-  }
-  std::vector<uint8_t> Lying = Empty;
-  const uint32_t Many = 1000;
-  std::memcpy(Lying.data() + Lying.size() - sizeof(Many), &Many, sizeof(Many));
-  Offset = 0;
-  CHECK_FALSE(CommandCodec::DecodeBundle(Lying, &Offset).has_value());
-}
-
-TEST_CASE("CommandCodec - a match's terms come back as sent, and a machine "
-          "outside the match, or a player id below 1, is refused") {
-  MatchSettings Sent;
-  Sent.LocalPeer = 2;
-  Sent.Peers = 4;
-  Sent.FirstPlayerId = 6;
-  Sent.Seed = 4242;
-  Sent.Subdivisions = 6;
-  Sent.Radius = 30.5f;
-  Sent.InputDelay = 5;
-  std::vector<uint8_t> Wire;
-  CommandCodec::EncodeMatch(Sent, &Wire);
-  size_t Offset = 0;
-  const auto Got = CommandCodec::DecodeMatch(Wire, &Offset);
-  REQUIRE(Got.has_value());
-  CHECK_EQ(Offset, Wire.size());
-  CHECK_EQ(Got->LocalPeer, 2);
-  CHECK_EQ(Got->Peers, 4);
-  CHECK_EQ(Got->FirstPlayerId, 6);
-  CHECK_EQ(Got->Seed, 4242u);
-  CHECK_EQ(Got->Subdivisions, 6u);
-  CHECK_EQ(Got->Radius, 30.5f);
-  CHECK_EQ(Got->InputDelay, 5u);
-
-  for (int Peer : {-1, 4}) {
-    MatchSettings Outside = Sent;
-    Outside.LocalPeer = Peer;
-    std::vector<uint8_t> Bad;
-    CommandCodec::EncodeMatch(Outside, &Bad);
-    Offset = 0;
-    CHECK_FALSE(CommandCodec::DecodeMatch(Bad, &Offset).has_value());
-  }
-  for (int First : {0, -3}) {
-    MatchSettings NoPlayer = Sent;
-    NoPlayer.FirstPlayerId = First;
-    std::vector<uint8_t> Bad;
-    CommandCodec::EncodeMatch(NoPlayer, &Bad);
-    Offset = 0;
-    CHECK_FALSE(CommandCodec::DecodeMatch(Bad, &Offset).has_value());
-  }
-  const std::vector<uint8_t> Short(Wire.begin(), Wire.end() - 1);
-  Offset = 0;
-  CHECK_FALSE(CommandCodec::DecodeMatch(Short, &Offset).has_value());
+  // one good command, then part of another
+  std::vector<uint8_t> Cut = Bytes(Sent[0]);
+  Cut.push_back(0);
+  CHECK_FALSE(CommandCodec::DecodeAll(Cut).has_value());
 }

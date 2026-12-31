@@ -13,6 +13,9 @@
     <ClInclude Include="DetachedRenderQueue.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="EnumCodes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="OgreReference.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -35,6 +38,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestResources.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="TestScene.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TestThreadIds.h">
@@ -174,6 +180,9 @@
     <ClCompile Include="ErrorManifestTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameErrorManifestTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ErrorReporterTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -241,6 +250,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="LockstepTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeTermsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="MatchCodecTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ByteStreamTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="MatrixTests.cpp">

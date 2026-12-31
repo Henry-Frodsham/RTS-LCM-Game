@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Henry Frodsham
 #
-# the game, its library and its tests, for building outside Visual Studio:
+# the engine, the game, its library and its tests, for building outside Visual Studio:
 # on Linux (with GCC or Clang) and, if wanted, on Windows. product.sln stays
 # the Windows build; this one builds the same sources with the same vcpkg
 # manifest (vcpkg.json) and the same settings (msvc/Common.props: change the
@@ -74,7 +74,7 @@ find_package(Threads REQUIRED)
 
 # ---------------------------------------------------------------- shaders
 
-# shaderc is a host tool from bgfx[tools], as in shaders/shaders.targets
+# shaderc is a host tool from bgfx[tools], as in msvc/Shaders.targets
 find_program(BGFX_SHADERC shaderc
   HINTS "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/bgfx"
   REQUIRED)
@@ -90,31 +90,34 @@ else()
   set(SHADER_FLAGS --platform linux -p 150)
 endif()
 
-set(SHADER_SOURCE_DIR ${CMAKE_SOURCE_DIR}/shaders)
 set(SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/resources/shaders/${SHADER_DIR})
-file(GLOB VERTEX_SHADERS CONFIGURE_DEPENDS ${SHADER_SOURCE_DIR}/vs_*.sc)
-file(GLOB FRAGMENT_SHADERS CONFIGURE_DEPENDS ${SHADER_SOURCE_DIR}/fs_*.sc)
-set(COMPILED_SHADERS)
-foreach(Source IN LISTS VERTEX_SHADERS FRAGMENT_SHADERS)
-  get_filename_component(Name ${Source} NAME_WE)
-  if(Name MATCHES "^vs_")
-    set(Type vertex)
-  else()
-    set(Type fragment)
-  endif()
-  set(Output ${SHADER_OUT_DIR}/${Name}.bin)
-  add_custom_command(
-    OUTPUT ${Output}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT_DIR}
-    COMMAND ${BGFX_SHADERC} -f ${Source} -o ${Output} --type ${Type}
-            ${SHADER_FLAGS} -i ${BGFX_SHADER_INCLUDE}
-            --varyingdef ${SHADER_SOURCE_DIR}/varying.def.sc
-    DEPENDS ${Source} ${SHADER_SOURCE_DIR}/varying.def.sc
-    COMMENT "shaderc ${Name}"
-    VERBATIM)
-  list(APPEND COMPILED_SHADERS ${Output})
-endforeach()
-add_custom_target(shaders DEPENDS ${COMPILED_SHADERS})
+
+# a target that compiles every vs_*.sc and fs_*.sc in a folder, against the
+# varying.def.sc beside them, as msvc/Shaders.targets does
+function(add_shaders Target SourceDir)
+  file(GLOB Sources CONFIGURE_DEPENDS ${SourceDir}/vs_*.sc ${SourceDir}/fs_*.sc)
+  set(Compiled)
+  foreach(Source IN LISTS Sources)
+    get_filename_component(Name ${Source} NAME_WE)
+    if(Name MATCHES "^vs_")
+      set(Type vertex)
+    else()
+      set(Type fragment)
+    endif()
+    set(Output ${SHADER_OUT_DIR}/${Name}.bin)
+    add_custom_command(
+      OUTPUT ${Output}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_OUT_DIR}
+      COMMAND ${BGFX_SHADERC} -f ${Source} -o ${Output} --type ${Type}
+              ${SHADER_FLAGS} -i ${BGFX_SHADER_INCLUDE}
+              --varyingdef ${SourceDir}/varying.def.sc
+      DEPENDS ${Source} ${SourceDir}/varying.def.sc
+      COMMENT "shaderc ${Name}"
+      VERBATIM)
+    list(APPEND Compiled ${Output})
+  endforeach()
+  add_custom_target(${Target} DEPENDS ${Compiled})
+endfunction()
 
 # ------------------------------------------------- files read at run time
 
@@ -137,26 +140,23 @@ add_custom_target(runtime_files
           ${CMAKE_BINARY_DIR}/resources/font/Marcellus-Regular.ttf
   COMMENT "copying resources and config beside the executables")
 
+# ----------------------------------------------------------------- engine
+
+add_subdirectory(engine)
+
 # ---------------------------------------------------------------- product
+
+add_shaders(product_shaders ${CMAKE_SOURCE_DIR}/shaders)
 
 # the game itself, as product.vcxproj builds it: every source under src/
 file(GLOB_RECURSE PRODUCT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
 add_library(product STATIC ${PRODUCT_SOURCES})
-target_include_directories(product PUBLIC
-  ${CMAKE_SOURCE_DIR}/src
-  ${CMAKE_SOURCE_DIR}/Vendor/FastNoiseLite
-  ${CGLTF_INCLUDE_DIR}
-  ${ENET_INCLUDE_DIR}
-  ${THREAD_POOL_INCLUDE_DIR})
+target_include_directories(product
+  PUBLIC ${CMAKE_SOURCE_DIR}/src ${THREAD_POOL_INCLUDE_DIR}
+  PRIVATE ${CMAKE_SOURCE_DIR}/Vendor/FastNoiseLite)
 target_compile_definitions(product PRIVATE DOCTEST_CONFIG_DISABLE)
-target_link_libraries(product PUBLIC
-  nlohmann_json::nlohmann_json EnTT::EnTT fmt::fmt Eigen3::Eigen
-  SDL3::SDL3 RmlUi::RmlUi bgfx::bgfx bgfx::bimg bgfx::bx Threads::Threads
-  ${ENET_LIBRARY})
-if(WIN32)
-  target_link_libraries(product PUBLIC ws2_32 winmm)
-endif()
-add_dependencies(product shaders runtime_files)
+target_link_libraries(product PUBLIC engine Eigen3::Eigen)
+add_dependencies(product product_shaders runtime_files)
 
 # --------------------------------------------------------------- the game
 

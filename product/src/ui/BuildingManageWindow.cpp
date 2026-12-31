@@ -9,9 +9,11 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred
@@ -136,7 +138,7 @@ BuildingManageWindow::BuildingManageWindow(InputDevice* Device,
             Queue.Enqueue(CityBuildingBuyPressedCommand{});
           },
           Inbox, ThreadId, 1.f),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_building_manage_box_" + std::to_string(ThreadId)),
       OwnershipName("city_building_manage_ownership_pie_" +
                     std::to_string(ThreadId)),

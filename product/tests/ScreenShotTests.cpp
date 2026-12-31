@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "render/ScreenShot.h"
+#include "engine/render/ScreenShot.h"
 
 namespace {
 std::vector<uint8_t> Slurp(const std::string& Path) {

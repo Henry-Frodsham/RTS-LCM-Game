@@ -3,11 +3,12 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "net/Lockstep.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/net/Lockstep.h"
 #include "sim/WorldManager.h"
 
 // runs this machine's simulation in a match, on the world thread: in place of
@@ -29,8 +30,9 @@ class NetMatch {
   // the match has ended
   bool TryStep(WorldManager* World);
 
-  // the match can't go on: the host left, or a tick here failed, which puts
-  // this machine out of step for good. the simulation stops, reported once
+  // the match can't go on: the host left, a tick here failed, which puts
+  // this machine out of step for good, or a tick's commands couldn't be read,
+  // which would. the simulation stops, reported once
   bool Ended() const { return HasEnded; }
 
   uint64_t TicksRun() const { return Now; }
@@ -50,6 +52,10 @@ class NetMatch {
   int LocalPeer;
 
   void End(const std::string& Why);
+  // every machine's commands for a ready tick, in (tick, player, sequence)
+  // order, which is the same on every machine. nothing, with the match
+  // ended, if any machine's can't be read: it comes to the same on every one
+  std::optional<std::vector<QueuedCommand>> TakeCommands();
   uint64_t Now = 0;
   std::optional<uint64_t> LastHash;
 };

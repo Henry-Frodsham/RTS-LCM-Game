@@ -11,17 +11,19 @@
 
 #include <entt/entt.hpp>
 
+#include "TestScene.h"
 #include "DetachedRenderQueue.h"
 #include "PlaceSettlement.h"
 #include "TestGlobe.h"
 #include "TestThreadIds.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "input/InputTranslator.h"
 #include "instance/Player.h"
 #include "instance/PlayerGeneralControl.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
+#include "render/SceneColours.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityComponents.h"
 #include "sim/CityHousing.h"
@@ -31,7 +33,7 @@
 #include "sim/UnitRenderEvent.h"
 #include "sim/Villages.h"
 #include "ui/InteractionWheel.h"
-#include "ui/OverlayController.h"
+#include "engine/ui/OverlayController.h"
 #include "ui/PlayerUI.h"
 
 // placing a city or village: a preview follows the cursor, coloured by
@@ -952,7 +954,7 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   Shown.Caption = "Plains, coastal";
   RS.RenderQueue->Enqueue(Shown);
   RS.RenderQueue->Dispatch();
-  const SettlementPreviewObject* Drawn = RS.GetSettlementPreview(Mine);
+  const SettlementPreviewObject* Drawn = TestScene().GetSettlementPreview(Mine);
   REQUIRE(Drawn != nullptr);
   CHECK(Drawn->Valid);
   CHECK_EQ(Drawn->Ground.size(), (Inner.Outline.size() - 1) * 6);
@@ -963,21 +965,21 @@ TEST_CASE("Settlement preview - each player's is drawn from its rings and "
   REQUIRE_EQ(Banner.Clears.size(), Outer.Outline.size());
   CHECK_EQ(Banner.Clears[0], Outer.Outline[0].Position);
   CHECK_EQ(Banner.ShownTo, Mine);
-  CHECK(RS.GetSettlementPreview(Theirs) == nullptr);
-  CHECK_EQ(RenderColours::kPlacementValid.A, 0.5f);
-  CHECK_EQ(RenderColours::kPlacementInvalid.A, 0.5f);
+  CHECK(TestScene().GetSettlementPreview(Theirs) == nullptr);
+  CHECK_EQ(SceneColours::kPlacementValid.A, 0.5f);
+  CHECK_EQ(SceneColours::kPlacementInvalid.A, 0.5f);
 
   // the next replaces it, and another player's hide leaves it alone
   Shown.Valid = false;
   RS.RenderQueue->Enqueue(Shown);
   RS.RenderQueue->Enqueue(UpdateSettlementPreviewEvent(Theirs));
   RS.RenderQueue->Dispatch();
-  Drawn = RS.GetSettlementPreview(Mine);
+  Drawn = TestScene().GetSettlementPreview(Mine);
   REQUIRE(Drawn != nullptr);
   CHECK_FALSE(Drawn->Valid);
   CHECK_EQ(Drawn->Houses.size(), 3u);
 
   RS.RenderQueue->Enqueue(UpdateSettlementPreviewEvent(Mine));
   RS.RenderQueue->Dispatch();
-  CHECK(RS.GetSettlementPreview(Mine) == nullptr);
+  CHECK(TestScene().GetSettlementPreview(Mine) == nullptr);
 }

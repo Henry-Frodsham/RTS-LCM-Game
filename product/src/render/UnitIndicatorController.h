@@ -5,15 +5,15 @@
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/render/ViewPortController.h"
 #include "render/GlobeInterface.h"
 #include "render/RenderEvent.h"
-#include "render/ViewPortController.h"
 #include "sim/UnitBanners.h"
 
 class OverlayController;
 
-// owned by RenderSystem exclusively
+// owned by WorldScene exclusively
 //
 // draws unit health bars in screen space rather than in the world. the bars
 // used to be pairs of billboards parented to each unit, which had three

@@ -4,13 +4,13 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
-#include "input/ActionCommand.h"
-#include "render/RenderSystem.h"
-#include "ui/GenericButton.h"
-#include "ui/OverlayController.h"
-#include "ui/UIDropdown.h"
-#include "ui/UiStyle.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputCommand.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UIDropdown.h"
+#include "engine/ui/UiStyle.h"
 
 // a dropdown shows its choice. pressed, it opens its options under it, over
 // everything else, and a press on one chooses it; a press anywhere else

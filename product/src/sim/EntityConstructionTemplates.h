@@ -13,7 +13,7 @@
 #include "sim/CityResources.h"
 #include "sim/Caravans.h"
 #include "sim/CommonGameObjectComponents.h"
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
 #include "sim/UnitBanners.h"

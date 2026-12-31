@@ -4,14 +4,14 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/UIDropdown.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UILabel.h"
 #include "input/InputTranslator.h"
 #include "sim/WheelOption.h"
 #include "sim/WorldEvent.h"
-#include "ui/GenericButton.h"
-#include "ui/UIDropdown.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UILabel.h"
 
 // "found a village": asked when a player presses VILLAGE on the interaction
 // wheel, before the village is sent to the simulation. a drop down lists the

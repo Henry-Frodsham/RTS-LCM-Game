@@ -8,13 +8,13 @@
 #include <string>
 #include <vector>
 
-#include "core/PerfZones.h"
-#include "input/ActionCommand.h"
-#include "render/RenderSystem.h"
-#include "ui/GenericButton.h"
-#include "ui/OverlayController.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UiStyle.h"
+#include "engine/core/PerfZones.h"
+#include "engine/input/InputCommand.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UiStyle.h"
 
 // a grouped bound box is a panel the render side keeps round its members,
 // with twice a button's padding clear, behind them, and a level deeper (and

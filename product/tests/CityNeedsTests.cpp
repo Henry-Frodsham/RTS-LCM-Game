@@ -14,17 +14,18 @@
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
-#include "core/ErrorReporter.h"
-#include "input/ActionCommand.h"
-#include "render/RenderSystem.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/input/InputCommand.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
+#include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
-#include "ui/OverlayController.h"
+#include "engine/ui/OverlayController.h"
 
 // what a city's people buy: how a blueprint sets each class's needs in
 // strata, how far down them each class's savings and the stock left after

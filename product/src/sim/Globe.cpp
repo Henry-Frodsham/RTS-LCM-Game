@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "FastNoiseLite.h"
-#include "core/DetMath.h"
+#include "engine/core/DetMath.h"
 
 namespace {
 

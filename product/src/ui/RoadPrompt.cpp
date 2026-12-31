@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "ui/InteractionWheelCallbackCommands.h"
-#include "ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // centred across the viewport, below the top bar, in its 0-1 space

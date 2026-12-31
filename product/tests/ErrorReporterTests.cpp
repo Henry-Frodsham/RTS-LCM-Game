@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 
 namespace {
 // points std::cout at a string for as long as it lives
@@ -38,11 +38,11 @@ TEST_CASE("ErrorReporter - an error is logged as soon as it is reported") {
   CapturedCout Out;
   ErrorReporter Reporter;
 
-  Reporter.Report(ErrorDetail::CreateError(ErrorCode::WORLD_TICK_FAILED,
+  Reporter.Report(ErrorDetail::CreateError(ErrorCode::JSON_WRITE_ERROR,
                                            "logged without a dispatch"));
 
   const std::string Text = Out.Text();
-  CHECK(Text.find("4029") != std::string::npos);
+  CHECK(Text.find("4010") != std::string::npos);
   CHECK(Text.find("logged without a dispatch") != std::string::npos);
 }
 

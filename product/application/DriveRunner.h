@@ -12,7 +12,7 @@
 #include <string>    // NOLINT(build/include_order)
 #include <vector>    // NOLINT(build/include_order)
 
-#include "input/FuzzInput.h"
+#include "engine/input/FuzzInput.h"
 
 class Application;
 

@@ -3,8 +3,8 @@
 
 #include <SDL3/SDL.h>
 
-#include "core/FuzzRandom.h"
-#include "input/FuzzPads.h"
+#include "engine/core/FuzzRandom.h"
+#include "engine/input/FuzzPads.h"
 
 namespace {
 // the joysticks SDL lists now

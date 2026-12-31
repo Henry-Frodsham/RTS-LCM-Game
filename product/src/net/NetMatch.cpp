@@ -3,10 +3,16 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <optional>
 #include <set>
 #include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
 
-#include "net/NetSession.h"
+#include "engine/net/NetSession.h"
+#include "net/CommandCodec.h"
 #include "sim/StateHash.h"
 
 namespace {
@@ -49,6 +55,34 @@ void NetMatch::End(const std::string& Why) {
   }
 }
 
+std::optional<std::vector<QueuedCommand>> NetMatch::TakeCommands() {
+  std::vector<QueuedCommand> Commands;
+  for (const TickBundle& Bundle : Step.Take(Now)) {
+    std::optional<std::vector<QueuedCommand>> Given =
+        CommandCodec::DecodeAll(Bundle.Commands);
+    if (!Given) {
+      Reporter.Report(ErrorDetail::CreateError(
+          ErrorCode::NET_BAD_MESSAGE,
+          fmt::format("machine {}'s commands for match tick {}", Bundle.Peer,
+                      Now)));
+      End(fmt::format("match tick {}'s commands couldn't be read", Now));
+      return std::nullopt;
+    }
+    for (QueuedCommand& Command : *Given) {
+      // a command is stamped where it was given, but only the bundle's tick
+      // is trusted
+      Command.Tick = Bundle.Tick;
+      Commands.push_back(std::move(Command));
+    }
+  }
+  std::sort(Commands.begin(), Commands.end(),
+            [](const QueuedCommand& A, const QueuedCommand& B) {
+              return std::tie(A.Tick, A.PlayerId, A.Sequence) <
+                     std::tie(B.Tick, B.PlayerId, B.Sequence);
+            });
+  return Commands;
+}
+
 bool NetMatch::TryStep(WorldManager* World) {
   Incoming->Dispatch(Bus);
   if (HasEnded) {
@@ -64,13 +98,18 @@ bool NetMatch::TryStep(WorldManager* World) {
 
   if (!Scheduled) {
     Outgoing->Enqueue(SendBundleEvent{Step.Schedule(
-        Now, World->CompFactory->CommandQueue->Take(), LastHash)});
+        Now, CommandCodec::EncodeAll(World->CompFactory->CommandQueue->Take()),
+        LastHash)});
     Scheduled = true;
   }
   if (!Step.Ready(Now)) {
     return false;
   }
-  if (!World->Step(Step.Take(Now))) {
+  std::optional<std::vector<QueuedCommand>> Commands = TakeCommands();
+  if (!Commands) {
+    return false;
+  }
+  if (!World->Step(std::move(*Commands))) {
     End(fmt::format("match tick {} failed here", Now));
     return false;
   }

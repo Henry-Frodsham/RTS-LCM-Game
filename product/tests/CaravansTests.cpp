@@ -22,6 +22,7 @@
 #include "sim/EntityBlueprints.h"
 #include "sim/Pathfinder.h"
 #include "sim/Roads.h"
+#include "sim/SimTick.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"

@@ -3,8 +3,8 @@
 
 #include <vector>
 
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 
 namespace {
 struct OrderedEvent {

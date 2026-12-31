@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 
 // who owns the entity, by player id. the simulation only ever names a player
 // by id: what it tells a player goes into a per-player result on ECSHelper,

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseOptionState.h"
+#include "engine/render/RenderSystem.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
 
 // the keyboard and mouse options page, and the one the whole application's
 // settings belong on - anything that is not a single player's. its configs are

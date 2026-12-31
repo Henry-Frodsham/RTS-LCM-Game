@@ -7,8 +7,8 @@
 #include "DetachedRenderQueue.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"
-#include "core/ErrorReporter.h"
-#include "core/SimMath.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/SimMath.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitComponents.h"
 

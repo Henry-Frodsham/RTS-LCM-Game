@@ -11,7 +11,7 @@
 
 #include "DetachedRenderQueue.h"
 #include "sim/ECSHelper.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "sim/SimCommand.h"
 
 // the simulation's inbox holds commands as plain data (SimCommand.h) and

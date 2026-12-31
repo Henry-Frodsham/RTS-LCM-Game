@@ -5,7 +5,7 @@
 #include <cmath>
 #include <numeric>
 
-#include "sim/SimClock.h"
+#include "sim/SimTick.h"
 
 int32_t CityPopulationComponent::Total() const {
   return std::accumulate(Heads.begin(), Heads.end(), int32_t{0});

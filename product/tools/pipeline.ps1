@@ -46,7 +46,7 @@ function Show-Summary {
 
 function Get-Sources {
   Push-Location $Root
-  $Files = git ls-files --cached --others --exclude-standard -- src application tests |
+  $Files = git ls-files --cached --others --exclude-standard -- engine src application tests |
     Where-Object { $_ -match '\.(h|cpp)$' -and (Test-Path $_) }
   Pop-Location
   return $Files
@@ -67,10 +67,24 @@ Invoke-Stage 'lint (cpplint, AGENTS.md rule 7)' {
 
 Invoke-Stage 'determinism guard' {
   # the simulation must give the same bits on every platform for lockstep,
-  # and the standard library's transcendental functions don't: core/DetMath.h
+  # and the standard library's transcendental functions don't: engine/core/DetMath.h
   $Pattern = 'std::(sin|cos|tan|asin|acos|atan|atan2|exp|log|pow|hypot|cbrt)\s*\('
-  $Hits = Get-ChildItem (Join-Path $Root 'src\sim'), (Join-Path $Root 'src\net') -Recurse -Include *.h, *.cpp |
-    Select-String -Pattern $Pattern
+  $Folders = 'src\sim', 'src\net', 'engine\src\engine\sim', 'engine\src\engine\net' |
+    ForEach-Object { Join-Path $Root $_ }
+  $Hits = Get-ChildItem $Folders -Recurse -Include *.h, *.cpp | Select-String -Pattern $Pattern
+  $Hits | Out-Host
+  $global:LASTEXITCODE = [int]($null -ne $Hits)
+}
+
+Invoke-Stage 'engine boundary' {
+  # the engine names nothing of the game (its include path already keeps the
+  # game's headers out), and the simulation doesn't reach for what draws,
+  # listens or connects (AGENTS.md rule 14)
+  $Named = Get-ChildItem (Join-Path $Root 'engine\src') -Recurse -Include *.h, *.cpp |
+    Select-String -CaseSensitive -Pattern 'City|Village|Settlement|Biome|Deposit|Globe|Caravan'
+  $Reached = Get-ChildItem (Join-Path $Root 'src\sim'), (Join-Path $Root 'engine\src\engine\sim') -Recurse -Include *.h, *.cpp |
+    Select-String -Pattern '#include "(engine/)?(render|ui|input|net|instance)/'
+  $Hits = @($Named) + @($Reached) | Where-Object { $_ }
   $Hits | Out-Host
   $global:LASTEXITCODE = [int]($null -ne $Hits)
 }

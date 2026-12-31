@@ -10,9 +10,9 @@
 #include <vector>    // NOLINT(build/include_order)
 
 #include "DetachedRenderQueue.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "net/CommandCodec.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityBlueprints.h"

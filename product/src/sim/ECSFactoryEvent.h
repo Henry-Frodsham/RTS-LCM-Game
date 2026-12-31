@@ -5,7 +5,7 @@
 #include <vector>   // NOLINT(build/include_order)
 
 #include "sim/Biome.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 
 // orders a player gives their own units. like every command they come from
 // outside the simulation, so each names the player by id and the simulation

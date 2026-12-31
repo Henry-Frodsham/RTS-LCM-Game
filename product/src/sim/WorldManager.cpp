@@ -15,7 +15,8 @@
 #include <utility>
 #include <vector>
 
-#include "core/PerfZones.h"
+#include "engine/core/PerfZones.h"
+#include "core/GameErrorManifest.h"
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
@@ -23,7 +24,7 @@
 #include "sim/CityResources.h"
 #include "sim/Pathfinder.h"
 #include "sim/Roads.h"
-#include "instance/Player.h"
+#include "sim/SimTick.h"
 #include "sim/TransformComponent.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/Villages.h"
@@ -153,7 +154,7 @@ WorldManager::WorldManager(SimulationLinks WorldLinks)
     CompFactory->SetCatalogue(std::move(*Blueprints));
   } else {
     ECSReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
+        GameErrorCode::BLUEPRINTS_FAILED_LOAD, Why));
   }
 
   // what only this class holds of a game: the path searches under way and
@@ -187,7 +188,7 @@ bool WorldManager::RunTick(const std::vector<QueuedCommand>* Commands) {
   } catch (const std::exception& e) {
     Ran = false;
     ECSReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::WORLD_TICK_FAILED,
+        GameErrorCode::WORLD_TICK_FAILED,
         fmt::format("a simulation tick threw, and the rest of it was "
                     "skipped \n original error: {}",
                     e.what())));
@@ -213,7 +214,7 @@ bool WorldManager::ApplyBetweenTicks(const std::function<void()>& Apply) {
     RefreshUnitIndicators(0.f);
   } catch (const std::exception& e) {
     ECSReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::WORLD_TICK_FAILED,
+        GameErrorCode::WORLD_TICK_FAILED,
         fmt::format("applying commands between ticks threw, and the rest "
                     "were skipped \n original error: {}",
                     e.what())));
@@ -336,7 +337,7 @@ void WorldManager::AdvancePathRequests() {
           Mover.Path = std::move(Path);
         } else {
           ECSReporter->Report(ErrorDetail::CreateError(
-              ErrorCode::PATH_DESTINATION_UNREACHABLE));
+              GameErrorCode::PATH_DESTINATION_UNREACHABLE));
         }
       });
 }
@@ -632,7 +633,7 @@ void WorldManager::EvaluateTickerComponents(float DT) {
 
       catch (std::exception& e) {
         ECSReporter->Report(
-            ErrorDetail::CreateError(ErrorCode::ATTACK_LOGIC_FAILED));
+            ErrorDetail::CreateError(GameErrorCode::ATTACK_LOGIC_FAILED));
       }
     }
     if (Fought) {
@@ -666,7 +667,7 @@ void WorldManager::RefreshUnitIndicators(float DT) {
 
   // health bars. each entry says where the unit stands; the render side pins
   // the bar to the top of the unit's mesh from there (see
-  // RenderSystem::SyncUnitIndicators)
+  // WorldScene::SyncUnitIndicators)
   std::vector<UnitIndicatorEntry> Snapshot;
   auto BarView = Registry.view<HealthComponent, TransformComponent>();
   for (auto [Entity, Health, Transform] : BarView.each()) {

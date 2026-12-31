@@ -12,12 +12,11 @@
 #include "sim/CityPopulation.h"
 #include "sim/Globe.h"
 #include "sim/Roads.h"
-#include "sim/SimClock.h"
 
 namespace {
 // the zone line's corners, and the turn from one to the next. the turns are
 // constants rather than std::cos and std::sin, which differ by platform
-// (core/DetMath.h)
+// (engine/core/DetMath.h)
 constexpr int kOutlineCorners = 48;
 constexpr float kOutlineCos = 0.99144486f;  // cos(2 pi / 48)
 constexpr float kOutlineSin = 0.13052619f;
@@ -88,7 +87,7 @@ GroundPoint Settle(const Vec3& Point, const Vec3& Up, const Globe* Ground) {
   if (Ground == nullptr) {
     return {Point, Up};
   }
-  // world space is Globe's own frame moved one Center out (CursorRay.h)
+  // world space is Globe's own frame moved one Center out (GlobeRay.h)
   const Globe::SurfaceSample Surface =
       Ground->SampleSurface(Point - Ground->GetCenter() * 2.f);
   return {Surface.Position + Ground->GetCenter(), Surface.Normal};

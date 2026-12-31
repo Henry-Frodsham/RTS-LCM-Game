@@ -7,7 +7,7 @@
 
 #include <entt/entt.hpp>
 
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/CityHousing.h"
 #include "sim/UnitBanners.h"
 
@@ -19,7 +19,7 @@
 // creating render objects for an ECS entity.
 //
 // nothing is sent back. the render side keeps what it makes in its own table
-// under the owner's entity (RenderSystem::UnitObjects), and the world side
+// under the owner's entity (WorldScene::UnitObjects), and the world side
 // refers to the unit by entity from then on. the render queue is first in
 // first out, and everything about one unit is sent from the world thread, so
 // a later event about the unit - a mesh to attach, a position, its death -
@@ -53,7 +53,7 @@ struct CreateUnitMeshEvent {
 
 // everything below that acts on one unit's render objects names the unit by
 // its entt::entity. the render side looks the objects up in its own table
-// (RenderSystem::UnitObjects), so the world thread never holds, compares or
+// (WorldScene::UnitObjects), so the world thread never holds, compares or
 // dereferences a render object. an event for a unit the render side has no
 // objects for - one destroyed earlier in the same frame, say - does nothing
 
@@ -137,7 +137,7 @@ struct UnitIndicatorEntry {
   float Lift;
   // where the bar is pinned in world space. filled in on the render side,
   // from where the unit is drawn this frame (see
-  // RenderSystem::PinUnitIndicators)
+  // WorldScene::PinUnitIndicators)
   Vec3 WorldAnchor;
 
   UnitIndicatorEntry(entt::entity U, Vec3 Pos, Vec3 SurfaceUp,
@@ -176,7 +176,7 @@ struct SyncUnitBannersEvent {
 // so it moves with it. It has volume rather than being a flat shape, so it
 // keeps a silhouette from any viewing angle. The unit's render objects are
 // looked up by Owner. WorldForward/WorldUp give its initial world orientation
-// - see ComputeFacingOrientation in RenderSystem.cpp for why this can't just
+// - see ComputeFacingOrientation in WorldScene.cpp for why this can't just
 // take the unit's orientation. Starts hidden - shown only while the unit is
 // selected or has recently been damaged (see ChangeFacingArrowVisibilityEvent).
 struct CreateFacingArrowEvent {
@@ -256,7 +256,7 @@ struct UpdateSettlementPreviewEvent {
 };
 
 // roads laid for a player: each stretch as a line along the ground, drawn on
-// that player's viewport only (RenderSystem::Roads), after every road drawn
+// that player's viewport only (WorldScene::Roads), after every road drawn
 // before. with Clear, they are all forgotten first: the game they were laid
 // in is over
 struct RoadsLaidEvent {
@@ -271,9 +271,9 @@ struct RoadsLaidEvent {
 // draws (or hides) the hold-to-preview path line. Points are world-space,
 // in walk order starting from the previewing unit's current position.
 // OwnerID is the previewing player's id: each player has a line of their
-// own (RenderSystem::PathPreviews), and a hide only hides theirs. it is also
+// own (WorldScene::PathPreviews), and a hide only hides theirs. it is also
 // drawn on the previewing player's own viewport only (fs_owner_only), the
-// same way a unit's selection colour is (see RenderSystem::AddOwnerShipToEnt).
+// same way a unit's selection colour is (see WorldScene::AddOwnerShipToEnt).
 // with Road, it is a road being placed, drawn as wide as one that is laid
 struct UpdatePathPreviewEvent {
   std::vector<Vec3> Points;

@@ -7,12 +7,12 @@
 #include <utility>
 #include <vector>
 
-#include "core/EventQueue.h"
-#include "input/InputDevice.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/OverlayEvent.h"
+#include "engine/ui/UIBackdrop.h"
 #include "sim/InstanceInboxEvent.h"
-#include "ui/GenericButton.h"
-#include "ui/OverlayEvent.h"
-#include "ui/UIBackdrop.h"
 
 // the manage window's X, and its fund and buy buttons, pressed on the main
 // thread, as they reach the instance's inbox. the building they act on is

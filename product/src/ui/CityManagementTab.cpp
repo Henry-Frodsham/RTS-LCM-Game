@@ -9,8 +9,10 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/UiStyle.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the panel's top left and size, in the viewport's 0-1 space
@@ -49,7 +51,7 @@ constexpr float kMiddleX = kBoxLeft + kBoxWidth * 0.5f;
 
 CityManagementTab::CityManagementTab(int ThreadId)
     : Panel("city_tab_panel", {kLeft, kTop}, {kWidth, kHeight}, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       HeaderName("city_tab_header_" + std::to_string(ThreadId)),
       TitleName("city_tab_title_" + std::to_string(ThreadId)),
       PopulationName("city_tab_population_" + std::to_string(ThreadId)),

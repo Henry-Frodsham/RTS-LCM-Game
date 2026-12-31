@@ -6,12 +6,12 @@
 #include <utility>
 #include <vector>
 
+#include "engine/core/CameraSnapshot.h"
 #include "sim/CityHousing.h"
 #include "sim/Caravans.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
-#include "sim/CursorRay.h"
 #include "sim/Globe.h"
 #include "sim/PlacementSurvey.h"
 #include "sim/WorldEvent.h"

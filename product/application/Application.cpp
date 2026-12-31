@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -14,12 +15,12 @@
 
 #include <tracy/Tracy.hpp>
 
-#include "core/ConfigManager.h"
-#include "core/FramePacer.h"
-#include "core/PerfZones.h"
-#include "input/PlayerNumbering.h"
-#include "net/LobbySeats.h"
-#include "ui/UiDump.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/FramePacer.h"
+#include "engine/core/PerfZones.h"
+#include "engine/input/PlayerNumbering.h"
+#include "engine/net/LobbySeats.h"
+#include "engine/ui/UiDump.h"
 
 namespace {
 // where hosts answer LAN browsers, as the NetSettings config says
@@ -41,13 +42,14 @@ Application::Application(const NetOptions& Net)
       AppQueue(std::make_unique<EventQueue>(Appbus.get())),
       Workers(std::thread::hardware_concurrency()),
       RenderSingleton(RenderSystem::GetInstance()),
+      World(InstallWorldScene(&RenderSingleton)),
       Input(InputListener(InitAndGetWindow(RenderSingleton))),
-      WM(RenderSingleton.LinksForSimulation()),
+      WM(World->LinksForSimulation()),
       Instances(&UpdateAndReturn(), WM.CompFactory.get(), Appbus.get(),
                 AppQueue.get(), &Workers),
       StartupNet(Net),
       Menu(AppQueue.get()),
-      Loading(AppQueue.get()),
+      Loading(AppQueue.get(), World->GetGlobeInterface()),
       Game(AppQueue.get()),
       Pause(AppQueue.get(), nullptr, PrimaryStateOwner()),
       Options(AppQueue.get()),
@@ -56,7 +58,7 @@ Application::Application(const NetOptions& Net)
   // the globe is built after the simulation exists. the render side sends
   // it to the simulation's inbox once it is, rather than the world thread
   // reading it from the render side
-  RenderSingleton.SendGlobeTo(WM.CompFactory->LinkInbox.get());
+  World->SendGlobeTo(WM.CompFactory->LinkInbox.get());
   Watch = std::make_unique<StateWatch>(Net.WatchPath, Net.WatchEvery);
   MaxFps = Net.MaxFps;
   if (!Net.DrivePath.empty()) {
@@ -272,8 +274,14 @@ bool Application::Init() {
     }
   });
   Appbus->Subscribe<LobbyTermsEvent>([this](const LobbyTermsEvent& Event) {
-    if (Session && !Hosting) {
-      Lobby.ShowTerms(Event.Terms);
+    if (!Session || Hosting) {
+      return;
+    }
+    if (const auto Terms = DecodeGlobeTerms(Event.Terms)) {
+      Lobby.ShowTerms(*Terms);
+    } else {
+      ErrorReporter().Report(ErrorDetail::CreateError(
+          ErrorCode::NET_BAD_MESSAGE, "the host's globe settings"));
     }
   });
   Appbus->Subscribe<LobbyStatusEvent>(
@@ -322,7 +330,8 @@ void Application::OpenLobby(const NetOptions& Net) {
     // listed in LAN browsers under the NetSettings config's name
     ErrorReporter Reporter;
     ConfigManager Config("NetSettings", &Reporter);
-    const LanAdvert Advert{Config.GetValueOrDefault<std::string>("LobbyName"),
+    const LanAdvert Advert{kLanGame,
+                           Config.GetValueOrDefault<std::string>("LobbyName"),
                            ConfiguredDiscoveryPort(&Config)};
     Session =
         NetSession::Listen(Net.Port, Net.Machines, AppQueue.get(), Advert);
@@ -397,12 +406,10 @@ void Application::SendLobbyChanges() {
   if (!Hosting) {
     return;
   }
-  const MatchSettings Terms = Lobby.CurrentTerms();
-  if (!SentTerms || SentTerms->Seed != Terms.Seed ||
-      SentTerms->Subdivisions != Terms.Subdivisions ||
-      SentTerms->Radius != Terms.Radius) {
+  const GlobeTerms Terms = Lobby.CurrentTerms();
+  if (SentTerms != Terms) {
     SentTerms = Terms;
-    Session->Outgoing()->Enqueue(LobbyTermsEvent{Terms});
+    Session->Outgoing()->Enqueue(LobbyTermsEvent{EncodeGlobeTerms(Terms)});
   }
 }
 
@@ -427,10 +434,12 @@ void Application::OnSeatsWanted() {
   ConfigManager Globe("GlobeSettings", &Reporter);
   SeatsEvent Reply;
   Reply.Seats = Input.CloseSeats();
-  Reply.Terms.Seed = Globe.GetValueOrDefault<unsigned int>("CreationSeed");
-  Reply.Terms.Subdivisions =
+  GlobeTerms Terms;
+  Terms.Seed = Globe.GetValueOrDefault<unsigned int>("CreationSeed");
+  Terms.Subdivisions =
       Globe.GetValueOrDefault<unsigned int>("NumSubdivisions");
-  Reply.Terms.Radius = Globe.GetValueOrDefault<float>("PlanetRadius");
+  Terms.Radius = Globe.GetValueOrDefault<float>("PlanetRadius");
+  Reply.Terms = EncodeGlobeTerms(Terms);
   Session->Outgoing()->Enqueue(std::move(Reply));
 }
 
@@ -438,13 +447,21 @@ void Application::OnMatchStarted(const MatchStartedEvent& Event) {
   if (!Session) {
     return;
   }
-  const MatchSettings& Terms = Event.Match;
-  Instances.AssignPlayerIds(Terms.FirstPlayerId);
+  // without the host's globe this machine would be out of step from the start
+  const std::optional<GlobeTerms> Terms =
+      DecodeGlobeTerms(Event.Match.GameTerms);
+  if (!Terms) {
+    ErrorReporter().Report(ErrorDetail::CreateError(
+        ErrorCode::NET_BAD_MESSAGE, "the match's globe settings"));
+    OnLobbyEnded({"the host's globe settings couldn't be read"});
+    return;
+  }
+  Instances.AssignPlayerIds(Event.Match.FirstPlayerId);
   CollectTicks(true);
-  Match = std::make_unique<NetMatch>(Terms, Session->Incoming(),
+  Match = std::make_unique<NetMatch>(Event.Match, Session->Incoming(),
                                      Session->Outgoing());
-  RenderSingleton.GetGlobeInterface()->FixSettings(
-      Terms.Seed, Terms.Subdivisions, Terms.Radius);
+  World->GetGlobeInterface()->FixSettings(
+      Terms->Seed, Terms->Subdivisions, Terms->Radius);
   AppQueue->Enqueue(ChangeStateEvent{AppState::LOADING});
 }
 
@@ -479,7 +496,8 @@ void Application::FollowBrowser() {
   }
   ErrorReporter Reporter;
   ConfigManager Net("NetSettings", &Reporter);
-  Lan = LanBrowser::Start(AppQueue.get(), ConfiguredDiscoveryPort(&Net));
+  Lan = LanBrowser::Start(AppQueue.get(), kLanGame,
+                          ConfiguredDiscoveryPort(&Net));
   Browse.ShowSearching(Lan ? "looking for games on this network"
                            : "can't look for games here: join by address");
 }
@@ -690,7 +708,7 @@ void Application::Loop() {
         ZoneScopedN("SimTicks");
         PERF_ZONE("sim/TickBatch");
         return RunTicks(
-            Due,
+            Due, kSimTickSeconds,
             [this]() {
               ZoneScopedN("SimTick");
               PERF_ZONE("sim/Tick");

@@ -11,7 +11,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityComponents.h"
 #include "sim/CityHousing.h"

@@ -5,7 +5,7 @@
 
 #include "DetachedRenderQueue.h"
 #include "sim/Globe.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "TestGlobe.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"

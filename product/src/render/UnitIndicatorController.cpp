@@ -6,8 +6,10 @@
 #include <utility>
 #include <vector>
 
-#include "ui/OverlayController.h"
-#include "render/RenderSystem.h"
+#include "engine/core/CameraSnapshot.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/render/RenderSystem.h"
+#include "sim/UnitRenderEvent.h"
 
 namespace {
 // bar size in normalised viewport units. these are screen space, so unlike

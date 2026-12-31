@@ -175,6 +175,9 @@
     <ClCompile Include="ErrorManifestTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameErrorManifestTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ErrorReporterTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -242,6 +245,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="LockstepTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobeTermsTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="MatchCodecTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ByteStreamTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="MatrixTests.cpp">
@@ -438,6 +450,9 @@
     <ClInclude Include="DetachedRenderQueue.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="EnumCodes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="OgreReference.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -462,11 +477,22 @@
     <ClInclude Include="TestResources.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TestScene.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TestThreadIds.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProductRoot)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
+    <ProjectReference Include="..\engine\engine.vcxproj">
+      <Project>{229ce385-dd5c-5fe0-8cb1-3b7bc6437bdb}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\product.vcxproj">
       <Project>{89fe2e65-12a8-4708-8020-3165ef922488}</Project>
     </ProjectReference>

@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
-#include "input/InputDevice.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/ScrollBar.h"
+#include "engine/ui/UIBackdrop.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/BuildingManageWindow.h"
-#include "ui/GenericButton.h"
-#include "ui/ScrollBar.h"
-#include "ui/UIBackdrop.h"
 
 // the city management tab's BUILDINGS button and the buildings window's X,
 // pressed on the main thread, as they reach the instance's inbox

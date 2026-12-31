@@ -4,6 +4,11 @@
 #include <memory>
 #include <utility>
 #include <vector>
+
+#include "core/GameErrorManifest.h"
+#include "engine/render/CameraEvent.h"
+#include "sim/SimulationLinks.h"
+
 InstanceOverseer::InstanceOverseer(InputListener* ParentListener,
                                    ECSHelper* Interactor, EventBus* AppBus,
                                    EventQueue* AppInbox,
@@ -38,7 +43,7 @@ void InstanceOverseer::RegisterNewInstance(Seat* NewSeat) {
   InputDevice* Device = NewSeat ? NewSeat->Device.get() : nullptr;
   if (!Device) {
     InstanceReporter.Report(
-        ErrorDetail::CreateError(ErrorCode::INSTANCE_REQUEST_NO_DEVICE));
+        ErrorDetail::CreateError(GameErrorCode::INSTANCE_REQUEST_NO_DEVICE));
     return;
   }
   RenderSystem& RS = RenderSystem::GetInstance();
@@ -171,7 +176,7 @@ ViewPortController* InstanceOverseer::ViewportOf(GameInstance* Instance) {
   const auto Found = InstanceViewports.find(Instance);
   if (Found == InstanceViewports.end()) {
     InstanceReporter.Report(ErrorDetail::CreateError(
-        ErrorCode::BAD_VIEWPORT_CONTROL_REQUEST,
+        GameErrorCode::BAD_VIEWPORT_CONTROL_REQUEST,
         "a game instance was not associated with any viewport to be "
         "controlled"));
     return nullptr;

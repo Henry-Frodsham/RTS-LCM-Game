@@ -14,16 +14,16 @@
 #include "ApplicationStateManager.h"
 #include "BaseState.h"
 #include "BrowserState.h"
-#include "core/ConfigEvent.h"
-#include "core/FrameWatchdog.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ConfigEvent.h"
+#include "engine/core/FrameWatchdog.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "GamePlayState.h"
 #include "DriveRunner.h"
-#include "input/FuzzInput.h"
-#include "input/FuzzPads.h"
+#include "engine/input/FuzzInput.h"
+#include "engine/input/FuzzPads.h"
 #include "input/InputAnalyser.h"
-#include "input/InputListener.h"
+#include "engine/input/InputListener.h"
 #include "input/InputTranslator.h"
 #include "InstanceMenuState.h"
 #include "InstanceOptionState.h"
@@ -31,19 +31,22 @@
 #include "LobbyState.h"
 #include "MainOptionState.h"
 #include "MenuState.h"
-#include "net/LanBrowser.h"
-#include "net/LobbySeats.h"
+#include "engine/net/LanBrowser.h"
+#include "engine/net/LobbySeats.h"
 #include "net/NetMatch.h"
 #include "net/NetOptions.h"
-#include "net/NetSession.h"
+#include "engine/net/NetSession.h"
 #include "PausedState.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/FuzzOrders.h"
-#include "sim/SimClock.h"
+#include "engine/sim/SimClock.h"
 #include "sim/StateDump.h"
 #include "StateEvent.h"
 #include "sim/WorldManager.h"
 #include "instance/instanceOverseer.h"
+#include "net/GlobeTerms.h"
+#include "render/WorldScene.h"
+#include "sim/SimTick.h"
 class Application {
   friend class DriveRunner;
 
@@ -72,11 +75,13 @@ class Application {
   BS::thread_pool<> Workers;
   ApplicationStateManager StateManager;
   RenderSystem& RenderSingleton;
+  // what it draws. made before Input, which starts the renderer
+  WorldScene* World;
 
   InputListener Input;
   WorldManager WM;
   // how many of the simulation's fixed ticks each frame runs
-  SimClock SimTicks;
+  SimClock SimTicks{kSimTickSeconds};
   // the ticks running on the pool, and how many were asked of them. they may
   // outlast the frame that started them: frames go on drawing while a long
   // tick runs, and no more are started until it is done
@@ -129,7 +134,7 @@ class Application {
   int MachinesIn = 1;
   std::vector<LobbySeat> OnlineSeats;
   std::vector<LobbySeat> SentSeats;
-  std::optional<MatchSettings> SentTerms;
+  std::optional<GlobeTerms> SentTerms;
   // the games on this network, looked for only while the join page is open,
   // and as it last listed them
   std::unique_ptr<LanBrowser> Lan;

@@ -8,7 +8,7 @@
 #include <optional>
 #include <utility>
 
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 
 TEST_CASE("RenderSystem - the frame stats overlay is only asked of bgfx in "
          "a debug build") {

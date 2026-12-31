@@ -10,7 +10,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "net/CommandCodec.h"
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"

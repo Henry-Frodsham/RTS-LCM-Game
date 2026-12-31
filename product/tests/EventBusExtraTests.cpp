@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "core/EventBus.h"
+#include "engine/core/EventBus.h"
 
 namespace {
 struct EventA {};

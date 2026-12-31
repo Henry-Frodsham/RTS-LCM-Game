@@ -10,19 +10,20 @@
 
 #include "TestThreadIds.h"
 #include "TestResources.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "net/CommandCodec.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityResources.h"
 #include "sim/EntityBlueprints.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
+#include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
-#include "ui/OverlayController.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 
 // a city's local economy: what its makers use up and its workers wear out,
 // the supply and demand that comes of it, the prices those set, how a

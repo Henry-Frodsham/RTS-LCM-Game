@@ -12,7 +12,8 @@
 #include <utility>
 #include <vector>
 
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
+#include "core/GameErrorManifest.h"
 #include "sim/BaseComponents.h"
 #include "sim/Caravans.h"
 #include "sim/CityBuildings.h"
@@ -21,11 +22,11 @@
 #include "sim/CityPopulation.h"
 #include "sim/CityResources.h"
 #include "sim/CommonGameObjectComponents.h"
-#include "sim/SimClock.h"
 #include "sim/StateHash.h"
 #include "sim/TransformComponent.h"
 #include "sim/TraversalComponents.h"
 #include "sim/Roads.h"
+#include "sim/SimTick.h"
 #include "sim/Treasury.h"
 #include "sim/UnitComponents.h"
 #include "sim/Villages.h"
@@ -235,7 +236,7 @@ void StateWatch::OnTick(const entt::registry& Registry) {
   } else if (!Reported) {
     Reported = true;
     ErrorReporter().Report(ErrorDetail::CreateError(
-        ErrorCode::STATE_WATCH_WRITE_FAILED,
+        GameErrorCode::STATE_WATCH_WRITE_FAILED,
         fmt::format("could not write the game state to {}", Path)));
   }
 }
@@ -250,7 +251,7 @@ void StateWatch::OnFrame(const std::function<nlohmann::json()>& Dump) {
   } else if (++UiFailures >= kUiGiveUp && !UiReported) {
     UiReported = true;
     ErrorReporter().Report(ErrorDetail::CreateError(
-        ErrorCode::STATE_WATCH_WRITE_FAILED,
+        GameErrorCode::STATE_WATCH_WRITE_FAILED,
         fmt::format("could not write the UI state to {}", UiPath)));
   }
 }

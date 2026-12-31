@@ -6,12 +6,12 @@
 #include <vector>
 
 #include "TestThreadIds.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "render/RenderSystem.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayController.h"
 #include "sim/Deposits.h"
 #include "ui/LensBar.h"
-#include "ui/OverlayController.h"
 
 // the lens panel in the very bottom left of the screen: an "enable lens"
 // checkbox, which lights the globe by how rich its ground is in the deposit

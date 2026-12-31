@@ -6,10 +6,10 @@
 #include <limits>     // NOLINT(build/include_order)
 #include <vector>     // NOLINT(build/include_order)
 
+#include "engine/core/CameraSnapshot.h"
 #include "sim/CommonGameObjectComponents.h"
-#include "sim/CursorRay.h"
 #include "sim/Globe.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/TransformComponent.h"
 
 // how far along Ray it first meets an upright cylinder: one standing on Base,

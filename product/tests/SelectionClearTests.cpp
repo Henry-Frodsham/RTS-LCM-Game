@@ -9,14 +9,16 @@
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "sim/ECSHelper.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "ui/InteractionWheel.h"
 #include "input/InputTranslator.h"
 #include "sim/InstanceInboxEvent.h"
 #include "instance/Player.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
+#include "sim/SimulationLinks.h"
 #include "TestGlobe.h"
 #include "sim/TraversalComponents.h"
+#include "sim/WorldEvent.h"
 
 // BACK (Q on a keyboard, B on a pad) is what empties the selection: a click
 // away from your units is an order to face (see ClickSelectionTests.cpp).
@@ -38,7 +40,7 @@ struct WheelFixture {
   entt::registry Registry;
   ErrorReporter Reporter;
   // no globe for a click to meet the ground on first, whatever another test
-  // has left in RenderSystem: the clicks below are aimed at units alone
+  // has left in WorldScene: the clicks below are aimed at units alone
   DetachedRenderQueue NoRenderer;
   ECSHelper Factory{&Registry, &Reporter, NoRenderer.Links()};
 

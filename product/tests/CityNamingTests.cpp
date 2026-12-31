@@ -16,22 +16,25 @@
 #include "PlaceSettlement.h"
 #include "TestCatalogue.h"
 #include "TestPlayerInbox.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputEvent.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputEvent.h"
 #include "input/InputTranslator.h"
 #include "instance/Player.h"
 #include "net/CommandCodec.h"
-#include "render/RenderSystem.h"
-#include "render/ViewPortController.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ViewPortController.h"
 #include "sim/CityComponents.h"
 #include "sim/ECSHelper.h"
 #include "sim/InstanceInboxEvent.h"
+#include "sim/SimulationLinks.h"
 #include "sim/UnitBanners.h"
+#include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
 #include "ui/InteractionWheel.h"
-#include "ui/OverlayController.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/OverlayName.h"
 
 // a city founded from the wheel is named first: the wheel opens a prompt,
 // and only once the name is confirmed is the city sent to the simulation,
@@ -390,7 +393,7 @@ TEST_CASE("Text entry - focusing one by event, and submitting it, as the "
           "prompt does") {
   OverlayController& Control = Overlays();
   const int Thread = NextThreadNumber();
-  const std::string Overlay = "UI_Overlay_" + std::to_string(Thread);
+  const std::string Overlay = PlayerOverlayName(Thread);
   const std::string Box = "F_entry_" + std::to_string(Thread);
   EventQueue Queue;
   std::vector<std::string> Submitted;

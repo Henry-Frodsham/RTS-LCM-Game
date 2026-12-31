@@ -5,13 +5,13 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UILabel.h"
 #include "input/InputTranslator.h"
 #include "sim/PlacementSurvey.h"
-#include "ui/GenericButton.h"
 #include "ui/ResourceTable.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UILabel.h"
 
 // what a player placing a city or village is asked, at the top of the screen
 // so the ground stays in view, as RoadPrompt is: first to pick a spot, and

@@ -6,9 +6,11 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the panel in the bottom right, as wide as the city management tab, and the
@@ -78,7 +80,7 @@ CaravanPanel::CaravanPanel(int ThreadId)
             CaravanTitle("")),
       InventoryWindow("caravan_inventory", {kLeft, kInventoryTop},
                       {kWidth, kInventoryHeight}, ThreadId, "Inventory"),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("caravan_panel_box_" + std::to_string(ThreadId)),
       InventoryBoxName("caravan_inventory_box_" + std::to_string(ThreadId)) {
   const UiStyle& Style = UiStyle::Game();

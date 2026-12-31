@@ -6,13 +6,14 @@
 #include <entt/entt.hpp>
 #include <optional>  // NOLINT(build/include_order)
 
-#include "core/EventQueue.h"
+#include "engine/core/CameraSnapshot.h"
+#include "engine/core/EventQueue.h"
 #include "input/InputTranslator.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/InteractionWheel.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/Biome.h"
-#include "ui/SelectionBox.h"
+#include "engine/ui/SelectionBox.h"
 
 // what one frame of PlayerGeneralControl::Update found for its GameInstance
 // to act on: the instance owns the cursor and is the one the main thread

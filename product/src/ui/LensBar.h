@@ -6,15 +6,15 @@
 #include <string>
 #include <vector>
 
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputDevice.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/UIBackdrop.h"
+#include "engine/ui/UICheckbox.h"
+#include "engine/ui/UIDropdown.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UILabel.h"
 #include "sim/Deposits.h"
-#include "ui/UIBackdrop.h"
-#include "ui/UICheckbox.h"
-#include "ui/UIDropdown.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UILabel.h"
 
 // the checkbox's answer, pressed on the main thread, as it reaches the
 // instance's inbox: whether the lens is on

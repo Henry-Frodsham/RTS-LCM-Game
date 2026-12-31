@@ -25,55 +25,13 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\core\ConfigEvent.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\ConfigManager.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\DetMath.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\ErrorManifest.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\ErrorReporter.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\EventBus.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\FuzzRandom.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\FrameWatchdog.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\ScreenShot.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\PerfZones.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\FramePacer.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\SampleStats.h">
+    <ClInclude Include="src\core\GameErrorManifest.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\Populate.h">
       <Filter>sim</Filter>
     </ClInclude>
-    <ClInclude Include="src\core\EventQueue.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\SimMath.h">
-      <Filter>core</Filter>
-    </ClInclude>
     <ClInclude Include="src\core\TransformationMatrix.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="src\core\Utf8Text.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="src\input\ActionCommand.h">
@@ -82,40 +40,13 @@
     <ClInclude Include="src\input\Cursor.h">
       <Filter>input</Filter>
     </ClInclude>
-    <ClInclude Include="src\input\FrameRateAverage.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\FuzzPads.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\FuzzInput.h">
-      <Filter>input</Filter>
-    </ClInclude>
     <ClInclude Include="src\input\GameAction.h">
       <Filter>input</Filter>
     </ClInclude>
     <ClInclude Include="src\input\InputAnalyser.h">
       <Filter>input</Filter>
     </ClInclude>
-    <ClInclude Include="src\input\InputDevice.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\InputEvent.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\InputListener.h">
-      <Filter>input</Filter>
-    </ClInclude>
     <ClInclude Include="src\input\InputTranslator.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\PlayerNumbering.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\SeatRoster.h">
-      <Filter>input</Filter>
-    </ClInclude>
-    <ClInclude Include="src\input\SharedInputEvent.h">
       <Filter>input</Filter>
     </ClInclude>
     <ClInclude Include="src\instance\GameInstance.h">
@@ -139,16 +70,7 @@
     <ClInclude Include="src\net\CommandCodec.h">
       <Filter>net</Filter>
     </ClInclude>
-    <ClInclude Include="src\net\LanBrowser.h">
-      <Filter>net</Filter>
-    </ClInclude>
-    <ClInclude Include="src\net\LanDiscovery.h">
-      <Filter>net</Filter>
-    </ClInclude>
-    <ClInclude Include="src\net\LobbySeats.h">
-      <Filter>net</Filter>
-    </ClInclude>
-    <ClInclude Include="src\net\Lockstep.h">
+    <ClInclude Include="src\net\GlobeTerms.h">
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="src\net\NetMatch.h">
@@ -156,18 +78,6 @@
     </ClInclude>
     <ClInclude Include="src\net\NetOptions.h">
       <Filter>net</Filter>
-    </ClInclude>
-    <ClInclude Include="src\net\NetSession.h">
-      <Filter>net</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\BgfxDevice.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\BgfxInclude.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\CameraEvent.h">
-      <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\render\GlobeEvent.h">
       <Filter>render</Filter>
@@ -181,43 +91,16 @@
     <ClInclude Include="src\render\GlobeInterface.h">
       <Filter>render</Filter>
     </ClInclude>
-    <ClInclude Include="src\render\MeshAsset.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\OrbitCamera.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\RenderColours.h">
+    <ClInclude Include="src\render\SceneColours.h">
       <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\render\RenderEvent.h">
       <Filter>render</Filter>
     </ClInclude>
-    <ClInclude Include="src\render\RenderSystem.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\RenderTimings.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\ResizeEvent.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\RmlUiBackend.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\ShaderLibrary.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\TickInterpolation.h">
-      <Filter>render</Filter>
-    </ClInclude>
     <ClInclude Include="src\render\UnitIndicatorController.h">
       <Filter>render</Filter>
     </ClInclude>
-    <ClInclude Include="src\render\ViewFrustum.h">
-      <Filter>render</Filter>
-    </ClInclude>
-    <ClInclude Include="src\render\ViewPortController.h">
+    <ClInclude Include="src\render\WorldScene.h">
       <Filter>render</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\BaseComponents.h">
@@ -247,7 +130,7 @@
     <ClInclude Include="src\sim\CommonGameObjectComponents.h">
       <Filter>sim</Filter>
     </ClInclude>
-    <ClInclude Include="src\sim\CursorRay.h">
+    <ClInclude Include="src\sim\GlobeRay.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\Deposits.h">
@@ -283,16 +166,13 @@
     <ClInclude Include="src\sim\Pathfinder.h">
       <Filter>sim</Filter>
     </ClInclude>
-    <ClInclude Include="src\sim\SimClock.h">
+    <ClInclude Include="src\sim\SimTick.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\SimCommand.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\SimulationLinks.h">
-      <Filter>sim</Filter>
-    </ClInclude>
-    <ClInclude Include="src\sim\SpatialIndex.h">
       <Filter>sim</Filter>
     </ClInclude>
     <ClInclude Include="src\sim\StateDump.h">
@@ -382,15 +262,6 @@
     <ClInclude Include="src\ui\CityProjectsWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
-    <ClInclude Include="src\ui\GenericButton.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\GenericLoadingProgress.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\GenericSlider.h">
-      <Filter>ui</Filter>
-    </ClInclude>
     <ClInclude Include="src\ui\InteractionWheel.h">
       <Filter>ui</Filter>
     </ClInclude>
@@ -403,76 +274,16 @@
     <ClInclude Include="src\ui\MarketOverviewWindow.h">
       <Filter>ui</Filter>
     </ClInclude>
-    <ClInclude Include="src\ui\OverlayController.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\OverlayEvent.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\OverlayInfo.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\OverlayMirror.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UiDump.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\OverlayModel.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\OverlaySystem.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\LineChart.h">
-      <Filter>ui</Filter>
-    </ClInclude>
     <ClInclude Include="src\ui\MarketListing.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\PieChart.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\PlayerUI.h">
       <Filter>ui</Filter>
     </ClInclude>
-    <ClInclude Include="src\ui\ScrollBar.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\SelectionBox.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UIBackdrop.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UICheckbox.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UIDropdown.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UIElement.h">
+    <ClInclude Include="src\ui\ScreenLayout.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\UIEvent.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UIGroupedBoundBox.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UILabel.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UINumberEntry.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UITextEntry.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UiStyle.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="src\ui\UiTable.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="src\ui\UnitSelection.h">
@@ -480,29 +291,8 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="src\core\ConfigManager.cpp">
-      <Filter>core</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\DetMath.cpp">
-      <Filter>core</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\ErrorReporter.cpp">
-      <Filter>core</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\FrameWatchdog.cpp">
-      <Filter>core</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\ScreenShot.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\PerfZones.cpp">
-      <Filter>core</Filter>
-    </ClCompile>
     <ClCompile Include="src\sim\Populate.cpp">
       <Filter>sim</Filter>
-    </ClCompile>
-    <ClCompile Include="src\core\EventQueue.cpp">
-      <Filter>core</Filter>
     </ClCompile>
     <ClCompile Include="src\core\TransformationMatrix.cpp">
       <Filter>core</Filter>
@@ -510,22 +300,10 @@
     <ClCompile Include="src\input\Cursor.cpp">
       <Filter>input</Filter>
     </ClCompile>
-    <ClCompile Include="src\input\FuzzPads.cpp">
-      <Filter>input</Filter>
-    </ClCompile>
-    <ClCompile Include="src\input\FuzzInput.cpp">
-      <Filter>input</Filter>
-    </ClCompile>
     <ClCompile Include="src\input\InputAnalyser.cpp">
       <Filter>input</Filter>
     </ClCompile>
-    <ClCompile Include="src\input\InputListener.cpp">
-      <Filter>input</Filter>
-    </ClCompile>
     <ClCompile Include="src\input\InputTranslator.cpp">
-      <Filter>input</Filter>
-    </ClCompile>
-    <ClCompile Include="src\input\SeatRoster.cpp">
       <Filter>input</Filter>
     </ClCompile>
     <ClCompile Include="src\instance\GameInstance.cpp">
@@ -543,16 +321,7 @@
     <ClCompile Include="src\net\CommandCodec.cpp">
       <Filter>net</Filter>
     </ClCompile>
-    <ClCompile Include="src\net\LanBrowser.cpp">
-      <Filter>net</Filter>
-    </ClCompile>
-    <ClCompile Include="src\net\LanDiscovery.cpp">
-      <Filter>net</Filter>
-    </ClCompile>
-    <ClCompile Include="src\net\LobbySeats.cpp">
-      <Filter>net</Filter>
-    </ClCompile>
-    <ClCompile Include="src\net\Lockstep.cpp">
+    <ClCompile Include="src\net\GlobeTerms.cpp">
       <Filter>net</Filter>
     </ClCompile>
     <ClCompile Include="src\net\NetMatch.cpp">
@@ -560,12 +329,6 @@
     </ClCompile>
     <ClCompile Include="src\net\NetOptions.cpp">
       <Filter>net</Filter>
-    </ClCompile>
-    <ClCompile Include="src\net\NetSession.cpp">
-      <Filter>net</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\BgfxDevice.cpp">
-      <Filter>render</Filter>
     </ClCompile>
     <ClCompile Include="src\render\GlobeChunks.cpp">
       <Filter>render</Filter>
@@ -576,28 +339,10 @@
     <ClCompile Include="src\render\GlobeInterface.cpp">
       <Filter>render</Filter>
     </ClCompile>
-    <ClCompile Include="src\render\MeshAsset.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\OrbitCamera.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\RenderColours.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\RenderSystem.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\RmlUiBackend.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
-    <ClCompile Include="src\render\ShaderLibrary.cpp">
-      <Filter>render</Filter>
-    </ClCompile>
     <ClCompile Include="src\render\UnitIndicatorController.cpp">
       <Filter>render</Filter>
     </ClCompile>
-    <ClCompile Include="src\render\ViewPortController.cpp">
+    <ClCompile Include="src\render\WorldScene.cpp">
       <Filter>render</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\Caravans.cpp">
@@ -634,12 +379,6 @@
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\Pathfinder.cpp">
-      <Filter>sim</Filter>
-    </ClCompile>
-    <ClCompile Include="src\sim\SimClock.cpp">
-      <Filter>sim</Filter>
-    </ClCompile>
-    <ClCompile Include="src\sim\SpatialIndex.cpp">
       <Filter>sim</Filter>
     </ClCompile>
     <ClCompile Include="src\sim\StateDump.cpp">
@@ -702,15 +441,6 @@
     <ClCompile Include="src\ui\CityProjectsWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
-    <ClCompile Include="src\ui\GenericButton.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\GenericLoadingProgress.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\GenericSlider.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
     <ClCompile Include="src\ui\InteractionWheel.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -720,67 +450,10 @@
     <ClCompile Include="src\ui\MarketOverviewWindow.cpp">
       <Filter>ui</Filter>
     </ClCompile>
-    <ClCompile Include="src\ui\OverlayController.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\OverlayMirror.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UiDump.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\OverlayModel.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\LineChart.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
     <ClCompile Include="src\ui\MarketListing.cpp">
       <Filter>ui</Filter>
     </ClCompile>
-    <ClCompile Include="src\ui\OverlayLines.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\OverlayPies.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\PieChart.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
     <ClCompile Include="src\ui\PlayerUI.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\ScrollBar.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\SelectionBox.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UIBackdrop.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UICheckbox.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UIDropdown.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UIGroupedBoundBox.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UILabel.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UINumberEntry.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UITextEntry.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UiStyle.cpp">
-      <Filter>ui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ui\UiTable.cpp">
       <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="src\ui\UnitSelection.cpp">

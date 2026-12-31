@@ -8,15 +8,16 @@
 
 #include "DetachedRenderQueue.h"
 #include "TestThreadIds.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayController.h"
 #include "input/InputTranslator.h"
 #include "instance/Player.h"
-#include "render/RenderSystem.h"
 #include "sim/ECSHelper.h"
+#include "sim/WorldEvent.h"
 #include "ui/InteractionWheel.h"
-#include "ui/OverlayController.h"
 
 // BUILD ROAD asks for the road's end, with a preview following the cursor,
 // then for a confirmation, and picks nothing else on the way

@@ -3,7 +3,7 @@
 
 #include <vector>
 
-#include "ui/UIGroupedBoundBox.h"
+#include "engine/ui/UIGroupedBoundBox.h"
 
 namespace {
 // centred on the screen and wide enough to read a fraction off at a glance
@@ -13,8 +13,10 @@ constexpr float BarWidth = 0.5f;
 constexpr float BarHeight = 0.04f;
 }  // namespace
 
-LoadingState::LoadingState(EventQueue* CallBacksQueue)
+LoadingState::LoadingState(EventQueue* CallBacksQueue,
+                           GlobeInterface* WorldGlobe)
     : BaseState(CallBacksQueue, AppState::LOADING),
+      Globe(WorldGlobe),
       ProgressBar(nullptr),
       GenerationStarted(false) {}
 
@@ -44,7 +46,6 @@ void LoadingState::OnEnter() {
 // finished world, so nothing here blocks - this only reads where both of them
 // have got to and reacts to it
 void LoadingState::OnMaintain() {
-  GlobeInterface* Globe = RenderSystem::GetInstance().GetGlobeInterface();
   const GlobeGenerationState State = Globe->GetGenerationState();
 
   ProgressBar->SetProgress(Globe->GetGenerationProgress());

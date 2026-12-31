@@ -5,10 +5,10 @@
 #include <vector>
 
 #include "BaseOptionState.h"
-#include "net/LanDiscovery.h"
-#include "ui/GenericButton.h"
-#include "ui/UILabel.h"
-#include "ui/UITextEntry.h"
+#include "engine/net/LanDiscovery.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/UILabel.h"
+#include "engine/ui/UITextEntry.h"
 
 // a row of the browser was pressed: join the match listed there
 struct JoinLanGameEvent {

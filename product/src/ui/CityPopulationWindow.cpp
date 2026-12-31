@@ -7,11 +7,13 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 #include "sim/CityResources.h"
 #include "ui/BuildingManageWindow.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred
@@ -68,7 +70,7 @@ CityPopulationWindow::CityPopulationWindow(InputDevice* Device,
             Queue.Enqueue(CloseCityPopulationCommand{});
           },
           Inbox, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_population_box_" + std::to_string(ThreadId)),
       PieName("city_population_pie_" + std::to_string(ThreadId)),
       SpreadName("city_population_spread_" + std::to_string(ThreadId)),

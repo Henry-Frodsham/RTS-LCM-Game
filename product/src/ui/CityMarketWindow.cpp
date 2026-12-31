@@ -10,9 +10,11 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred
@@ -88,7 +90,7 @@ CityMarketWindow::CityMarketWindow(InputDevice* Device, EventQueue* Inbox,
           Sends(CloseCityMarketCommand{}), Inbox, ThreadId),
       Bar("city_market_scroll", {kLeft + kBoxInsetX, kTop + kBoxTop},
           {kBarWidth, kBoxHeight}, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       StockName("city_market_stock_" + std::to_string(ThreadId)),
       Thread(ThreadId) {
   const UiStyle& Style = UiStyle::Game();

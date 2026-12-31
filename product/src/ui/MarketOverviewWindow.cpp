@@ -5,9 +5,11 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
 #include "ui/BuildingManageWindow.h"
-#include "ui/UiStyle.h"
+#include "ui/ScreenLayout.h"
 
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred
@@ -60,7 +62,7 @@ MarketOverviewWindow::MarketOverviewWindow(InputDevice* Device,
             Queue.Enqueue(CloseCityMarketOverviewCommand{});
           },
           Inbox, ThreadId),
-      OverlayName("UI_Overlay_" + std::to_string(ThreadId)),
+      OverlayName(PlayerOverlayName(ThreadId)),
       BoxName("city_market_overview_box_" + std::to_string(ThreadId)),
       PieName("city_market_overview_pie_" + std::to_string(ThreadId)),
       HeadingName("city_market_overview_heading_" + std::to_string(ThreadId)),

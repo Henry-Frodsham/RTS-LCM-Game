@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "engine/render/RenderSystem.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
 
 namespace {
 // the seat list runs down the right of the popup, beside the globe settings
@@ -126,8 +126,8 @@ void LobbyState::DrawRole() {
   TermsText->ChangeVisibility(Guest);
 }
 
-MatchSettings LobbyState::CurrentTerms() const {
-  MatchSettings Terms;
+GlobeTerms LobbyState::CurrentTerms() const {
+  GlobeTerms Terms;
   Terms.Seed = Seed->GetNumber();
   Terms.Subdivisions =
       static_cast<uint32_t>(std::llround(Subdivisions->GetValue()));
@@ -135,7 +135,7 @@ MatchSettings LobbyState::CurrentTerms() const {
   return Terms;
 }
 
-void LobbyState::ShowTerms(const MatchSettings& Terms) const {
+void LobbyState::ShowTerms(const GlobeTerms& Terms) const {
   TermsText->SetText(
       fmt::format("world: seed {}, subdivisions {}, radius {:.2f}", Terms.Seed,
                   Terms.Subdivisions, Terms.Radius));

@@ -8,8 +8,11 @@
 #include <utility>
 #include <vector>
 
-#include "core/ErrorReporter.h"
-#include "ui/UiStyle.h"
+#include "core/GameErrorManifest.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "sim/UnitRenderEvent.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play) {
@@ -25,7 +28,7 @@ InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
 }
 
 std::string InteractionWheel::OverlayName() const {
-  return "UI_Overlay_" + std::to_string(ThreadID);
+  return PlayerOverlayName(ThreadID);
 }
 
 std::string InteractionWheel::SlotName(int Slot) const {
@@ -564,7 +567,7 @@ void InteractionWheel::ApplyRoadQuote(const RoadQuoteEvent& Quote) {
 void InteractionWheel::OnRoadBuildConfirmed() {
   if (Road != RoadStep::Confirm) {
     ErrorReporter().Report(
-        ErrorDetail::CreateError(ErrorCode::ROAD_CONFIRM_NOT_PENDING));
+        ErrorDetail::CreateError(GameErrorCode::ROAD_CONFIRM_NOT_PENDING));
     return;
   }
   RoadConfirmed = true;

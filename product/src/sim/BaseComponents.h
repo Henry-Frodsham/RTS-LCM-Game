@@ -7,7 +7,7 @@
 //
 // none of these hold anything of the renderer's. the render side keeps each
 // unit's scene node, mesh and facing arrow in its own table keyed by entity
-// (RenderSystem::UnitObjects), and the world side names a unit by its entity
+// (WorldScene::UnitObjects), and the world side names a unit by its entity
 // whenever it wants something drawn differently
 
 // which mesh the entity is drawn with. the mesh name is a file name for the
@@ -28,7 +28,7 @@ struct MeshComponent {
 
 // the unit has a facing arrow. the arrow itself lives on the render side, as
 // a child of the unit's scene node with inherited position but NOT inherited
-// orientation (see RenderSystem::CreateFacingArrow).
+// orientation (see WorldScene::CreateFacingArrow).
 //
 // hidden by default. Shown mirrors what the render side was last told, so the
 // per-frame visibility pass only enqueues an event when the answer actually

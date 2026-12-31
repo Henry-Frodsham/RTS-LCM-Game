@@ -12,20 +12,21 @@
 
 #include <entt/entt.hpp>
 
+#include "TestScene.h"
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/ActionCommand.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputCommand.h"
 #include "net/CommandCodec.h"
-#include "render/OrbitCamera.h"
-#include "render/RenderColours.h"
-#include "render/RenderSystem.h"
-#include "render/ViewFrustum.h"
+#include "engine/render/OrbitCamera.h"
+#include "engine/render/RenderSystem.h"
+#include "render/SceneColours.h"
+#include "engine/render/ViewFrustum.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityHousing.h"
 #include "sim/ECSHelper.h"
@@ -35,7 +36,7 @@
 #include "sim/WorldManager.h"
 #include "sim/TransformComponent.h"
 #include "ui/CityManagementTab.h"
-#include "ui/OverlayController.h"
+#include "engine/ui/OverlayController.h"
 
 // a city's housing: the most people it holds, the zone of ground it stands
 // on and the houses drawn on it, and the projects that build more. and how
@@ -889,7 +890,7 @@ TEST_CASE("Housing - the renderer keeps a city's zone as a ribbon round it "
   RS.RenderQueue->Enqueue(
       UpdateCityZoneEvent(City, Layout.Outline, Layout.Houses, "house.gltf"));
   RS.RenderQueue->Dispatch();
-  const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(City);
+  const UnitRenderObjects* Objects = TestScene().GetUnitRenderObjects(City);
   REQUIRE(Objects != nullptr);
   CHECK_EQ(Objects->Zone.Ribbon.size(), Layout.Outline.size() * 2);
   CHECK_EQ(Objects->Zone.Houses.size(), 5u);
@@ -900,7 +901,7 @@ TEST_CASE("Housing - the renderer keeps a city's zone as a ribbon round it "
   RS.RenderQueue->Enqueue(UpdateCityZoneEvent(City, Layout.Outline,
                                               Layout.Houses, "nowhere.gltf"));
   RS.RenderQueue->Dispatch();
-  CHECK(RS.GetUnitRenderObjects(City)->Zone.HouseMesh.empty());
+  CHECK(TestScene().GetUnitRenderObjects(City)->Zone.HouseMesh.empty());
   RS.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(City));
   RS.RenderQueue->Dispatch();
 }
@@ -934,7 +935,7 @@ TEST_CASE("Housing - houses in view are drawn brown for every viewer, "
   REQUIRE_EQ(Batches["house.gltf"].size(), 2u);
   for (const UnitInstance& Instance : Batches["house.gltf"]) {
     CHECK_EQ(Instance.ColourAndOwner[3], -1.f);
-    CHECK_LE(Instance.ColourAndOwner[0], RenderColours::kHouse.R);
+    CHECK_LE(Instance.ColourAndOwner[0], SceneColours::kHouse.R);
     CHECK_GT(Instance.ColourAndOwner[0], Instance.ColourAndOwner[2]);
   }
 }
@@ -966,10 +967,10 @@ TEST_CASE("Housing - a city with no mesh still takes the selected colour, "
   RS.RenderQueue->Enqueue(CreateSceneNodeEvent(City, "zone", Vec3::Zero()));
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(City, "RED_UNIT"));
   RS.RenderQueue->Dispatch();
-  CHECK_EQ(RS.GetUnitRenderObjects(City)->Material, "RED_UNIT");
+  CHECK_EQ(TestScene().GetUnitRenderObjects(City)->Material, "RED_UNIT");
   RS.RenderQueue->Enqueue(ChangeEntMaterialEvent(City, "WHITE"));
   RS.RenderQueue->Dispatch();
-  CHECK_EQ(RS.GetUnitRenderObjects(City)->Material, "WHITE");
+  CHECK_EQ(TestScene().GetUnitRenderObjects(City)->Material, "WHITE");
   RS.RenderQueue->Enqueue(DestroyUnitRenderObjectsEvent(City));
   RS.RenderQueue->Dispatch();
 }

@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
+#include "core/GameErrorManifest.h"
 
 namespace {
 // the share of the build the tile work is worth, the rest being the vertex
@@ -18,7 +18,9 @@ constexpr float kTileGenerationShare = 0.7f;
 
 }  // namespace
 
-GlobeInterface::GlobeInterface() : GlobeVisible(false) {}
+GlobeInterface::GlobeInterface(EventQueue* Queue,
+                               std::function<void(const Globe*)> Built)
+    : RenderQueue(Queue), OnBuilt(std::move(Built)), GlobeVisible(false) {}
 
 void GlobeInterface::Initialise() {
   GlobeReporter = std::make_unique<ErrorReporter>();
@@ -80,7 +82,7 @@ void GlobeInterface::BeginGeneration(GenerateGlobeEvent Event) {
     Deposits = std::move(*Loaded);
   } else {
     GlobeReporter->Report(
-        ErrorDetail::CreateError(ErrorCode::DEPOSITS_FAILED_LOAD, Why));
+        ErrorDetail::CreateError(GameErrorCode::DEPOSITS_FAILED_LOAD, Why));
   }
 
   PendingGlobe = std::make_unique<Globe>();
@@ -130,7 +132,7 @@ void GlobeInterface::FinaliseGeneration() {
     GenerationState.store(GlobeGenerationState::NotBuilt);
 
     GlobeReporter->Report(ErrorDetail::CreateError(
-        ErrorCode::GLOBE_GENERATION_FAILED,
+        GameErrorCode::GLOBE_GENERATION_FAILED,
         fmt::format("the world could not be built \n original error: {}",
                     e.what())));
     return;
@@ -138,21 +140,19 @@ void GlobeInterface::FinaliseGeneration() {
 
   CGlobe = std::move(PendingGlobe);
 
-  // drawn by RenderSystem once it takes them, and only while GlobeVisible
+  // drawn by WorldScene once it takes them, and only while GlobeVisible
   // says so, which the state that asked for the world may already have said
   BuiltMeshData = std::move(PendingMeshData);
   PendingMeshData = VisualMeshBufferData();
   BuiltChunks = std::move(PendingChunks);
   MeshDataWaiting = true;
 
-  RenderSystem& RS = RenderSystem::GetInstance();
-
   GenerationProgress.store(1.f, std::memory_order_relaxed);
   GenerationState.store(GlobeGenerationState::Built);
 
-  RS.RenderQueue->Enqueue(GlobeGeneratedEvent());
+  RenderQueue->Enqueue(GlobeGeneratedEvent());
   // the simulation is sent it on its own inbox, rather than reading CGlobe
-  RS.AnnounceGlobe(CGlobe.get());
+  OnBuilt(CGlobe.get());
 }
 
 bool GlobeInterface::TakeMeshData(VisualMeshBufferData* Out,

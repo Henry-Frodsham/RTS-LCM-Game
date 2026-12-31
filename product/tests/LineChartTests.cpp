@@ -7,12 +7,12 @@
 #include <vector>
 
 #include "TestThreadIds.h"
-#include "render/RenderSystem.h"
-#include "ui/LineChart.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/LineChart.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UIBackdrop.h"
+#include "engine/ui/UiStyle.h"
 #include "ui/MarketListing.h"
-#include "ui/OverlayController.h"
-#include "ui/UIBackdrop.h"
-#include "ui/UiStyle.h"
 
 using Spans = std::vector<LineSpan>;
 

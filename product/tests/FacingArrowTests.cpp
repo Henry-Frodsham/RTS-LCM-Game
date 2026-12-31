@@ -4,8 +4,9 @@
 #include <algorithm>
 #include <string>
 
+#include "TestScene.h"
+#include "engine/render/RenderSystem.h"
 #include "render/RenderEvent.h"
-#include "render/RenderSystem.h"
 
 // the facing arrow's whole job is to point somewhere and to keep looking like
 // it points there from any camera angle. two earlier versions failed that by
@@ -51,7 +52,7 @@ const UnitRenderObjects* BuildArrow(const std::string& Name, Vec3 Forward,
   }
 
   // nothing is sent back - the render side keeps the arrow under the unit
-  const UnitRenderObjects* Objects = RS.GetUnitRenderObjects(Unit);
+  const UnitRenderObjects* Objects = TestScene().GetUnitRenderObjects(Unit);
   return Objects != nullptr && Objects->HasArrow ? Objects : nullptr;
 }
 

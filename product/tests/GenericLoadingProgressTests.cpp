@@ -5,12 +5,12 @@
 
 #include <vector>
 
-#include "core/EventBus.h"
-#include "ui/GenericButton.h"
-#include "ui/GenericLoadingProgress.h"
-#include "ui/OverlayController.h"
-#include "ui/UiStyle.h"
-#include "render/RenderSystem.h"
+#include "engine/core/EventBus.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/GenericLoadingProgress.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/render/RenderSystem.h"
 
 TEST_CASE("GenericLoadingProgress - construction does not throw") {
   RenderSystem::GetInstance().Init();
