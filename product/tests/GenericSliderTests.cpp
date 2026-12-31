@@ -4,12 +4,12 @@
 #include <string>
 #include <vector>
 
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputCommand.h"
-#include "render/RenderSystem.h"
-#include "ui/GenericSlider.h"
-#include "ui/OverlayController.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputCommand.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/GenericSlider.h"
+#include "engine/ui/OverlayController.h"
 
 TEST_CASE("GenericSlider - construction does not throw") {
   RenderSystem::GetInstance().Init();

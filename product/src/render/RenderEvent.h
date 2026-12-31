@@ -9,7 +9,7 @@
 #include <entt/entt.hpp>
 
 #include "sim/CommonGameObjectComponents.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/UnitRenderEvent.h"
 
 // common events issued to render system

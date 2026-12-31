@@ -15,12 +15,12 @@
 
 #include <tracy/Tracy.hpp>
 
-#include "core/ConfigManager.h"
-#include "core/FramePacer.h"
-#include "core/PerfZones.h"
-#include "input/PlayerNumbering.h"
-#include "net/LobbySeats.h"
-#include "ui/UiDump.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/FramePacer.h"
+#include "engine/core/PerfZones.h"
+#include "engine/input/PlayerNumbering.h"
+#include "engine/net/LobbySeats.h"
+#include "engine/ui/UiDump.h"
 
 namespace {
 // where hosts answer LAN browsers, as the NetSettings config says

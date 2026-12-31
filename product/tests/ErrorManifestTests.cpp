@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "EnumCodes.h"
-#include "core/ErrorManifest.h"
+#include "engine/core/ErrorManifest.h"
 
 TEST_CASE("ErrorManifest - CreateError returns the manifest entry for an "
          "ERR level code") {

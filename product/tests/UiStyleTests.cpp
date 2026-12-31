@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "core/ConfigManager.h"
-#include "core/ErrorReporter.h"
-#include "render/RenderColours.h"
-#include "ui/UiStyle.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/render/RenderColours.h"
+#include "engine/ui/UiStyle.h"
 
 namespace {
 // a player's UiStyle, as a custom file the test writes and takes away again

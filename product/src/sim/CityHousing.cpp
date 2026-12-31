@@ -16,7 +16,7 @@
 namespace {
 // the zone line's corners, and the turn from one to the next. the turns are
 // constants rather than std::cos and std::sin, which differ by platform
-// (core/DetMath.h)
+// (engine/core/DetMath.h)
 constexpr int kOutlineCorners = 48;
 constexpr float kOutlineCos = 0.99144486f;  // cos(2 pi / 48)
 constexpr float kOutlineSin = 0.13052619f;

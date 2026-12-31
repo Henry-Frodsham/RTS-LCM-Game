@@ -5,12 +5,12 @@
 #include <string>
 
 #include "TestThreadIds.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "render/RenderSystem.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayController.h"
 #include "sim/Caravans.h"
 #include "ui/CaravanPanel.h"
-#include "ui/OverlayController.h"
 
 // seeing a caravan: the selected caravan's panel in the bottom left, titled
 // with its home city and showing its cargo only on the Inventory window

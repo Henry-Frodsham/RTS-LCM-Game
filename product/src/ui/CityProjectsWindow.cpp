@@ -10,10 +10,10 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/OverlayName.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
 #include "ui/ScreenLayout.h"
-#include "ui/UiStyle.h"
 
 namespace {
 // the window's top left and size in the viewport's 0-1 space, centred

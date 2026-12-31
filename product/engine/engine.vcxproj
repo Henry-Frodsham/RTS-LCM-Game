@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Henry Frodsham -->
+<!-- the reusable half of the game, which knows nothing of the game: only
+     engine\src is on its include path, so a game header doesn't build here.
+     settings shared with the other projects are in msvc\Common.props; the
+     sources are listed explicitly below so they show in Solution Explorer -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{229ce385-dd5c-5fe0-8cb1-3b7bc6437bdb}</ProjectGuid>
+    <RootNamespace>engine</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <!-- whole program optimisation can outgrow the 32-bit tools' memory -->
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="..\msvc\Common.props" />
+  </ImportGroup>
+  <ItemGroup>
+    <ClCompile Include="src\engine\core\ConfigManager.cpp" />
+    <ClCompile Include="src\engine\core\DetMath.cpp" />
+    <ClCompile Include="src\engine\core\ErrorReporter.cpp" />
+    <ClCompile Include="src\engine\core\EventQueue.cpp" />
+    <ClCompile Include="src\engine\core\FrameWatchdog.cpp" />
+    <ClCompile Include="src\engine\core\PerfZones.cpp" />
+    <ClCompile Include="src\engine\input\FuzzInput.cpp" />
+    <ClCompile Include="src\engine\input\FuzzPads.cpp" />
+    <ClCompile Include="src\engine\input\InputListener.cpp" />
+    <ClCompile Include="src\engine\input\SeatRoster.cpp" />
+    <ClCompile Include="src\engine\net\LanBrowser.cpp" />
+    <ClCompile Include="src\engine\net\LanDiscovery.cpp" />
+    <ClCompile Include="src\engine\net\LobbySeats.cpp" />
+    <ClCompile Include="src\engine\net\Lockstep.cpp" />
+    <ClCompile Include="src\engine\net\MatchCodec.cpp" />
+    <ClCompile Include="src\engine\net\NetSession.cpp" />
+    <ClCompile Include="src\engine\render\BgfxDevice.cpp" />
+    <ClCompile Include="src\engine\render\MeshAsset.cpp" />
+    <ClCompile Include="src\engine\render\OrbitCamera.cpp" />
+    <ClCompile Include="src\engine\render\RenderColours.cpp" />
+    <ClCompile Include="src\engine\render\RenderSystem.cpp" />
+    <ClCompile Include="src\engine\render\RmlUiBackend.cpp" />
+    <ClCompile Include="src\engine\render\ScreenShot.cpp" />
+    <ClCompile Include="src\engine\render\ShaderLibrary.cpp" />
+    <ClCompile Include="src\engine\render\ViewPortController.cpp" />
+    <ClCompile Include="src\engine\sim\SimClock.cpp" />
+    <ClCompile Include="src\engine\sim\SpatialIndex.cpp" />
+    <ClCompile Include="src\engine\ui\GenericButton.cpp" />
+    <ClCompile Include="src\engine\ui\GenericLoadingProgress.cpp" />
+    <ClCompile Include="src\engine\ui\GenericSlider.cpp" />
+    <ClCompile Include="src\engine\ui\LineChart.cpp" />
+    <ClCompile Include="src\engine\ui\OverlayController.cpp" />
+    <ClCompile Include="src\engine\ui\OverlayLines.cpp" />
+    <ClCompile Include="src\engine\ui\OverlayMirror.cpp" />
+    <ClCompile Include="src\engine\ui\OverlayModel.cpp" />
+    <ClCompile Include="src\engine\ui\OverlayPies.cpp" />
+    <ClCompile Include="src\engine\ui\PieChart.cpp" />
+    <ClCompile Include="src\engine\ui\ScrollBar.cpp" />
+    <ClCompile Include="src\engine\ui\SelectionBox.cpp" />
+    <ClCompile Include="src\engine\ui\UIBackdrop.cpp" />
+    <ClCompile Include="src\engine\ui\UICheckbox.cpp" />
+    <ClCompile Include="src\engine\ui\UIDropdown.cpp" />
+    <ClCompile Include="src\engine\ui\UIGroupedBoundBox.cpp" />
+    <ClCompile Include="src\engine\ui\UILabel.cpp" />
+    <ClCompile Include="src\engine\ui\UINumberEntry.cpp" />
+    <ClCompile Include="src\engine\ui\UITextEntry.cpp" />
+    <ClCompile Include="src\engine\ui\UiDump.cpp" />
+    <ClCompile Include="src\engine\ui\UiStyle.cpp" />
+    <ClCompile Include="src\engine\ui\UiTable.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\engine\core\CameraSnapshot.h" />
+    <ClInclude Include="src\engine\core\ConfigEvent.h" />
+    <ClInclude Include="src\engine\core\ConfigManager.h" />
+    <ClInclude Include="src\engine\core\DetMath.h" />
+    <ClInclude Include="src\engine\core\ErrorManifest.h" />
+    <ClInclude Include="src\engine\core\ErrorReporter.h" />
+    <ClInclude Include="src\engine\core\EventBus.h" />
+    <ClInclude Include="src\engine\core\EventQueue.h" />
+    <ClInclude Include="src\engine\core\FramePacer.h" />
+    <ClInclude Include="src\engine\core\FrameWatchdog.h" />
+    <ClInclude Include="src\engine\core\FuzzRandom.h" />
+    <ClInclude Include="src\engine\core\PerfZones.h" />
+    <ClInclude Include="src\engine\core\SampleStats.h" />
+    <ClInclude Include="src\engine\core\SimMath.h" />
+    <ClInclude Include="src\engine\core\Utf8Text.h" />
+    <ClInclude Include="src\engine\input\FrameRateAverage.h" />
+    <ClInclude Include="src\engine\input\FuzzInput.h" />
+    <ClInclude Include="src\engine\input\FuzzPads.h" />
+    <ClInclude Include="src\engine\input\InputCommand.h" />
+    <ClInclude Include="src\engine\input\InputDevice.h" />
+    <ClInclude Include="src\engine\input\InputEvent.h" />
+    <ClInclude Include="src\engine\input\InputListener.h" />
+    <ClInclude Include="src\engine\input\PlayerNumbering.h" />
+    <ClInclude Include="src\engine\input\SeatRoster.h" />
+    <ClInclude Include="src\engine\input\SharedInputEvent.h" />
+    <ClInclude Include="src\engine\net\ByteStream.h" />
+    <ClInclude Include="src\engine\net\LanBrowser.h" />
+    <ClInclude Include="src\engine\net\LanDiscovery.h" />
+    <ClInclude Include="src\engine\net\LobbySeats.h" />
+    <ClInclude Include="src\engine\net\Lockstep.h" />
+    <ClInclude Include="src\engine\net\MatchCodec.h" />
+    <ClInclude Include="src\engine\net\NetSession.h" />
+    <ClInclude Include="src\engine\render\BgfxDevice.h" />
+    <ClInclude Include="src\engine\render\BgfxInclude.h" />
+    <ClInclude Include="src\engine\render\BgfxMath.h" />
+    <ClInclude Include="src\engine\render\CameraEvent.h" />
+    <ClInclude Include="src\engine\render\MeshAsset.h" />
+    <ClInclude Include="src\engine\render\OrbitCamera.h" />
+    <ClInclude Include="src\engine\render\RenderColours.h" />
+    <ClInclude Include="src\engine\render\RenderSystem.h" />
+    <ClInclude Include="src\engine\render\RenderTimings.h" />
+    <ClInclude Include="src\engine\render\ResizeEvent.h" />
+    <ClInclude Include="src\engine\render\RmlUiBackend.h" />
+    <ClInclude Include="src\engine\render\SceneLayer.h" />
+    <ClInclude Include="src\engine\render\ScreenShot.h" />
+    <ClInclude Include="src\engine\render\ShaderLibrary.h" />
+    <ClInclude Include="src\engine\render\TickInterpolation.h" />
+    <ClInclude Include="src\engine\render\ViewFrustum.h" />
+    <ClInclude Include="src\engine\render\ViewPortController.h" />
+    <ClInclude Include="src\engine\sim\SimClock.h" />
+    <ClInclude Include="src\engine\sim\SpatialIndex.h" />
+    <ClInclude Include="src\engine\ui\GenericButton.h" />
+    <ClInclude Include="src\engine\ui\GenericLoadingProgress.h" />
+    <ClInclude Include="src\engine\ui\GenericSlider.h" />
+    <ClInclude Include="src\engine\ui\LineChart.h" />
+    <ClInclude Include="src\engine\ui\OverlayController.h" />
+    <ClInclude Include="src\engine\ui\OverlayEvent.h" />
+    <ClInclude Include="src\engine\ui\OverlayInfo.h" />
+    <ClInclude Include="src\engine\ui\OverlayMirror.h" />
+    <ClInclude Include="src\engine\ui\OverlayModel.h" />
+    <ClInclude Include="src\engine\ui\OverlayName.h" />
+    <ClInclude Include="src\engine\ui\PieChart.h" />
+    <ClInclude Include="src\engine\ui\ScrollBar.h" />
+    <ClInclude Include="src\engine\ui\SelectionBox.h" />
+    <ClInclude Include="src\engine\ui\UIBackdrop.h" />
+    <ClInclude Include="src\engine\ui\UICheckbox.h" />
+    <ClInclude Include="src\engine\ui\UIDropdown.h" />
+    <ClInclude Include="src\engine\ui\UIElement.h" />
+    <ClInclude Include="src\engine\ui\UIGroupedBoundBox.h" />
+    <ClInclude Include="src\engine\ui\UILabel.h" />
+    <ClInclude Include="src\engine\ui\UINumberEntry.h" />
+    <ClInclude Include="src\engine\ui\UITextEntry.h" />
+    <ClInclude Include="src\engine\ui\UiDump.h" />
+    <ClInclude Include="src\engine\ui\UiStyle.h" />
+    <ClInclude Include="src\engine\ui\UiTable.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="..\msvc\Shaders.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

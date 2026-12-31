@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Henry Frodsham
 
-How the reusable half of `product/src` becomes a game engine: first a library of its own inside this repository, later an open source repository the game depends on. This is a plan, with no code in it yet. It was written against 6109abd, and refreshed on 30 December 2026 against `main` at ec794d1, which has the economy milestone and the performance work (`RenderPerfPlan.md`) merged.
+How the reusable half of `product/src` becomes a game engine: first a library of its own inside this repository, later an open source repository the game depends on. Steps 1 to 5 are done, and so is step 7 but for the drive harness and the engine's own tests. The plan was written against 6109abd, and refreshed on 30 December 2026 against `main` at ec794d1, which has the economy milestone and the performance work (`RenderPerfPlan.md`) merged.
 
 ## 0. The outcome
 
@@ -148,7 +148,7 @@ product/
 
 - **Includes name the engine**: `#include "engine/core/EventBus.h"`. Both sides have a `render/`, a `ui/`, a `net/` and so on, so without the prefix it isn't clear whose a header is. It also stays right when the engine becomes an outside dependency.
 - **The compiler enforces the direction.** The `engine` target's include path holds only `engine/src`, so including a game header doesn't build. That needs `$(ProductRoot)src` and FastNoiseLite moved out of `msvc/Common.props`, which gives them to every project, into the projects that want them. CMake gets the same through `target_include_directories`.
-- **What an include path can't catch** is a game word in a string or a name. A pipeline stage beside the determinism guard greps `engine/src` for `City|Village|Settlement|Biome|Deposit|Globe|Caravan`. Two comments would trip it today, in `OrbitCamera.cpp` and `ScrollBar.h`: reword them as the files move.
+- **What an include path can't catch** is a game word in a string or a name. A pipeline stage beside the determinism guard greps `engine/src` for `City|Village|Settlement|Biome|Deposit|Globe|Caravan`.
 - **The simulation may include only `engine/core` and `engine/sim`**, never `render`, `ui`, `input` or `net` (AGENTS.md rule 14). Same stage, another grep.
 - **`tools/pipeline.ps1` must learn the new folder.** `Get-Sources` lints only `src application tests`, and the determinism guard reads only `src\sim` and `src\net`. Without this, moved files silently stop being checked.
 - **Dependencies:** the engine takes SDL3, bgfx, RmlUi, ENet, nlohmann-json, fmt, cgltf and EnTT (for `SpatialIndex`), and the two fonts in `Vendor/`. The game alone keeps Eigen, FastNoiseLite and the thread pool. Tracy stays in `application`.
@@ -249,7 +249,9 @@ The commands, their answers and the scenario files don't change, which is the ch
 
 ### Step 7: move the files
 
-By now no engine file includes a game one, so this is `git mv`, the include prefix, the two build systems and the pipeline, a folder at a time: `core`, `sim`, `input`, `net`, `render`, `ui`, `drive`. `render` and `ui` include each other and go together.
+**Done, ahead of step 6**, which only concerns `application/`: `engine` is a project of its own, in `product.sln` and in CMake, with its shaders, and the pipeline checks the boundary. Two parts are left: `engine/src/engine/drive/` and `tools/drive.py`, which come with step 6, and `engine_tests`. Until then the engine's tests are in `product/tests/` with the game's.
+
+No engine file included a game one, so this was `git mv`, the include prefix, the two build systems and the pipeline, a folder at a time: `core`, `sim`, `input`, `net`, `render`, `ui`, `drive`. `render` and `ui` include each other and go together.
 
 Tests move with what they test. A test needing both sides stays with the game. The engine's tests must build without `product`, which is the real proof that the split worked.
 

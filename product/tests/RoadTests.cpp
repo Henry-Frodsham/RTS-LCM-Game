@@ -15,7 +15,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestGlobe.h"
 #include "TestResources.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "sim/Caravans.h"
 #include "sim/CityBuildings.h"
 #include "sim/CityComponents.h"

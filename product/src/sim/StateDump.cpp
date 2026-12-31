@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "core/GameErrorManifest.h"
 #include "sim/BaseComponents.h"
 #include "sim/Caravans.h"

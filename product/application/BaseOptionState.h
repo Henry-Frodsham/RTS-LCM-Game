@@ -11,15 +11,15 @@
 #include <vector>
 
 #include "BaseState.h"
-#include "core/ConfigEvent.h"
-#include "core/ConfigManager.h"
-#include "core/ErrorReporter.h"
-#include "ui/GenericButton.h"
-#include "ui/GenericSlider.h"
-#include "ui/UIBackdrop.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UINumberEntry.h"
-#include "input/InputDevice.h"
+#include "engine/core/ConfigEvent.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/GenericSlider.h"
+#include "engine/ui/UIBackdrop.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UINumberEntry.h"
+#include "engine/input/InputDevice.h"
 
 // shared behaviour for any options page. it owns a ConfigManager per config
 // file the page touches, lays its controls out for itself, and already carries

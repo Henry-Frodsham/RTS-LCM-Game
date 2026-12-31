@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "engine/render/RenderSystem.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
 
 namespace {
 // the seat list runs down the right of the popup, beside the globe settings

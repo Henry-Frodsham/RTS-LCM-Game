@@ -6,11 +6,11 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/OverlayName.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 #include "ui/ScreenLayout.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
 
 namespace {
 // the panel in the bottom right, as wide as the city management tab, and the

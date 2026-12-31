@@ -9,18 +9,18 @@
 
 #include "TestThreadIds.h"
 #include "DetachedRenderQueue.h"
-#include "core/CameraSnapshot.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/CameraSnapshot.h"
+#include "engine/core/ErrorReporter.h"
 #include "input/ActionCommand.h"
 #include "input/InputTranslator.h"
 #include "instance/Player.h"
 #include "instance/PlayerGeneralControl.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/ECSHelper.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/InteractionWheel.h"
-#include "ui/OverlayController.h"
-#include "ui/OverlayName.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/OverlayName.h"
 
 // a press on the player's UI is the UI's: the render side sends each player
 // where their UI showed (CameraFrameEvent::UiCover), and a select gesture

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/Utf8Text.h"
+#include "engine/core/Utf8Text.h"
 
 // defines ticker behaviour where new units are produced, stored in units per
 // minute, and what the entity can train: each name in Trains is a blueprint

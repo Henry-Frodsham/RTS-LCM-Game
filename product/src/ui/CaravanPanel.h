@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputDevice.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/UIBackdrop.h"
+#include "engine/ui/UiStyle.h"
 #include "sim/Caravans.h"
-#include "ui/GenericButton.h"
-#include "ui/UIBackdrop.h"
-#include "ui/UiStyle.h"
 
 // the Inventory button, pressed on the main thread, as it reaches the
 // instance's inbox

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "net/ByteStream.h"
+#include "engine/net/ByteStream.h"
 
 TEST_CASE("ByteStream - what is written is read back in the same order") {
   std::vector<uint8_t> Wire{9};

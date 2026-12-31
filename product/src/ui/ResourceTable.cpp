@@ -8,13 +8,13 @@
 #include <utility>
 #include <vector>
 
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 #include "sim/CityBuildings.h"
 #include "sim/Deposits.h"
-#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
 
 namespace {
 // in the viewport's 0-1 space, clear of the top bar and of the biome label

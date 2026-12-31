@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "core/GameErrorManifest.h"
-#include "render/CameraEvent.h"
+#include "engine/render/CameraEvent.h"
 #include "sim/SimulationLinks.h"
 
 InstanceOverseer::InstanceOverseer(InputListener* ParentListener,

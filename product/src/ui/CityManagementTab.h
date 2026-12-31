@@ -7,9 +7,11 @@
 #include <string>
 #include <vector>
 
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputDevice.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/UIBackdrop.h"
 #include "sim/CityPopulation.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/CityBuildingsWindow.h"
@@ -17,8 +19,6 @@
 #include "ui/CityMarketWindow.h"
 #include "ui/CityPopulationWindow.h"
 #include "ui/CityProjectsWindow.h"
-#include "ui/GenericButton.h"
-#include "ui/UIBackdrop.h"
 
 // the management tab of the city a player has selected: a panel of fixed
 // size down the left of their viewport, with a header box across its top

@@ -59,7 +59,7 @@ A memcheck run of the whole suite takes about ten minutes. It writes `build/linu
 
 ## Adding a source file
 
-Both builds find their sources on disk: CMake globs `src/` (recursively), `application/` and `tests/`, and the Visual Studio projects do the same through `msvc/Sources.targets`. A new file needs no change to either. Code includes headers by module, as `#include "sim/Globe.h"`, from `src/`.
+CMake globs `engine/src/` and `src/` (recursively), `application/` and `tests/`. The Visual Studio projects list their files, so add a new one to the project it belongs to. Code includes headers by module: the game's as `#include "sim/Globe.h"`, from `src/`, and the engine's as `#include "engine/core/EventBus.h"`, from `engine/src/`. The engine can't include the game's.
 
 Compiler settings live in `msvc/Common.props` for Visual Studio and at the top of `CMakeLists.txt` for CMake. Change them together: the floating point settings in particular keep the simulation's arithmetic identical on both, which lockstep depends on.
 

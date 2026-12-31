@@ -5,11 +5,11 @@
 #include <cstdint>
 #include <vector>
 
+#include "engine/ui/PieChart.h"
+#include "engine/ui/UiStyle.h"
 #include "sim/InstanceInboxEvent.h"
 #include "ui/BuildingManageWindow.h"
 #include "ui/MarketOverviewWindow.h"
-#include "ui/PieChart.h"
-#include "ui/UiStyle.h"
 
 TEST_CASE("PieSliceAt - slices go clockwise from the top in proportion") {
   // a quarter then three quarters

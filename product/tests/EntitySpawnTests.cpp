@@ -9,7 +9,7 @@
 #include "DetachedRenderQueue.h"
 #include "sim/ECSHelper.h"
 #include "sim/EntityConstructionTemplates.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "sim/UnitRenderEvent.h"
 
 // a city or unit is built by one handler from one command. it used to be a

@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "engine/ui/UIBackdrop.h"
 #include "sim/PlacementSurvey.h"
-#include "ui/UIBackdrop.h"
 
 // a ruled table down the right of the screen of what the ground offers a
 // settlement being placed: a heading line, then a line for each good it could

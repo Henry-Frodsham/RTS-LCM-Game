@@ -3,9 +3,9 @@
 
 #include <vector>
 
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/UIGroupedBoundBox.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
-#include "ui/UIGroupedBoundBox.h"
 
 PauseState::PauseState(EventQueue* CallBacksQueue, InputDevice* PageDevice,
                        int Owner)

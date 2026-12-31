@@ -4,11 +4,11 @@
 #include <variant>
 #include <vector>
 
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputEvent.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputEvent.h"
+#include "engine/render/RenderSystem.h"
 #include "input/InputTranslator.h"
-#include "render/RenderSystem.h"
 
 // the pause button is escape on a keyboard (KeyBindPause) and the guide
 // button in the middle of a pad. it is an instance action, handed up to the

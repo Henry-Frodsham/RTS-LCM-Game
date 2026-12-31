@@ -6,8 +6,8 @@
 #include <iterator>
 #include <string>
 
-#include "core/ConfigManager.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/ErrorReporter.h"
 
 namespace {
 // the custom files these tests write are real files in the running

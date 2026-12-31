@@ -46,7 +46,7 @@ The frame rate stays locked to the monitor while the graphics driver forces vsyn
 
 `RenderSystem` also times its own frame (`RenderTimings`), and `Application::Loop` plots it after `RenderFrame`: `RenderQueueMs` (the render queue's events, overlay edits included), `UiUpdateMs` (RmlUi layout, all contexts), `UiRenderMs` (RmlUi's draws handed to bgfx), `UiDraws` (how many) and `RenderFrameMs` (the whole of it). Compare them against `RenderFrame` in the timeline to see how much of a frame is the UI: a high `UiDraws` points at batching, a high `UiUpdateMs` at layout being dirtied every frame.
 
-To time something else, add `ZoneScopedN("Name");` from `<tracy/Tracy.hpp>` at the start of a block in `application/`. Code in `src/` is also built into the tests, which run under Valgrind, and so it has no zones.
+To time something else, add `ZoneScopedN("Name");` from `<tracy/Tracy.hpp>` at the start of a block in `application/`. Code in `src/` and `engine/` is also built into the tests, which run under Valgrind, and so it has no zones.
 
 ## What to look at
 

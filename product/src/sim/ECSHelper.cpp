@@ -13,8 +13,8 @@
 #include <variant>
 #include <vector>
 
-#include "core/CameraSnapshot.h"
 #include "core/GameErrorManifest.h"
+#include "engine/core/CameraSnapshot.h"
 #include "sim/EntityConstructionTemplates.h"
 #include "sim/GlobeRay.h"
 #include "sim/InstanceInboxEvent.h"

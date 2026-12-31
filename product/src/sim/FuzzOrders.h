@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-#include "core/FuzzRandom.h"
+#include "engine/core/FuzzRandom.h"
 #include "sim/WorldManager.h"
 
 // random orders for the stability sweep (--fuzz): what a player with a

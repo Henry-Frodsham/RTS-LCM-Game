@@ -1,6 +1,6 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
-#include "core/CameraSnapshot.h"
+#include "engine/core/CameraSnapshot.h"
 #include "sim/Biome.h"
 
 #include <entt/entt.hpp>
@@ -16,7 +16,7 @@
 #include "sim/CityResources.h"
 #include "sim/Globe.h"
 #include "sim/Roads.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/UnitBanners.h"
 #include "sim/WheelOption.h"
 

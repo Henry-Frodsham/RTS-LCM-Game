@@ -5,9 +5,9 @@
 #include <vector>
 
 #include "AppState.h"
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
 #include "StateEvent.h"
-#include "ui/UIElement.h"
+#include "engine/ui/UIElement.h"
 
 // shared behaviour for every application state. owns the state's UI and drives
 // its whole lifecycle - elements are hidden until the app enters the state,

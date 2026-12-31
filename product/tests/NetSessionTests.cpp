@@ -10,8 +10,8 @@
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
 
-#include "net/NetSession.h"
-#include "input/PlayerNumbering.h"
+#include "engine/net/NetSession.h"
+#include "engine/input/PlayerNumbering.h"
 
 // real ENet sessions over the loopback address, in one process. the host
 // listens on whatever port is free, so these never clash with anything else

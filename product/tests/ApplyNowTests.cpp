@@ -4,7 +4,7 @@
 #include <string>
 
 #include "DetachedRenderQueue.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/SimCommand.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/WorldManager.h"

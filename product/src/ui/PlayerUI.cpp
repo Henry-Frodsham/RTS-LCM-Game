@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 #include "sim/Deposits.h"
-#include "ui/OverlayName.h"
 #include "ui/ScreenLayout.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
 
 namespace {
 // the deposits a lens can show. a file that can't be read has been reported

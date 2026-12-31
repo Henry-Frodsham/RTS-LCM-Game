@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "ui/GenericButton.h"
-#include "input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/input/InputDevice.h"
 
 // the menu a single split screen instance sees in place of the main menu. only
 // a controller instance gets one - the keyboard and mouse instance (thread 1)

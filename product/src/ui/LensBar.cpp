@@ -6,9 +6,9 @@
 #include <utility>
 #include <vector>
 
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/UiStyle.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
-#include "ui/UiStyle.h"
 
 namespace {
 // the panel in the very bottom left of the screen, and its one row of

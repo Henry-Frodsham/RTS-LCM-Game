@@ -94,7 +94,7 @@ All of it is built from the same states and elements as the rest of the menus (`
 
 ## Errors
 
-New codes in `product/src/core/ErrorManifest.h`, in the established pattern: `SAVE_WRITE_FAILED`, `SAVE_READ_FAILED`, `SAVE_BAD_FORMAT`, `SAVE_TOO_NEW`, `SAVE_CATALOGUE_MISMATCH`, `SAVE_GLOBE_MISMATCH`, `SAVE_UNSAVED_COMPONENT`, `SAVE_UNKNOWN_COMPONENT`, `SAVE_NOT_FINITE`, `LOAD_FAILED`.
+New codes in `product/src/core/GameErrorManifest.h`, in the established pattern: `SAVE_WRITE_FAILED`, `SAVE_READ_FAILED`, `SAVE_BAD_FORMAT`, `SAVE_TOO_NEW`, `SAVE_CATALOGUE_MISMATCH`, `SAVE_GLOBE_MISMATCH`, `SAVE_UNSAVED_COMPONENT`, `SAVE_UNKNOWN_COMPONENT`, `SAVE_NOT_FINITE`, `LOAD_FAILED`.
 
 ## Tests
 

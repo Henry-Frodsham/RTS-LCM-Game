@@ -8,7 +8,7 @@
 
 #include "sim/Biome.h"
 #include "sim/Pathfinder.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 
 // entity has this if it cant move, sets restrictions on where it can move
 // also owns the entity's active movement state - the remaining path is

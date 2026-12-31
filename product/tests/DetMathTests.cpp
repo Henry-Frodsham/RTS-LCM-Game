@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <limits>
 
-#include "core/DetMath.h"
+#include "engine/core/DetMath.h"
 
 namespace {
 constexpr double kTolerance = 2e-11;

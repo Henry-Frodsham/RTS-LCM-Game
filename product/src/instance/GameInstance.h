@@ -3,13 +3,13 @@
 #include <memory>
 
 #include "input/ActionCommand.h"
-#include "core/ConfigEvent.h"
+#include "engine/core/ConfigEvent.h"
 #include "input/Cursor.h"
 #include "sim/ECSHelper.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "input/InputListener.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputListener.h"
 #include "input/InputTranslator.h"
 #include "ui/InteractionWheel.h"
 #include "instance/Player.h"

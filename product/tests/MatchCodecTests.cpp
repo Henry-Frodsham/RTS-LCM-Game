@@ -4,7 +4,7 @@
 #include <cstring>
 #include <vector>
 
-#include "net/MatchCodec.h"
+#include "engine/net/MatchCodec.h"
 
 TEST_CASE("MatchCodec - a tick's bundle comes back whole, its commands as "
           "they were, and a broken one not at all") {

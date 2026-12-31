@@ -2,9 +2,9 @@
 #include <doctest/doctest.h>
 
 #include "OgreReference.h"
-#include "render/OrbitCamera.h"
-#include "render/RenderSystem.h"
-#include "render/ViewPortController.h"
+#include "engine/render/OrbitCamera.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ViewPortController.h"
 
 // the camera's matrices are what Ogre drew with before: an Ogre camera on a
 // scene node turned by yaw then pitch, with Ogre's own field of view and the

@@ -3,7 +3,7 @@
 
 #include <chrono>
 
-#include "core/FramePacer.h"
+#include "engine/core/FramePacer.h"
 
 using std::chrono::milliseconds;
 using std::chrono::nanoseconds;

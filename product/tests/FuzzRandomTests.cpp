@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "core/FuzzRandom.h"
+#include "engine/core/FuzzRandom.h"
 
 TEST_CASE("FuzzRandom - a seed gives the same numbers, and another seed "
           "others") {

@@ -5,8 +5,8 @@
 #include <memory>
 #include <vector>
 
-#include "core/ErrorReporter.h"
 #include "core/GameErrorManifest.h"
+#include "engine/core/ErrorReporter.h"
 #include "sim/GlobeRay.h"
 #include "sim/WorldEvent.h"
 

@@ -7,8 +7,8 @@
 #include <utility>
 #include <vector>
 
-#include "core/DetMath.h"
-#include "core/FuzzRandom.h"
+#include "engine/core/DetMath.h"
+#include "engine/core/FuzzRandom.h"
 #include "sim/CityComponents.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/ECSHelper.h"

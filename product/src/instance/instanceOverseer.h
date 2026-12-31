@@ -6,20 +6,20 @@
 #include <unordered_map>  // NOLINT(build/include_order)
 #include <vector>  // NOLINT(build/include_order)
 
-#include "core/ConfigEvent.h"
+#include "engine/core/ConfigEvent.h"
 #include "sim/ECSHelper.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "instance/GameInstance.h"
-#include "input/InputListener.h"
+#include "engine/input/InputListener.h"
 #include "input/InputTranslator.h"
 #include "instance/InstanceEvent.h"
 #include "ui/InteractionWheel.h"
 #include "ui/PlayerUI.h"
-#include "render/RenderSystem.h"
-#include "render/ResizeEvent.h"
-#include "render/ViewPortController.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ResizeEvent.h"
+#include "engine/render/ViewPortController.h"
 
 // the class that "holds the reigns" over all instances
 

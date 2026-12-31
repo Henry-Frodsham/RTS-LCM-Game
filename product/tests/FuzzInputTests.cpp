@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "input/FuzzInput.h"
+#include "engine/input/FuzzInput.h"
 
 namespace {
 // what a run of frames made, as comparable text

@@ -7,14 +7,14 @@
 
 #include "instance/Player.h"
 #include "sim/Biome.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/SimCommand.h"
 #include "sim/WorldEvent.h"
 #include "ui/CaravanPanel.h"
 #include "ui/CityManagementTab.h"
 #include "ui/LensBar.h"
-#include "ui/UIBackdrop.h"
-#include "ui/UILabel.h"
+#include "engine/ui/UIBackdrop.h"
+#include "engine/ui/UILabel.h"
 
 class PlayerUI {
  public:

@@ -2,10 +2,10 @@
 #pragma once
 #include <vector>
 
-#include "input/FrameRateAverage.h"
-#include "input/InputDevice.h"
+#include "engine/input/FrameRateAverage.h"
+#include "engine/input/InputDevice.h"
+#include "engine/render/RenderSystem.h"
 #include "input/InputTranslator.h"
-#include "render/RenderSystem.h"
 
 // the frame rate, shown in an overlay of each registered input device's own
 class InputAnalyser {

@@ -12,8 +12,8 @@
 #include <vector>
 
 #include "core/GameErrorManifest.h"
-#include "core/PerfZones.h"
-#include "render/BgfxMath.h"
+#include "engine/core/PerfZones.h"
+#include "engine/render/BgfxMath.h"
 #include "render/GlobeLens.h"
 #include "render/SceneColours.h"
 #include "sim/InstanceInboxEvent.h"

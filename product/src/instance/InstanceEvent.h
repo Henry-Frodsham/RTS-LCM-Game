@@ -2,8 +2,8 @@
 #pragma once
 
 #include "instance/GameInstance.h"
-#include "input/InputDevice.h"
-#include "core/SimMath.h"
+#include "engine/input/InputDevice.h"
+#include "engine/core/SimMath.h"
 
 // for events such as an instance needing to control a viewport or another non
 // thread safe request

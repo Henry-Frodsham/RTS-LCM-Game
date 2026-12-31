@@ -7,13 +7,13 @@
 #include <memory>  // NOLINT(build/c++11)
 #include <optional>
 
-#include "core/ConfigManager.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "sim/Globe.h"
 #include "render/GlobeChunks.h"
 #include "render/GlobeEvent.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 
 // where a globe is in its build. a globe only exists once the game is being
 // entered, so everything that reaches for one has to cope with there not being

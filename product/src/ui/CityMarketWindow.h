@@ -5,14 +5,14 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
-#include "input/InputDevice.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputDevice.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/ScrollBar.h"
+#include "engine/ui/UIBackdrop.h"
+#include "engine/ui/UITextEntry.h"
 #include "sim/CityResources.h"
-#include "ui/GenericButton.h"
 #include "ui/MarketListing.h"
-#include "ui/ScrollBar.h"
-#include "ui/UIBackdrop.h"
-#include "ui/UITextEntry.h"
 
 // the city management tab's MARKET button and the market window's X,
 // pressed on the main thread, as they reach the instance's inbox

@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
 #include "sim/CityComponents.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/EntityConstructionTemplates.h"

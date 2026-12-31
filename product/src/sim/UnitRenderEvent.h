@@ -7,7 +7,7 @@
 
 #include <entt/entt.hpp>
 
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/CityHousing.h"
 #include "sim/UnitBanners.h"
 

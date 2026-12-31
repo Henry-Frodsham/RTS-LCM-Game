@@ -8,7 +8,7 @@
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "instance/Player.h"
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/SimTick.h"
 #include "sim/TraversalComponents.h"
 #include "sim/WorldManager.h"

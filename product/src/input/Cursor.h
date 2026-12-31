@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Henry Frodsham
 #pragma once
+#include "engine/render/RenderSystem.h"
 #include "input/InputTranslator.h"
-#include "render/RenderSystem.h"
 
 class Cursor {
  public:

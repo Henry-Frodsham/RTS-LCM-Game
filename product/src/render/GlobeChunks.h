@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "core/SimMath.h"
-#include "render/ViewFrustum.h"
+#include "engine/core/SimMath.h"
+#include "engine/render/ViewFrustum.h"
 #include "sim/Globe.h"
 
 // the globe cut into patches, so a viewport draws only those it can see. the

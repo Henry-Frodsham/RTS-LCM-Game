@@ -7,8 +7,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "engine/render/OrbitCamera.h"
 #include "render/GlobeChunks.h"
-#include "render/OrbitCamera.h"
 
 namespace {
 constexpr float kRadius = 10.f;

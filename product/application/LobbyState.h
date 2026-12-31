@@ -4,12 +4,12 @@
 #include <vector>
 
 #include "BaseOptionState.h"
+#include "engine/net/LobbySeats.h"
+#include "engine/ui/UIDropdown.h"
+#include "engine/ui/UILabel.h"
+#include "engine/ui/UINumberEntry.h"
 #include "net/GlobeTerms.h"
-#include "net/LobbySeats.h"
 #include "net/NetOptions.h"
-#include "ui/UIDropdown.h"
-#include "ui/UILabel.h"
-#include "ui/UINumberEntry.h"
 
 // the main menu's play button, the join page's join button, and the lobby's
 // session choice: a lobby for a game on this machine (Offline), or for

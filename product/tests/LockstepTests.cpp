@@ -6,8 +6,8 @@
 #include <utility>
 #include <vector>
 
-#include "input/PlayerNumbering.h"
-#include "net/Lockstep.h"
+#include "engine/input/PlayerNumbering.h"
+#include "engine/net/Lockstep.h"
 
 // lockstep runs every peer's simulation from the same commands: each peer's
 // own are put off by the input delay and sent to the rest, and no tick runs

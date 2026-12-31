@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "render/RenderSystem.h"
-#include "ui/SelectionBox.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/SelectionBox.h"
 
 TEST_CASE("SelectionBox - construction does not throw") {
   RenderSystem::GetInstance().Init();

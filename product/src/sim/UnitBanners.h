@@ -7,8 +7,8 @@
 #include <utility>    // NOLINT(build/include_order)
 #include <vector>     // NOLINT(build/include_order)
 
-#include "core/CameraSnapshot.h"
-#include "core/SimMath.h"
+#include "engine/core/CameraSnapshot.h"
+#include "engine/core/SimMath.h"
 #include "sim/CommonGameObjectComponents.h"
 #include "sim/TransformComponent.h"
 

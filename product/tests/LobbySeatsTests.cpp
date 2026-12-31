@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "input/SeatRoster.h"
-#include "net/LobbySeats.h"
+#include "engine/input/SeatRoster.h"
+#include "engine/net/LobbySeats.h"
 
 // the lobby's seat list: one line per seat, numbered as the players will be
 

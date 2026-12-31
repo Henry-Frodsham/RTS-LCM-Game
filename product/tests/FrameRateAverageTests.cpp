@@ -3,7 +3,7 @@
 
 #include <limits>
 
-#include "input/FrameRateAverage.h"
+#include "engine/input/FrameRateAverage.h"
 
 // the frame times are powers of two, so every sum is exact
 

@@ -12,11 +12,11 @@
 #include "DetachedRenderQueue.h"
 #include "TestPlayerInbox.h"
 #include "TestResources.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "net/CommandCodec.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/CityHousing.h"
 #include "sim/CityBuildings.h"
 #include "sim/CommonGameObjectComponents.h"
@@ -26,7 +26,7 @@
 #include "sim/Treasury.h"
 #include "sim/WorldEvent.h"
 #include "ui/CityManagementTab.h"
-#include "ui/OverlayController.h"
+#include "engine/ui/OverlayController.h"
 
 // showing problems, not tables: what holds each job and class back, a
 // city's worst problems on its tab, the market's net in red and green, and

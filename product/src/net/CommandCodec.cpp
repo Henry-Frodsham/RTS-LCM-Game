@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "net/ByteStream.h"
+#include "engine/net/ByteStream.h"
 
 namespace {
 class Writer : public ByteWriter {

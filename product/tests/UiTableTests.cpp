@@ -6,11 +6,11 @@
 #include <string>
 #include <vector>
 
-#include "render/RenderSystem.h"
-#include "ui/OverlayController.h"
-#include "ui/OverlayName.h"
-#include "ui/UiStyle.h"
-#include "ui/UiTable.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/ui/UiTable.h"
 
 namespace {
 OverlayController& Controller() {

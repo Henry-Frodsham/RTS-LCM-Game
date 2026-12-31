@@ -3,9 +3,9 @@
 
 #include <vector>
 
-#include "input/InputListener.h"
+#include "engine/input/InputListener.h"
+#include "engine/render/RenderSystem.h"
 #include "input/InputTranslator.h"
-#include "render/RenderSystem.h"
 
 TEST_CASE("InputListener - constructor") { CHECK_NOTHROW(InputListener Obj()); }
 

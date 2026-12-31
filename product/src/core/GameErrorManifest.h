@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <utility>
 
-#include "core/ErrorManifest.h"
+#include "engine/core/ErrorManifest.h"
 
 // the errors only this game can have, reported as the engine's are
 // (ErrorManifest.h). first digit denotes severity, and no number is in both

@@ -5,9 +5,9 @@
 
 #include "DetachedRenderQueue.h"
 #include "instance/Player.h"
-#include "sim/SimClock.h"
-#include "core/SimMath.h"
-#include "render/TickInterpolation.h"
+#include "engine/sim/SimClock.h"
+#include "engine/core/SimMath.h"
+#include "engine/render/TickInterpolation.h"
 #include "sim/SimTick.h"
 #include "sim/UnitRenderEvent.h"
 #include "sim/WorldManager.h"

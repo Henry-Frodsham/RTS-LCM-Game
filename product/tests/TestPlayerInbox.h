@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "sim/ECSHelper.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "sim/InstanceInboxEvent.h"
 #include "sim/SimulationLinks.h"
 

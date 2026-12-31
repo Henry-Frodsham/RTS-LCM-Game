@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "render/WorldScene.h"
 
 // set by TestsMain.cpp before any test runs

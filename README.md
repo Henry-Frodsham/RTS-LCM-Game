@@ -31,10 +31,11 @@ DIRECTORY STRUCTURE
 docs/ - the soft restart plan, the save and load plan, and the Linux build and profiling guides
 
 product/ - the code (product.sln, and CMakeLists.txt for Linux; msvc/ holds the settings the Visual Studio projects share)
-product/src/ - the game's library, by module: core (events, errors, config, maths), sim (the deterministic simulation), net (lockstep and the network), render, ui, input and instance (each player's thread)
+product/engine/ - the engine, a library that knows nothing of this game: events, errors, config and maths (core), the renderer, the UI's widgets, input devices, lockstep and the network, and its own shaders
+product/src/ - the game's library, by module: sim (the deterministic simulation), net (commands and matches), render (the world's scene), ui (the game's windows), input, core and instance (each player's thread)
 product/application/ - the executable
 product/tests/ - the doctest unit tests
-product/shaders/ - bgfx shader sources, compiled into resources/shaders/ by the build
+product/shaders/ - the game's bgfx shader sources, compiled into resources/shaders/ by the build
 product/resources/ - entity and globe assets, copied beside the executable
 product/config/default - the default config files, used when a player has no config of their own
 product/config/custom - player specific config files, named InputSettings{PlayerID} and so on
@@ -45,7 +46,7 @@ BUILDING ON WINDOWS
 
 * Install Visual Studio 2022 with the C++ workload, and vcpkg integrated with it (vcpkg integrate install).
 * Install cpplint: pip install cpplint. The local pipeline lints the code (see below).
-* Open product/product.sln. "product" is a static library, "application" the game and "tests" the unit tests.
+* Open product/product.sln. "engine" and "product" (the game's own code, built on the engine) are static libraries, "application" the game and "tests" the unit tests.
 * Build. vcpkg installs every dependency the first time, which takes a while.
 * Run application or tests from the output directory (x64/Debug or x64/Release): set each project's debugging working directory to $(OutDir). The build copies the resources, config and compiled shaders there.
 
@@ -55,7 +56,7 @@ See docs/LinuxBuild.md: cmake --preset linux-debug, then cmake --build --preset 
 
 THE LOCAL PIPELINE
 
-product/tools/pipeline.ps1 runs everything a branch must pass before it is merged, on this machine, never in the cloud: cpplint, a check that the simulation uses no platform specific maths, the Windows build and tests, and the Linux build and tests in WSL. -Tsan adds ThreadSanitizer, -Valgrind a memcheck run, and -Full both and the Release build. The tests pin a globe and a battle to golden hashes (product/tests/DeterminismTests.cpp), so both platforms passing means they compute the same game, bit for bit, as lockstep needs.
+product/tools/pipeline.ps1 runs everything a branch must pass before it is merged, on this machine, never in the cloud: cpplint, a check that the simulation uses no platform specific maths, a check that the engine names nothing of the game, the Windows build and tests, and the Linux build and tests in WSL. -Tsan adds ThreadSanitizer, -Valgrind a memcheck run, and -Full both and the Release build. The tests pin a globe and a battle to golden hashes (product/tests/DeterminismTests.cpp), so both platforms passing means they compute the same game, bit for bit, as lockstep needs.
 
 PLAYING ONLINE
 

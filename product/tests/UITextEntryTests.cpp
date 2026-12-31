@@ -6,16 +6,16 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
-#include "render/RenderSystem.h"
-#include "ui/OverlayController.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UINumberEntry.h"
-#include "ui/UITextEntry.h"
-#include "ui/UiStyle.h"
-#include "core/Utf8Text.h"
-#include "input/InputCommand.h"
-#include "ui/OverlayName.h"
+#include "engine/core/EventQueue.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UINumberEntry.h"
+#include "engine/ui/UITextEntry.h"
+#include "engine/ui/UiStyle.h"
+#include "engine/core/Utf8Text.h"
+#include "engine/input/InputCommand.h"
+#include "engine/ui/OverlayName.h"
 
 // a text entry is a box a press focuses, showing a blinking caret after its
 // text. typing goes into the focused one, which grows to fit, and shrinks

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (c) 2026 Henry Frodsham -->
 <!--
-  the compiler and linker settings product, application and tests share.
+  the compiler and linker settings engine, product, application and tests share.
   CMakeLists.txt sets the same ones for Linux: change both together.
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -31,7 +31,7 @@
       <FloatingPointModel>Precise</FloatingPointModel>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <PreprocessorDefinitions>ENTT_USE_ATOMIC;NOMINMAX;_CRT_SECURE_NO_WARNINGS;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProductRoot)src;$(ProductRoot)Vendor\FastNoiseLite;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProductRoot)engine\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">

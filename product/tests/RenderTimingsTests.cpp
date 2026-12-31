@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Henry Frodsham
 #include <doctest/doctest.h>
 
-#include "render/RenderTimings.h"
+#include "engine/render/RenderTimings.h"
 
 // the elapsed time itself varies, so these check what doesn't: that it is
 // added, never subtracted, and that nothing is touched but the total given

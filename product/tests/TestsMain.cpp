@@ -3,7 +3,7 @@
 #include <doctest/doctest.h>
 
 #include "TestScene.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 
 // doctest's own main, but for the renderer: the tests that draw share its
 // singleton, which is shut down here once they have all run, as the game's

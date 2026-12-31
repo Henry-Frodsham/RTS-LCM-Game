@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include "core/SimMath.h"
+#include "engine/core/SimMath.h"
 #include "sim/Globe.h"
 
 // where a ray in the render side's world space meets the globe, the hit

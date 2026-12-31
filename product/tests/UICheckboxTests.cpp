@@ -4,11 +4,11 @@
 #include <string>
 #include <vector>
 
-#include "core/EventQueue.h"
-#include "input/InputCommand.h"
-#include "render/RenderSystem.h"
-#include "ui/OverlayController.h"
-#include "ui/UICheckbox.h"
+#include "engine/core/EventQueue.h"
+#include "engine/input/InputCommand.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UICheckbox.h"
 
 // a checkbox shows whether a setting is on: a tick in a small square, and
 // an empty box when it is off. pressing it flips the state and reports the

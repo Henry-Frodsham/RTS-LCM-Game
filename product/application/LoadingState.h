@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
 #include "BaseState.h"
-#include "ui/GenericLoadingProgress.h"
+#include "engine/ui/GenericLoadingProgress.h"
 #include "render/GlobeEvent.h"
 #include "render/GlobeInterface.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 
 // the gap between pressing play and the game being playable. the globe is
 // built here rather than at startup, so that the settings behind it are still

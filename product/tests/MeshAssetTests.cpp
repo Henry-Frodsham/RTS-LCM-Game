@@ -6,9 +6,9 @@
 #include <fstream>
 #include <string>
 
-#include "render/MeshAsset.h"
+#include "engine/render/MeshAsset.h"
 #include "render/WorldScene.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 
 // unit.gltf was converted from the Ogre .mesh file the game drew it with, so
 // these are that file's numbers. house.gltf is the same box, squashed

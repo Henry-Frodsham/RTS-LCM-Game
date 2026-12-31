@@ -10,16 +10,16 @@
 #include <vector>
 
 #include "input/ActionCommand.h"
-#include "core/ConfigEvent.h"
-#include "core/ConfigManager.h"
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
+#include "engine/core/ConfigEvent.h"
+#include "engine/core/ConfigManager.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
 #include "input/GameAction.h"
-#include "input/InputDevice.h"
-#include "input/InputEvent.h"
-#include "ui/OverlayEvent.h"
-#include "render/ResizeEvent.h"
+#include "engine/input/InputDevice.h"
+#include "engine/input/InputEvent.h"
+#include "engine/ui/OverlayEvent.h"
+#include "engine/render/ResizeEvent.h"
 
 // listens to its registered device and converts to actual game actions
 class InputTranslator {

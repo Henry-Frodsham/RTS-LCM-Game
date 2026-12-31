@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-#include "core/ErrorReporter.h"
-#include "core/EventBus.h"
-#include "core/EventQueue.h"
-#include "net/Lockstep.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/core/EventBus.h"
+#include "engine/core/EventQueue.h"
+#include "engine/net/Lockstep.h"
 #include "sim/WorldManager.h"
 
 // runs this machine's simulation in a match, on the world thread: in place of

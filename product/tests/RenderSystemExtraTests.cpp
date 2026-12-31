@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "TestScene.h"
-#include "render/RenderSystem.h"
+#include "engine/render/RenderSystem.h"
 #include "sim/UnitRenderEvent.h"
 
 TEST_CASE("RenderSystem - GetPrimaryViewport returns a usable viewport "

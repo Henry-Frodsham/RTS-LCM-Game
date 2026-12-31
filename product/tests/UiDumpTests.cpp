@@ -9,10 +9,10 @@
 #include <nlohmann/json.hpp>
 
 #include "TestThreadIds.h"
-#include "render/RenderSystem.h"
-#include "ui/GenericButton.h"
-#include "ui/OverlayController.h"
-#include "ui/UiDump.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/OverlayController.h"
+#include "engine/ui/UiDump.h"
 
 namespace {
 using nlohmann::json;

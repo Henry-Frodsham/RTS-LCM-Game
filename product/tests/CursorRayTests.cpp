@@ -2,14 +2,14 @@
 #include <doctest/doctest.h>
 
 #include "TestScene.h"
-#include "core/CameraSnapshot.h"
+#include "engine/core/CameraSnapshot.h"
 #include "sim/Globe.h"
-#include "input/InputDevice.h"
+#include "engine/input/InputDevice.h"
 #include "sim/InstanceInboxEvent.h"
 #include "OgreReference.h"
-#include "render/OrbitCamera.h"
-#include "render/RenderSystem.h"
-#include "render/ViewPortController.h"
+#include "engine/render/OrbitCamera.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ViewPortController.h"
 #include "sim/GlobeRay.h"
 
 // an instance builds its cursor ray from a snapshot of its camera, on its own

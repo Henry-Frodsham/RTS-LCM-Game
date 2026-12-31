@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "LobbyState.h"
+#include "engine/render/RenderSystem.h"
 #include "render/GlobeEvent.h"
-#include "render/RenderSystem.h"
 
 namespace {
 // the list runs down the middle of the popup. games past the last row aren't

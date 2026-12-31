@@ -9,9 +9,9 @@
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
 
-#include "net/LanBrowser.h"
-#include "net/LanDiscovery.h"
-#include "net/NetSession.h"
+#include "engine/net/LanBrowser.h"
+#include "engine/net/LanDiscovery.h"
+#include "engine/net/NetSession.h"
 
 // the codec and the list are pure. the rest are real sockets over the
 // loopback address, probing only 127.0.0.1 on a port the host chose freely,

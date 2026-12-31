@@ -3,11 +3,11 @@
 
 #include <vector>
 
-#include "core/SimMath.h"
-#include "input/InputDevice.h"
-#include "render/CameraEvent.h"
-#include "render/RenderSystem.h"
-#include "render/ViewPortController.h"
+#include "engine/core/SimMath.h"
+#include "engine/input/InputDevice.h"
+#include "engine/render/CameraEvent.h"
+#include "engine/render/RenderSystem.h"
+#include "engine/render/ViewPortController.h"
 
 TEST_CASE("ViewPortController - RegisterControllingDevice makes "
          "IsControllerByDevice true for that device and false for others") {

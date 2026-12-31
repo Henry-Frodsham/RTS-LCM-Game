@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Henry Frodsham
 #pragma once
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
 #include "sim/Globe.h"
 
 // everything the simulation (WorldManager, ECSHelper) is given to reach

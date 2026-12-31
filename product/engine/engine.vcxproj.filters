@@ -1,0 +1,400 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Henry Frodsham -->
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="core">
+      <UniqueIdentifier>{7cb670c4-2cca-5385-9f74-b3db4519b4b6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="input">
+      <UniqueIdentifier>{0b384622-91f0-568e-bf28-7ff1c6669ff2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="net">
+      <UniqueIdentifier>{514e2453-be5e-5c13-8ade-7a8e1d39c78a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="render">
+      <UniqueIdentifier>{d52c5425-4270-5a46-b1f7-c447fd0528e0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="sim">
+      <UniqueIdentifier>{ca6181a2-8cd8-54c6-a05e-38aa84355148}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ui">
+      <UniqueIdentifier>{d60bbc6c-e17e-5339-8160-143fb48d2781}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\engine\core\ConfigManager.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\core\DetMath.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\core\ErrorReporter.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\core\EventQueue.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\core\FrameWatchdog.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\core\PerfZones.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\input\FuzzInput.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\input\FuzzPads.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\input\InputListener.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\input\SeatRoster.cpp">
+      <Filter>input</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\net\LanBrowser.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\net\LanDiscovery.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\net\LobbySeats.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\net\Lockstep.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\net\MatchCodec.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\net\NetSession.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\BgfxDevice.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\MeshAsset.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\OrbitCamera.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\RenderColours.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\RenderSystem.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\RmlUiBackend.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\ScreenShot.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\ShaderLibrary.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\render\ViewPortController.cpp">
+      <Filter>render</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\sim\SimClock.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\sim\SpatialIndex.cpp">
+      <Filter>sim</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\GenericButton.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\GenericLoadingProgress.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\GenericSlider.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\LineChart.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\OverlayController.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\OverlayLines.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\OverlayMirror.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\OverlayModel.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\OverlayPies.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\PieChart.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\ScrollBar.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\SelectionBox.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UIBackdrop.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UICheckbox.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UIDropdown.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UIGroupedBoundBox.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UILabel.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UINumberEntry.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UITextEntry.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UiDump.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UiStyle.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\ui\UiTable.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\engine\core\CameraSnapshot.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\ConfigEvent.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\ConfigManager.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\DetMath.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\ErrorManifest.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\ErrorReporter.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\EventBus.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\EventQueue.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\FramePacer.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\FrameWatchdog.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\FuzzRandom.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\PerfZones.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\SampleStats.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\SimMath.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\core\Utf8Text.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\FrameRateAverage.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\FuzzInput.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\FuzzPads.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\InputCommand.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\InputDevice.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\InputEvent.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\InputListener.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\PlayerNumbering.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\SeatRoster.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\input\SharedInputEvent.h">
+      <Filter>input</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\ByteStream.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\LanBrowser.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\LanDiscovery.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\LobbySeats.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\Lockstep.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\MatchCodec.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\net\NetSession.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\BgfxDevice.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\BgfxInclude.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\BgfxMath.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\CameraEvent.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\MeshAsset.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\OrbitCamera.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\RenderColours.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\RenderSystem.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\RenderTimings.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\ResizeEvent.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\RmlUiBackend.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\SceneLayer.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\ScreenShot.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\ShaderLibrary.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\TickInterpolation.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\ViewFrustum.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\render\ViewPortController.h">
+      <Filter>render</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\sim\SimClock.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\sim\SpatialIndex.h">
+      <Filter>sim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\GenericButton.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\GenericLoadingProgress.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\GenericSlider.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\LineChart.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\OverlayController.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\OverlayEvent.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\OverlayInfo.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\OverlayMirror.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\OverlayModel.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\OverlayName.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\PieChart.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\ScrollBar.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\SelectionBox.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UIBackdrop.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UICheckbox.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UIDropdown.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UIElement.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UIGroupedBoundBox.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UILabel.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UINumberEntry.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UITextEntry.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UiDump.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UiStyle.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\ui\UiTable.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

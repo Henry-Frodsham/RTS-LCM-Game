@@ -7,11 +7,11 @@
 #include <vector>
 
 #include "net/CommandCodec.h"
-#include "net/MatchCodec.h"
+#include "engine/net/MatchCodec.h"
 #include "DetachedRenderQueue.h"
 #include "net/NetMatch.h"
-#include "net/NetSession.h"
-#include "input/PlayerNumbering.h"
+#include "engine/net/NetSession.h"
+#include "engine/input/PlayerNumbering.h"
 #include "sim/StateHash.h"
 #include "TestGlobe.h"
 #include "sim/TransformComponent.h"

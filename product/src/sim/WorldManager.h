@@ -14,9 +14,9 @@
 #include "sim/ECSHelper.h"
 #include "sim/Pathfinder.h"
 #include "sim/EntityInteractionEvaluator.h"
-#include "core/ErrorReporter.h"
+#include "engine/core/ErrorReporter.h"
 #include "sim/SimulationLinks.h"
-#include "sim/SpatialIndex.h"
+#include "engine/sim/SpatialIndex.h"
 #include "sim/UnitComponents.h"
 #include "sim/WorldEvent.h"
 

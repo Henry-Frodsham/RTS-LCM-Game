@@ -4,7 +4,7 @@
 #include <optional>
 #include <vector>
 
-#include "net/ByteStream.h"
+#include "engine/net/ByteStream.h"
 
 std::vector<uint8_t> EncodeGlobeTerms(const GlobeTerms& Terms) {
   std::vector<uint8_t> Bytes;

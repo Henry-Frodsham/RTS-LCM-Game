@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/CameraSnapshot.h"
+#include "engine/core/CameraSnapshot.h"
 #include "sim/CityHousing.h"
 #include "sim/Caravans.h"
 #include "sim/CityBuildings.h"

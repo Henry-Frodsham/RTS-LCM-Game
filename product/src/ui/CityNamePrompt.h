@@ -3,13 +3,13 @@
 #include <optional>
 #include <string>
 
-#include "core/EventQueue.h"
+#include "engine/core/EventQueue.h"
+#include "engine/ui/GenericButton.h"
+#include "engine/ui/UIGroupedBoundBox.h"
+#include "engine/ui/UILabel.h"
+#include "engine/ui/UITextEntry.h"
 #include "input/InputTranslator.h"
 #include "sim/WorldEvent.h"
-#include "ui/GenericButton.h"
-#include "ui/UIGroupedBoundBox.h"
-#include "ui/UILabel.h"
-#include "ui/UITextEntry.h"
 
 // "name this city": asked when a player founds a city from the interaction
 // wheel, before the city is sent to the simulation. the name box is focused

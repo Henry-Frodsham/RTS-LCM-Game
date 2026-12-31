@@ -3,7 +3,7 @@
 
 #include <vector>
 
-#include "input/SeatRoster.h"
+#include "engine/input/SeatRoster.h"
 
 // who sits where: the keyboard and mouse from the start, pads by pressing a
 // button, and a parked seat waiting for the next free pad to press one. the

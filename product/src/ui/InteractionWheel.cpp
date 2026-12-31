@@ -8,11 +8,11 @@
 #include <utility>
 #include <vector>
 
-#include "core/ErrorReporter.h"
 #include "core/GameErrorManifest.h"
+#include "engine/core/ErrorReporter.h"
+#include "engine/ui/OverlayName.h"
+#include "engine/ui/UiStyle.h"
 #include "sim/UnitRenderEvent.h"
-#include "ui/OverlayName.h"
-#include "ui/UiStyle.h"
 
 InteractionWheel::InteractionWheel(InputTranslator* Device, int ThreadNum,
                                    ECSHelper* Interactor, Player* Play) {

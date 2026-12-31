@@ -11,8 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "engine/net/NetSession.h"
 #include "net/CommandCodec.h"
-#include "net/NetSession.h"
 #include "sim/StateHash.h"
 
 namespace {

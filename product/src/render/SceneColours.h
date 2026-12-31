@@ -2,7 +2,7 @@
 #pragma once
 #include <string>
 
-#include "render/RenderColours.h"
+#include "engine/render/RenderColours.h"
 
 // the colours of this game's scene: the uniforms the owner-aware shaders are
 // given, in place of the Ogre materials that picked their fragment program
